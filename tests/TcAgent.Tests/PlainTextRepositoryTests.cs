@@ -107,6 +107,78 @@ public sealed class PlainTextRepositoryTests : IDisposable
         Assert.Contains("<![CDATA[IsPayloadRemaining := PayloadPtr < UDINT_TO_DINT(PayloadLen);]]>", xml);
     }
 
+    // ------------------------------------------------------------------ a part of the project (--only, tc_plaintext only=, context menu)
+    [Fact]
+    public void Scope_matches_folders_objects_names_and_sub_objects()
+    {
+        var s = PlainText.Scope.Parse(new[] { @"Library\POUs\", "SwapIecTime.st", "Library/Interfaces/IMyLibraryCommandFB/Execute" })!;
+        Assert.True(s.Matches(@"Library\POUs\_internal\Recv", "MyLibraryResponseDataFB"));    // below a selected folder
+        Assert.True(s.Matches(@"Library\Functions\Swap", "SwapIecTime"));                       // by name, extension ignored
+        Assert.True(s.Matches(@"Library\Interfaces", "IMyLibraryCommandFB"));                   // a method selected: its object
+        Assert.False(s.Matches(@"Library\Constants", "MyLibraryDefines"));
+        Assert.False(s.Matches(@"Library", "POUsOld"));                                         // a folder prefix needs the separator
+        Assert.Empty(s.Unused);
+        Assert.Null(PlainText.Scope.Parse(new[] { " ", "" }));
+    }
+
+    [Fact]
+    public void Export_of_a_part_writes_only_its_objects_and_no_references()
+    {
+        var rep = PlainText.Export(Sln, new List<string>(), Out, check: false, clean: false, only: new[] { @"Library\Functions", "MyLibraryDefines" });
+        Assert.Empty(rep.Errors);
+        Assert.Equal(2, rep.Objects);
+        Assert.True(File.Exists(StPath(Objects[2])));
+        Assert.True(File.Exists(StPath(Objects[4])));
+        Assert.False(File.Exists(StPath(Objects[0])));
+        Assert.False(File.Exists(Path.Combine(Out, "MyLibrary", "references.json")));
+        // check of the part: the other objects are missing in the folder, but that is not a difference of the part
+        Assert.Empty(PlainText.Export(Sln, new List<string>(), Out, check: true, clean: false, only: new[] { @"Library\Functions" }).Differences);
+        Assert.NotEmpty(PlainText.Export(Sln, new List<string>(), Out, check: true, clean: false).Differences);
+    }
+
+    [Fact]
+    public void Export_of_an_unknown_part_is_an_error()
+    {
+        var rep = PlainText.Export(Sln, new List<string>(), Out, check: false, clean: false, only: new[] { @"Library\NoSuchFolder" });
+        Assert.Contains(rep.Errors, e => e.Contains("nothing selected"));
+        Assert.Contains(rep.Warnings, w => w.Contains(@"Library\NoSuchFolder"));
+    }
+
+    [Fact]
+    public void Import_of_a_part_takes_only_its_files()
+    {
+        foreach (var o in Objects)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(StPath(o))!);
+            File.WriteAllText(StPath(o), Crlf(o.St + "\n"), new UTF8Encoding(false));
+        }
+        // two files changed by a script - only the one of the selected folder goes into the project
+        var resp = Objects[0];
+        File.WriteAllText(StPath(resp), Crlf(resp.St + "\n").Replace("PayloadPtr < UDINT_TO_DINT(PayloadLen );", "PayloadPtr < UDINT_TO_DINT(PayloadLen);"), new UTF8Encoding(false));
+        var swap = Objects[2];
+        File.WriteAllText(StPath(swap), Crlf(swap.St + "\n").Replace("FUNCTION SwapIecTime : TOD", "FUNCTION SwapIecTime : TOD // changed"), new UTF8Encoding(false));
+        var imp = PlainText.Import(Sln, new List<string>(), Out, only: new[] { @"Library\POUs" });
+        Assert.Empty(imp.Errors);
+        Assert.Equal(1, imp.Objects);
+        Assert.Single(imp.Changes);
+        Assert.Equal("MyLibraryResponseDataFB", imp.Changes[0].Name);
+        Assert.DoesNotContain(imp.Lines, l => l.Contains("SwapIecTime"));
+        Assert.Equal(2, PlainText.Import(Sln, new List<string>(), Out).Changes.Count);   // without a part: both
+    }
+
+    [Fact]
+    public void Import_of_a_part_creates_new_files_below_a_selected_folder_only()
+    {
+        Directory.CreateDirectory(Path.Combine(Out, "MyLibrary", "Library", "POUs", "New"));
+        File.WriteAllText(Path.Combine(Out, "MyLibrary", "Library", "POUs", "New", "FB_New.st"), "FUNCTION_BLOCK FB_New\r\nEND_FUNCTION_BLOCK\r\n", new UTF8Encoding(false));
+        Directory.CreateDirectory(Path.Combine(Out, "MyLibrary", "Library", "Other"));
+        File.WriteAllText(Path.Combine(Out, "MyLibrary", "Library", "Other", "FB_Other.st"), "FUNCTION_BLOCK FB_Other\r\nEND_FUNCTION_BLOCK\r\n", new UTF8Encoding(false));
+        var imp = PlainText.Import(Sln, new List<string>(), Out, only: new[] { @"Library\POUs" });
+        Assert.Empty(imp.Errors);
+        Assert.Contains(imp.Changes, c => c.Name == "FB_New" && c.NewKind == "POU");
+        Assert.DoesNotContain(imp.Changes, c => c.Name == "FB_Other");
+    }
+
     const string PlcProj = """
         <?xml version="1.0" encoding="utf-8"?>
         <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">

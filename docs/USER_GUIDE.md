@@ -712,6 +712,14 @@ solution is open in the connected IDE the import writes through the IDE (then `t
 Without an agent: `TcAgent.exe st export|check|import --solution X.sln` – works on the project files, no IDE; `st import`
 is refused while the solution is open in an IDE.
 
+**From the project tree:** right-click a PLC project, a folder or objects (POU, GVL, DUT, interface, also a method) in the
+Solution Explorer – next to TwinCAT's PLCopenXML entries – and choose **Export ST …** or **Import ST …**. TcAgent saves
+the solution and asks for the text folder (default `<solution folder>\st`). Export writes only the selected part.
+Import shows first what would change in the selected part and, after **Yes**, writes it through the open IDE: only
+the changed parts are replaced, new methods/properties/actions and new files below a selected folder are created,
+nothing is deleted, other objects are not touched. The project is not saved afterwards – look at the changes, then
+save and build. Handy when a script changed only some `.st` files.
+
 ### Details worth knowing
 
 - Keep the implementation indented by two blanks (the declaration is not indented) – that is how the import tells
@@ -719,6 +727,7 @@ is refused while the solution is open in an IDE.
 - SFC, LD, FBD and CFC bodies are not text: the file shows `// @implementation SFC - not plain text, kept as it is in
   the project`, the body stays untouched (ST actions of an SFC chart are normal `ACTION` blocks).
 - Renaming or moving objects through the files is refused; delete objects in TwinCAT (`tc_delete`).
+- Only a part: `--only POUs\Motors,GVL_Main` (tool: `only`) limits export, check and import to these folders/objects.
 - Format, rules and exit codes: [PLAINTEXT.md](PLAINTEXT.md).
 
 ---

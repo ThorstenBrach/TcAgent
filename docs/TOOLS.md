@@ -903,6 +903,7 @@ PLC code as plain-text ST files and back (format: [PLAINTEXT.md](PLAINTEXT.md)).
 | `plc` | string |  | Only these PLC projects, comma-separated (plcproj name or PLC project name; default: all) |
 | `folder` | string |  | Text folder (default: `<solution folder>\st`) |
 | `fromPlc` | string |  | import: the PLC folder in the text folder has another name (exported from a project with another name) - import it into the one PLC project chosen with `plc` |
+| `only` | string |  | Only a part of the PLC project, comma-separated folders or objects relative to the PLC project, e.g. `POUs\Motors` (folder with everything below it), `POUs\Motors\FB_Motor` or `FB_Motor` (default: everything). import then compares and imports only the .st files of that part; export/check skip references.json |
 | `clean` | boolean |  | export: also remove .st files whose object no longer exists (references.json is kept) |
 | `dryRun` | boolean |  | import: only list the changes, write nothing |
 

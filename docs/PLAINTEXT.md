@@ -13,6 +13,8 @@ TcAgent.exe st import --solution MyMachine.sln              # .st files -> exist
 ```
 
 The agent uses the same with `tc_plaintext` (`action` = `export`, `check` or `import`, see [TOOLS.md](TOOLS.md#tc_plaintext)).
+In Visual Studio / the XAE Shell the same is in the context menu of the project tree: **Export ST …** / **Import ST …**
+for the selected PLC project, folder or objects (see [Only a part of the project](#only-a-part-of-the-project)).
 
 All three commands work on the project files (`.plcproj`, `.TcPOU`, `.TcGVL`, `.TcDUT`, `.TcIO`) – no IDE is started,
 a large project takes seconds. Tasks (`.TcTTO`) and other files are not exported.
@@ -224,8 +226,39 @@ reload them). Therefore:
   saved until `tc_save`; then `tc_check`. If the solution is open in a different IDE than the connected one the import
   is refused; if it is not open anywhere the files are written directly. `dryRun=true` (always in `propose` mode) only
   lists the changes.
+* `TcAgent.exe st import --attach <pid>` does the same through that running IDE, without the agent (the context menu
+  uses it); it does not save either.
 
 `st export`/`st check` read the files on disk: save the project in the IDE first if it has unsaved changes.
+
+## Only a part of the project
+
+`--only <folder or object>[,…]` (tool: `only`) limits `export`, `check` and `import` to a part of the PLC project. Each
+entry is relative to the PLC project (`/` works like `\`, `.st`/`.TcPOU` … at the end are ignored):
+
+| Entry | Selects |
+|---|---|
+| `POUs\Motors` | the folder and everything below it |
+| `POUs\Motors\FB_Motor` | this object |
+| `FB_Motor` | the object of this name in any folder |
+| `POUs\Motors\FB_Motor\Run` | a method, property or action: its object (the whole `.st` file) |
+
+```powershell
+TcAgent.exe st export --solution MyMachine.sln --plc MyPlc --only POUs\Motors,GVL_Main
+TcAgent.exe st import --solution MyMachine.sln --plc MyPlc --only POUs\Motors --dry-run
+```
+
+* `export` writes only the `.st` files of the part; `--clean` removes only `.st` files of the part. `references.json` is
+  neither written nor compared (it belongs to the whole project).
+* `check` compares only the part.
+* `import` reads only the `.st` files of the part: other changed files in the text folder are not taken; new files below
+  a selected folder are created; objects of the part without `.st` file are kept as always.
+* An entry that matches nothing is a warning; an export where nothing matches is an error.
+
+**Context menu:** **Export ST …** / **Import ST …** on a PLC project, folder or objects in the Solution Explorer (also
+several of one PLC project) save the solution, ask for the text folder and run `st export --only …` or – for the import
+– first `st import --dry-run --only …` and, after confirmation, `st import --attach <pid of this IDE> --only …`: the same
+import as `tc_plaintext` through the open IDE (see below), not saved afterwards.
 
 ## In the pipeline
 

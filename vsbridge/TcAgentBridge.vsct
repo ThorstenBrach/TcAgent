@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menu commands of TcAgentBridge: View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge, Tools > Format ST code (TcAgent), Condition at the cursor, Rewrite condition.
+<!-- Menu commands of TcAgentBridge: View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge, Tools > Format ST code (TcAgent), Condition at the cursor, Rewrite condition,
+     and Export ST ... / Import ST ... in TwinCAT's PLC context menus, in the group of "Export/Import PLCopenXML..." (StMenu.cs).
      Compiled to Menus.ctmenu (resource of TcAgentBridge.dll): by the VS SDK build (TcAgentBridge.csproj, build-vsix.ps1)
      and by VSCT.exe in install-xaeshell.ps1 / build.ps1. The handlers are added in BridgePackage.AddMenuCommands.
      SPDX-License-Identifier: MIT -->
@@ -56,6 +57,25 @@
           <ButtonText>Rewrite condition (TcAgent) ...</ButtonText>
         </Strings>
       </Button>
+      <!-- in TwinCAT's own group IDG_TC_PlcOpenXML (no parent of its own; TwinCAT places it into the context menus of the PLC
+           project, folders, objects, tasks, libraries ...): right after Import PLCopenXML (0x0115). BeforeQueryStatus hides
+           them where the selection is not code of a PLC project. -->
+      <Button guid="guidTcAgentCmdSet" id="cmdidStExport" priority="0x0120" type="Button">
+        <Parent guid="guidTwinCatPlcCmdSet" id="IDG_TC_PlcOpenXML" />
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Export ST ...</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidTcAgentCmdSet" id="cmdidStImport" priority="0x0125" type="Button">
+        <Parent guid="guidTwinCatPlcCmdSet" id="IDG_TC_PlcOpenXML" />
+        <CommandFlag>DefaultInvisible</CommandFlag>
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Import ST ...</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
   <Symbols>
@@ -69,6 +89,12 @@
       <IDSymbol name="cmdidSettings" value="0x0105" />
       <IDSymbol name="cmdidCondition" value="0x0106" />
       <IDSymbol name="cmdidConditionWindow" value="0x0107" />
+      <IDSymbol name="cmdidStExport" value="0x0108" />
+      <IDSymbol name="cmdidStImport" value="0x0109" />
+    </GuidSymbol>
+    <!-- TwinCAT PLC package command set (TwinCAT XAE Plc, same in TcXaeShell and VS 2022, 4026): group of Export/Import PLCopenXML -->
+    <GuidSymbol name="guidTwinCatPlcCmdSet" value="{3b11520b-7e70-4008-a6cf-b60ae84e12b1}">
+      <IDSymbol name="IDG_TC_PlcOpenXML" value="0x7028" />
     </GuidSymbol>
   </Symbols>
 </CommandTable>

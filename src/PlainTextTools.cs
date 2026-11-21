@@ -37,10 +37,14 @@ public sealed partial class ToolRegistry
                    P("plc", "string", "Only these PLC projects, comma-separated (plcproj name or PLC project name; default: all)"),
                    P("folder", "string", "Text folder (default: <solution folder>\\st)"),
                    P("fromPlc", "string", "import: the PLC folder in the text folder has another name (exported from a project with another name) - import it into the one PLC project chosen with plc"),
+                   P("only", "string", "Only a part of the PLC project, comma-separated folders or objects relative to the PLC project, e.g. 'POUs\\Motors' (folder with everything below it), 'POUs\\Motors\\FB_Motor' or 'FB_Motor' (default: everything). import then compares and imports only the .st files of that part; export/check skip references.json"),
                    P("clean", "boolean", "export: also remove .st files whose object no longer exists"),
                    P("dryRun", "boolean", "import: only list the changes, write nothing")),
             a => PlainTextTool(a));
     }
+
+    /// <summary>tc_plaintext without the agent gates of Call (TcAgent.exe st import --attach, started by the user).</summary>
+    internal string PlainTextForUser(JsonObject a) => PlainTextTool(a);
 
     string PlainTextTool(JsonObject a)
     {
@@ -55,11 +59,12 @@ public sealed partial class ToolRegistry
         var slnDir = Path.GetDirectoryName(sln) ?? ".";
         var folder = Path.GetFullPath(Str(a, "folder") is { Length: > 0 } f ? f : Path.Combine(slnDir, "st"));
         var plcs = (Str(a, "plc") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var only = (Str(a, "only") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         var o = new StringBuilder();
 
         if (action != "import")
         {
-            var rep = PlainText.Export(slnDir, plcs, folder, action == "check", Bool(a, "clean", false));
+            var rep = PlainText.Export(slnDir, plcs, folder, action == "check", Bool(a, "clean", false), only);
             AppendReport(o, rep);
             if (rep.Errors.Count > 0) throw new Exception(o.ToString().TrimEnd());
             if (action == "check")
@@ -71,7 +76,7 @@ public sealed partial class ToolRegistry
             return o.ToString();
         }
 
-        var plan = PlainText.Import(slnDir, plcs, folder, Str(a, "fromPlc"));
+        var plan = PlainText.Import(slnDir, plcs, folder, Str(a, "fromPlc"), only);
         AppendReport(o, plan);
         if (plan.Errors.Count > 0) throw new Exception("NOT imported (nothing changed):\n" + o.ToString().TrimEnd());
         if (plan.Files.Count == 0) return o.AppendLine($"Nothing to change - the project matches {folder}.").ToString();

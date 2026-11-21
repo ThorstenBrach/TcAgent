@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+- **Export ST / Import ST in the project tree** - right-click a PLC project, folder or objects (POU, GVL, DUT, interface,
+  also a method) in the Solution Explorer, next to TwinCAT's PLCopenXML entries: **Export ST …** writes the plain-text
+  `.st` files of just that part, **Import ST …** shows what would change in that part and then takes it into the open
+  project through the IDE (only changed parts replaced, Ids kept, nothing deleted, not saved). Good for taking back
+  only the files a script changed.
+- **Plain-text ST for a part of the project** - `TcAgent.exe st export|check|import --only <folder or object>[,…]` and
+  `tc_plaintext only=…` limit the export, check and import to folders/objects of the PLC project (`references.json` is
+  then left out). `TcAgent.exe st import --attach <pid>` imports through that running IDE, like `tc_plaintext`.
+
 ### Fixed
 - **Settings window: "Start tcpkg although users may write to its folder" no longer shows as "set from outside".** The
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
