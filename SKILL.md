@@ -87,11 +87,23 @@ Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remo
      `1.` lines, `Expected:` with `-` lines, `Link: <url>` - the window and the test report show them.
    - `TcUnit.RUN_IN_SEQUENCE()` gives progress and results per test; do not switch an existing project from
      `TcUnit.RUN()` without asking (it changes how the suites run).
-   - A test that needs a person (judge hardware, enter a teach value) uses the PLC library TcAgent:
-     `TcAgent.ManualCheckFB` + `TcAgent.AssertManual(Check, 'OK')`, or `TcAgent.UserInputFB` + `AssertUserInput`, called
-     every cycle until `Done`, then `TEST_FINISHED()`; clean-up code runs for every outcome. Never answer a manual step
-     yourself (no tool can, `ads_write` refuses it) - the person answers in the dialog. A test reported as `MANUAL` was
-     not answered: say so, do not count it as passed. The library comes in with `tc_library action=ensure_tcagent` (asks).
+   - **Manual steps (PLC library TcAgent) only when a person is really needed:** to judge something on real hardware
+     that the code cannot measure (part placed, gripper closed, no collision), or to enter a value only a person knows
+     (a teach position). Never as a replacement for an automatic assert - whatever the PLC can check, it checks itself,
+     and a test with a manual step does not run unattended. Keep such tests in their own suite.
+     - Check: `Check(Title := ..., Instruction := ..., Buttons := 'OK|Not OK|Repeat', Timeout := T#2M);` then
+       `IF TcAgent.AssertManual(Check, 'OK') THEN TEST_FINISHED(); END_IF` (`Check : TcAgent.ManualCheckFB` in the suite).
+     - Input: define fields with `Input.SetNumber/SetText/SetSelection/SetCheckbox(Index := 1, ...)`, call `Input(...)`,
+       `IF TcAgent.AssertUserInput(Input) THEN` use `Input.Values.Number[1]` ...; `IF Input.Done THEN TEST_FINISHED(); END_IF`.
+     - Call the block in every cycle until `Done` (the test runs over many cycles); put the clean-up (move back, open the
+       gripper) where it runs for every outcome, also abort and timeout; `Repeat` = `Check.Reset()`.
+     - Never answer a manual step yourself (no tool can, `ads_write` refuses it) - the person answers in the dialog.
+       Without an operator (pipeline, `TCAGENT_CONFIRM=off`, `TCAGENT_MANUAL=0`) the step ends at once and the test is
+       `MANUAL`: say so, never count it as passed.
+     - "Abort test run" in the dialog is a software stop of the run, never the emergency stop of the machine - say so when
+       you write tests that move hardware.
+     - The library comes in with `tc_library action=ensure_tcagent` (asks the user). Details and an example:
+       `docs/TCUNIT_TESTS.md`, section 11.
 
 9. **Done means proven:** say that something works, is fixed or passes only with a tool output from after the last change
    (`tc_check`, `tc_build`, `tc_test_run`, a value read with `ads_read`). Without one, say what was not checked. "It should

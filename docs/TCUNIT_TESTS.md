@@ -406,7 +406,7 @@ results\tcunit.xml`.
 | Progress only "n of N finished" | `TcUnit.RUN()` runs all suites at the same time; `TcUnit.RUN_IN_SEQUENCE()` gives the test names. |
 | A remote test PLC is refused | It must be in `TCAGENT_ALLOW_TARGETS` (user environment variable for the window, `--allow` is only for `hil`). |
 | Report not created | No run yet, or the `report` command failed – the status line of the window shows its output. |
-| A manual step ends at once as "manual" | Nobody can answer: no Visual Studio, a hidden IDE, `TCAGENT_CONFIRM=off` or `TCAGENT_MANUAL=off` ([11.2](#112-nobody-there-to-answer)). The start of the run says why. |
+| A manual step ends at once as "manual" | Nobody can answer: no Visual Studio, a hidden IDE, `TCAGENT_CONFIRM=off` or `TCAGENT_MANUAL=off` ([11.3](#113-nobody-there-to-answer)). The start of the run says why. |
 
 TcAgent reads TcUnit's internal tables (`GVL_TcUnit`, `<suite>.Tests[i]`); tested with TcUnit 1.3.2.
 
@@ -421,8 +421,16 @@ right** (position reached, gripper closed, part placed), or has to **enter a val
 | `TcAgent.ManualCheckFB` | title, instruction, optional image, the buttons of the step (`'OK\|Not OK\|Repeat'`), a comment field | `Answer`, `Comment`, `User`, `AnsweredAt`; `TcAgent.AssertManual(Check, 'OK')` evaluates it |
 | `TcAgent.UserInputFB` | up to 8 fields: number (range, unit, decimals), text (length), selection list, checkbox – each with label and default | `Values.Number[i]`, `Values.Text[i]`, `Values.Selection[i]`, `Values.Checked[i]`, typed and checked; `TcAgent.AssertUserInput(Input)` |
 
-### 11.1 How it runs
+### 11.1 When to use it - and when not
 
+- **Use it** when a person has to judge something on real hardware that the code cannot measure (part placed, gripper
+  closed, no collision, the right colour), or has to enter a value only a person knows (a teach position, a part size).
+- **Not** as a replacement for an automatic assert: whatever the PLC can check, it checks itself. A test with a manual
+  step needs a person at the machine and does not run unattended - keep such tests in a suite of their own, so a pipeline
+  can leave them out.
+- Not for questions to the developer while writing tests - an AI agent asks those in the chat (`tc_ask_user`).
+
+### 11.2 How it runs
 - The test calls the block in **every cycle** until `Done` (a TcUnit test over several cycles), then `TEST_FINISHED()`.
 - **One step at a time.** The library has one request slot; steps of parallel suites wait. The time limit
   (`Timeout`, default 5 minutes) counts only while the step's own dialog is shown.
@@ -438,7 +446,7 @@ right** (position reached, gripper closed, part placed), or has to **enter a val
 > **Abort test run is a software stop of the test run only. It never replaces the emergency stop of the machine.**
 > Whoever runs tests that move hardware stands at the machine with the emergency stop within reach.
 
-### 11.2 Nobody there to answer
+### 11.3 Nobody there to answer
 
 When nobody can answer – a pipeline or command line run without Visual Studio, a hidden IDE, `TCAGENT_CONFIRM=off` or
 `TCAGENT_MANUAL=off` – TcAgent does not count the heartbeat of the library, and the block ends **at once** as
@@ -448,20 +456,20 @@ window, "manual" in the HTML report, `<skipped>` in JUnit; it does not fail the 
 `UseDefaultsWithoutOperator := TRUE` uses the default values instead (`DefaultsUsed`) – only when the test says so.
 Other TcUnit tools (without TcAgent) see such a test as failed, never as passed.
 
-### 11.3 Only a person answers
+### 11.4 Only a person answers
 
 There is no tool to answer a step. `ads_write` and the runtime restore (`tc_backup`) refuse the handshake
 (`TcAgentManualQueue`) and every symbol inside an `ManualCheckFB` / `UserInputFB` for AI agents. The answer comes
 only from a click in the dialog. The agent sees the answers afterwards in the result of `tc_test_run`.
 
-### 11.4 Traceability
+### 11.5 Traceability
 
 Every step is recorded with title, instruction, buttons or field definitions, outcome (answered, timeout, aborted),
 answer, values, comment, person and time: in `last.json` (`results[].manual`), in the HTML report (section "Manual
 steps" of the test, with the image), in JUnit (`<system-out>` of the test case) and in the audit log
 (`tcunit_manual_step`).
 
-### 11.5 The library in a project
+### 11.6 The library in a project
 
 The library is shipped with TcAgent (`plc\library\TcAgent\<version>\TcAgent.library` next to `TcAgent.exe`; source in
 `plc\TcAgentLib` of the repository). TcAgent installs it only when you ask:
@@ -476,7 +484,7 @@ The library depends on TcUnit (`AssertManual` uses TcUnit's asserts). `TcAgentMa
 `TcAgentManualQueue.InterfaceVersion` tell TcAgent which version runs; when the interface version does not fit, TcAgent says so at the
 start of the run and the steps end as skipped – update the library with `ensure_tcagent`.
 
-### 11.6 Example: a demo gripper
+### 11.7 Example: a demo gripper
 
 A simulated gripper (`DemoGripperFB`: `Close` in, `Closed` out after 300 ms) stands in for real hardware; the same code
 works with a real one. Names follow the library's style: no type prefixes, `FB`/`Enum` as suffix.
