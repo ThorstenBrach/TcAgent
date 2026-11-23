@@ -69,7 +69,7 @@ public sealed class TcUnitRun
         public double? Duration;
         public bool Selected;
         /// <summary>Manual steps of the test (PLC library TcAgent), in the order they were shown.</summary>
-        public List<HilOperator.Record> Manual = new();
+        public List<OilOperator.Record> Manual = new();
         public JsonObject Json()
         {
             var j = new JsonObject
@@ -165,7 +165,7 @@ public sealed class TcUnitRun
         bool? autostartBefore = null;
         bool started = false;
         AdsVars ads = null;
-        HilOperator hil = null;
+        OilOperator oil = null;
         try
         {
             // ---- is the code in the runtime the current one?
@@ -214,16 +214,16 @@ public sealed class TcUnitRun
             policy.Audit("tc_test_run", new JsonObject { ["target"] = target, ["writes"] = sel.Writes.Count, ["tests"] = string.Join(",", o.Tests) }, true, "selection written", sw.ElapsedMilliseconds);
             // manual test steps (PLC library TcAgent): the person answers in Visual Studio - after the reset (it sets the
             // handshake back), before the start (the heartbeat must run when the first step asks)
-            hil = new HilOperator(target, project.AmsPort, tc?.AttachedPid ?? 0, Path.GetDirectoryName(sln), Path.GetDirectoryName(project.PlcProj), emit,
+            oil = new OilOperator(target, project.AmsPort, tc?.AttachedPid ?? 0, Path.GetDirectoryName(sln), Path.GetDirectoryName(project.PlcProj), emit,
                                   (tool, args) => policy.Audit(tool, args, true, (string)args["outcome"], 0));
-            try { hil.Start(); } catch (Exception ex) { Step("Manual test steps not available: " + Msg(ex)); }
+            try { oil.Start(); } catch (Exception ex) { Step("Manual test steps not available: " + Msg(ex)); }
             var runStart = DateTime.Now;
             ads.Control(AdsState.Run);
             started = true;
             Step("PLC started - TcUnit is running ...");
-            var outcome = Monitor(ads, project, sel, cfg.Progress, timeout, hil);
-            hil.Dispose();
-            ApplyManual(hil);
+            var outcome = Monitor(ads, project, sel, cfg.Progress, timeout, oil);
+            oil.Dispose();
+            ApplyManual(oil);
 
             // failure texts with EXP/ACT from the runtime messages (the PLC knows only MSG) - only if a test failed, and in a
             // time budget: reading a large error list through the IDE takes long (thousands of tests: minutes before)
@@ -235,7 +235,7 @@ public sealed class TcUnitRun
                     ["text"] = "TcUnit finished - reading the failure messages from the error list ..."
                 });
                 MergeLog(runStart, TimeSpan.FromSeconds(15));
-                ApplyManual(hil);
+                ApplyManual(oil);
             }
             ads.Control(AdsState.Reset);
             started = false;
@@ -268,7 +268,7 @@ public sealed class TcUnitRun
         catch (Exception ex) { return Done("error", Cli.Infra, Msg(ex)); }
         finally
         {
-            try { hil?.Dispose(); } catch { }
+            try { oil?.Dispose(); } catch { }
             if (started) try { ads.Control(AdsState.Reset); } catch { }
             ads?.Dispose();
             if (autostartBefore == false) try { tc.Sta.Run(() => { ((dynamic)tc.Item("TIPC^" + project.Name)).BootProjectAutostart = false; return 0; }); } catch { }
@@ -371,7 +371,7 @@ public sealed class TcUnitRun
     }
 
     /// <summary>Follows the run until TcUnit printed its final results. Returns finished, cancelled or timeout.</summary>
-    string Monitor(AdsVars ads, TcUnitDiscovery.Project project, TcUnitDiscovery.Selection sel, string progressPath, TimeSpan timeout, HilOperator hil = null)
+    string Monitor(AdsVars ads, TcUnitDiscovery.Project project, TcUnitDiscovery.Selection sel, string progressPath, TimeSpan timeout, OilOperator oil = null)
     {
         var lives = sel.Selected.Keys.Select(k => new Live { Instance = k }).ToList();
         bool sequence = project.RunMode != "parallel";
@@ -386,12 +386,12 @@ public sealed class TcUnitRun
             if (cancelled()) return "cancelled";
             // a manual step waits for a person: the run's timeout does not count meanwhile (the step has its own)
             var now = DateTime.Now;
-            if (hil?.Busy == true) end += now - tick;
+            if (oil?.Busy == true) end += now - tick;
             tick = now;
             if (DateTime.Now > end) return "timeout";
             // "Abort test run" in the dialog: the test sees the abort (AssertManual fails it, its own clean-up can run)
             // for a short moment, then the run stops - the PLC is reset by the caller
-            if (hil?.AbortRequested == true)
+            if (oil?.AbortRequested == true)
             {
                 abortAt ??= now;
                 if (now - abortAt.Value > TimeSpan.FromSeconds(2)) { foreach (var l in lives) Poll(ads, l); return "aborted"; }
@@ -503,11 +503,11 @@ public sealed class TcUnitRun
 
     /// <summary>Manual steps to their tests; a test whose manual step nobody could answer (AssertManual: "MANUAL SKIPPED:")
     /// is "manual" - not failed, not passed. Emits the changed results again.</summary>
-    void ApplyManual(HilOperator hil)
+    void ApplyManual(OilOperator oil)
     {
         foreach (var r in Results)
         {
-            var steps = hil?.For(r.Instance, r.Name) ?? new List<HilOperator.Record>();
+            var steps = oil?.For(r.Instance, r.Name) ?? new List<OilOperator.Record>();
             bool changed = steps.Count != r.Manual.Count;
             r.Manual = steps;
             var status = ManualStatus(r.Status, r.Message);
@@ -517,11 +517,11 @@ public sealed class TcUnitRun
     }
 
     /// <summary>"manual" for a failed test whose failure is a manual step that was not shown (no operator), else the status.</summary>
-    public static string ManualStatus(string status, string message) => status == "failed" && HilProtocol.IsManualSkip(message) ? "manual" : status;
+    public static string ManualStatus(string status, string message) => status == "failed" && OilProtocol.IsManualSkip(message) ? "manual" : status;
 
     /// <summary>The manual steps of a test as text (JUnit system-out, the reply of tc_test_run).</summary>
-    public static string ManualText(IEnumerable<HilOperator.Record> steps) => string.Join("\n", steps.Select(m =>
-        $"Manual {(m.Kind == HilKind.UserInput ? "input" : "check")} '{m.Title}': {m.Outcome}" +
+    public static string ManualText(IEnumerable<OilOperator.Record> steps) => string.Join("\n", steps.Select(m =>
+        $"Manual {(m.Kind == OilKind.UserInput ? "input" : "check")} '{m.Title}': {m.Outcome}" +
         (m.Answer != null ? $", answer '{m.Answer}'" : "") + (m.Values.Count > 0 ? " (" + string.Join("; ", m.Values.Select(v => v.Label + " = " + v.Value)) + ")" : "") +
         (string.IsNullOrEmpty(m.Comment) ? "" : $", comment '{m.Comment}'") + (m.User != null ? $", by {m.User} at {m.Time}" : "") +
         (m.Note != null ? $" - {m.Note}" : "") + (string.IsNullOrWhiteSpace(m.Instruction) ? "" : $"\n  Instruction: {m.Instruction}")));

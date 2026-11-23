@@ -1268,7 +1268,7 @@ results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mod
 with confirmation. Same run as `TcAgent.exe tcunit run` and the TcUnit Tests window.
 Manual test steps of the PLC library TcAgent (`ManualCheckFB`, `UserInputFB`) are shown to the person in Visual Studio;
 the reply lists each step with its answer, values, comment, person and time. A step nobody could answer makes its test
-`MANUAL` (not failed, not passed). The agent can never answer a step itself ([TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-human-in-the-loop)).
+`MANUAL` (not failed, not passed). The agent can never answer a step itself ([TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-operator-in-the-loop-oil)).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

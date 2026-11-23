@@ -4,13 +4,13 @@
 // library's heartbeat limit): every 250 ms
 //   - counts TcAgentManualQueue.Handshake.Heartbeat up while a person can answer (Visual Studio with the TcAgent extension is
 //     visible, TCAGENT_CONFIRM and TCAGENT_MANUAL are not off) - without it the FB ends at once as "skipped" (manual)
-//   - reads the active request; a new one is shown in a modal dialog in Visual Studio (bridge command hil_show) and
+//   - reads the active request; a new one is shown in a modal dialog in Visual Studio (bridge command oil_show) and
 //     ShownId is written, so the PLC starts the timeout of this step
 //   - writes the answer (button, comment, values, Windows user, time) and AnswerId last; "Abort test run" also sets
 //     AbortRun and AbortRequested - TcUnitRun then stops the run
 //   - closes the dialog when the PLC ended the request (timeout, reset, its test ended)
 // Every answered step goes into Records (last.json, report.html, JUnit) and the audit log.
-// Only this class writes the handshake; ads_write refuses it for AI agents (HilProtocol.IsProtectedSymbol).
+// Only this class writes the handshake; ads_write refuses it for AI agents (OilProtocol.IsProtectedSymbol).
 //
 // SPDX-License-Identifier: MIT
 using System.Globalization;
@@ -21,15 +21,15 @@ using TwinCAT.Ads;
 
 namespace TcAgent;
 
-public sealed class HilOperator : IDisposable
+public sealed class OilOperator : IDisposable
 {
     /// <summary>One manual step as it happened.</summary>
     public sealed class Record
     {
         public uint Id;
-        public HilKind Kind;
+        public OilKind Kind;
         public string InstancePath, Test, Title, Instruction, Image, ImageFile, Buttons, Outcome, Answer, Comment, User, Time, Note;
-        public readonly List<HilField> Fields = new();
+        public readonly List<OilField> Fields = new();
         public readonly List<(string Label, string Value)> Values = new();
         public DateTime Shown, Ended;
 
@@ -37,9 +37,9 @@ public sealed class HilOperator : IDisposable
         {
             var o = new JsonObject
             {
-                ["kind"] = Kind == HilKind.UserInput ? "input" : "check", ["id"] = Id, ["test"] = Test, ["instancePath"] = InstancePath,
+                ["kind"] = Kind == OilKind.UserInput ? "input" : "check", ["id"] = Id, ["test"] = Test, ["instancePath"] = InstancePath,
                 ["title"] = Title, ["instruction"] = Instruction, ["image"] = string.IsNullOrEmpty(Image) ? null : Image,
-                ["imageFile"] = ImageFile, ["buttons"] = Kind == HilKind.ManualCheck ? Buttons : null,
+                ["imageFile"] = ImageFile, ["buttons"] = Kind == OilKind.ManualCheck ? Buttons : null,
                 ["outcome"] = Outcome, ["answer"] = Answer, ["comment"] = string.IsNullOrEmpty(Comment) ? null : Comment,
                 ["user"] = User, ["time"] = Time, ["shown"] = Shown.ToString("s", CultureInfo.InvariantCulture),
                 ["seconds"] = Math.Round((Ended - Shown).TotalSeconds, 1), ["note"] = Note
@@ -48,9 +48,9 @@ public sealed class HilOperator : IDisposable
                 o["fields"] = new JsonArray(Fields.Select(f => (JsonNode)new JsonObject
                 {
                     ["label"] = f.Label, ["type"] = f.Type.ToString().ToLowerInvariant(), ["unit"] = string.IsNullOrEmpty(f.Unit) ? null : f.Unit,
-                    ["min"] = f.Type == HilFieldType.Number && f.Max > f.Min ? f.Min : null, ["max"] = f.Type == HilFieldType.Number && f.Max > f.Min ? f.Max : null,
-                    ["options"] = f.Type == HilFieldType.Selection ? f.Options : null,
-                    ["default"] = HilProtocol.Describe(f, new HilValue { Number = f.DefaultNumber, Text = f.DefaultText, Selection = f.DefaultSelection, Checked = f.DefaultChecked })
+                    ["min"] = f.Type == OilFieldType.Number && f.Max > f.Min ? f.Min : null, ["max"] = f.Type == OilFieldType.Number && f.Max > f.Min ? f.Max : null,
+                    ["options"] = f.Type == OilFieldType.Selection ? f.Options : null,
+                    ["default"] = OilProtocol.Describe(f, new OilValue { Number = f.DefaultNumber, Text = f.DefaultText, Selection = f.DefaultSelection, Checked = f.DefaultChecked })
                 }).ToArray());
             if (Values.Count > 0)
                 o["values"] = new JsonArray(Values.Select(v => (JsonNode)new JsonObject { ["label"] = v.Label, ["value"] = v.Value }).ToArray());
@@ -82,7 +82,7 @@ public sealed class HilOperator : IDisposable
     /// <summary>The person pressed "Abort test run".</summary>
     public volatile bool AbortRequested;
 
-    public HilOperator(string netId, int port, int idePid, string slnDir, string plcDir, Action<JsonObject> emit, Action<string, JsonObject> audit)
+    public OilOperator(string netId, int port, int idePid, string slnDir, string plcDir, Action<JsonObject> emit, Action<string, JsonObject> audit)
     {
         net = netId == "127.0.0.1.1.1" ? AmsNetId.Local : AmsNetId.Parse(netId);
         this.port = port; this.idePid = idePid; this.slnDir = slnDir; this.plcDir = plcDir;
@@ -96,24 +96,24 @@ public sealed class HilOperator : IDisposable
     public void Start()
     {
         try { c.Connect(net, port); } catch { return; }
-        foreach (var p in HilProtocol.GvlPrefixes)
+        foreach (var p in OilProtocol.GvlPrefixes)
             if (Handle(p + "InterfaceVersion") != null) { prefix = p; break; }
         if (prefix == null) return;                                   // no TcAgent library in this program: nothing to do
         LibraryFound = true;
         var iface = Read<ushort>(prefix + "InterfaceVersion");
         var version = Str(prefix + "LibraryVersion", 15);
-        if (iface == null || !HilProtocol.SupportedInterfaceVersions.Contains(iface.Value))
+        if (iface == null || !OilProtocol.SupportedInterfaceVersions.Contains(iface.Value))
         {
             Problem = $"The PLC library TcAgent {version ?? "?"} has interface version {iface?.ToString() ?? "?"}, this TcAgent {Program.ServerVersion} supports " +
-                      $"{string.Join(", ", HilProtocol.SupportedInterfaceVersions)} - manual test steps cannot be answered and end as skipped. " +
-                      $"Use the library version shipped with this TcAgent ({HilProtocol.ShippedLibraryVersion}): tc_library action=ensure_tcagent.";
+                      $"{string.Join(", ", OilProtocol.SupportedInterfaceVersions)} - manual test steps cannot be answered and end as skipped. " +
+                      $"Use the library version shipped with this TcAgent ({OilProtocol.ShippedLibraryVersion}): tc_library action=ensure_tcagent.";
             Step(Problem);
             return;
         }
         bool ready = false;
         if (idePid > 0 && BridgeClient.Available(idePid))
-            try { ready = BridgeClient.Call(idePid, "hil_ready", null, 5000)["ready"]?.GetValue<bool>() == true; } catch { }
-        Problem = HilProtocol.OperatorUnavailable(Environment.GetEnvironmentVariable("TCAGENT_CONFIRM"), Environment.GetEnvironmentVariable("TCAGENT_MANUAL"), idePid > 0, ready);
+            try { ready = BridgeClient.Call(idePid, "oil_ready", null, 5000)["ready"]?.GetValue<bool>() == true; } catch { }
+        Problem = OilProtocol.OperatorUnavailable(Environment.GetEnvironmentVariable("TCAGENT_CONFIRM"), Environment.GetEnvironmentVariable("TCAGENT_MANUAL"), idePid > 0, ready);
         OperatorAvailable = Problem == null;
         Step(OperatorAvailable
             ? $"PLC library TcAgent {version}: manual test steps are shown in Visual Studio - a person answers them."
@@ -136,13 +136,13 @@ public sealed class HilOperator : IDisposable
             {
                 if (OperatorAvailable) Write(prefix + "Handshake.Heartbeat", ++beat);
                 var id = Read<uint>(prefix + "Handshake.RequestId") ?? 0;
-                var state = (HilState)(Read<short>(prefix + "Handshake.State") ?? 0);
-                bool open = state is HilState.Pending or HilState.Shown;
+                var state = (OilState)(Read<short>(prefix + "Handshake.State") ?? 0);
+                bool open = state is OilState.Pending or OilState.Shown;
                 if (active != null)
                 {
                     if (dialog.IsCompleted) Answer(id);
-                    else if (id != activeId || !open) Ended(state == HilState.Timeout ? "timeout" : state == HilState.Aborted ? "aborted" : "ended",
-                                                           state == HilState.Timeout ? "no answer within the time limit of the step" : "the PLC ended the request (reset or its test ended)");
+                    else if (id != activeId || !open) Ended(state == OilState.Timeout ? "timeout" : state == OilState.Aborted ? "aborted" : "ended",
+                                                           state == OilState.Timeout ? "no answer within the time limit of the step" : "the PLC ended the request (reset or its test ended)");
                 }
                 else if (OperatorAvailable && open && id != 0 && id != lastHandled) Show(id);
                 Busy = active != null || open;
@@ -157,20 +157,20 @@ public sealed class HilOperator : IDisposable
         string P(string f) => prefix + "Handshake." + f;
         var r = new Record
         {
-            Id = id, Kind = (HilKind)(Read<short>(P("Kind")) ?? 1), Title = Str(P("Title"), 127), Instruction = Str(P("Instruction"), 1023),
+            Id = id, Kind = (OilKind)(Read<short>(P("Kind")) ?? 1), Title = Str(P("Title"), 127), Instruction = Str(P("Instruction"), 1023),
             Image = Str(P("Image"), 255), Buttons = Str(P("Buttons"), 255), InstancePath = Str(P("InstancePath"), 255), Test = Str(P("TestName"), 255),
             Shown = DateTime.Now
         };
         var timeoutMs = Read<uint>(P("TimeoutMs")) ?? 300_000;
-        if (r.Kind == HilKind.UserInput)
+        if (r.Kind == OilKind.UserInput)
         {
-            int n = Math.Min((int)(Read<byte>(P("FieldCount")) ?? 0), HilProtocol.MaxFields);
+            int n = Math.Min((int)(Read<byte>(P("FieldCount")) ?? 0), OilProtocol.MaxFields);
             for (int i = 1; i <= n; i++)
             {
                 string F(string f) => P($"Fields[{i}].{f}");
-                r.Fields.Add(new HilField
+                r.Fields.Add(new OilField
                 {
-                    Type = (HilFieldType)(Read<short>(F("FieldType")) ?? 0), Label = Str(F("Label"), 80), Min = Read<double>(F("Minimum")) ?? 0, Max = Read<double>(F("Maximum")) ?? 0,
+                    Type = (OilFieldType)(Read<short>(F("FieldType")) ?? 0), Label = Str(F("Label"), 80), Min = Read<double>(F("Minimum")) ?? 0, Max = Read<double>(F("Maximum")) ?? 0,
                     Unit = Str(F("Unit"), 15), Decimals = Read<byte>(F("Decimals")) ?? 0, MaxLength = Read<ushort>(F("MaxLength")) ?? 0, Options = Str(F("Options"), 255),
                     DefaultNumber = Read<double>(F("DefaultNumber")) ?? 0, DefaultText = Str(F("DefaultText"), 255), DefaultSelection = Read<short>(F("DefaultSelection")) ?? 1,
                     DefaultChecked = Read<bool>(F("DefaultChecked")) ?? false
@@ -180,21 +180,21 @@ public sealed class HilOperator : IDisposable
         r.ImageFile = ResolveImage(r.Image, plcDir, slnDir);
         var req = new JsonObject
         {
-            ["id"] = id, ["kind"] = r.Kind == HilKind.UserInput ? "input" : "check", ["title"] = r.Title, ["instruction"] = r.Instruction,
+            ["id"] = id, ["kind"] = r.Kind == OilKind.UserInput ? "input" : "check", ["title"] = r.Title, ["instruction"] = r.Instruction,
             ["image"] = r.ImageFile, ["imageMissing"] = string.IsNullOrWhiteSpace(r.Image) || r.ImageFile != null ? null : r.Image,
-            ["buttons"] = new JsonArray(HilProtocol.Buttons(r.Buttons).Select(b => (JsonNode)b).ToArray()),
+            ["buttons"] = new JsonArray(OilProtocol.Buttons(r.Buttons).Select(b => (JsonNode)b).ToArray()),
             ["timeoutMs"] = timeoutMs, ["test"] = r.Test, ["user"] = UserName(),
             ["fields"] = new JsonArray(r.Fields.Select(f => (JsonNode)new JsonObject
             {
                 ["type"] = (int)f.Type, ["label"] = f.Label, ["min"] = f.Min, ["max"] = f.Max, ["unit"] = f.Unit, ["decimals"] = f.Decimals,
-                ["maxLength"] = f.MaxLength, ["options"] = f.Options, ["default"] = HilProtocol.DefaultInput(f)
+                ["maxLength"] = f.MaxLength, ["options"] = f.Options, ["default"] = OilProtocol.DefaultInput(f)
             }).ToArray())
         };
         activeId = id; active = r;
         // the dialog is open from here: the PLC starts the time limit of the step
         Write(P("ShownId"), id);
         emit(new JsonObject { ["event"] = "manual", ["state"] = "shown", ["test"] = r.Test, ["title"] = r.Title, ["kind"] = req["kind"]?.ToString(), ["timeoutSec"] = timeoutMs / 1000 });
-        dialog = Task.Run(() => BridgeClient.Call(idePid, "hil_show", req, (int)Math.Min(int.MaxValue - 1, timeoutMs + 120_000L)));
+        dialog = Task.Run(() => BridgeClient.Call(idePid, "oil_show", req, (int)Math.Min(int.MaxValue - 1, timeoutMs + 120_000L)));
     }
 
     void Answer(uint plcId)
@@ -211,28 +211,28 @@ public sealed class HilOperator : IDisposable
         }
         string P(string f) => prefix + "Handshake." + f;
         bool abort = a["abort"]?.GetValue<bool>() == true;
-        r.Answer = abort ? HilProtocol.AbortAnswer : HilProtocol.Fit((string)a["answer"], 63);
-        r.Comment = HilProtocol.Fit((string)a["comment"], 255);
-        r.User = HilProtocol.Fit(UserName(), 63);
+        r.Answer = abort ? OilProtocol.AbortAnswer : OilProtocol.Fit((string)a["answer"], 63);
+        r.Comment = OilProtocol.Fit((string)a["comment"], 255);
+        r.User = OilProtocol.Fit(UserName(), 63);
         r.Time = DateTime.Now.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture);
-        if (!abort && r.Kind == HilKind.UserInput)
+        if (!abort && r.Kind == OilKind.UserInput)
         {
             var typed = (a["values"] as JsonArray)?.Select(v => v?.ToString()).ToList() ?? new List<string>();
             for (int i = 0; i < r.Fields.Count; i++)
             {
                 var f = r.Fields[i];
                 // checked again here: only a valid, typed value reaches the PLC
-                var why = HilProtocol.Validate(f, i < typed.Count ? typed[i] : null, out var v);
-                if (why != null) { abort = true; r.Answer = HilProtocol.AbortAnswer; r.Note = $"invalid value for '{f.Label}': {why} - treated as abort"; break; }
+                var why = OilProtocol.Validate(f, i < typed.Count ? typed[i] : null, out var v);
+                if (why != null) { abort = true; r.Answer = OilProtocol.AbortAnswer; r.Note = $"invalid value for '{f.Label}': {why} - treated as abort"; break; }
                 string V(string x) => P($"Values[{i + 1}].{x}");
                 switch (f.Type)
                 {
-                    case HilFieldType.Number: Write(V("Number"), v.Number); break;
-                    case HilFieldType.Text: WriteStr(V("Text"), HilProtocol.Fit(v.Text, 255), 255); break;
-                    case HilFieldType.Selection: Write(V("Selection"), (short)v.Selection); break;
-                    case HilFieldType.Checkbox: Write(V("Checked"), v.Checked); break;
+                    case OilFieldType.Number: Write(V("Number"), v.Number); break;
+                    case OilFieldType.Text: WriteStr(V("Text"), OilProtocol.Fit(v.Text, 255), 255); break;
+                    case OilFieldType.Selection: Write(V("Selection"), (short)v.Selection); break;
+                    case OilFieldType.Checkbox: Write(V("Checked"), v.Checked); break;
                 }
-                r.Values.Add((f.Label, HilProtocol.Describe(f, v)));
+                r.Values.Add((f.Label, OilProtocol.Describe(f, v)));
             }
         }
         WriteStr(P("Answer"), r.Answer, 63);
@@ -248,7 +248,7 @@ public sealed class HilOperator : IDisposable
     void Ended(string outcome, string note)
     {
         var r = active;
-        try { BridgeClient.Call(idePid, "hil_close", new JsonObject { ["id"] = activeId }, 5000); } catch { }
+        try { BridgeClient.Call(idePid, "oil_close", new JsonObject { ["id"] = activeId }, 5000); } catch { }
         Finish(r, outcome, note);
     }
 
@@ -274,7 +274,7 @@ public sealed class HilOperator : IDisposable
     public List<Record> For(string suiteInstance, string test)
     {
         lock (gate)
-            return Records.Where(r => string.Equals(r.Test, test, StringComparison.OrdinalIgnoreCase) && HilProtocol.InSuite(r.InstancePath, suiteInstance)).ToList();
+            return Records.Where(r => string.Equals(r.Test, test, StringComparison.OrdinalIgnoreCase) && OilProtocol.InSuite(r.InstancePath, suiteInstance)).ToList();
     }
 
     /// <summary>The image of the step: relative to the PLC project folder, then to the solution folder; only image files.</summary>

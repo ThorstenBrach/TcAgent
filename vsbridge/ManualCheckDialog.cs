@@ -1,9 +1,9 @@
 // Manual test step during a TcUnit run (PLC library TcAgent: ManualCheckFB, UserInputFB): the modal dialog in Visual
-// Studio. TcAgent.exe (src\HilOperator.cs) asks over the bridge:
-//   hil_ready   can a person answer here? (the IDE window is visible - a hidden IDE of a pipeline cannot)
-//   hil_show    shows the step and waits for the answer: title, instruction, image, the buttons of the step (check) or
+// Studio. TcAgent.exe (src\OilOperator.cs) asks over the bridge:
+//   oil_ready   can a person answer here? (the IDE window is visible - a hidden IDE of a pipeline cannot)
+//   oil_show    shows the step and waits for the answer: title, instruction, image, the buttons of the step (check) or
 //               the input fields (input, validated before OK), comment, remaining time, and always "Abort test run"
-//   hil_close   closes the dialog of a step the PLC ended (timeout, reset)
+//   oil_close   closes the dialog of a step the PLC ended (timeout, reset)
 // Only a mouse click or key press of the person answers; there is no other way into this dialog.
 // "Abort test run" is a software stop of the test run - never a replacement for the emergency stop of the machine.
 //
@@ -51,9 +51,9 @@ namespace TcAgentBridge
         {
             long id = (long)D(req, "id");
             bool input = S(req, "kind") == "input";
-            var fields = L(req, "fields").OfType<Dictionary<string, object>>().Select(f => new HilField
+            var fields = L(req, "fields").OfType<Dictionary<string, object>>().Select(f => new OilField
             {
-                Type = (HilFieldType)I(f, "type"), Label = S(f, "label") ?? "", Min = D(f, "min"), Max = D(f, "max"), Unit = S(f, "unit") ?? "",
+                Type = (OilFieldType)I(f, "type"), Label = S(f, "label") ?? "", Min = D(f, "min"), Max = D(f, "max"), Unit = S(f, "unit") ?? "",
                 Decimals = I(f, "decimals"), MaxLength = I(f, "maxLength"), Options = S(f, "options") ?? "", DefaultText = S(f, "default") ?? ""
             }).ToList();
             var defaults = L(req, "fields").OfType<Dictionary<string, object>>().Select(f => S(f, "default") ?? "").ToList();
@@ -103,7 +103,7 @@ namespace TcAgentBridge
                 bool all = true;
                 for (int i = 0; i < fields.Count; i++)
                 {
-                    var why = HilProtocol.Validate(fields[i], readers[i](), out _);
+                    var why = OilProtocol.Validate(fields[i], readers[i](), out _);
                     errors[i].Text = why ?? "";
                     all &= why == null;
                 }
@@ -119,7 +119,7 @@ namespace TcAgentBridge
                 {
                     var f = fields[i];
                     grid.RowDefinitions.Add(new RowDefinition());
-                    var label = Words(f.Label + (f.Type == HilFieldType.Number && f.Max > f.Min
+                    var label = Words(f.Label + (f.Type == OilFieldType.Number && f.Max > f.Min
                         ? $" ({f.Min.ToString(CultureInfo.InvariantCulture)} … {f.Max.ToString(CultureInfo.InvariantCulture)}{(string.IsNullOrEmpty(f.Unit) ? "" : " " + f.Unit)})" : "") + ":");
                     label.Margin = new Thickness(0, 4, 12, 4); label.VerticalAlignment = VerticalAlignment.Center;
                     Grid.SetRow(label, i); grid.Children.Add(label);
@@ -127,7 +127,7 @@ namespace TcAgentBridge
                     var def = i < defaults.Count ? defaults[i] : "";
                     switch (f.Type)
                     {
-                        case HilFieldType.Selection:
+                        case OilFieldType.Selection:
                         {
                             var cb = new ComboBox { Margin = new Thickness(0, 3, 0, 3) };
                             foreach (var o in f.OptionList) cb.Items.Add(o);
@@ -137,7 +137,7 @@ namespace TcAgentBridge
                             control = cb;
                             break;
                         }
-                        case HilFieldType.Checkbox:
+                        case OilFieldType.Checkbox:
                         {
                             var ch = new CheckBox { IsChecked = def == "true", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 6, 0, 6) };
                             ch.Click += (s, e) => Recheck();
@@ -148,7 +148,7 @@ namespace TcAgentBridge
                         default:
                         {
                             var tb = new TextBox { Text = def, Margin = new Thickness(0, 3, 0, 3), Padding = new Thickness(3, 2, 3, 2) };
-                            if (f.Type == HilFieldType.Text) tb.MaxLength = f.MaxLength > 0 ? Math.Min(f.MaxLength, 255) : 255;
+                            if (f.Type == OilFieldType.Text) tb.MaxLength = f.MaxLength > 0 ? Math.Min(f.MaxLength, 255) : 255;
                             tb.TextChanged += (s, e) => Recheck();
                             readers.Add(() => tb.Text);
                             control = tb;
@@ -157,7 +157,7 @@ namespace TcAgentBridge
                     }
                     Grid.SetRow(control, i); Grid.SetColumn(control, 1); grid.Children.Add(control);
                     var err = new TextBlock { Foreground = Red, Margin = new Thickness(10, 4, 0, 4), VerticalAlignment = VerticalAlignment.Center, FontSize = 12 };
-                    if (f.Type == HilFieldType.Number && !string.IsNullOrEmpty(f.Unit)) err.ToolTip = f.Unit;
+                    if (f.Type == OilFieldType.Number && !string.IsNullOrEmpty(f.Unit)) err.ToolTip = f.Unit;
                     errors.Add(err);
                     Grid.SetRow(err, i); Grid.SetColumn(err, 2); grid.Children.Add(err);
                 }
@@ -191,14 +191,14 @@ namespace TcAgentBridge
                 done = true;
                 result["answered"] = true;
                 result["abort"] = isAbort;
-                result["answer"] = isAbort ? HilProtocol.AbortAnswer : text;
+                result["answer"] = isAbort ? OilProtocol.AbortAnswer : text;
                 result["comment"] = comment.Text ?? "";
                 result["values"] = new ArrayList(readers.Select(r => (object)r()).ToList());
                 result.Remove("reason");
                 win.Close();
             }
             abort.Click += (s, e) => Answer(null, true);
-            var labels = input ? new List<string> { "OK" } : HilProtocol.Buttons(string.Join("|", L(req, "buttons").Select(b => Convert.ToString(b, CultureInfo.InvariantCulture))));
+            var labels = input ? new List<string> { "OK" } : OilProtocol.Buttons(string.Join("|", L(req, "buttons").Select(b => Convert.ToString(b, CultureInfo.InvariantCulture))));
             foreach (var l in labels)
             {
                 var b = new Button { Content = l, MinWidth = 96, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(10, 4, 10, 4) };

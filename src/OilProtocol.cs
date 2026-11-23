@@ -1,5 +1,5 @@
-// Manual test steps ("human in the loop", PLC library TcAgent: ManualCheckFB, UserInputFB) - the parts both sides share:
-// TcAgent (HilOperator.cs reads the request over ADS and writes the answer), the dialog in Visual Studio
+// Manual test steps (Operator in the Loop, OIL - a person at the machine answers; not Hardware in the Loop; PLC library TcAgent: ManualCheckFB, UserInputFB) - the parts both sides share:
+// TcAgent (OilOperator.cs reads the request over ADS and writes the answer), the dialog in Visual Studio
 // (vsbridge\ManualCheckDialog.cs) and the unit tests. Plain C# without System.Text.Json: also compiled into the VS
 // extension (.NET Framework).
 //
@@ -22,29 +22,29 @@ using System.Linq;
 namespace TcAgent
 {
     /// <summary>ManualStateEnum of the library.</summary>
-    public enum HilState { Idle = 0, Pending = 1, Shown = 2, Answered = 3, Timeout = 4, Aborted = 5, Skipped = 6 }
+    public enum OilState { Idle = 0, Pending = 1, Shown = 2, Answered = 3, Timeout = 4, Aborted = 5, Skipped = 6 }
 
     /// <summary>ManualKindEnum of the library.</summary>
-    public enum HilKind { None = 0, ManualCheck = 1, UserInput = 2 }
+    public enum OilKind { None = 0, ManualCheck = 1, UserInput = 2 }
 
     /// <summary>UserInputTypeEnum of the library.</summary>
-    public enum HilFieldType { None = 0, Number = 1, Text = 2, Selection = 3, Checkbox = 4 }
+    public enum OilFieldType { None = 0, Number = 1, Text = 2, Selection = 3, Checkbox = 4 }
 
     /// <summary>One input field of UserInputFB (UserInputField).</summary>
-    public sealed class HilField
+    public sealed class OilField
     {
-        public HilFieldType Type;
+        public OilFieldType Type;
         public string Label = "", Unit = "", Options = "", DefaultText = "";
         public double Min, Max, DefaultNumber;
         public int Decimals, MaxLength, DefaultSelection;
         public bool DefaultChecked;
 
         /// <summary>The entries of a selection list ('A|B|C').</summary>
-        public List<string> OptionList => HilProtocol.Split(Options);
+        public List<string> OptionList => OilProtocol.Split(Options);
     }
 
     /// <summary>A value entered by the person (UserInputValue).</summary>
-    public sealed class HilValue
+    public sealed class OilValue
     {
         public double Number;
         public string Text = "";
@@ -52,7 +52,7 @@ namespace TcAgent
         public bool Checked;
     }
 
-    public static class HilProtocol
+    public static class OilProtocol
     {
         /// <summary>Interface versions of the handshake this TcAgent understands (TcAgentManualQueue.InterfaceVersion of the library).</summary>
         public static readonly int[] SupportedInterfaceVersions = { 1 };
@@ -102,13 +102,13 @@ namespace TcAgent
 
         /// <summary>Checks the text the person typed into a field. Returns null when it is valid (value = the typed value),
         /// otherwise the reason shown next to the field.</summary>
-        public static string Validate(HilField f, string input, out HilValue value)
+        public static string Validate(OilField f, string input, out OilValue value)
         {
-            value = new HilValue();
+            value = new OilValue();
             input = input ?? "";
             switch (f.Type)
             {
-                case HilFieldType.Number:
+                case OilFieldType.Number:
                 {
                     var s = input.Trim().Replace(',', '.');
                     if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || double.IsNaN(d) || double.IsInfinity(d))
@@ -125,7 +125,7 @@ namespace TcAgent
                     value.Number = d;
                     return null;
                 }
-                case HilFieldType.Text:
+                case OilFieldType.Text:
                 {
                     int max = f.MaxLength > 0 ? Math.Min(f.MaxLength, 255) : 255;
                     if (input.Length > max) return $"at most {max} characters";
@@ -133,7 +133,7 @@ namespace TcAgent
                     value.Text = input;
                     return null;
                 }
-                case HilFieldType.Selection:
+                case OilFieldType.Selection:
                 {
                     var opts = f.OptionList;
                     if (!int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) || i < 1 || i > opts.Count)
@@ -141,7 +141,7 @@ namespace TcAgent
                     value.Selection = i;
                     return null;
                 }
-                case HilFieldType.Checkbox:
+                case OilFieldType.Checkbox:
                     value.Checked = input.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || input.Trim() == "1";
                     return null;
                 default:
@@ -150,27 +150,27 @@ namespace TcAgent
         }
 
         /// <summary>The default value of a field as the dialog shows it first (the same text form Validate reads).</summary>
-        public static string DefaultInput(HilField f)
+        public static string DefaultInput(OilField f)
         {
             switch (f.Type)
             {
-                case HilFieldType.Number: return f.DefaultNumber.ToString("F" + Math.Max(0, Math.Min(f.Decimals, 9)), CultureInfo.InvariantCulture);
-                case HilFieldType.Text: return f.DefaultText ?? "";
-                case HilFieldType.Selection: return (f.DefaultSelection >= 1 && f.DefaultSelection <= f.OptionList.Count ? f.DefaultSelection : 1).ToString(CultureInfo.InvariantCulture);
-                case HilFieldType.Checkbox: return f.DefaultChecked ? "true" : "false";
+                case OilFieldType.Number: return f.DefaultNumber.ToString("F" + Math.Max(0, Math.Min(f.Decimals, 9)), CultureInfo.InvariantCulture);
+                case OilFieldType.Text: return f.DefaultText ?? "";
+                case OilFieldType.Selection: return (f.DefaultSelection >= 1 && f.DefaultSelection <= f.OptionList.Count ? f.DefaultSelection : 1).ToString(CultureInfo.InvariantCulture);
+                case OilFieldType.Checkbox: return f.DefaultChecked ? "true" : "false";
                 default: return "";
             }
         }
 
         /// <summary>A value as text for the report: number with unit, the selected entry, yes/no.</summary>
-        public static string Describe(HilField f, HilValue v)
+        public static string Describe(OilField f, OilValue v)
         {
             switch (f.Type)
             {
-                case HilFieldType.Number: return v.Number.ToString("F" + Math.Max(0, Math.Min(f.Decimals, 9)), CultureInfo.InvariantCulture) + (string.IsNullOrEmpty(f.Unit) ? "" : " " + f.Unit);
-                case HilFieldType.Text: return v.Text ?? "";
-                case HilFieldType.Selection: var o = f.OptionList; return v.Selection >= 1 && v.Selection <= o.Count ? o[v.Selection - 1] : "#" + v.Selection;
-                case HilFieldType.Checkbox: return v.Checked ? "yes" : "no";
+                case OilFieldType.Number: return v.Number.ToString("F" + Math.Max(0, Math.Min(f.Decimals, 9)), CultureInfo.InvariantCulture) + (string.IsNullOrEmpty(f.Unit) ? "" : " " + f.Unit);
+                case OilFieldType.Text: return v.Text ?? "";
+                case OilFieldType.Selection: var o = f.OptionList; return v.Selection >= 1 && v.Selection <= o.Count ? o[v.Selection - 1] : "#" + v.Selection;
+                case OilFieldType.Checkbox: return v.Checked ? "yes" : "no";
                 default: return "";
             }
         }
@@ -186,7 +186,7 @@ namespace TcAgent
 
         /// <summary>Why nobody can answer a manual step in this run, or null when a person can. confirmEnv/manualEnv are the
         /// values of TCAGENT_CONFIRM / TCAGENT_MANUAL; ideKnown = the run belongs to a Visual Studio (window, chat, --attach);
-        /// dialogReady = the VS extension answered hil_ready (running, IDE visible).</summary>
+        /// dialogReady = the VS extension answered oil_ready (running, IDE visible).</summary>
         public static string OperatorUnavailable(string confirmEnv, string manualEnv, bool ideKnown, bool dialogReady)
         {
             bool Off(string v) => (v ?? "").Trim().ToLowerInvariant() is "off" or "0" or "false" or "no" or "skip";

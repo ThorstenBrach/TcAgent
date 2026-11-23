@@ -84,7 +84,7 @@ Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
      `1.` lines, `Expected:` with `-` lines, `Link: <url>` - the window and the test report show them.
    - `TcUnit.RUN_IN_SEQUENCE()` gives progress and results per test; do not switch an existing project from
      `TcUnit.RUN()` without asking (it changes how the suites run).
-   - **Manual steps (PLC library TcAgent) only when a person is really needed:** to judge something on real hardware
+   - **Manual steps - Operator in the Loop (OIL, a person at the machine; not Hardware in the Loop/HIL) - only when a person is really needed:** to judge something on real hardware
      that the code cannot measure (part placed, gripper closed, no collision), or to enter a value only a person knows
      (a teach position). Never as a replacement for an automatic assert - whatever the PLC can check, it checks itself,
      and a test with a manual step does not run unattended. Keep such tests in their own suite.

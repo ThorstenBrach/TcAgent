@@ -410,7 +410,11 @@ results\tcunit.xml`.
 
 TcAgent reads TcUnit's internal tables (`GVL_TcUnit`, `<suite>.Tests[i]`); tested with TcUnit 1.3.2.
 
-## 11. Manual test steps (human in the loop)
+## 11. Manual test steps (Operator in the Loop, OIL)
+
+**Operator in the Loop (OIL)** means a person at the machine takes part in a test run: judges what happened or enters a
+value. It is not **Hardware in the Loop (HIL)** – `TcAgent.exe hil`, TcUnit on a remote test PLC with real I/O – and it
+can be part of both a HIL and a SIL run, as long as somebody is there to answer.
 
 Some tests cannot be judged by the code: the software moves real hardware and **a person has to say whether it was
 right** (position reached, gripper closed, part placed), or has to **enter a value** (a teach position). The PLC library

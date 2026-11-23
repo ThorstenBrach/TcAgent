@@ -1173,7 +1173,7 @@ ADS; stop such a run where it was started). Use, configuration and how to write 
 
 ### Manual test steps (PLC library TcAgent)
 
-When a person has to judge what a test did (gripper closed, part placed) or enter a value (a teach position), the test
+**Operator in the Loop (OIL)** – not to be confused with Hardware in the Loop (HIL, `TcAgent.exe hil`): when a person has to judge what a test did (gripper closed, part placed) or enter a value (a teach position), the test
 uses the PLC library **TcAgent** that comes with TcAgent:
 
 - `TcAgent.ManualCheckFB` – title, instruction, optional image and buttons such as `'OK|Not OK|Repeat'`;
@@ -1191,7 +1191,7 @@ tool can, and `ads_write` refuses the handshake. When nobody can answer (pipelin
 
 Get the library into a project: *"Make the TcAgent PLC library ready for the test project"* (`tc_library
 action=ensure_tcagent`, asks first) or `TcAgent.exe tcunit ensure --tcagent-lib --solution <sln> [--reference] [--yes]`.
-Details and an example with a demo gripper: [TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-human-in-the-loop).
+Details and an example with a demo gripper: [TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-operator-in-the-loop-oil).
 ---
 
 ## Program documentation

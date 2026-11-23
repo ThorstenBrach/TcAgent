@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
-- **Manual test steps in TcUnit tests (human in the loop).** When a person has to judge what a test did (gripper closed,
+- **Manual test steps in TcUnit tests (Operator in the Loop, OIL - not Hardware in the Loop).** When a person has to judge what a test did (gripper closed,
   part placed) or enter a value (a teach position), the test uses the new PLC library **TcAgent**:
   `TcAgent.ManualCheckFB` (title, instruction, optional image, buttons such as `OK|Not OK|Repeat`, evaluated with
   `TcAgent.AssertManual`) and `TcAgent.UserInputFB` (up to 8 fields: number with range, unit and decimals, text, selection

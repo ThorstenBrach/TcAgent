@@ -539,7 +539,7 @@ public sealed partial class ToolRegistry
             a => Ads(a, (sym) =>
             {
                 // the answer of a manual test step (PLC library TcAgent) comes from a person in the dialog, never from an agent
-                if (HilProtocol.IsProtectedSymbol(sym.InstancePath, TypeChain(sym)))
+                if (OilProtocol.IsProtectedSymbol(sym.InstancePath, TypeChain(sym)))
                     throw new UnauthorizedAccessException($"NOT written: {sym.InstancePath} belongs to the manual test steps of the PLC library TcAgent - " +
                                                           "only a person answers them, in the dialog TcAgent shows during the test run. Ask the user to answer it there.");
                 var current = sym.ReadValue();

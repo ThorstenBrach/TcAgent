@@ -136,7 +136,7 @@ public static class RuntimeBackupAds
             // the manual test steps of the PLC library TcAgent are answered by a person only - never written back
             var chain = new List<string>();
             for (ISymbol x = s; x != null; x = x.Parent) chain.Add(x.TypeName);
-            if (HilProtocol.IsProtectedSymbol(path, chain)) { r.ReadOnly.Add(path + " (manual test step, answered by a person only)"); continue; }
+            if (OilProtocol.IsProtectedSymbol(path, chain)) { r.ReadOnly.Add(path + " (manual test step, answered by a person only)"); continue; }
             try
             {
                 var current = vs.ReadValue();

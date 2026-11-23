@@ -159,7 +159,7 @@ public static partial class Cli
         if (o.TcAgentLib && !o.Yes)
         {
             // the library repository of this PC is changed for good: only after a yes
-            var what = $"Install the PLC library TcAgent {HilProtocol.ShippedLibraryVersion} into the TwinCAT library repository of this PC (if missing or older)" +
+            var what = $"Install the PLC library TcAgent {OilProtocol.ShippedLibraryVersion} into the TwinCAT library repository of this PC (if missing or older)" +
                        (o.Reference ? " and add the reference to the PLC project" : "") + "?";
             if (Console.IsInputRedirected) { Say("NOT installed: " + what + " - confirm with --yes."); return Usage; }
             Console.Write(what + " [y/N] ");

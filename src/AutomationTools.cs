@@ -80,7 +80,7 @@ public sealed partial class ToolRegistry
                 // the PLC library TcAgent goes into the library repository of this PC only when the user agrees (not silently)
                 if ((Str(a, "action") ?? "").Equals("ensure_tcagent", StringComparison.OrdinalIgnoreCase) && Confirm.Configured != Confirm.Level.Off)
                 {
-                    var what = $"Make the PLC library TcAgent {HilProtocol.ShippedLibraryVersion} (manual test steps) ready: install it into the TwinCAT library repository " +
+                    var what = $"Make the PLC library TcAgent {OilProtocol.ShippedLibraryVersion} (manual test steps) ready: install it into the TwinCAT library repository " +
                                "of this PC if it is missing or older" + (Bool(a, "reference", false) ? ", and add the reference TcAgent to the PLC project" : "") + ".";
                     var ok = Confirm.Ask("tc_library", what, tc.AttachedPid);
                     if (ok == null) return "NOT installed: nobody could be asked. Ask the user in your reply; in a pipeline use TcAgent.exe tcagentlib ensure --yes.";

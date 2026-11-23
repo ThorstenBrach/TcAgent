@@ -90,7 +90,7 @@ public class TcUnitInstallTests
         if (dir == null) return;                                           // not built yet (needs TwinCAT): nothing to compare
         var b = TcUnitInstall.Bundled(Path.Combine(dir, "plc", "library", "TcAgent"));
         Assert.NotNull(b);
-        Assert.Equal(TcUnitInstall.ParseVersion(HilProtocol.ShippedLibraryVersion), b.Value.Version);
+        Assert.Equal(TcUnitInstall.ParseVersion(OilProtocol.ShippedLibraryVersion), b.Value.Version);
     }
 
     [Fact]
