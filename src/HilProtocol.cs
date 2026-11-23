@@ -1,0 +1,230 @@
+// Manual test steps ("human in the loop", PLC library TcAgent: FB_ManualCheck, FB_UserInput) - the parts both sides share:
+// TcAgent (HilOperator.cs reads the request over ADS and writes the answer), the dialog in Visual Studio
+// (vsbridge\ManualCheckDialog.cs) and the unit tests. Plain C# without System.Text.Json: also compiled into the VS
+// extension (.NET Framework).
+//
+// Handshake (GVL_TcAgentLib.stHil in the PLC, interface version 1):
+//   PLC writes      nRequestId (new for every request), eState, eKind, sTitle, sInstruction, sImage, sButtons, nTimeoutMs,
+//                   sInstancePath, sTestName, nFields, aFields[1..8]
+//   TcAgent writes  nHeartbeat (counted up while a person can answer), nShownId (the dialog shows this request),
+//                   sAnswer, sComment, sUser, sTime, aValues[1..8], bAbortRun - and nAnswerId LAST (the PLC takes the answer
+//                   when nAnswerId = nRequestId)
+// Only one request is active at a time; the library queues the others. The timeout runs in the PLC, from the moment
+// nShownId names the request. Without heartbeat the FB ends at once as "skipped" (manual) - never as passed, never hangs.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace TcAgent
+{
+    /// <summary>E_HilState of the library.</summary>
+    public enum HilState { Idle = 0, Pending = 1, Shown = 2, Answered = 3, Timeout = 4, Aborted = 5, Skipped = 6 }
+
+    /// <summary>E_HilKind of the library.</summary>
+    public enum HilKind { None = 0, ManualCheck = 1, UserInput = 2 }
+
+    /// <summary>E_UserInputType of the library.</summary>
+    public enum HilFieldType { None = 0, Number = 1, Text = 2, Selection = 3, Checkbox = 4 }
+
+    /// <summary>One input field of FB_UserInput (ST_UserInputField).</summary>
+    public sealed class HilField
+    {
+        public HilFieldType Type;
+        public string Label = "", Unit = "", Options = "", DefaultText = "";
+        public double Min, Max, DefaultNumber;
+        public int Decimals, MaxLength, DefaultSelection;
+        public bool DefaultChecked;
+
+        /// <summary>The entries of a selection list ('A|B|C').</summary>
+        public List<string> OptionList => HilProtocol.Split(Options);
+    }
+
+    /// <summary>A value entered by the person (ST_UserInputValue).</summary>
+    public sealed class HilValue
+    {
+        public double Number;
+        public string Text = "";
+        public int Selection;
+        public bool Checked;
+    }
+
+    public static class HilProtocol
+    {
+        /// <summary>Interface versions of the handshake this TcAgent understands (nLibInterfaceVersion of the library).</summary>
+        public static readonly int[] SupportedInterfaceVersions = { 1 };
+
+        /// <summary>Version of the PLC library shipped with this TcAgent.</summary>
+        public const string ShippedLibraryVersion = "0.1.0";
+
+        public const int MaxFields = 8;
+
+        /// <summary>The GVL of the library; over ADS without the namespace (like GVL_TcUnit), the qualified name as fallback.</summary>
+        public static readonly string[] GvlPrefixes = { "GVL_TcAgentLib.", "TcAgent.GVL_TcAgentLib." };
+
+        /// <summary>The answer TcAgent writes when the person pressed "Abort test run" (with bAbortRun).</summary>
+        public const string AbortAnswer = "Abort test run";
+
+        /// <summary>The start of the assertion message of a manual step that nobody could answer (AssertManual /
+        /// AssertUserInput): TcAgent reports such a test as "manual" (JUnit skipped), not as failed.</summary>
+        public const string SkippedMarker = "MANUAL SKIPPED:";
+
+        public const string DefaultButtons = "OK|Not OK";
+
+        /// <summary>'A|B| C ' -> [A, B, C]: trimmed, empty parts dropped, each once (case-insensitive), at most 8.</summary>
+        public static List<string> Split(string list)
+        {
+            var r = new List<string>();
+            foreach (var p in (list ?? "").Split('|'))
+            {
+                var t = p.Trim();
+                if (t.Length == 0 || r.Any(x => string.Equals(x, t, StringComparison.OrdinalIgnoreCase))) continue;
+                r.Add(t);
+                if (r.Count == 8) break;
+            }
+            return r;
+        }
+
+        /// <summary>The buttons of a manual check; "Abort test run" is not one of them (the dialog always shows it apart).</summary>
+        public static List<string> Buttons(string list)
+        {
+            var b = Split(list).Where(x => !string.Equals(x, AbortAnswer, StringComparison.OrdinalIgnoreCase)).ToList();
+            return b.Count > 0 ? b : Split(DefaultButtons);
+        }
+
+        /// <summary>true when a failure message is the one of a manual step that was not shown (no operator).</summary>
+        public static bool IsManualSkip(string message) =>
+            message != null && message.IndexOf(SkippedMarker, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>Checks the text the person typed into a field. Returns null when it is valid (value = the typed value),
+        /// otherwise the reason shown next to the field.</summary>
+        public static string Validate(HilField f, string input, out HilValue value)
+        {
+            value = new HilValue();
+            input = input ?? "";
+            switch (f.Type)
+            {
+                case HilFieldType.Number:
+                {
+                    var s = input.Trim().Replace(',', '.');
+                    if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) || double.IsNaN(d) || double.IsInfinity(d))
+                        return "a number is needed";
+                    if (f.Decimals >= 0)
+                    {
+                        int dot = s.IndexOf('.');
+                        int decimals = dot < 0 ? 0 : s.Length - dot - 1;
+                        if (s.IndexOfAny(new[] { 'e', 'E' }) < 0 && decimals > f.Decimals)
+                            return f.Decimals == 0 ? "no decimals allowed" : $"at most {f.Decimals} decimal(s)";
+                    }
+                    if (f.Max > f.Min && (d < f.Min || d > f.Max))
+                        return $"between {Num(f.Min)} and {Num(f.Max)}{(string.IsNullOrEmpty(f.Unit) ? "" : " " + f.Unit)}";
+                    value.Number = d;
+                    return null;
+                }
+                case HilFieldType.Text:
+                {
+                    int max = f.MaxLength > 0 ? Math.Min(f.MaxLength, 255) : 255;
+                    if (input.Length > max) return $"at most {max} characters";
+                    if (input.Any(c => c > 255)) return "only Latin-1 characters (the PLC string)";
+                    value.Text = input;
+                    return null;
+                }
+                case HilFieldType.Selection:
+                {
+                    var opts = f.OptionList;
+                    if (!int.TryParse(input, NumberStyles.Integer, CultureInfo.InvariantCulture, out var i) || i < 1 || i > opts.Count)
+                        return "choose an entry";
+                    value.Selection = i;
+                    return null;
+                }
+                case HilFieldType.Checkbox:
+                    value.Checked = input.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || input.Trim() == "1";
+                    return null;
+                default:
+                    return "unknown field type";
+            }
+        }
+
+        /// <summary>The default value of a field as the dialog shows it first (the same text form Validate reads).</summary>
+        public static string DefaultInput(HilField f)
+        {
+            switch (f.Type)
+            {
+                case HilFieldType.Number: return f.DefaultNumber.ToString("F" + Math.Max(0, Math.Min(f.Decimals, 9)), CultureInfo.InvariantCulture);
+                case HilFieldType.Text: return f.DefaultText ?? "";
+                case HilFieldType.Selection: return (f.DefaultSelection >= 1 && f.DefaultSelection <= f.OptionList.Count ? f.DefaultSelection : 1).ToString(CultureInfo.InvariantCulture);
+                case HilFieldType.Checkbox: return f.DefaultChecked ? "true" : "false";
+                default: return "";
+            }
+        }
+
+        /// <summary>A value as text for the report: number with unit, the selected entry, yes/no.</summary>
+        public static string Describe(HilField f, HilValue v)
+        {
+            switch (f.Type)
+            {
+                case HilFieldType.Number: return v.Number.ToString("F" + Math.Max(0, Math.Min(f.Decimals, 9)), CultureInfo.InvariantCulture) + (string.IsNullOrEmpty(f.Unit) ? "" : " " + f.Unit);
+                case HilFieldType.Text: return v.Text ?? "";
+                case HilFieldType.Selection: var o = f.OptionList; return v.Selection >= 1 && v.Selection <= o.Count ? o[v.Selection - 1] : "#" + v.Selection;
+                case HilFieldType.Checkbox: return v.Checked ? "yes" : "no";
+                default: return "";
+            }
+        }
+
+        /// <summary>The PLC strings of the answer are Latin-1 with a fixed length: longer text is cut, other characters become '?'.</summary>
+        public static string Fit(string s, int max)
+        {
+            s = s ?? "";
+            var chars = s.Select(c => c > 255 ? '?' : c).ToArray();
+            var t = new string(chars);
+            return t.Length > max ? t.Substring(0, max) : t;
+        }
+
+        /// <summary>Why nobody can answer a manual step in this run, or null when a person can. confirmEnv/manualEnv are the
+        /// values of TCAGENT_CONFIRM / TCAGENT_MANUAL; ideKnown = the run belongs to a Visual Studio (window, chat, --attach);
+        /// dialogReady = the VS extension answered hil_ready (running, IDE visible).</summary>
+        public static string OperatorUnavailable(string confirmEnv, string manualEnv, bool ideKnown, bool dialogReady)
+        {
+            bool Off(string v) => (v ?? "").Trim().ToLowerInvariant() is "off" or "0" or "false" or "no" or "skip";
+            if (Off(manualEnv)) return "TCAGENT_MANUAL=off";
+            if (Off(confirmEnv)) return "TCAGENT_CONFIRM=off (unattended run)";
+            if (!ideKnown) return "no Visual Studio is connected (command line or pipeline)";
+            if (!dialogReady) return "the TcAgent extension in Visual Studio cannot show the dialog (IDE hidden, extension not running or older than this TcAgent)";
+            return null;
+        }
+
+        /// <summary>true when the instance path of the library FB (reflection 'instance-path', e.g.
+        /// "MyPlc.PRG_TEST.fbSuite.fbCheck.fbClient") lies in the TcUnit suite instance (e.g. "PRG_TEST.fbSuite").</summary>
+        public static bool InSuite(string instancePath, string suiteInstance)
+        {
+            if (string.IsNullOrEmpty(instancePath) || string.IsNullOrEmpty(suiteInstance)) return false;
+            var p = "." + instancePath.Trim() + ".";
+            return p.IndexOf("." + suiteInstance.Trim() + ".", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static string Num(double d) => d.ToString("0.########", CultureInfo.InvariantCulture);
+
+        /// <summary>Symbols an AI agent must not write over ads_write (or a runtime restore): the handshake and the state of
+        /// the library's FBs - only a person answers a manual step. path = the symbol, types = the type names of the symbol
+        /// and of every symbol above it (e.g. TcAgent.FB_ManualCheck of an instance the path lies in).</summary>
+        public static bool IsProtectedSymbol(string path, IEnumerable<string> types = null)
+        {
+            var p = (path ?? "").Trim();
+            foreach (var g in GvlPrefixes)
+                if (p.StartsWith(g, StringComparison.OrdinalIgnoreCase) || p.Equals(g.TrimEnd('.'), StringComparison.OrdinalIgnoreCase)) return true;
+            if (p.IndexOf(".GVL_TcAgentLib.", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            foreach (var t in types ?? Enumerable.Empty<string>())
+            {
+                var n = (t ?? "").Trim();
+                int dot = n.LastIndexOf('.');
+                var bare = dot >= 0 ? n.Substring(dot + 1) : n;
+                if (bare.Equals("FB_ManualCheck", StringComparison.OrdinalIgnoreCase) || bare.Equals("FB_UserInput", StringComparison.OrdinalIgnoreCase) ||
+                    bare.Equals("FB_HilClient", StringComparison.OrdinalIgnoreCase) || bare.Equals("ST_HilHandshake", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+    }
+}

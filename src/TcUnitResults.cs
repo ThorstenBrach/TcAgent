@@ -28,6 +28,8 @@ public sealed class TcUnitResults
     public sealed class Case
     {
         public string Suite, Name, Status = "SUCCESS", Failure;
+        /// <summary>Text for &lt;system-out&gt; of the test case (e.g. the manual steps of the test), or null.</summary>
+        public string Output;
         public int Asserts;
         public double? Duration;
         public bool Failed => Failure != null || Status.StartsWith("FAIL", StringComparison.OrdinalIgnoreCase);

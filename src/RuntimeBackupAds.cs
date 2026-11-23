@@ -133,6 +133,10 @@ public static class RuntimeBackupAds
             var type = node?["type"]?.ToString();
             if (type != null && !type.Equals(s.TypeName, StringComparison.OrdinalIgnoreCase)) { r.TypeChanged.Add($"{path}: {type} -> {s.TypeName}"); continue; }
             if (s.IsReadOnly) { r.ReadOnly.Add(path); continue; }
+            // the manual test steps of the PLC library TcAgent are answered by a person only - never written back
+            var chain = new List<string>();
+            for (ISymbol x = s; x != null; x = x.Parent) chain.Add(x.TypeName);
+            if (HilProtocol.IsProtectedSymbol(path, chain)) { r.ReadOnly.Add(path + " (manual test step, answered by a person only)"); continue; }
             try
             {
                 var current = vs.ReadValue();

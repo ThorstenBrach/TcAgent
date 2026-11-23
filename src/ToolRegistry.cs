@@ -538,6 +538,10 @@ public sealed partial class ToolRegistry
                    P("netId", "string", "AmsNetId (empty = local)"), P("port", "integer", "ADS port (default 851)")),
             a => Ads(a, (sym) =>
             {
+                // the answer of a manual test step (PLC library TcAgent) comes from a person in the dialog, never from an agent
+                if (HilProtocol.IsProtectedSymbol(sym.InstancePath, TypeChain(sym)))
+                    throw new UnauthorizedAccessException($"NOT written: {sym.InstancePath} belongs to the manual test steps of the PLC library TcAgent - " +
+                                                          "only a person answers them, in the dialog TcAgent shows during the test run. Ask the user to answer it there.");
                 var current = sym.ReadValue();
                 var text = Str(a, "value");
                 object v = current is bool ? (object)(text.Trim().ToUpperInvariant() is "TRUE" or "1")
@@ -668,9 +672,14 @@ public sealed partial class ToolRegistry
         var res = new StringBuilder(run.Summary).AppendLine();
         foreach (var g in run.Results.Where(r => r.Selected || r.Status != "skipped").GroupBy(r => r.Instance))
         {
-            res.AppendLine($"  {g.Key}: {g.Count(r => r.Status == "passed")} passed, {g.Count(r => r.Status == "failed")} failed");
-            foreach (var r in g.Where(r => r.Status != "passed"))
+            res.AppendLine($"  {g.Key}: {g.Count(r => r.Status == "passed")} passed, {g.Count(r => r.Status == "failed")} failed" +
+                           (g.Any(r => r.Status == "manual") ? $", {g.Count(r => r.Status == "manual")} manual (no operator)" : ""));
+            foreach (var r in g.Where(r => r.Status != "passed" || r.Manual.Count > 0))
+            {
                 res.AppendLine($"    {r.Status.ToUpperInvariant()} {r.Name}{(r.Message != null ? ": " + r.Message.Replace("\n", " | ") : "")}");
+                // what the person answered (read only for the agent - it can never answer a manual step itself)
+                foreach (var line in TcUnitRun.ManualText(r.Manual).Split('\n', StringSplitOptions.RemoveEmptyEntries)) res.AppendLine("      " + line);
+            }
         }
         var skippedOff = run.Results.Count(r => !r.Selected && r.Status == "skipped");
         if (skippedOff > 0) res.AppendLine($"  {skippedOff} test(s) switched off for this run");
@@ -1806,6 +1815,14 @@ public sealed partial class ToolRegistry
         if (!loader.Symbols.TryGetInstance(Str(a, "symbol"), out var s) || s is not IValueSymbol vs)
             throw new Exception("Symbol not found: " + Str(a, "symbol"));
         return f(vs);
+    }
+
+    /// <summary>Type names of a symbol and every symbol above it (an FB instance the path lies in).</summary>
+    static List<string> TypeChain(ISymbol s)
+    {
+        var l = new List<string>();
+        for (ISymbol x = s; x != null; x = x.Parent) l.Add(x.TypeName);
+        return l;
     }
 
     static string Format(object v) => v switch

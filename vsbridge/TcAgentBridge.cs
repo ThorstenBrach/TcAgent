@@ -194,6 +194,20 @@ namespace TcAgentBridge
                 }), System.Windows.Threading.DispatcherPriority.Background);
                 r = new Dictionary<string, object> { ["queued"] = true };
             }
+            // manual test step of a TcUnit run (PLC library TcAgent, ManualCheckDialog.cs): modal dialog, waits for the person
+            else if (cmd == "hil_ready") r = new Dictionary<string, object> { ["ready"] = (bool)ui.Invoke(new Func<bool>(ManualStep.Ready)) };
+            else if (cmd == "hil_show")
+            {
+                var answer = (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ManualStep.Show(req)));
+                Log("Manual test step '" + Str(req, "title") + "': " + (answer.TryGetValue("answer", out var an) ? an : answer.TryGetValue("reason", out var rs) ? rs : "?"));
+                r = answer;
+            }
+            else if (cmd == "hil_close")
+            {
+                var id = long.TryParse(Str(req, "id"), out var hid) ? hid : 0;
+                ui.BeginInvoke(new Action(() => ManualStep.Close(id)));
+                r = new Dictionary<string, object> { ["closing"] = true };
+            }
             // the IDE cannot stop a running query: a client that gave up must not queue the next one behind it on the UI thread
             else if (cmd == "xref" && Interlocked.CompareExchange(ref xrefBusy, 1, 0) != 0)
                 throw new Exception("an earlier cross reference query is still running in the IDE");
