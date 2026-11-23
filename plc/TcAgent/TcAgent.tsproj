@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<TcSmProject xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.beckhoff.com/schemas/2012/07/TcSmProject" TcSmVersion="1.0" TcVersion="3.1.4024.78">
+	<Project ProjectGUID="{049A701C-159F-E1F0-E044-D535B6E20AEA}" ShowHideConfigurations="#x3c7">
+		<Plc>
+			<Project GUID="{BAC1DA7E-A7E8-487A-B44D-648E1A97A716}" Name="TcAgent" PrjFilePath="TcAgent\TcAgent.plcproj" TmcFilePath="TcAgent\TcAgent.tmc" ReloadTmc="true" AmsPort="851" FileArchiveSettings="#x000e" SymbolicMapping="true">
+				<Instance Id="#x08502000" TcSmClass="TComPlcObjDef" KeepUnrestoredLinks="2" TmcPath="Tests\Tests.tmc" TmcHash="{24F9436B-8C22-13E7-7F63-AC3F06D0C082}">
+					<Name>TcAgent Instance</Name>
+					<CLSID ClassFactory="TcPlc30">{08500001-0000-0000-F000-000000000064}</CLSID>
+					<Contexts>
+						<Context>
+							<Id>0</Id>
+							<Name>PlcTask</Name>
+							<ManualConfig>
+								<OTCID>#x02010030</OTCID>
+							</ManualConfig>
+							<Priority>20</Priority>
+							<CycleTime>10000000</CycleTime>
+						</Context>
+					</Contexts>
+					<TaskPouOids>
+						<TaskPouOid Prio="20" OTCID="#x08502001"/>
+					</TaskPouOids>
+				</Instance>
+			</Project>
+		</Plc>
+	</Project>
+</TcSmProject>

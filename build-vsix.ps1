@@ -44,6 +44,9 @@ Remove-Item "$stage\tcagent\knowledge\.git" -Force -ErrorAction SilentlyContinue
 # shipped PLC libraries (TcUnit with its MIT license) next to TcAgent.exe - tc_library action=ensure_tcunit / tcunit ensure
 if (-not (Test-Path "$stage\tcagent\thirdparty")) { Copy-Item "$here\thirdparty" "$stage\tcagent\thirdparty" -Recurse }
 if (-not (Test-Path "$stage\tcagent\thirdparty\TcUnit\LICENSE")) { throw "thirdparty\TcUnit\LICENSE missing - TcUnit may only be shipped with its license" }
+# the PLC library TcAgent (manual test steps) - tc_library action=ensure_tcagent / tcunit ensure --tcagent-lib
+if (-not (Test-Path "$stage\tcagent\plc\library")) { New-Item -ItemType Directory -Force "$stage\tcagent\plc" | Out-Null; Copy-Item "$here\plc\library" "$stage\tcagent\plc\library" -Recurse }
+if (-not (Get-ChildItem "$stage\tcagent\plc\library\TcAgent" -Recurse -Filter TcAgent.library -ErrorAction SilentlyContinue)) { throw "plc\library\TcAgent\<version>\TcAgent.library missing - save the PLC project plc\TcAgent as library first" }
 
 # 3) Visual Studio extension + VSIX, built with the Visual Studio SDK build tools (Visual Studio's MSBuild)
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

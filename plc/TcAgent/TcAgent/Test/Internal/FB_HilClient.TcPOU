@@ -1,0 +1,225 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <POU Name="FB_HilClient" Id="{990efc06-925d-4f5d-b2a6-7ce296512c23}" SpecialFunc="None">
+    <Declaration><![CDATA[/// Queue and handshake of one manual step (internal): waits for the operator heartbeat and for the request slot, puts
+/// the request into GVL_TcAgentLib.stHil, then waits for the answer, the time limit or the end of the operator.
+{attribute 'reflection'}
+FUNCTION_BLOCK INTERNAL FB_HilClient
+VAR_INPUT
+	eKind : E_HilKind;
+	sTitle : STRING(127);
+	sInstruction : STRING(1023);
+	sImage : STRING(255);
+	sButtons : STRING(255);
+	tTimeout : TIME;
+	nFields : USINT;
+END_VAR
+VAR_IN_OUT
+	aFields : ARRAY[1..GVL_TcAgentLib.nMaxFields] OF ST_UserInputField;
+END_VAR
+VAR_OUTPUT
+	bDone : BOOL;
+	bShown : BOOL;
+	eResult : E_ManualResult;
+	sAnswer : STRING(63);
+	sComment : STRING(255);
+	sUser : STRING(63);
+	sTime : STRING(31);
+	aValues : ARRAY[1..GVL_TcAgentLib.nMaxFields] OF ST_UserInputValue;
+	sMessage : STRING(255);
+END_VAR
+VAR
+	{attribute 'instance-path'}
+	{attribute 'noinit'}
+	sPath : STRING(255);
+	nStep : INT;
+	nInstance : UDINT;
+	nRequest : UDINT;
+	nHeartbeatSeen : UDINT;
+	bOperatorSeen : BOOL;
+	nOwnerAliveSeen : UDINT;
+	tLimit : TIME;
+	fbHeartbeat : TON;
+	fbTimeout : TON;
+	fbOwner : TON;
+	i : USINT;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF nInstance = 0 THEN
+	GVL_TcAgentLib.stHil.nNextInstance := GVL_TcAgentLib.stHil.nNextInstance + 1;
+	nInstance := GVL_TcAgentLib.stHil.nNextInstance;
+END_IF
+
+IF nStep = 0 THEN
+	// start: the heartbeat counts from now on
+	bDone := FALSE;
+	bShown := FALSE;
+	eResult := E_ManualResult.None;
+	sMessage := '';
+	tLimit := SEL(tTimeout > T#0S, T#5M, tTimeout);
+	nHeartbeatSeen := GVL_TcAgentLib.stHil.nHeartbeat;
+	bOperatorSeen := FALSE;
+	fbHeartbeat(IN := FALSE);
+	fbTimeout(IN := FALSE);
+	fbOwner(IN := FALSE);
+	nStep := 10;
+END_IF
+
+// the operator heartbeat: TcAgent counts it up while a person can answer
+IF nStep = 10 OR nStep = 20 THEN
+	IF GVL_TcAgentLib.stHil.nHeartbeat <> nHeartbeatSeen THEN
+		nHeartbeatSeen := GVL_TcAgentLib.stHil.nHeartbeat;
+		bOperatorSeen := TRUE;
+		fbHeartbeat(IN := FALSE);
+	END_IF
+	fbHeartbeat(IN := TRUE, PT := SEL(bOperatorSeen, T#1500MS, T#5S));
+END_IF
+
+CASE nStep OF
+10: // wait for an operator and for the request slot (one request at a time)
+	IF fbHeartbeat.Q THEN
+		Finish(eResult := E_ManualResult.Skipped,
+		       sMessage := CONCAT(GVL_TcAgentLib.sSkippedMarker, CONCAT('no operator (pipeline, unattended run or no TcAgent dialog) - ', sTitle)));
+	ELSIF bOperatorSeen THEN
+		// a holder that is not called any more (its test ended) frees the slot after 2 s
+		IF GVL_TcAgentLib.stHil.nOwner <> 0 AND GVL_TcAgentLib.stHil.nOwner <> nInstance THEN
+			IF GVL_TcAgentLib.stHil.nOwnerAlive <> nOwnerAliveSeen THEN
+				nOwnerAliveSeen := GVL_TcAgentLib.stHil.nOwnerAlive;
+				fbOwner(IN := FALSE);
+			END_IF
+			fbOwner(IN := TRUE, PT := T#2S);
+			IF fbOwner.Q THEN
+				GVL_TcAgentLib.stHil.eState := E_HilState.Aborted;
+				GVL_TcAgentLib.stHil.nOwner := 0;
+				fbOwner(IN := FALSE);
+			END_IF
+		END_IF
+		IF GVL_TcAgentLib.stHil.nOwner = 0 THEN
+			GVL_TcAgentLib.stHil.nOwner := nInstance;
+			GVL_TcAgentLib.stHil.nOwnerAlive := 0;
+			GVL_TcAgentLib.stHil.eKind := eKind;
+			GVL_TcAgentLib.stHil.sTitle := sTitle;
+			GVL_TcAgentLib.stHil.sInstruction := sInstruction;
+			GVL_TcAgentLib.stHil.sImage := sImage;
+			GVL_TcAgentLib.stHil.sButtons := sButtons;
+			GVL_TcAgentLib.stHil.nTimeoutMs := TIME_TO_UDINT(tLimit);
+			GVL_TcAgentLib.stHil.sInstancePath := sPath;
+			GVL_TcAgentLib.stHil.sTestName := TcUnit.GVL_TcUnit.CurrentTestNameBeingCalled;
+			GVL_TcAgentLib.stHil.nFields := MIN(nFields, GVL_TcAgentLib.nMaxFields);
+			FOR i := 1 TO GVL_TcAgentLib.nMaxFields DO
+				GVL_TcAgentLib.stHil.aFields[i] := aFields[i];
+			END_FOR
+			GVL_TcAgentLib.stHil.nRequestId := GVL_TcAgentLib.stHil.nRequestId + 1;
+			nRequest := GVL_TcAgentLib.stHil.nRequestId;
+			// last: from now on TcAgent shows the request
+			GVL_TcAgentLib.stHil.eState := E_HilState.Pending;
+			nStep := 20;
+		END_IF
+	END_IF
+
+20: // the request is pending or shown
+	GVL_TcAgentLib.stHil.nOwnerAlive := GVL_TcAgentLib.stHil.nOwnerAlive + 1;
+	IF GVL_TcAgentLib.stHil.nRequestId <> nRequest OR GVL_TcAgentLib.stHil.nOwner <> nInstance THEN
+		// the slot was taken over: this FB was not called for more than 2 s
+		Finish(eResult := E_ManualResult.Aborted, sMessage := CONCAT('Manual step withdrawn - it was not called for more than 2 s: ', sTitle));
+	ELSIF GVL_TcAgentLib.stHil.nAnswerId = nRequest THEN
+		sAnswer := GVL_TcAgentLib.stHil.sAnswer;
+		sComment := GVL_TcAgentLib.stHil.sComment;
+		sUser := GVL_TcAgentLib.stHil.sUser;
+		sTime := GVL_TcAgentLib.stHil.sTime;
+		FOR i := 1 TO GVL_TcAgentLib.nMaxFields DO
+			aValues[i] := GVL_TcAgentLib.stHil.aValues[i];
+		END_FOR
+		IF GVL_TcAgentLib.stHil.bAbortRun THEN
+			GVL_TcAgentLib.stHil.eState := E_HilState.Aborted;
+			Release();
+			Finish(eResult := E_ManualResult.Aborted, sMessage := CONCAT('Abort test run pressed by the operator: ', sTitle));
+		ELSE
+			GVL_TcAgentLib.stHil.eState := E_HilState.Answered;
+			Release();
+			Finish(eResult := E_ManualResult.Answered, sMessage := '');
+		END_IF
+	ELSE
+		IF NOT bShown AND GVL_TcAgentLib.stHil.nShownId = nRequest THEN
+			bShown := TRUE;
+			GVL_TcAgentLib.stHil.eState := E_HilState.Shown;
+		END_IF
+		// the time limit counts only while the dialog is shown
+		fbTimeout(IN := bShown, PT := tLimit);
+		IF fbTimeout.Q THEN
+			GVL_TcAgentLib.stHil.eState := E_HilState.Timeout;
+			Release();
+			Finish(eResult := E_ManualResult.Timeout, sMessage := CONCAT(CONCAT('No answer within ', TIME_TO_STRING(tLimit)), CONCAT(': ', sTitle)));
+		ELSIF fbHeartbeat.Q THEN
+			IF bShown THEN
+				GVL_TcAgentLib.stHil.eState := E_HilState.Aborted;
+				Release();
+				Finish(eResult := E_ManualResult.Aborted, sMessage := CONCAT('The connection to the operator (TcAgent) was lost: ', sTitle));
+			ELSE
+				GVL_TcAgentLib.stHil.eState := E_HilState.Skipped;
+				Release();
+				Finish(eResult := E_ManualResult.Skipped,
+				       sMessage := CONCAT(GVL_TcAgentLib.sSkippedMarker, CONCAT('the operator went away before the step was shown - ', sTitle)));
+			END_IF
+		END_IF
+	END_IF
+END_CASE]]></ST>
+    </Implementation>
+    <Method Name="Finish" Id="{d207abc0-39af-4f26-8160-a8ac1765a34b}">
+      <Declaration><![CDATA[METHOD PRIVATE Finish
+VAR_INPUT
+	eResult : E_ManualResult;
+	sMessage : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[THIS^.eResult := eResult;
+THIS^.sMessage := sMessage;
+bDone := TRUE;
+nStep := 100;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Release" Id="{d5d15e46-24cd-4e9e-88c9-69df86486188}">
+      <Declaration><![CDATA[METHOD PRIVATE Release]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF GVL_TcAgentLib.stHil.nOwner = nInstance THEN
+	GVL_TcAgentLib.stHil.nOwner := 0;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Reset" Id="{d53bff3b-5364-48df-897f-7d0fae4a3f71}">
+      <Declaration><![CDATA[/// Ends a pending request (the slot is freed) and starts again with the next call
+METHOD Reset]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF nStep = 20 AND GVL_TcAgentLib.stHil.nOwner = nInstance AND GVL_TcAgentLib.stHil.nRequestId = nRequest THEN
+	GVL_TcAgentLib.stHil.eState := E_HilState.Aborted;
+	Release();
+END_IF
+nStep := 0;
+bDone := FALSE;
+bShown := FALSE;
+eResult := E_ManualResult.None;
+sAnswer := '';
+sComment := '';
+sUser := '';
+sTime := '';
+sMessage := '';]]></ST>
+      </Implementation>
+    </Method>
+    <LineIds Name="FB_HilClient">
+      <LineId Id="51" Count="117" />
+      <LineId Id="8" Count="0" />
+    </LineIds>
+    <LineIds Name="FB_HilClient.Finish">
+      <LineId Id="7" Count="2" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="FB_HilClient.Release">
+      <LineId Id="3" Count="1" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="FB_HilClient.Reset">
+      <LineId Id="4" Count="11" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+  </POU>
+</TcPlcObject>

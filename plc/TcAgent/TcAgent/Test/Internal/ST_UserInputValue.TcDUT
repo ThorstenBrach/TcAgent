@@ -1,0 +1,14 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="ST_UserInputValue" Id="{b5dcd259-4d6a-4b74-b7d8-878834941456}">
+    <Declaration><![CDATA[/// One value entered by the person (handshake, internal)
+TYPE ST_UserInputValue :
+STRUCT
+	fValue : LREAL;
+	sText : STRING(255);
+	nSelection : INT;
+	bChecked : BOOL;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

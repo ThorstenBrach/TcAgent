@@ -1,0 +1,17 @@
+# PLC library TcAgent: only the source (solution, PLC project, objects) and the built .library go into the repository.
+# Everything TwinCAT and Visual Studio create or keep locally stays out.
+TcAgent/Packages/
+TcAgent/_Boot/
+TcAgent/_Config/
+TcAgent/Standard PLC Template/
+**/_CompileInfo/
+**/_Libraries/
+*.bak
+*.~u
+*.tclrs
+*.tmc
+*.tmcRefac
+LineIDs.dbg*
+*.compileinfo
+*.orig
+TcAgent/TcAgent/ITF_TestRefactor.TcIO

@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <FileVersion>1.0.0.0</FileVersion>
+    <SchemaVersion>2.0</SchemaVersion>
+    <ProjectGuid>{bac1da7e-a7e8-487a-b44d-648e1a97a716}</ProjectGuid>
+    <SubObjectsSortedByName>true</SubObjectsSortedByName>
+    <Name>TcAgent</Name>
+    <ProgramVersion>3.1.4026.19</ProgramVersion>
+    <Application>{b1d87edc-9e4b-43e8-9d01-2f8945549d79}</Application>
+    <TypeSystem>{00c153ff-88eb-4426-98bc-5bde898adde9}</TypeSystem>
+    <Implicit_Task_Info>{ee67c079-f3a7-4830-abe4-c995b68e06af}</Implicit_Task_Info>
+    <Implicit_KindOfTask>{0bdfc9f7-4da9-4431-b08d-7eb342d90b9b}</Implicit_KindOfTask>
+    <Implicit_Jitter_Distribution>{9f2e4a98-087f-41d3-b3c9-707e5b6c5c6c}</Implicit_Jitter_Distribution>
+    <LibraryReferences>{5b38ab0d-b148-46b0-91ed-d8f5b0421866}</LibraryReferences>
+    <Company>TcAgent</Company>
+    <Released>false</Released>
+    <Title>TcAgent</Title>
+    <ProjectVersion>0.1.0.0</ProjectVersion>
+    <DefaultNamespace>TcAgent</DefaultNamespace>
+    <Placeholder>TcAgent</Placeholder>
+    <Author>TcAgent</Author>
+    <Description>PLC library of TcAgent: manual test steps for TcUnit (FB_ManualCheck, FB_UserInput)</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <LibraryReference Include="Tc2_Standard,newest,Beckhoff Automation GmbH">
+      <Namespace>Tc2_Standard</Namespace>
+    </LibraryReference>
+    <LibraryReference Include="TcUnit,newest,www.tcunit.org">
+      <Namespace>TcUnit</Namespace>
+    </LibraryReference>
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="GVLs" />
+    <Folder Include="Test" />
+    <Folder Include="Test\Internal" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="GVLs\GVL_TcAgentLib.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\AssertManual.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\AssertUserInput.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\E_ManualResult.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\E_UserInputType.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\FB_ManualCheck.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\FB_UserInput.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\Internal\E_HilKind.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\Internal\E_HilState.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\Internal\FB_HilClient.TcPOU">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\Internal\ST_HilHandshake.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\Internal\ST_UserInputValue.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\ST_UserInputField.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="Test\ST_UserInputResult.TcDUT">
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+  <ProjectExtensions>
+    <PlcProjectOptions>
+      <XmlArchive>
+        <Data>
+          <o xml:space="preserve" t="OptionKey">
+      <v n="Name">"&lt;ProjectRoot&gt;"</v>
+      <d n="SubKeys" t="Hashtable" ckt="String" cvt="OptionKey">
+        <v>{192FAD59-8248-4824-A8DE-9177C94C195A}</v>
+        <o>
+          <v n="Name">"{192FAD59-8248-4824-A8DE-9177C94C195A}"</v>
+          <d n="SubKeys" t="Hashtable" />
+          <d n="Values" t="Hashtable" />
+        </o>
+        <v>{246001F4-279D-43AC-B241-948EB31120E1}</v>
+        <o>
+          <v n="Name">"{246001F4-279D-43AC-B241-948EB31120E1}"</v>
+          <d n="SubKeys" t="Hashtable" />
+          <d n="Values" t="Hashtable" />
+        </o>
+        <v>{29BD8D0C-3586-4548-BB48-497B9A01693F}</v>
+        <o>
+          <v n="Name">"{29BD8D0C-3586-4548-BB48-497B9A01693F}"</v>
+          <d n="SubKeys" t="Hashtable" ckt="String" cvt="OptionKey">
+            <v>NamingConventions</v>
+            <o>
+              <v n="Name">"NamingConventions"</v>
+              <d n="SubKeys" t="Hashtable" />
+              <d n="Values" t="Hashtable" />
+            </o>
+            <v>Rules</v>
+            <o>
+              <v n="Name">"Rules"</v>
+              <d n="SubKeys" t="Hashtable" />
+              <d n="Values" t="Hashtable" />
+            </o>
+          </d>
+          <d n="Values" t="Hashtable" />
+        </o>
+        <v>{40450F57-0AA3-4216-96F3-5444ECB29763}</v>
+        <o>
+          <v n="Name">"{40450F57-0AA3-4216-96F3-5444ECB29763}"</v>
+          <d n="SubKeys" t="Hashtable" />
+          <d n="Values" t="Hashtable" />
+        </o>
+        <v>{8A0FB252-96EB-4DCC-A5B4-B4804D05E2D6}</v>
+        <o>
+          <v n="Name">"{8A0FB252-96EB-4DCC-A5B4-B4804D05E2D6}"</v>
+          <d n="SubKeys" t="Hashtable" />
+          <d n="Values" t="Hashtable" ckt="String" cvt="Boolean">
+            <v>WriteLineIDs</v>
+            <v>True</v>
+          </d>
+        </o>
+        <v>{8F99A816-E488-41E4-9FA3-846536012284}</v>
+        <o>
+          <v n="Name">"{8F99A816-E488-41E4-9FA3-846536012284}"</v>
+          <d n="SubKeys" t="Hashtable" />
+          <d n="Values" t="Hashtable" />
+        </o>
+      </d>
+      <d n="Values" t="Hashtable" />
+    </o>
+        </Data>
+        <TypeList>
+          <Type n="Boolean">System.Boolean</Type>
+          <Type n="Hashtable">System.Collections.Hashtable</Type>
+          <Type n="OptionKey">{54dd0eac-a6d8-46f2-8c27-2f43c7e49861}</Type>
+          <Type n="String">System.String</Type>
+        </TypeList>
+      </XmlArchive>
+    </PlcProjectOptions>
+  </ProjectExtensions>
+</Project>

@@ -1,0 +1,28 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <POU Name="AssertUserInput" Id="{96c45658-6ccd-468a-95c9-618eeec94002}" SpecialFunc="None">
+    <Declaration><![CDATA[/// Evaluates an input step in a TcUnit test. TRUE when Result holds values to use (the person confirmed, or the
+/// defaults were allowed without operator). Fails the test on timeout and abort; when nobody could answer it fails
+/// with "MANUAL SKIPPED: ...", which TcAgent reports as manual (JUnit skipped). Call TEST_FINISHED() once bDone.
+FUNCTION AssertUserInput : BOOL
+VAR_IN_OUT
+	fbInput : FB_UserInput;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF NOT fbInput.bDone THEN
+	RETURN;
+END_IF
+AssertUserInput := fbInput.eResult = E_ManualResult.Answered OR fbInput.eResult = E_ManualResult.DefaultsUsed;
+IF NOT fbInput.MarkAsserted() THEN
+	RETURN;     // asserted in an earlier cycle
+END_IF
+IF NOT AssertUserInput THEN
+	TcUnit.GVL_TcUnit.CurrentTestSuiteBeingCalled^.AssertTrue(Condition := FALSE, Message := fbInput.sMessage);
+END_IF]]></ST>
+    </Implementation>
+    <LineIds Name="AssertUserInput">
+      <LineId Id="22" Count="8" />
+      <LineId Id="6" Count="0" />
+    </LineIds>
+  </POU>
+</TcPlcObject>

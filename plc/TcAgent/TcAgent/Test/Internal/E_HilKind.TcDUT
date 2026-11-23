@@ -1,0 +1,15 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="E_HilKind" Id="{400585f9-83a3-41de-b150-5a53cb2b4d2b}">
+    <Declaration><![CDATA[/// Kind of a manual step in the handshake (internal)
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_HilKind :
+(
+	None := 0,
+	ManualCheck := 1,
+	UserInput := 2
+) INT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

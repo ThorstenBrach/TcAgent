@@ -1,0 +1,24 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="E_ManualResult" Id="{20bed592-d706-46e8-9e6b-ce19c1908bce}">
+    <Declaration><![CDATA[/// Outcome of a manual step (FB_ManualCheck, FB_UserInput)
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_ManualResult :
+(
+	/// no outcome yet
+	None := 0,
+	/// a person answered (sAnswer / Result)
+	Answered := 1,
+	/// nobody answered within tTimeout while the dialog was shown
+	Timeout := 2,
+	/// "Abort test run" was pressed, or the connection to the operator was lost while the dialog was shown
+	Aborted := 3,
+	/// nobody can answer (pipeline, unattended run, TCAGENT_MANUAL=off): the step was not shown
+	Skipped := 4,
+	/// FB_UserInput without operator and bUseDefaultsWithoutOperator: Result holds the default values
+	DefaultsUsed := 5
+) INT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

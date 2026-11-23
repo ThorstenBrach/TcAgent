@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="E_HilState" Id="{3fb6b1ba-d324-4a7f-9624-1ee2681b0965}">
+    <Declaration><![CDATA[/// State of the active manual step in the handshake (internal)
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_HilState :
+(
+	Idle := 0,
+	Pending := 1,
+	Shown := 2,
+	Answered := 3,
+	Timeout := 4,
+	Aborted := 5,
+	Skipped := 6
+) INT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

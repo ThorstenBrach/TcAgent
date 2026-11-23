@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="E_UserInputType" Id="{40f52df5-e78c-4f06-921a-48997e2fa403}">
+    <Declaration><![CDATA[/// Type of an input field of FB_UserInput
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE E_UserInputType :
+(
+	None := 0,
+	/// number with range, unit and decimals -> Result.fValue[i]
+	Number := 1,
+	/// text with a maximum length -> Result.sText[i]
+	Text := 2,
+	/// one entry of a list ('A|B|C') -> Result.nSelection[i] (1 = first entry)
+	Selection := 3,
+	/// yes/no -> Result.bChecked[i]
+	Checkbox := 4
+) INT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

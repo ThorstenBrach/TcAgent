@@ -1,0 +1,27 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <GVL Name="GVL_TcAgentLib" Id="{df2f2eb8-9817-4456-829c-7c89781280e0}">
+    <Declaration><![CDATA[/// Version and shared data of the PLC library TcAgent.
+/// sLibVersion and nLibInterfaceVersion are read by TcAgent over ADS; stHil is the handshake of the manual test steps
+/// (FB_ManualCheck, FB_UserInput) - written by the library and by TcAgent only, never by application code.
+{attribute 'qualified_only'}
+VAR_GLOBAL CONSTANT
+	/// Version of the library (SemVer); the same as in the project information
+	sVersion : STRING(15) := '0.1.0';
+	/// Version of the interface between this library and TcAgent; TcAgent checks it before it answers a manual step
+	nInterfaceVersion : UINT := 1;
+	/// Most input fields of one FB_UserInput dialog
+	nMaxFields : USINT := 8;
+	/// Start of the assertion message of a manual step nobody could answer; TcAgent reports such a test as "manual"
+	sSkippedMarker : STRING(31) := 'MANUAL SKIPPED: ';
+END_VAR
+VAR_GLOBAL
+	/// The library version, readable over ADS (constants are not)
+	sLibVersion : STRING(15) := '0.1.0';
+	/// The interface version, readable over ADS
+	nLibInterfaceVersion : UINT := 1;
+	/// Handshake with TcAgent for manual test steps (internal)
+	stHil : ST_HilHandshake;
+END_VAR]]></Declaration>
+  </GVL>
+</TcPlcObject>

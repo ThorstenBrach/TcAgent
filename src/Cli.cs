@@ -37,7 +37,7 @@ public static partial class Cli
     {
         public string Command, Solution, Attach, Junit, Target, ProgId, Out, Sarif, Settings, ScopePath, FailOn;
         public int Seconds = 10;
-        public bool Install, Risks, CheckLock;
+        public bool Install, Risks, CheckLock, TcAgentLib, Yes, Reference;
         public readonly List<string> Plc = new();
         public readonly List<string> Allow = new();
         public bool KeepRunning;
@@ -752,6 +752,9 @@ public static partial class Cli
                 case "--sarif": o.Sarif = Val(); break;
                 case "--settings": o.Settings = Val(); break;
                 case "--install": o.Install = true; break;
+                case "--tcagent-lib": o.TcAgentLib = true; break;
+                case "--yes": o.Yes = true; break;
+                case "--reference": o.Reference = true; break;
                 case "--risks": o.Risks = true; break;
                 case "--check": o.CheckLock = true; break;
                 case "--fail-on": o.FailOn = Val().ToLowerInvariant(); break;
@@ -1024,6 +1027,12 @@ public static partial class Cli
       Installs the TcUnit shipped with TcAgent (thirdparty\TcUnit, MIT license) into the TwinCAT library repository,
       but only if TcUnit is missing there or older; a newer installed TcUnit stays. Reports whether the PLC project
       references TcUnit (nothing is saved - add it with tc_library action=ensure_tcunit or in the project). Starts the IDE.
+
+  TcAgent.exe tcunit ensure --tcagent-lib --solution <sln>|--attach [pid] [--plc <name>] [--yes] [--reference]
+      The PLC library TcAgent (manual test steps: FB_ManualCheck, FB_UserInput) shipped with TcAgent
+      (plc\library\TcAgent\<version>): installs it into the TwinCAT library repository if it is missing or older. Asks
+      first; --yes for pipelines. --reference also adds the reference TcAgent to the PLC project (with --attach the
+      project stays changed in the IDE - save it there). Starts the IDE.
 
   TcAgent.exe tcunit report --solution <sln>|--attach [pid] [--junit <file>] [--out <file.html>] [--builtin] [--approve <id>]
       HTML report of the last tcunit run (or of the JUnit file given): the command of ""report"" in .tcagent\tcunit.json
