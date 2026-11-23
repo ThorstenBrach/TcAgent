@@ -71,6 +71,11 @@ public static class SettingsSchema
             "runtime: before runtime actions (activate, PLC start/stop, ADS write) · all: also before project changes · off: never (pipelines, unattended agents only)",
             "runtime: vor Laufzeit-Aktionen (aktivieren, PLC starten/stoppen, ADS schreiben) · all: auch vor Projektänderungen · off: nie (nur Pipelines, unbeaufsichtigte Agenten)")
         { ValueLabels = new[] { ("runtime actions", "Laufzeit-Aktionen"), ("every change", "jeder Änderung"), ("never", "nie") } },
+        new("TCAGENT_MANUAL", "gates", "choice", "1", OnOff,
+            "Manual test steps", "Manuelle Testschritte",
+            "Manual steps of TcUnit tests (PLC library TcAgent: FB_ManualCheck, FB_UserInput) are shown in Visual Studio for a person to answer. Off: they end at once as 'manual' (JUnit skipped), e.g. for a PC without an operator. Also off with TCAGENT_CONFIRM=off.",
+            "Manuelle Schritte von TcUnit-Tests (PLC-Bibliothek TcAgent: FB_ManualCheck, FB_UserInput) erscheinen in Visual Studio, ein Mensch beantwortet sie. Aus: sie enden sofort als „manual“ (JUnit skipped), z. B. auf einem PC ohne Bediener. Auch aus mit TCAGENT_CONFIRM=off.")
+        { ValueLabels = OnOffLabels },
         new("TCAGENT_ACTIVATE_GATE", "gates", "onoff", "1", OnOff,
             "Activate only after a clean build", "Aktivieren nur nach fehlerfreiem Build",
             "Before activating, TcAgent builds; with errors it refuses to activate.",

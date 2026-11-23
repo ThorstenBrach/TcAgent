@@ -908,19 +908,19 @@ PLC code as plain-text ST files and back (format: [PLAINTEXT.md](PLAINTEXT.md)).
 
 ### `tc_library`
 
-Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with `library`: sets it), freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none).
+Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with `library`: sets it), freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), ensure_tcagent (the PLC library TcAgent for manual test steps, FB_ManualCheck/FB_UserInput: asks the user, then installs the shipped version if it is missing or older; adds the reference only with reference=true).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `action` | string | yes | list, add, add_placeholder, remove, resolve, freeze, repositories, add_repository, remove_repository, install, uninstall, scan, ensure_tcunit |
+| `action` | string | yes | list, add, add_placeholder, remove, resolve, freeze, repositories, add_repository, remove_repository, install, uninstall, scan, ensure_tcunit, ensure_tcagent |
 | `plcProjectPath` | string |  | PLC project (empty = the only one) |
 | `name` | string |  | Library or placeholder name, e.g. Tc2_Standard; also 'Tc2_Math, * (Beckhoff Automation GmbH)' |
 | `version` | string |  | Version, '*' = newest (default) |
 | `company` | string |  | Distributor, e.g. Beckhoff Automation GmbH |
 | `library` | string |  | resolve / add_placeholder: library name the placeholder points to |
 | `repository` | string |  | Repository name (install/uninstall/add_repository/remove_repository) |
-| `path` | string |  | install: .library/.compiled-library file; add_repository: root folder; ensure_tcunit: other TcUnit.library than the shipped one |
-| `reference` | boolean |  | ensure_tcunit: add the TcUnit reference if missing (default true) |
+| `path` | string |  | install: .library/.compiled-library file; add_repository: root folder; ensure_tcunit / ensure_tcagent: another .library than the shipped one |
+| `reference` | boolean |  | ensure_tcunit: add the TcUnit reference if missing (default true); ensure_tcagent: add the TcAgent reference (default false) |
 | `index` | integer |  | add_repository: position (default 0) |
 | `overwrite` | boolean |  | install: overwrite an installed version (default false) |
 | `filter` | string |  | scan: only libraries containing this text |
@@ -1266,6 +1266,9 @@ from the code with their `///` description, file and line and the enable bools (
 reset of the PLC via ADS, enable bools `bRunSuite` / `bRun_<TestMethod>` (TRUE = selected, FALSE = the rest), start,
 results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mode. Runtime action: allowed targets only,
 with confirmation. Same run as `TcAgent.exe tcunit run` and the TcUnit Tests window.
+Manual test steps of the PLC library TcAgent (`FB_ManualCheck`, `FB_UserInput`) are shown to the person in Visual Studio;
+the reply lists each step with its answer, values, comment, person and time. A step nobody could answer makes its test
+`MANUAL` (not failed, not passed). The agent can never answer a step itself ([TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-human-in-the-loop)).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1353,7 +1356,8 @@ Reads a variable at runtime via ADS (e.g. MAIN.nCounter).
 
 ### `ads_write`
 
-Writes a variable at runtime via ADS.
+Writes a variable at runtime via ADS. Refused for the handshake of the PLC library TcAgent (`GVL_TcAgentLib`) and every
+symbol inside an `FB_ManualCheck` / `FB_UserInput`: only a person answers a manual test step.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

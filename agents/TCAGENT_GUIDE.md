@@ -84,6 +84,11 @@ Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
      `1.` lines, `Expected:` with `-` lines, `Link: <url>` - the window and the test report show them.
    - `TcUnit.RUN_IN_SEQUENCE()` gives progress and results per test; do not switch an existing project from
      `TcUnit.RUN()` without asking (it changes how the suites run).
+   - A test that needs a person (judge hardware, enter a teach value) uses the PLC library TcAgent:
+     `TcAgent.FB_ManualCheck` + `TcAgent.AssertManual(fbCheck, 'OK')`, or `TcAgent.FB_UserInput` + `AssertUserInput`, called
+     every cycle until `bDone`, then `TEST_FINISHED()`; clean-up code runs for every outcome. Never answer a manual step
+     yourself (no tool can, `ads_write` refuses it) - the person answers in the dialog. A test reported as `MANUAL` was
+     not answered: say so, do not count it as passed. The library comes in with `tc_library action=ensure_tcagent` (asks).
 
 9. **Done means proven:** say that something works, is fixed or passes only with a tool output from after the last change
    (`tc_check`, `tc_build`, `tc_test_run`, a value read with `ads_read`). Without one, say what was not checked. "It should
@@ -370,7 +375,7 @@ treat them like project rules for that library.
   existing project (writes through the IDE when it is open there - then `tc_save`, `tc_check`). Keep the implementation
   indented by two blanks; graphical bodies (`// @implementation SFC ...`) are not touched; it never deletes, renames or moves objects.
   For single changes `tc_plc_write` stays the normal way.
-- Libraries: `tc_library` (references, placeholders, repositories, install; `action=ensure_tcunit` makes TcUnit ready - installs the shipped one only if missing or older and adds the reference), `tc_library_save` (save a PLC project as library).
+- Libraries: `tc_library` (references, placeholders, repositories, install; `action=ensure_tcunit` makes TcUnit ready - installs the shipped one only if missing or older and adds the reference; `action=ensure_tcagent` the same for the PLC library TcAgent of the manual test steps, after asking the user), `tc_library_save` (save a PLC project as library).
 - `tc_static_analysis` (TE1200) shows errors/warnings, optionally as SARIF. `tc_mapping_export`/`tc_mapping_import` for I/O mappings,
   `tc_archive` for a .tszip (the TwinCAT project, not HMI/Scope projects), `tc_twincat_version` and `tc_platform` for the build environment, `tc_variant` for project variants.
 - Network: `tc_route_search` (ADS broadcast), `tc_route_add` (runtime action - confirmation), `tc_tccom` (TcCOM module instances).

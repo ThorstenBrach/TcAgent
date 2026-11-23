@@ -351,6 +351,11 @@ projects.
 * Test suites are function blocks that `EXTENDS TcUnit.FB_TestSuite`; instantiate them in that program.
 * Keep `LogExtendedResults` at `TRUE` (TcUnit default) – then the JUnit file has one entry per test instead of only the summary.
 * Recommended: a separate PLC project or solution for the tests, so the production PLC never contains test code.
+* **Manual test steps** (PLC library TcAgent, `FB_ManualCheck` / `FB_UserInput`) need a person in Visual Studio. In a pipeline
+  nobody answers: such a step ends at once and its test is reported as **manual** - JUnit `<skipped>`, not failed and never
+  passed, the exit code stays 0 for it. Keep these tests apart (an own suite, switched off with `--tests`) if the pipeline
+  should not list them. The library gets onto the build machine with `TcAgent.exe tcunit ensure --tcagent-lib --solution <sln> --yes`.
+  `TCAGENT_MANUAL=off` does the same on a PC where somebody works but nobody should answer.
 
 ## The build machine
 

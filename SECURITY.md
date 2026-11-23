@@ -22,6 +22,10 @@ activate configurations, start and stop the PLC, write variables. Use it accordi
 * **TcUnit report command:** the `report` command of `.tcagent\tcunit.json` runs only after you approved it once for the
   solution and the command text; TcAgent's own HTML report encodes all texts, links only http(s) URLs and has a
   Content-Security-Policy.
+* **Manual test steps are answered by a person only:** the dialog of a manual TcUnit step (PLC library TcAgent,
+  `FB_ManualCheck` / `FB_UserInput`) takes only a click in Visual Studio; there is no tool to answer it, and `ads_write`
+  and the runtime restore refuse the handshake (`GVL_TcAgentLib`) and the state of these blocks for AI agents. Its
+  **Abort test run** is a software stop of the test run - it never replaces the emergency stop of the machine.
 * **Choose a mode:** `TCAGENT_MODE=propose` returns code changes only as a diff; `ask` allows read-only access.
 * **Audit log** (`%LOCALAPPDATA%\TcAgent\audit.jsonl`) records every write call with its arguments.
 * **Stay local:** TcAgent runs as a local process (stdio). Do not expose it over a network or as a public URL.
