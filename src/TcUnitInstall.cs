@@ -71,7 +71,7 @@ public static partial class TcUnitInstall
                             r.StartsWith($"Placeholder {name} ", StringComparison.OrdinalIgnoreCase) ||
                             r.Contains($"-> {name},", StringComparison.OrdinalIgnoreCase));
 
-    // ------------------------------------------------------------------ the PLC library TcAgent (FB_ManualCheck, FB_UserInput)
+    // ------------------------------------------------------------------ the PLC library TcAgent (ManualCheckFB, UserInputFB)
     // Shipped as plc\library\TcAgent\<version>\TcAgent.library next to TcAgent.exe (source: plc\TcAgentLib in the repository).
     // Installed only on request (tc_library action=ensure_tcagent asks first, TcAgent.exe tcagentlib ensure --yes); the
     // reference is added only when asked (reference=true).

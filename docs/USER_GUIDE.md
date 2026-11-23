@@ -1176,10 +1176,10 @@ ADS; stop such a run where it was started). Use, configuration and how to write 
 When a person has to judge what a test did (gripper closed, part placed) or enter a value (a teach position), the test
 uses the PLC library **TcAgent** that comes with TcAgent:
 
-- `TcAgent.FB_ManualCheck` – title, instruction, optional image and buttons such as `'OK|Not OK|Repeat'`;
-  `TcAgent.AssertManual(fbCheck, 'OK')` evaluates the answer.
-- `TcAgent.FB_UserInput` – up to 8 fields (number with range, unit and decimals; text; selection list; checkbox), checked
-  in the dialog; the values come back typed in `fbInput.Result`, and the test code decides what to do with them.
+- `TcAgent.ManualCheckFB` – title, instruction, optional image and buttons such as `'OK|Not OK|Repeat'`;
+  `TcAgent.AssertManual(Check, 'OK')` evaluates the answer.
+- `TcAgent.UserInputFB` – up to 8 fields (number with range, unit and decimals; text; selection list; checkbox), checked
+  in the dialog; the values come back typed in `Input.Values`, and the test code decides what to do with them.
 
 During a run the step appears as a **modal dialog in Visual Studio** with the remaining time, a comment field and always
 **Abort test run**. One step is shown at a time; its time limit counts only while it is on screen. Answer, values,

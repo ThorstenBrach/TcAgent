@@ -1,16 +1,17 @@
-// Manual test steps ("human in the loop", PLC library TcAgent: FB_ManualCheck, FB_UserInput) - the parts both sides share:
+// Manual test steps ("human in the loop", PLC library TcAgent: ManualCheckFB, UserInputFB) - the parts both sides share:
 // TcAgent (HilOperator.cs reads the request over ADS and writes the answer), the dialog in Visual Studio
 // (vsbridge\ManualCheckDialog.cs) and the unit tests. Plain C# without System.Text.Json: also compiled into the VS
 // extension (.NET Framework).
 //
-// Handshake (GVL_TcAgentLib.stHil in the PLC, interface version 1):
-//   PLC writes      nRequestId (new for every request), eState, eKind, sTitle, sInstruction, sImage, sButtons, nTimeoutMs,
-//                   sInstancePath, sTestName, nFields, aFields[1..8]
-//   TcAgent writes  nHeartbeat (counted up while a person can answer), nShownId (the dialog shows this request),
-//                   sAnswer, sComment, sUser, sTime, aValues[1..8], bAbortRun - and nAnswerId LAST (the PLC takes the answer
-//                   when nAnswerId = nRequestId)
+// Handshake (TcAgentManualQueue.Handshake in the PLC, interface version 1; TcAgentManualQueue.LibraryVersion and
+// .InterfaceVersion tell which library runs):
+//   PLC writes      RequestId (new for every request), State, Kind, Title, Instruction, Image, Buttons, TimeoutMs,
+//                   InstancePath, TestName, FieldCount, Fields[1..8]
+//   TcAgent writes  Heartbeat (counted up while a person can answer), ShownId (the dialog shows this request),
+//                   Answer, Comment, User, AnsweredAt, Values[1..8], AbortRun - and AnswerId LAST (the PLC takes the answer
+//                   when AnswerId = RequestId)
 // Only one request is active at a time; the library queues the others. The timeout runs in the PLC, from the moment
-// nShownId names the request. Without heartbeat the FB ends at once as "skipped" (manual) - never as passed, never hangs.
+// ShownId names the request. Without heartbeat the FB ends at once as "skipped" (manual) - never as passed, never hangs.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -20,16 +21,16 @@ using System.Linq;
 
 namespace TcAgent
 {
-    /// <summary>E_HilState of the library.</summary>
+    /// <summary>ManualStateEnum of the library.</summary>
     public enum HilState { Idle = 0, Pending = 1, Shown = 2, Answered = 3, Timeout = 4, Aborted = 5, Skipped = 6 }
 
-    /// <summary>E_HilKind of the library.</summary>
+    /// <summary>ManualKindEnum of the library.</summary>
     public enum HilKind { None = 0, ManualCheck = 1, UserInput = 2 }
 
-    /// <summary>E_UserInputType of the library.</summary>
+    /// <summary>UserInputTypeEnum of the library.</summary>
     public enum HilFieldType { None = 0, Number = 1, Text = 2, Selection = 3, Checkbox = 4 }
 
-    /// <summary>One input field of FB_UserInput (ST_UserInputField).</summary>
+    /// <summary>One input field of UserInputFB (UserInputField).</summary>
     public sealed class HilField
     {
         public HilFieldType Type;
@@ -42,7 +43,7 @@ namespace TcAgent
         public List<string> OptionList => HilProtocol.Split(Options);
     }
 
-    /// <summary>A value entered by the person (ST_UserInputValue).</summary>
+    /// <summary>A value entered by the person (UserInputValue).</summary>
     public sealed class HilValue
     {
         public double Number;
@@ -53,7 +54,7 @@ namespace TcAgent
 
     public static class HilProtocol
     {
-        /// <summary>Interface versions of the handshake this TcAgent understands (nLibInterfaceVersion of the library).</summary>
+        /// <summary>Interface versions of the handshake this TcAgent understands (TcAgentManualQueue.InterfaceVersion of the library).</summary>
         public static readonly int[] SupportedInterfaceVersions = { 1 };
 
         /// <summary>Version of the PLC library shipped with this TcAgent.</summary>
@@ -61,10 +62,11 @@ namespace TcAgent
 
         public const int MaxFields = 8;
 
-        /// <summary>The GVL of the library; over ADS without the namespace (like GVL_TcUnit), the qualified name as fallback.</summary>
-        public static readonly string[] GvlPrefixes = { "GVL_TcAgentLib.", "TcAgent.GVL_TcAgentLib." };
+        /// <summary>The global variable list of the handshake; over ADS without the namespace (like GVL_TcUnit), the qualified
+        /// name as fallback.</summary>
+        public static readonly string[] GvlPrefixes = { "TcAgentManualQueue.", "TcAgent.TcAgentManualQueue." };
 
-        /// <summary>The answer TcAgent writes when the person pressed "Abort test run" (with bAbortRun).</summary>
+        /// <summary>The answer TcAgent writes when the person pressed "Abort test run" (with AbortRun).</summary>
         public const string AbortAnswer = "Abort test run";
 
         /// <summary>The start of the assertion message of a manual step that nobody could answer (AssertManual /
@@ -196,7 +198,7 @@ namespace TcAgent
         }
 
         /// <summary>true when the instance path of the library FB (reflection 'instance-path', e.g.
-        /// "MyPlc.PRG_TEST.fbSuite.fbCheck.fbClient") lies in the TcUnit suite instance (e.g. "PRG_TEST.fbSuite").</summary>
+        /// "MyPlc.PRG_TEST.fbSuite.Check.Client") lies in the TcUnit suite instance (e.g. "PRG_TEST.fbSuite").</summary>
         public static bool InSuite(string instancePath, string suiteInstance)
         {
             if (string.IsNullOrEmpty(instancePath) || string.IsNullOrEmpty(suiteInstance)) return false;
@@ -208,20 +210,20 @@ namespace TcAgent
 
         /// <summary>Symbols an AI agent must not write over ads_write (or a runtime restore): the handshake and the state of
         /// the library's FBs - only a person answers a manual step. path = the symbol, types = the type names of the symbol
-        /// and of every symbol above it (e.g. TcAgent.FB_ManualCheck of an instance the path lies in).</summary>
+        /// and of every symbol above it (e.g. TcAgent.ManualCheckFB of an instance the path lies in).</summary>
         public static bool IsProtectedSymbol(string path, IEnumerable<string> types = null)
         {
             var p = (path ?? "").Trim();
             foreach (var g in GvlPrefixes)
                 if (p.StartsWith(g, StringComparison.OrdinalIgnoreCase) || p.Equals(g.TrimEnd('.'), StringComparison.OrdinalIgnoreCase)) return true;
-            if (p.IndexOf(".GVL_TcAgentLib.", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            if (p.IndexOf(".TcAgentManualQueue.", StringComparison.OrdinalIgnoreCase) >= 0 || p.EndsWith(".TcAgentManualQueue", StringComparison.OrdinalIgnoreCase)) return true;
             foreach (var t in types ?? Enumerable.Empty<string>())
             {
                 var n = (t ?? "").Trim();
                 int dot = n.LastIndexOf('.');
                 var bare = dot >= 0 ? n.Substring(dot + 1) : n;
-                if (bare.Equals("FB_ManualCheck", StringComparison.OrdinalIgnoreCase) || bare.Equals("FB_UserInput", StringComparison.OrdinalIgnoreCase) ||
-                    bare.Equals("FB_HilClient", StringComparison.OrdinalIgnoreCase) || bare.Equals("ST_HilHandshake", StringComparison.OrdinalIgnoreCase))
+                if (bare.Equals("ManualCheckFB", StringComparison.OrdinalIgnoreCase) || bare.Equals("UserInputFB", StringComparison.OrdinalIgnoreCase) ||
+                    bare.Equals("ManualClientFB", StringComparison.OrdinalIgnoreCase) || bare.Equals("ManualHandshake", StringComparison.OrdinalIgnoreCase))
                     return true;
             }
             return false;

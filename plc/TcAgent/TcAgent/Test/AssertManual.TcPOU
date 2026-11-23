@@ -1,41 +1,41 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
-  <POU Name="AssertManual" Id="{b1566aec-65f3-4bc3-8bc5-e951816b7273}" SpecialFunc="None">
+  <POU Name="AssertManual" Id="{36faf5db-0ad9-4c5e-bef6-b997f6c15f01}" SpecialFunc="None">
     <Declaration><![CDATA[/// Evaluates a manual check in a TcUnit test. TRUE once the check has its outcome - then call TEST_FINISHED().
-/// Fails the test when the answer is not sExpected (the comment of the person is the message), on timeout and on
+/// Fails the test when the answer is not Expected (the comment of the person is the message), on timeout and on
 /// abort. When nobody could answer, it fails with "MANUAL SKIPPED: ...", which TcAgent reports as manual (JUnit
 /// skipped) - never as passed.
 FUNCTION AssertManual : BOOL
 VAR_IN_OUT
-	fbCheck : FB_ManualCheck;
+	Check : ManualCheckFB;
 END_VAR
 VAR_INPUT
 	/// The answer that passes the test
-	sExpected : STRING(63) := 'OK';
+	Expected : STRING(63) := 'OK';
 END_VAR
 VAR
-	sMsg : STRING(255);
+	Text : STRING(255);
 END_VAR]]></Declaration>
     <Implementation>
-      <ST><![CDATA[IF NOT fbCheck.bDone THEN
+      <ST><![CDATA[IF NOT Check.Done THEN
 	RETURN;
 END_IF
 AssertManual := TRUE;
-IF NOT fbCheck.MarkAsserted() THEN
+IF NOT Check.MarkAsserted() THEN
 	RETURN;     // asserted in an earlier cycle
 END_IF
-IF fbCheck.eResult = E_ManualResult.Answered THEN
-	sMsg := CONCAT(CONCAT('Manual check "', fbCheck.sTitle), '"');
-	IF LEN(fbCheck.sComment) > 0 THEN
-		sMsg := CONCAT(CONCAT(sMsg, ': '), fbCheck.sComment);
+IF Check.Result = ManualResultEnum.Answered THEN
+	Text := CONCAT(CONCAT('Manual check "', Check.Title), '"');
+	IF LEN(Check.Comment) > 0 THEN
+		Text := CONCAT(CONCAT(Text, ': '), Check.Comment);
 	END_IF
-	TcUnit.GVL_TcUnit.CurrentTestSuiteBeingCalled^.AssertEquals_STRING(Expected := sExpected, Actual := fbCheck.sAnswer, Message := sMsg);
+	TcUnit.GVL_TcUnit.CurrentTestSuiteBeingCalled^.AssertEquals_STRING(Expected := Expected, Actual := Check.Answer, Message := Text);
 ELSE
-	TcUnit.GVL_TcUnit.CurrentTestSuiteBeingCalled^.AssertTrue(Condition := FALSE, Message := fbCheck.sMessage);
+	TcUnit.GVL_TcUnit.CurrentTestSuiteBeingCalled^.AssertTrue(Condition := FALSE, Message := Check.Message);
 END_IF]]></ST>
     </Implementation>
     <LineIds Name="AssertManual">
-      <LineId Id="36" Count="14" />
+      <LineId Id="21" Count="14" />
       <LineId Id="6" Count="0" />
     </LineIds>
   </POU>

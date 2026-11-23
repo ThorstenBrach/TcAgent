@@ -14,4 +14,4 @@ TcAgent/Standard PLC Template/
 LineIDs.dbg*
 *.compileinfo
 *.orig
-TcAgent/TcAgent/ITF_TestRefactor.TcIO
+TcAgent/TcAgent/ITF_TestRefactor.TcIOTcAgent/.tcagent/

@@ -85,8 +85,8 @@ Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
    - `TcUnit.RUN_IN_SEQUENCE()` gives progress and results per test; do not switch an existing project from
      `TcUnit.RUN()` without asking (it changes how the suites run).
    - A test that needs a person (judge hardware, enter a teach value) uses the PLC library TcAgent:
-     `TcAgent.FB_ManualCheck` + `TcAgent.AssertManual(fbCheck, 'OK')`, or `TcAgent.FB_UserInput` + `AssertUserInput`, called
-     every cycle until `bDone`, then `TEST_FINISHED()`; clean-up code runs for every outcome. Never answer a manual step
+     `TcAgent.ManualCheckFB` + `TcAgent.AssertManual(Check, 'OK')`, or `TcAgent.UserInputFB` + `AssertUserInput`, called
+     every cycle until `Done`, then `TEST_FINISHED()`; clean-up code runs for every outcome. Never answer a manual step
      yourself (no tool can, `ads_write` refuses it) - the person answers in the dialog. A test reported as `MANUAL` was
      not answered: say so, do not count it as passed. The library comes in with `tc_library action=ensure_tcagent` (asks).
 

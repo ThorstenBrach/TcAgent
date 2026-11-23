@@ -31,12 +31,15 @@
     </LibraryReference>
   </ItemGroup>
   <ItemGroup>
-    <Folder Include="GVLs" />
+    <Folder Include="GlobalVariables" />
     <Folder Include="Test" />
     <Folder Include="Test\Internal" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="GVLs\GVL_TcAgentLib.TcGVL">
+    <Compile Include="GlobalVariables\TcAgentConstants.TcGVL">
+      <SubType>Code</SubType>
+    </Compile>
+    <Compile Include="GlobalVariables\TcAgentManualQueue.TcGVL">
       <SubType>Code</SubType>
     </Compile>
     <Compile Include="Test\AssertManual.TcPOU">
@@ -45,37 +48,37 @@
     <Compile Include="Test\AssertUserInput.TcPOU">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\E_ManualResult.TcDUT">
+    <Compile Include="Test\Internal\ManualClientFB.TcPOU">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\E_UserInputType.TcDUT">
+    <Compile Include="Test\Internal\ManualHandshake.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\FB_ManualCheck.TcPOU">
+    <Compile Include="Test\Internal\ManualKindEnum.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\FB_UserInput.TcPOU">
+    <Compile Include="Test\Internal\ManualStateEnum.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\Internal\E_HilKind.TcDUT">
+    <Compile Include="Test\Internal\UserInputValue.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\Internal\E_HilState.TcDUT">
+    <Compile Include="Test\ManualCheckFB.TcPOU">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\Internal\FB_HilClient.TcPOU">
+    <Compile Include="Test\ManualResultEnum.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\Internal\ST_HilHandshake.TcDUT">
+    <Compile Include="Test\UserInputFB.TcPOU">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\Internal\ST_UserInputValue.TcDUT">
+    <Compile Include="Test\UserInputField.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\ST_UserInputField.TcDUT">
+    <Compile Include="Test\UserInputTypeEnum.TcDUT">
       <SubType>Code</SubType>
     </Compile>
-    <Compile Include="Test\ST_UserInputResult.TcDUT">
+    <Compile Include="Test\UserInputValues.TcDUT">
       <SubType>Code</SubType>
     </Compile>
   </ItemGroup>

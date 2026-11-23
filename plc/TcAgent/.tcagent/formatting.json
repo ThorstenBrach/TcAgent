@@ -1,0 +1,21 @@
+{
+  "rules": {
+    "indent.continuation": "indent",
+    "comment.decl-position": "above",
+    "layout.blocks": "expand",
+    "blank.case-branches": "both",
+    "blank.around-blocks": "add",
+    "cond.lines": "when-long",
+    "cond.paren-terms": "always",
+    "cond.paren-groups": "outer",
+    "cond.not": "inside",
+    "cond.not-align": true,
+    "cond.nest-indent": "flat",
+    "cond.align-close": true,
+    "cond.align-compare": true,
+    "cond.keyword-paren": "one",
+    "cond.comments": "align",
+    "cond.assignments": true,
+    "editor.format-on-save": true
+  }
+}

@@ -1,14 +1,14 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
-  <DUT Name="E_HilKind" Id="{400585f9-83a3-41de-b150-5a53cb2b4d2b}">
+  <DUT Name="ManualKindEnum" Id="{ae9af6ff-cf0d-4f30-a607-acfc95adec15}">
     <Declaration><![CDATA[/// Kind of a manual step in the handshake (internal)
 {attribute 'qualified_only'}
 {attribute 'strict'}
-TYPE E_HilKind :
+TYPE ManualKindEnum :
 (
 	None := 0,
-	ManualCheck := 1,
-	UserInput := 2
+	Check := 1,
+	Input := 2
 ) INT;
 END_TYPE]]></Declaration>
   </DUT>

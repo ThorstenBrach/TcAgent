@@ -88,22 +88,22 @@ public class HilProtocolTests
     }
 
     [Theory]
-    [InlineData("GVL_TcAgentLib.stHil.nAnswerId", true)]
-    [InlineData("gvl_tcagentlib.stHil.sAnswer", true)]
-    [InlineData("TcAgent.GVL_TcAgentLib.stHil.bAbortRun", true)]
-    [InlineData("GVL_TcAgentLib", true)]
-    [InlineData("MyPlc.GVL_TcAgentLib.stHil.nHeartbeat", true)]
+    [InlineData("TcAgentManualQueue.Handshake.AnswerId", true)]
+    [InlineData("tcagentmanualqueue.Handshake.Answer", true)]
+    [InlineData("TcAgent.TcAgentManualQueue.Handshake.AbortRun", true)]
+    [InlineData("TcAgentManualQueue", true)]
+    [InlineData("MyPlc.TcAgentManualQueue.Handshake.Heartbeat", true)]
     [InlineData("MAIN.nCounter", false)]
-    [InlineData("GVL_TcAgentLibrary.x", false)]
+    [InlineData("TcAgentManualQueueCopy.x", false)]
     public void TheHandshakeIsNeverWrittenByAnAgent(string path, bool protectedSymbol) =>
         Assert.Equal(protectedSymbol, HilProtocol.IsProtectedSymbol(path));
 
     [Fact]
     public void TheStateOfTheLibraryFbsIsProtectedToo()
     {
-        Assert.True(HilProtocol.IsProtectedSymbol("PRG_TEST.fbSuite.fbCheck.eResult", new[] { "TcAgent.E_ManualResult", "TcAgent.FB_ManualCheck", "FB_GripperTest", "PRG_TEST" }));
-        Assert.True(HilProtocol.IsProtectedSymbol("PRG_TEST.fbSuite.fbInput.Result.fValue[1]", new[] { "LREAL", "ARRAY [1..8] OF LREAL", "TcAgent.ST_UserInputResult", "FB_UserInput" }));
-        Assert.False(HilProtocol.IsProtectedSymbol("PRG_TEST.fbSuite.fTarget", new[] { "LREAL", "FB_GripperTest", "PRG_TEST" }));
+        Assert.True(HilProtocol.IsProtectedSymbol("PRG_TEST.GripperTest.Check.Result", new[] { "TcAgent.ManualResultEnum", "TcAgent.ManualCheckFB", "GripperTestFB", "PRG_TEST" }));
+        Assert.True(HilProtocol.IsProtectedSymbol("PRG_TEST.GripperTest.Input.Values.Number[1]", new[] { "LREAL", "ARRAY [1..8] OF LREAL", "TcAgent.UserInputValues", "UserInputFB" }));
+        Assert.False(HilProtocol.IsProtectedSymbol("PRG_TEST.GripperTest.Target", new[] { "LREAL", "GripperTestFB", "PRG_TEST" }));
     }
 
     [Fact]
@@ -120,10 +120,10 @@ public class HilProtocolTests
     [Fact]
     public void AStepBelongsToTheSuiteItsInstancePathLiesIn()
     {
-        Assert.True(HilProtocol.InSuite("DemoPlc.PRG_TEST.fbGripper_Test.fbCheck.fbClient", "PRG_TEST.fbGripper_Test"));
-        Assert.True(HilProtocol.InSuite("PRG_TEST.fbGripper_Test.fbCheck.fbClient", "prg_test.fbgripper_test"));
-        Assert.False(HilProtocol.InSuite("DemoPlc.PRG_TEST.fbGripper_Test2.fbCheck.fbClient", "PRG_TEST.fbGripper_Test"));
-        Assert.False(HilProtocol.InSuite(null, "PRG_TEST.fbGripper_Test"));
+        Assert.True(HilProtocol.InSuite("DemoPlc.PRG_TEST.GripperTest.Check.Client", "PRG_TEST.GripperTest"));
+        Assert.True(HilProtocol.InSuite("PRG_TEST.GripperTest.Check.Client", "prg_test.grippertest"));
+        Assert.False(HilProtocol.InSuite("DemoPlc.PRG_TEST.GripperTest2.Check.Client", "PRG_TEST.GripperTest"));
+        Assert.False(HilProtocol.InSuite(null, "PRG_TEST.GripperTest"));
     }
 
     [Fact]

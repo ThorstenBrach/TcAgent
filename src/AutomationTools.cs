@@ -61,7 +61,7 @@ public sealed partial class ToolRegistry
         Add("tc_library", "Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with library: sets it), " +
                           "freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), " +
                           "ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), " +
-                          "ensure_tcagent (the PLC library TcAgent for manual test steps, FB_ManualCheck/FB_UserInput: asks the user, then installs the shipped version if it is missing or older; " +
+                          "ensure_tcagent (the PLC library TcAgent for manual test steps, ManualCheckFB/UserInputFB: asks the user, then installs the shipped version if it is missing or older; " +
                           "adds the reference only with reference=true).",
             Schema(Req(P("action", "string", "list, add, add_placeholder, remove, resolve, freeze, repositories, add_repository, remove_repository, install, uninstall, scan, ensure_tcunit, ensure_tcagent")),
                    P("plcProjectPath", "string", "PLC project (empty = the only one)"),

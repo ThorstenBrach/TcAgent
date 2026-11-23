@@ -1,0 +1,225 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <POU Name="ManualClientFB" Id="{0eda58e8-cbf9-4b69-8317-ca4f4bc6669e}" SpecialFunc="None">
+    <Declaration><![CDATA[/// Queue and handshake of one manual step (internal): waits for the operator heartbeat and for the request slot, puts
+/// the request into TcAgentManualQueue.Handshake, then waits for the answer, the time limit or the end of the operator.
+{attribute 'reflection'}
+FUNCTION_BLOCK INTERNAL ManualClientFB
+VAR_INPUT
+	Kind : ManualKindEnum;
+	Title : STRING(127);
+	Instruction : STRING(1023);
+	Image : STRING(255);
+	Buttons : STRING(255);
+	Timeout : TIME;
+	FieldCount : USINT;
+END_VAR
+VAR_IN_OUT
+	Fields : ARRAY[1..TcAgentConstants.MaxFields] OF UserInputField;
+END_VAR
+VAR_OUTPUT
+	Done : BOOL;
+	Shown : BOOL;
+	Result : ManualResultEnum;
+	Answer : STRING(63);
+	Comment : STRING(255);
+	User : STRING(63);
+	AnsweredAt : STRING(31);
+	Values : ARRAY[1..TcAgentConstants.MaxFields] OF UserInputValue;
+	Message : STRING(255);
+END_VAR
+VAR
+	{attribute 'instance-path'}
+	{attribute 'noinit'}
+	Path : STRING(255);
+	Step : INT;
+	Instance : UDINT;
+	Request : UDINT;
+	HeartbeatSeen : UDINT;
+	OperatorSeen : BOOL;
+	OwnerAliveSeen : UDINT;
+	TimeLimit : TIME;
+	HeartbeatTimer : TON;
+	TimeoutTimer : TON;
+	OwnerTimer : TON;
+	Index : USINT;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF Instance = 0 THEN
+	TcAgentManualQueue.Handshake.NextInstance := TcAgentManualQueue.Handshake.NextInstance + 1;
+	Instance := TcAgentManualQueue.Handshake.NextInstance;
+END_IF
+
+IF Step = 0 THEN
+	// start: the heartbeat counts from now on
+	Done := FALSE;
+	Shown := FALSE;
+	Result := ManualResultEnum.None;
+	Message := '';
+	TimeLimit := SEL(Timeout > T#0S, T#5M, Timeout);
+	HeartbeatSeen := TcAgentManualQueue.Handshake.Heartbeat;
+	OperatorSeen := FALSE;
+	HeartbeatTimer(IN := FALSE);
+	TimeoutTimer(IN := FALSE);
+	OwnerTimer(IN := FALSE);
+	Step := 10;
+END_IF
+
+// the operator heartbeat: TcAgent counts it up while a person can answer
+IF Step = 10 OR Step = 20 THEN
+	IF TcAgentManualQueue.Handshake.Heartbeat <> HeartbeatSeen THEN
+		HeartbeatSeen := TcAgentManualQueue.Handshake.Heartbeat;
+		OperatorSeen := TRUE;
+		HeartbeatTimer(IN := FALSE);
+	END_IF
+	HeartbeatTimer(IN := TRUE, PT := SEL(OperatorSeen, T#1500MS, T#5S));
+END_IF
+
+CASE Step OF
+10: // wait for an operator and for the request slot (one request at a time)
+	IF HeartbeatTimer.Q THEN
+		Finish(NewResult := ManualResultEnum.Skipped,
+		       NewMessage := CONCAT(TcAgentConstants.SkippedMarker, CONCAT('no operator (pipeline, unattended run or no TcAgent dialog) - ', Title)));
+	ELSIF OperatorSeen THEN
+		// a holder that is not called any more (its test ended) frees the slot after 2 s
+		IF TcAgentManualQueue.Handshake.Owner <> 0 AND TcAgentManualQueue.Handshake.Owner <> Instance THEN
+			IF TcAgentManualQueue.Handshake.OwnerAlive <> OwnerAliveSeen THEN
+				OwnerAliveSeen := TcAgentManualQueue.Handshake.OwnerAlive;
+				OwnerTimer(IN := FALSE);
+			END_IF
+			OwnerTimer(IN := TRUE, PT := T#2S);
+			IF OwnerTimer.Q THEN
+				TcAgentManualQueue.Handshake.State := ManualStateEnum.Aborted;
+				TcAgentManualQueue.Handshake.Owner := 0;
+				OwnerTimer(IN := FALSE);
+			END_IF
+		END_IF
+		IF TcAgentManualQueue.Handshake.Owner = 0 THEN
+			TcAgentManualQueue.Handshake.Owner := Instance;
+			TcAgentManualQueue.Handshake.OwnerAlive := 0;
+			TcAgentManualQueue.Handshake.Kind := Kind;
+			TcAgentManualQueue.Handshake.Title := Title;
+			TcAgentManualQueue.Handshake.Instruction := Instruction;
+			TcAgentManualQueue.Handshake.Image := Image;
+			TcAgentManualQueue.Handshake.Buttons := Buttons;
+			TcAgentManualQueue.Handshake.TimeoutMs := TIME_TO_UDINT(TimeLimit);
+			TcAgentManualQueue.Handshake.InstancePath := Path;
+			TcAgentManualQueue.Handshake.TestName := TcUnit.GVL_TcUnit.CurrentTestNameBeingCalled;
+			TcAgentManualQueue.Handshake.FieldCount := MIN(FieldCount, TcAgentConstants.MaxFields);
+			FOR Index := 1 TO TcAgentConstants.MaxFields DO
+				TcAgentManualQueue.Handshake.Fields[Index] := Fields[Index];
+			END_FOR
+			TcAgentManualQueue.Handshake.RequestId := TcAgentManualQueue.Handshake.RequestId + 1;
+			Request := TcAgentManualQueue.Handshake.RequestId;
+			// last: from now on TcAgent shows the request
+			TcAgentManualQueue.Handshake.State := ManualStateEnum.Pending;
+			Step := 20;
+		END_IF
+	END_IF
+
+20: // the request is pending or shown
+	TcAgentManualQueue.Handshake.OwnerAlive := TcAgentManualQueue.Handshake.OwnerAlive + 1;
+	IF TcAgentManualQueue.Handshake.RequestId <> Request OR TcAgentManualQueue.Handshake.Owner <> Instance THEN
+		// the slot was taken over: this block was not called for more than 2 s
+		Finish(NewResult := ManualResultEnum.Aborted, NewMessage := CONCAT('Manual step withdrawn - it was not called for more than 2 s: ', Title));
+	ELSIF TcAgentManualQueue.Handshake.AnswerId = Request THEN
+		Answer := TcAgentManualQueue.Handshake.Answer;
+		Comment := TcAgentManualQueue.Handshake.Comment;
+		User := TcAgentManualQueue.Handshake.User;
+		AnsweredAt := TcAgentManualQueue.Handshake.AnsweredAt;
+		FOR Index := 1 TO TcAgentConstants.MaxFields DO
+			Values[Index] := TcAgentManualQueue.Handshake.Values[Index];
+		END_FOR
+		IF TcAgentManualQueue.Handshake.AbortRun THEN
+			TcAgentManualQueue.Handshake.State := ManualStateEnum.Aborted;
+			Release();
+			Finish(NewResult := ManualResultEnum.Aborted, NewMessage := CONCAT('Abort test run pressed by the operator: ', Title));
+		ELSE
+			TcAgentManualQueue.Handshake.State := ManualStateEnum.Answered;
+			Release();
+			Finish(NewResult := ManualResultEnum.Answered, NewMessage := '');
+		END_IF
+	ELSE
+		IF NOT Shown AND TcAgentManualQueue.Handshake.ShownId = Request THEN
+			Shown := TRUE;
+			TcAgentManualQueue.Handshake.State := ManualStateEnum.Shown;
+		END_IF
+		// the time limit counts only while the dialog is shown
+		TimeoutTimer(IN := Shown, PT := TimeLimit);
+		IF TimeoutTimer.Q THEN
+			TcAgentManualQueue.Handshake.State := ManualStateEnum.Timeout;
+			Release();
+			Finish(NewResult := ManualResultEnum.Timeout, NewMessage := CONCAT(CONCAT('No answer within ', TIME_TO_STRING(TimeLimit)), CONCAT(': ', Title)));
+		ELSIF HeartbeatTimer.Q THEN
+			IF Shown THEN
+				TcAgentManualQueue.Handshake.State := ManualStateEnum.Aborted;
+				Release();
+				Finish(NewResult := ManualResultEnum.Aborted, NewMessage := CONCAT('The connection to the operator (TcAgent) was lost: ', Title));
+			ELSE
+				TcAgentManualQueue.Handshake.State := ManualStateEnum.Skipped;
+				Release();
+				Finish(NewResult := ManualResultEnum.Skipped,
+				       NewMessage := CONCAT(TcAgentConstants.SkippedMarker, CONCAT('the operator went away before the step was shown - ', Title)));
+			END_IF
+		END_IF
+	END_IF
+END_CASE]]></ST>
+    </Implementation>
+    <Method Name="Finish" Id="{861e157c-227a-4a68-8709-dc1c3a4bda38}">
+      <Declaration><![CDATA[METHOD PRIVATE Finish
+VAR_INPUT
+	NewResult : ManualResultEnum;
+	NewMessage : STRING(255);
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Result := NewResult;
+Message := NewMessage;
+Done := TRUE;
+Step := 100;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Release" Id="{6be0e631-f64f-4db5-8a5d-946a1da16031}">
+      <Declaration><![CDATA[METHOD PRIVATE Release]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF TcAgentManualQueue.Handshake.Owner = Instance THEN
+	TcAgentManualQueue.Handshake.Owner := 0;
+END_IF]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Reset" Id="{9633eb8a-a0d5-4c96-be9c-7eb4ce56d79b}">
+      <Declaration><![CDATA[/// Ends a pending request (the slot is freed) and starts again with the next call
+METHOD Reset]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF Step = 20 AND TcAgentManualQueue.Handshake.Owner = Instance AND TcAgentManualQueue.Handshake.RequestId = Request THEN
+	TcAgentManualQueue.Handshake.State := ManualStateEnum.Aborted;
+	Release();
+END_IF
+Step := 0;
+Done := FALSE;
+Shown := FALSE;
+Result := ManualResultEnum.None;
+Answer := '';
+Comment := '';
+User := '';
+AnsweredAt := '';
+Message := '';]]></ST>
+      </Implementation>
+    </Method>
+    <LineIds Name="ManualClientFB">
+      <LineId Id="211" Count="117" />
+      <LineId Id="8" Count="0" />
+    </LineIds>
+    <LineIds Name="ManualClientFB.Finish">
+      <LineId Id="7" Count="2" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="ManualClientFB.Release">
+      <LineId Id="3" Count="1" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="ManualClientFB.Reset">
+      <LineId Id="4" Count="11" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+  </POU>
+</TcPlcObject>

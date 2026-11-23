@@ -908,7 +908,7 @@ PLC code as plain-text ST files and back (format: [PLAINTEXT.md](PLAINTEXT.md)).
 
 ### `tc_library`
 
-Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with `library`: sets it), freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), ensure_tcagent (the PLC library TcAgent for manual test steps, FB_ManualCheck/FB_UserInput: asks the user, then installs the shipped version if it is missing or older; adds the reference only with reference=true).
+Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with `library`: sets it), freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), ensure_tcagent (the PLC library TcAgent for manual test steps, ManualCheckFB/UserInputFB: asks the user, then installs the shipped version if it is missing or older; adds the reference only with reference=true).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1266,7 +1266,7 @@ from the code with their `///` description, file and line and the enable bools (
 reset of the PLC via ADS, enable bools `bRunSuite` / `bRun_<TestMethod>` (TRUE = selected, FALSE = the rest), start,
 results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mode. Runtime action: allowed targets only,
 with confirmation. Same run as `TcAgent.exe tcunit run` and the TcUnit Tests window.
-Manual test steps of the PLC library TcAgent (`FB_ManualCheck`, `FB_UserInput`) are shown to the person in Visual Studio;
+Manual test steps of the PLC library TcAgent (`ManualCheckFB`, `UserInputFB`) are shown to the person in Visual Studio;
 the reply lists each step with its answer, values, comment, person and time. A step nobody could answer makes its test
 `MANUAL` (not failed, not passed). The agent can never answer a step itself ([TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-human-in-the-loop)).
 
@@ -1356,8 +1356,8 @@ Reads a variable at runtime via ADS (e.g. MAIN.nCounter).
 
 ### `ads_write`
 
-Writes a variable at runtime via ADS. Refused for the handshake of the PLC library TcAgent (`GVL_TcAgentLib`) and every
-symbol inside an `FB_ManualCheck` / `FB_UserInput`: only a person answers a manual test step.
+Writes a variable at runtime via ADS. Refused for the handshake of the PLC library TcAgent (`TcAgentManualQueue`) and every
+symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual test step.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-// Manual test step during a TcUnit run (PLC library TcAgent: FB_ManualCheck, FB_UserInput): the modal dialog in Visual
+// Manual test step during a TcUnit run (PLC library TcAgent: ManualCheckFB, UserInputFB): the modal dialog in Visual
 // Studio. TcAgent.exe (src\HilOperator.cs) asks over the bridge:
 //   hil_ready   can a person answer here? (the IDE window is visible - a hidden IDE of a pipeline cannot)
 //   hil_show    shows the step and waits for the answer: title, instruction, image, the buttons of the step (check) or

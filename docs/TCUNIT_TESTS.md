@@ -418,14 +418,14 @@ right** (position reached, gripper closed, part placed), or has to **enter a val
 
 | Block | What the person sees | What the test gets |
 |---|---|---|
-| `TcAgent.FB_ManualCheck` | title, instruction, optional image, the buttons of the step (`'OK\|Not OK\|Repeat'`), a comment field | `sAnswer`, `sComment`, `sUser`, `sTime`; `TcAgent.AssertManual(fbCheck, 'OK')` evaluates it |
-| `TcAgent.FB_UserInput` | up to 8 fields: number (range, unit, decimals), text (length), selection list, checkbox – each with label and default | `Result.fValue[i]`, `Result.sText[i]`, `Result.nSelection[i]`, `Result.bChecked[i]`, typed and checked; `TcAgent.AssertUserInput(fbInput)` |
+| `TcAgent.ManualCheckFB` | title, instruction, optional image, the buttons of the step (`'OK\|Not OK\|Repeat'`), a comment field | `Answer`, `Comment`, `User`, `AnsweredAt`; `TcAgent.AssertManual(Check, 'OK')` evaluates it |
+| `TcAgent.UserInputFB` | up to 8 fields: number (range, unit, decimals), text (length), selection list, checkbox – each with label and default | `Values.Number[i]`, `Values.Text[i]`, `Values.Selection[i]`, `Values.Checked[i]`, typed and checked; `TcAgent.AssertUserInput(Input)` |
 
 ### 11.1 How it runs
 
-- The test calls the block in **every cycle** until `bDone` (a TcUnit test over several cycles), then `TEST_FINISHED()`.
+- The test calls the block in **every cycle** until `Done` (a TcUnit test over several cycles), then `TEST_FINISHED()`.
 - **One step at a time.** The library has one request slot; steps of parallel suites wait. The time limit
-  (`tTimeout`, default 5 minutes) counts only while the step's own dialog is shown.
+  (`Timeout`, default 5 minutes) counts only while the step's own dialog is shown.
 - During a run (TcUnit Tests window, `tc_test_run`, `tcunit run --attach`) TcAgent reads the active step over ADS and
   shows a **modal dialog in Visual Studio**: title, instruction, image, buttons or fields, comment, remaining time and
   always **Abort test run**. Input fields are checked while typing (type, range, decimals, length); **OK** is enabled only
@@ -444,14 +444,14 @@ When nobody can answer – a pipeline or command line run without Visual Studio,
 `TCAGENT_MANUAL=off` – TcAgent does not count the heartbeat of the library, and the block ends **at once** as
 `Skipped`: never as passed, it never waits. `AssertManual` / `AssertUserInput` then fail the test with
 `MANUAL SKIPPED: …`, and TcAgent reports such a test as **manual**: its own status in `last.json`, a hand in the
-window, "manual" in the HTML report, `<skipped>` in JUnit; it does not fail the run (exit code). `FB_UserInput` with
-`bUseDefaultsWithoutOperator := TRUE` uses the default values instead (`DefaultsUsed`) – only when the test says so.
+window, "manual" in the HTML report, `<skipped>` in JUnit; it does not fail the run (exit code). `UserInputFB` with
+`UseDefaultsWithoutOperator := TRUE` uses the default values instead (`DefaultsUsed`) – only when the test says so.
 Other TcUnit tools (without TcAgent) see such a test as failed, never as passed.
 
 ### 11.3 Only a person answers
 
 There is no tool to answer a step. `ads_write` and the runtime restore (`tc_backup`) refuse the handshake
-(`GVL_TcAgentLib`) and every symbol inside an `FB_ManualCheck` / `FB_UserInput` for AI agents. The answer comes
+(`TcAgentManualQueue`) and every symbol inside an `ManualCheckFB` / `UserInputFB` for AI agents. The answer comes
 only from a click in the dialog. The agent sees the answers afterwards in the result of `tc_test_run`.
 
 ### 11.4 Traceability
@@ -472,27 +472,29 @@ The library is shipped with TcAgent (`plc\library\TcAgent\<version>\TcAgent.libr
 - on the command line: `TcAgent.exe tcunit ensure --tcagent-lib --solution <sln> [--reference] [--yes]` (asks, or
   `--yes` in a pipeline).
 
-The library depends on TcUnit (`AssertManual` uses TcUnit's asserts). `GVL_TcAgentLib.sLibVersion` and
-`nLibInterfaceVersion` tell TcAgent which version runs; when the interface version does not fit, TcAgent says so at the
+The library depends on TcUnit (`AssertManual` uses TcUnit's asserts). `TcAgentManualQueue.LibraryVersion` and
+`TcAgentManualQueue.InterfaceVersion` tell TcAgent which version runs; when the interface version does not fit, TcAgent says so at the
 start of the run and the steps end as skipped – update the library with `ensure_tcagent`.
 
 ### 11.6 Example: a demo gripper
 
-A simulated gripper stands in for real hardware (the same code works with a real one).
+A simulated gripper (`DemoGripperFB`: `Close` in, `Closed` out after 300 ms) stands in for real hardware; the same code
+works with a real one. Names follow the library's style: no type prefixes, `FB`/`Enum` as suffix.
 
 ```
-/// Demo gripper: manual checks by a person (TcAgent.FB_ManualCheck, TcAgent.FB_UserInput)
-FUNCTION_BLOCK FB_DemoGripper_Test EXTENDS TcUnit.FB_TestSuite
+/// Demo gripper: manual checks by a person (TcAgent.ManualCheckFB, TcAgent.UserInputFB)
+FUNCTION_BLOCK DemoGripperTestFB EXTENDS TcUnit.FB_TestSuite
 VAR
     bRunSuite : BOOL := TRUE;
     bRun_GripperHoldsPart : BOOL := TRUE;
     bRun_TeachPickPosition : BOOL := TRUE;
-    fbGripper : FB_DemoGripper;
-    fbCheck : TcAgent.FB_ManualCheck;
-    fbInput : TcAgent.FB_UserInput;
+    /// Simulated gripper of the demo station (stands in for real hardware)
+    Gripper : DemoGripperFB;
+    Check : TcAgent.ManualCheckFB;
+    Input : TcAgent.UserInputFB;
     /// The pick position the person entered (used by the next step of the test)
-    fPickPosition : LREAL;
-    nPartSize : INT;
+    PickPosition : LREAL;
+    PartSize : INT;
 END_VAR
 
 IF bRunSuite THEN
@@ -505,17 +507,16 @@ END_IF
 /// The gripper closes on the part - a person confirms that the part is held
 METHOD GripperHoldsPart
 TEST('GripperHoldsPart');
-fbGripper(bClose := TRUE);
-IF fbGripper.bClosed THEN
-    fbCheck(sTitle := 'Gripper holds the part?',
-            sInstruction := 'Look at the gripper of the demo station: is the part held firmly and centred between the jaws?',
-            sButtons := 'OK|Not OK|Repeat',
-            tTimeout := T#2M);
-    IF fbCheck.bDone AND fbCheck.sAnswer = 'Repeat' THEN
-        fbGripper(bClose := FALSE);     // open again, then the step runs once more
-        fbCheck.Reset();
-    ELSIF TcAgent.AssertManual(fbCheck, 'OK') THEN
-        fbGripper(bClose := FALSE);     // clean-up after every outcome (also abort)
+Gripper(Close := TRUE);
+IF Gripper.Closed THEN
+    Check(Title := 'Gripper holds the part?',
+          Instruction := 'Look at the gripper of the demo station: is the part held firmly and centred between the jaws?',
+          Buttons := 'OK|Not OK|Repeat',
+          Timeout := T#2M);
+    IF Check.Done AND Check.Answer = 'Repeat' THEN
+        Check.Reset();                                  // ask again in the next cycle
+    ELSIF TcAgent.AssertManual(Check, 'OK') THEN
+        Gripper(Close := FALSE);                        // clean-up after every outcome (also abort)
         TEST_FINISHED();
     END_IF
 END_IF
@@ -525,22 +526,22 @@ END_IF
 /// A person enters the pick position and the part size; the test uses the values
 METHOD TeachPickPosition
 TEST('TeachPickPosition');
-fbInput.SetNumber(nIndex := 1, sLabel := 'Pick position', fDefault := 120.0, fMin := 0.0, fMax := 500.0, sUnit := 'mm', nDecimals := 1);
-fbInput.SetSelection(nIndex := 2, sLabel := 'Part size', sOptions := 'Small|Medium|Large', nDefault := 2);
-fbInput.SetCheckbox(nIndex := 3, sLabel := 'Gripper fingers changed', bDefault := FALSE);
-fbInput(sTitle := 'Teach pick position',
-        sInstruction := 'Jog the axis to the pick position of the demo station and enter the position shown on the axis display.',
-        tTimeout := T#5M);
-IF TcAgent.AssertUserInput(fbInput) THEN
-    // the test decides what happens with the values - TcAgent only wrote them into fbInput.Result
-    fPickPosition := fbInput.Result.fValue[1];
-    nPartSize := fbInput.Result.nSelection[2];
-    AssertTrue(Condition := fPickPosition >= 0.0 AND fPickPosition <= 500.0, Message := 'pick position out of range');
+Input.SetNumber(Index := 1, Label := 'Pick position', DefaultNumber := 120.0, Minimum := 0.0, Maximum := 500.0, Unit := 'mm', Decimals := 1);
+Input.SetSelection(Index := 2, Label := 'Part size', Options := 'Small|Medium|Large', DefaultSelection := 2);
+Input.SetCheckbox(Index := 3, Label := 'Gripper fingers changed', DefaultChecked := FALSE);
+Input(Title := 'Teach pick position',
+      Instruction := 'Jog the axis to the pick position of the demo station and enter the position shown on the axis display.',
+      Timeout := T#5M);
+IF TcAgent.AssertUserInput(Input) THEN
+    // the test decides what happens with the values - TcAgent only wrote them into Input.Values
+    PickPosition := Input.Values.Number[1];
+    PartSize := Input.Values.Selection[2];
+    AssertTrue(Condition := PickPosition >= 0.0 AND PickPosition <= 500.0, Message := 'pick position out of range');
 END_IF
-IF fbInput.bDone THEN
+IF Input.Done THEN
     TEST_FINISHED();
 END_IF
 ```
 
-`sImage` names a file relative to the PLC project folder (or the solution folder), e.g. `'Images\gripper.png'`; it is
+`Image` names a file relative to the PLC project folder (or the solution folder), e.g. `'Images\gripper.png'`; it is
 shown in the dialog and kept in the HTML report.

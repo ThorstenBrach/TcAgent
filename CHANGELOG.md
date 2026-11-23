@@ -9,9 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Added
 - **Manual test steps in TcUnit tests (human in the loop).** When a person has to judge what a test did (gripper closed,
   part placed) or enter a value (a teach position), the test uses the new PLC library **TcAgent**:
-  `TcAgent.FB_ManualCheck` (title, instruction, optional image, buttons such as `OK|Not OK|Repeat`, evaluated with
-  `TcAgent.AssertManual`) and `TcAgent.FB_UserInput` (up to 8 fields: number with range, unit and decimals, text, selection
-  list, checkbox; typed values in `Result`, `TcAgent.AssertUserInput`). During a run (TcUnit Tests window, `tc_test_run`,
+  `TcAgent.ManualCheckFB` (title, instruction, optional image, buttons such as `OK|Not OK|Repeat`, evaluated with
+  `TcAgent.AssertManual`) and `TcAgent.UserInputFB` (up to 8 fields: number with range, unit and decimals, text, selection
+  list, checkbox; typed values in `Values`, `TcAgent.AssertUserInput`). During a run (TcUnit Tests window, `tc_test_run`,
   `tcunit run --attach`) TcAgent shows the step as a modal dialog in Visual Studio with comment field, remaining time and
   always **Abort test run** (a software stop of the run - never a replacement for the emergency stop). One step at a time;
   its time limit counts only while it is shown, and the run's timeout pauses meanwhile. Answer, values, comment, Windows
@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **PLC library TcAgent 0.1.0** (source in `plc\TcAgent`, namespace `TcAgent`): shipped with TcAgent
   (`plc\library\TcAgent\<version>\TcAgent.library` in the VSIX and the XAE Shell ZIP) and installed only on request:
   `tc_library action=ensure_tcagent` asks first, `TcAgent.exe tcunit ensure --tcagent-lib [--reference] [--yes]`.
-  `GVL_TcAgentLib` holds the library version and the interface version; TcAgent says at the start of a run when the
+  `TcAgentManualQueue` holds the library version and the interface version; TcAgent says at the start of a run when the
   library in the PLC does not fit.
 
 ### Fixed

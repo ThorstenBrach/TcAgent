@@ -1,13 +1,13 @@
-// Manual test steps during a TcUnit run (PLC library TcAgent: FB_ManualCheck, FB_UserInput) - the operator side.
+// Manual test steps during a TcUnit run (PLC library TcAgent: ManualCheckFB, UserInputFB) - the operator side.
 //
 // Runs on its own thread next to TcUnitRun.Monitor (that loop reads the test table and can take longer than the
 // library's heartbeat limit): every 250 ms
-//   - counts GVL_TcAgentLib.stHil.nHeartbeat up while a person can answer (Visual Studio with the TcAgent extension is
+//   - counts TcAgentManualQueue.Handshake.Heartbeat up while a person can answer (Visual Studio with the TcAgent extension is
 //     visible, TCAGENT_CONFIRM and TCAGENT_MANUAL are not off) - without it the FB ends at once as "skipped" (manual)
 //   - reads the active request; a new one is shown in a modal dialog in Visual Studio (bridge command hil_show) and
-//     nShownId is written, so the PLC starts the timeout of this step
-//   - writes the answer (button, comment, values, Windows user, time) and nAnswerId last; "Abort test run" also sets
-//     bAbortRun and AbortRequested - TcUnitRun then stops the run
+//     ShownId is written, so the PLC starts the timeout of this step
+//   - writes the answer (button, comment, values, Windows user, time) and AnswerId last; "Abort test run" also sets
+//     AbortRun and AbortRequested - TcUnitRun then stops the run
 //   - closes the dialog when the PLC ended the request (timeout, reset, its test ended)
 // Every answered step goes into Records (last.json, report.html, JUnit) and the audit log.
 // Only this class writes the handshake; ads_write refuses it for AI agents (HilProtocol.IsProtectedSymbol).
@@ -97,11 +97,11 @@ public sealed class HilOperator : IDisposable
     {
         try { c.Connect(net, port); } catch { return; }
         foreach (var p in HilProtocol.GvlPrefixes)
-            if (Handle(p + "nLibInterfaceVersion") != null) { prefix = p; break; }
+            if (Handle(p + "InterfaceVersion") != null) { prefix = p; break; }
         if (prefix == null) return;                                   // no TcAgent library in this program: nothing to do
         LibraryFound = true;
-        var iface = Read<ushort>(prefix + "nLibInterfaceVersion");
-        var version = Str(prefix + "sLibVersion", 15);
+        var iface = Read<ushort>(prefix + "InterfaceVersion");
+        var version = Str(prefix + "LibraryVersion", 15);
         if (iface == null || !HilProtocol.SupportedInterfaceVersions.Contains(iface.Value))
         {
             Problem = $"The PLC library TcAgent {version ?? "?"} has interface version {iface?.ToString() ?? "?"}, this TcAgent {Program.ServerVersion} supports " +
@@ -134,9 +134,9 @@ public sealed class HilOperator : IDisposable
         {
             try
             {
-                if (OperatorAvailable) Write(prefix + "stHil.nHeartbeat", ++beat);
-                var id = Read<uint>(prefix + "stHil.nRequestId") ?? 0;
-                var state = (HilState)(Read<short>(prefix + "stHil.eState") ?? 0);
+                if (OperatorAvailable) Write(prefix + "Handshake.Heartbeat", ++beat);
+                var id = Read<uint>(prefix + "Handshake.RequestId") ?? 0;
+                var state = (HilState)(Read<short>(prefix + "Handshake.State") ?? 0);
                 bool open = state is HilState.Pending or HilState.Shown;
                 if (active != null)
                 {
@@ -154,26 +154,26 @@ public sealed class HilOperator : IDisposable
 
     void Show(uint id)
     {
-        string P(string f) => prefix + "stHil." + f;
+        string P(string f) => prefix + "Handshake." + f;
         var r = new Record
         {
-            Id = id, Kind = (HilKind)(Read<short>(P("eKind")) ?? 1), Title = Str(P("sTitle"), 127), Instruction = Str(P("sInstruction"), 1023),
-            Image = Str(P("sImage"), 255), Buttons = Str(P("sButtons"), 255), InstancePath = Str(P("sInstancePath"), 255), Test = Str(P("sTestName"), 255),
+            Id = id, Kind = (HilKind)(Read<short>(P("Kind")) ?? 1), Title = Str(P("Title"), 127), Instruction = Str(P("Instruction"), 1023),
+            Image = Str(P("Image"), 255), Buttons = Str(P("Buttons"), 255), InstancePath = Str(P("InstancePath"), 255), Test = Str(P("TestName"), 255),
             Shown = DateTime.Now
         };
-        var timeoutMs = Read<uint>(P("nTimeoutMs")) ?? 300_000;
+        var timeoutMs = Read<uint>(P("TimeoutMs")) ?? 300_000;
         if (r.Kind == HilKind.UserInput)
         {
-            int n = Math.Min((int)(Read<byte>(P("nFields")) ?? 0), HilProtocol.MaxFields);
+            int n = Math.Min((int)(Read<byte>(P("FieldCount")) ?? 0), HilProtocol.MaxFields);
             for (int i = 1; i <= n; i++)
             {
-                string F(string f) => P($"aFields[{i}].{f}");
+                string F(string f) => P($"Fields[{i}].{f}");
                 r.Fields.Add(new HilField
                 {
-                    Type = (HilFieldType)(Read<short>(F("eType")) ?? 0), Label = Str(F("sLabel"), 80), Min = Read<double>(F("fMin")) ?? 0, Max = Read<double>(F("fMax")) ?? 0,
-                    Unit = Str(F("sUnit"), 15), Decimals = Read<byte>(F("nDecimals")) ?? 0, MaxLength = Read<ushort>(F("nMaxLength")) ?? 0, Options = Str(F("sOptions"), 255),
-                    DefaultNumber = Read<double>(F("fDefault")) ?? 0, DefaultText = Str(F("sDefault"), 255), DefaultSelection = Read<short>(F("nDefault")) ?? 1,
-                    DefaultChecked = Read<bool>(F("bDefault")) ?? false
+                    Type = (HilFieldType)(Read<short>(F("FieldType")) ?? 0), Label = Str(F("Label"), 80), Min = Read<double>(F("Minimum")) ?? 0, Max = Read<double>(F("Maximum")) ?? 0,
+                    Unit = Str(F("Unit"), 15), Decimals = Read<byte>(F("Decimals")) ?? 0, MaxLength = Read<ushort>(F("MaxLength")) ?? 0, Options = Str(F("Options"), 255),
+                    DefaultNumber = Read<double>(F("DefaultNumber")) ?? 0, DefaultText = Str(F("DefaultText"), 255), DefaultSelection = Read<short>(F("DefaultSelection")) ?? 1,
+                    DefaultChecked = Read<bool>(F("DefaultChecked")) ?? false
                 });
             }
         }
@@ -192,7 +192,7 @@ public sealed class HilOperator : IDisposable
         };
         activeId = id; active = r;
         // the dialog is open from here: the PLC starts the time limit of the step
-        Write(P("nShownId"), id);
+        Write(P("ShownId"), id);
         emit(new JsonObject { ["event"] = "manual", ["state"] = "shown", ["test"] = r.Test, ["title"] = r.Title, ["kind"] = req["kind"]?.ToString(), ["timeoutSec"] = timeoutMs / 1000 });
         dialog = Task.Run(() => BridgeClient.Call(idePid, "hil_show", req, (int)Math.Min(int.MaxValue - 1, timeoutMs + 120_000L)));
     }
@@ -209,7 +209,7 @@ public sealed class HilOperator : IDisposable
             Finish(r, plcId != activeId ? "ended" : "closed", error ?? (string)a?["reason"] ?? "the dialog closed without an answer");
             return;
         }
-        string P(string f) => prefix + "stHil." + f;
+        string P(string f) => prefix + "Handshake." + f;
         bool abort = a["abort"]?.GetValue<bool>() == true;
         r.Answer = abort ? HilProtocol.AbortAnswer : HilProtocol.Fit((string)a["answer"], 63);
         r.Comment = HilProtocol.Fit((string)a["comment"], 255);
@@ -224,23 +224,23 @@ public sealed class HilOperator : IDisposable
                 // checked again here: only a valid, typed value reaches the PLC
                 var why = HilProtocol.Validate(f, i < typed.Count ? typed[i] : null, out var v);
                 if (why != null) { abort = true; r.Answer = HilProtocol.AbortAnswer; r.Note = $"invalid value for '{f.Label}': {why} - treated as abort"; break; }
-                string V(string x) => P($"aValues[{i + 1}].{x}");
+                string V(string x) => P($"Values[{i + 1}].{x}");
                 switch (f.Type)
                 {
-                    case HilFieldType.Number: Write(V("fValue"), v.Number); break;
-                    case HilFieldType.Text: WriteStr(V("sText"), HilProtocol.Fit(v.Text, 255), 255); break;
-                    case HilFieldType.Selection: Write(V("nSelection"), (short)v.Selection); break;
-                    case HilFieldType.Checkbox: Write(V("bChecked"), v.Checked); break;
+                    case HilFieldType.Number: Write(V("Number"), v.Number); break;
+                    case HilFieldType.Text: WriteStr(V("Text"), HilProtocol.Fit(v.Text, 255), 255); break;
+                    case HilFieldType.Selection: Write(V("Selection"), (short)v.Selection); break;
+                    case HilFieldType.Checkbox: Write(V("Checked"), v.Checked); break;
                 }
                 r.Values.Add((f.Label, HilProtocol.Describe(f, v)));
             }
         }
-        WriteStr(P("sAnswer"), r.Answer, 63);
-        WriteStr(P("sComment"), r.Comment, 255);
-        WriteStr(P("sUser"), r.User, 63);
-        WriteStr(P("sTime"), r.Time, 31);
-        Write(P("bAbortRun"), abort);
-        Write(P("nAnswerId"), activeId);                 // last: the PLC takes the answer now
+        WriteStr(P("Answer"), r.Answer, 63);
+        WriteStr(P("Comment"), r.Comment, 255);
+        WriteStr(P("User"), r.User, 63);
+        WriteStr(P("AnsweredAt"), r.Time, 31);
+        Write(P("AbortRun"), abort);
+        Write(P("AnswerId"), activeId);                 // last: the PLC takes the answer now
         if (abort) AbortRequested = true;
         Finish(r, abort ? "aborted" : "answered", null);
     }

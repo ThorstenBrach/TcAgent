@@ -1,97 +1,97 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
-  <POU Name="FB_ManualCheck" Id="{960ebafc-a442-402d-9910-ce0ac7c6e755}" SpecialFunc="None">
+  <POU Name="ManualCheckFB" Id="{b0549e73-83c3-4d28-a67f-d3fbeaf99aa1}" SpecialFunc="None">
     <Declaration><![CDATA[/// A manual check in a TcUnit test: a person judges what the test did (for example "Is the part in the nest?") and
 /// answers with one of the buttons of a dialog TcAgent shows in Visual Studio. Call it in every cycle of the test until
-/// bDone and evaluate it with AssertManual. Only one manual step is shown at a time; others wait, and their time limit
+/// Done and evaluate it with AssertManual. Only one manual step is shown at a time; others wait, and their time limit
 /// starts only when their dialog is shown. Without an operator (pipeline, unattended run) it ends at once as Skipped -
 /// never as passed, it never hangs. The dialog always offers "Abort test run": a software stop of the test run, never
 /// a replacement for the emergency stop of the machine.
-FUNCTION_BLOCK FB_ManualCheck
+FUNCTION_BLOCK ManualCheckFB
 VAR_INPUT
 	/// Short question, e.g. 'Gripper closed?'
-	sTitle : STRING(127);
+	Title : STRING(127);
 	/// What the person checks or does
-	sInstruction : STRING(1023);
+	Instruction : STRING(1023);
 	/// Optional image: a file relative to the PLC project folder (or the solution folder), e.g. 'Images\gripper.png'
-	sImage : STRING(255);
+	Image : STRING(255);
 	/// The answers, separated by |, e.g. 'OK|Not OK|Repeat'
-	sButtons : STRING(255) := 'OK|Not OK';
+	Buttons : STRING(255) := 'OK|Not OK';
 	/// Time limit for the answer, counted while the dialog is shown (T#0S = 5 minutes)
-	tTimeout : TIME := T#5M;
+	Timeout : TIME := T#5M;
 END_VAR
 VAR_OUTPUT
 	/// The step has its outcome (answered, timeout, aborted or skipped): call TEST_FINISHED - or Reset to ask again
-	bDone : BOOL;
+	Done : BOOL;
 	/// Waiting for an operator, for the dialog or for the answer
-	bBusy : BOOL;
-	eResult : E_ManualResult;
+	Busy : BOOL;
+	Result : ManualResultEnum;
 	/// The button the person pressed
-	sAnswer : STRING(63);
+	Answer : STRING(63);
 	/// The comment of the person (may be empty)
-	sComment : STRING(255);
+	Comment : STRING(255);
 	/// Windows user who answered
-	sUser : STRING(63);
+	User : STRING(63);
 	/// Time of the answer (local time of the PC, yyyy-mm-ddThh:mm:ss)
-	sTime : STRING(31);
+	AnsweredAt : STRING(31);
 	/// Why it ended without an answer (timeout, abort, skipped)
-	sMessage : STRING(255);
+	Message : STRING(255);
 END_VAR
 VAR
-	fbClient : FB_HilClient;
-	aNoFields : ARRAY[1..GVL_TcAgentLib.nMaxFields] OF ST_UserInputField;
-	bAsserted : BOOL;
+	Client : ManualClientFB;
+	NoFields : ARRAY[1..TcAgentConstants.MaxFields] OF UserInputField;
+	Asserted : BOOL;
 END_VAR]]></Declaration>
     <Implementation>
-      <ST><![CDATA[IF bDone THEN
+      <ST><![CDATA[IF Done THEN
 	RETURN;
 END_IF
-fbClient(eKind := E_HilKind.ManualCheck, sTitle := sTitle, sInstruction := sInstruction, sImage := sImage,
-         sButtons := sButtons, tTimeout := tTimeout, nFields := 0, aFields := aNoFields);
-bBusy := NOT fbClient.bDone;
-IF fbClient.bDone THEN
-	bDone := TRUE;
-	eResult := fbClient.eResult;
-	sAnswer := fbClient.sAnswer;
-	sComment := fbClient.sComment;
-	sUser := fbClient.sUser;
-	sTime := fbClient.sTime;
-	sMessage := fbClient.sMessage;
+Client(Kind := ManualKindEnum.Check, Title := Title, Instruction := Instruction, Image := Image,
+       Buttons := Buttons, Timeout := Timeout, FieldCount := 0, Fields := NoFields);
+Busy := NOT Client.Done;
+IF Client.Done THEN
+	Done := TRUE;
+	Result := Client.Result;
+	Answer := Client.Answer;
+	Comment := Client.Comment;
+	User := Client.User;
+	AnsweredAt := Client.AnsweredAt;
+	Message := Client.Message;
 END_IF]]></ST>
     </Implementation>
-    <Method Name="MarkAsserted" Id="{6cc2033a-5a20-405d-bc01-82d71547eb76}">
+    <Method Name="MarkAsserted" Id="{05680580-7eb4-4f22-9edf-e42b359ab2fe}">
       <Declaration><![CDATA[/// TRUE the first time after an outcome: AssertManual asserts once only
 METHOD INTERNAL MarkAsserted : BOOL]]></Declaration>
       <Implementation>
-        <ST><![CDATA[MarkAsserted := NOT bAsserted;
-bAsserted := TRUE;]]></ST>
+        <ST><![CDATA[MarkAsserted := NOT Asserted;
+Asserted := TRUE;]]></ST>
       </Implementation>
     </Method>
-    <Method Name="Reset" Id="{412835a2-642e-4c9c-9e3c-58dba25ad4db}">
+    <Method Name="Reset" Id="{9bef20f1-739e-4b0d-bf9b-839cd03f1068}">
       <Declaration><![CDATA[/// Asks again with the next call (e.g. after the answer 'Repeat'); a pending request is withdrawn
 METHOD Reset]]></Declaration>
       <Implementation>
-        <ST><![CDATA[fbClient.Reset();
-bDone := FALSE;
-bBusy := FALSE;
-eResult := E_ManualResult.None;
-sAnswer := '';
-sComment := '';
-sUser := '';
-sTime := '';
-sMessage := '';
-bAsserted := FALSE;]]></ST>
+        <ST><![CDATA[Client.Reset();
+Done := FALSE;
+Busy := FALSE;
+Result := ManualResultEnum.None;
+Answer := '';
+Comment := '';
+User := '';
+AnsweredAt := '';
+Message := '';
+Asserted := FALSE;]]></ST>
       </Implementation>
     </Method>
-    <LineIds Name="FB_ManualCheck">
+    <LineIds Name="ManualCheckFB">
       <LineId Id="49" Count="13" />
       <LineId Id="8" Count="0" />
     </LineIds>
-    <LineIds Name="FB_ManualCheck.MarkAsserted">
+    <LineIds Name="ManualCheckFB.MarkAsserted">
       <LineId Id="4" Count="0" />
       <LineId Id="2" Count="0" />
     </LineIds>
-    <LineIds Name="FB_ManualCheck.Reset">
+    <LineIds Name="ManualCheckFB.Reset">
       <LineId Id="4" Count="8" />
       <LineId Id="2" Count="0" />
     </LineIds>

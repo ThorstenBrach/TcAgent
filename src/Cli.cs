@@ -1029,7 +1029,7 @@ public static partial class Cli
       references TcUnit (nothing is saved - add it with tc_library action=ensure_tcunit or in the project). Starts the IDE.
 
   TcAgent.exe tcunit ensure --tcagent-lib --solution <sln>|--attach [pid] [--plc <name>] [--yes] [--reference]
-      The PLC library TcAgent (manual test steps: FB_ManualCheck, FB_UserInput) shipped with TcAgent
+      The PLC library TcAgent (manual test steps: ManualCheckFB, UserInputFB) shipped with TcAgent
       (plc\library\TcAgent\<version>): installs it into the TwinCAT library repository if it is missing or older. Asks
       first; --yes for pipelines. --reference also adds the reference TcAgent to the PLC project (with --attach the
       project stays changed in the IDE - save it there). Starts the IDE.

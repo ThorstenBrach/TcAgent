@@ -1,0 +1,230 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <POU Name="UserInputFB" Id="{39da2a97-2f3a-4336-b9bb-8e0f0fb57e1e}" SpecialFunc="None">
+    <Declaration><![CDATA[/// Asks a person for values in a TcUnit test (e.g. a teach position before a move): a dialog in Visual Studio with up
+/// to 8 fields - number (range, unit, decimals), text (length), selection list, checkbox - each with a label and a
+/// default. The dialog checks every value before OK; the values come back typed in Values. Define the fields with
+/// SetNumber / SetText / SetSelection / SetCheckbox (every cycle is fine), call the block until Done and check it with
+/// AssertUserInput. TcAgent writes only into this block's handshake - what happens with the values is up to the test.
+/// Without an operator it ends at once as Skipped - or, with UseDefaultsWithoutOperator, with the default values.
+FUNCTION_BLOCK UserInputFB
+VAR_INPUT
+  /// Short title, e.g. 'Teach pick position'
+  Title : STRING( 127 );
+  /// What the person enters and why
+  Instruction : STRING( 1023 );
+  /// Optional image: a file relative to the PLC project folder (or the solution folder)
+  Image : STRING( 255 );
+  /// Time limit for the answer, counted while the dialog is shown (T#0S = 5 minutes)
+  Timeout : TIME := T#5M;
+  /// Without an operator: use the default values (Result = DefaultsUsed) instead of Skipped
+  UseDefaultsWithoutOperator : BOOL;
+END_VAR
+VAR_OUTPUT
+  /// The step has its outcome: call TEST_FINISHED - or Reset to ask again
+  Done : BOOL;
+  /// Waiting for an operator, for the dialog or for the answer
+  Busy   : BOOL;
+  Result : ManualResultEnum;
+  /// The values per field index (checked by the dialog: type, range, length)
+  Values : UserInputValues;
+  /// The comment of the person (may be empty)
+  Comment : STRING( 255 );
+  /// Windows user who answered
+  User : STRING( 63 );
+  /// Time of the answer (local time of the PC, yyyy-mm-ddThh:mm:ss)
+  AnsweredAt : STRING( 31 );
+  /// Why it ended without an answer (timeout, abort, skipped, defaults used)
+  Message : STRING( 255 );
+END_VAR
+VAR
+  Client     : ManualClientFB;
+  Fields     : ARRAY[ 1..TcAgentConstants.MaxFields ] OF UserInputField;
+  FieldCount : USINT;
+  Asserted   : BOOL;
+  Index      : USINT;
+END_VAR]]></Declaration>
+    <Implementation>
+      <ST><![CDATA[IF ( Done )
+THEN
+  RETURN;
+END_IF
+
+Client( Kind := ManualKindEnum.Input, Title := Title, Instruction := Instruction, Image := Image,
+  Buttons := 'OK', Timeout := Timeout, FieldCount := FieldCount, Fields := Fields );
+Busy := NOT Client.Done;
+
+IF ( Client.Done )
+THEN
+  Done       := TRUE;
+  Result     := Client.Result;
+  Comment    := Client.Comment;
+  User       := Client.User;
+  AnsweredAt := Client.AnsweredAt;
+  Message    := Client.Message;
+
+  IF ( Result = ManualResultEnum.Answered )
+  THEN
+    FOR Index := 1 TO TcAgentConstants.MaxFields
+    DO
+      Values.Number[ Index ]    := Client.Values[ Index ].Number;
+      Values.Text[ Index ]      := Client.Values[ Index ].Text;
+      Values.Selection[ Index ] := Client.Values[ Index ].Selection;
+      Values.Checked[ Index ]   := Client.Values[ Index ].Checked;
+    END_FOR
+  ELSIF ( ( Result = ManualResultEnum.Skipped ) AND ( UseDefaultsWithoutOperator ) )
+  THEN
+    FOR Index := 1 TO TcAgentConstants.MaxFields
+    DO
+      Values.Number[ Index ]    := Fields[ Index ].DefaultNumber;
+      Values.Text[ Index ]      := Fields[ Index ].DefaultText;
+      Values.Selection[ Index ] := Fields[ Index ].DefaultSelection;
+      Values.Checked[ Index ]   := Fields[ Index ].DefaultChecked;
+    END_FOR
+
+    Result  := ManualResultEnum.DefaultsUsed;
+    Message := CONCAT( 'No operator - the default values were used: ', Title );
+  END_IF
+END_IF]]></ST>
+    </Implementation>
+    <Method Name="MarkAsserted" Id="{da6b31aa-cb79-4973-a8a3-321e06cc47f0}">
+      <Declaration><![CDATA[/// TRUE the first time after an outcome: AssertUserInput asserts once only
+METHOD INTERNAL MarkAsserted : BOOL]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[MarkAsserted := NOT Asserted;
+Asserted := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="Reset" Id="{c8f3d794-3002-4354-9f02-f59357df8cec}">
+      <Declaration><![CDATA[/// Asks again with the next call; a pending request is withdrawn. The field definitions stay.
+METHOD Reset]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[Client.Reset();
+Done := FALSE;
+Busy := FALSE;
+Result := ManualResultEnum.None;
+Comment := '';
+User := '';
+AnsweredAt := '';
+Message := '';
+Asserted := FALSE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetCheckbox" Id="{e1d9d432-e9cf-45c9-b457-a2ae216578de}">
+      <Declaration><![CDATA[/// Field Index (1..8) is a yes/no checkbox
+METHOD SetCheckbox : BOOL
+VAR_INPUT
+	Index : USINT;
+	Label : STRING(80);
+	DefaultChecked : BOOL;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF Index < 1 OR Index > TcAgentConstants.MaxFields THEN
+	RETURN;
+END_IF
+Fields[Index].FieldType := UserInputTypeEnum.Checkbox;
+Fields[Index].Label := Label;
+Fields[Index].DefaultChecked := DefaultChecked;
+FieldCount := MAX(FieldCount, Index);
+SetCheckbox := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetNumber" Id="{75067aa2-8751-4639-be80-4ff946d1cd87}">
+      <Declaration><![CDATA[/// Field Index (1..8) is a number between Minimum and Maximum (equal: no range) with Decimals decimals
+METHOD SetNumber : BOOL
+VAR_INPUT
+	Index : USINT;
+	Label : STRING(80);
+	DefaultNumber : LREAL;
+	Minimum : LREAL;
+	Maximum : LREAL;
+	Unit : STRING(15);
+	Decimals : USINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF Index < 1 OR Index > TcAgentConstants.MaxFields THEN
+	RETURN;
+END_IF
+Fields[Index].FieldType := UserInputTypeEnum.Number;
+Fields[Index].Label := Label;
+Fields[Index].DefaultNumber := DefaultNumber;
+Fields[Index].Minimum := Minimum;
+Fields[Index].Maximum := Maximum;
+Fields[Index].Unit := Unit;
+Fields[Index].Decimals := Decimals;
+FieldCount := MAX(FieldCount, Index);
+SetNumber := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetSelection" Id="{f46edce9-b830-4d71-ab98-d9a927d36bbe}">
+      <Declaration><![CDATA[/// Field Index (1..8) is one entry of Options ('Small|Medium|Large'); DefaultSelection = 1 for the first entry
+METHOD SetSelection : BOOL
+VAR_INPUT
+	Index : USINT;
+	Label : STRING(80);
+	Options : STRING(255);
+	DefaultSelection : INT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF Index < 1 OR Index > TcAgentConstants.MaxFields THEN
+	RETURN;
+END_IF
+Fields[Index].FieldType := UserInputTypeEnum.Selection;
+Fields[Index].Label := Label;
+Fields[Index].Options := Options;
+Fields[Index].DefaultSelection := DefaultSelection;
+FieldCount := MAX(FieldCount, Index);
+SetSelection := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <Method Name="SetText" Id="{14f7070d-e035-4a55-a186-0b26a10343f7}">
+      <Declaration><![CDATA[/// Field Index (1..8) is a text of at most MaxLength characters (0 = 255)
+METHOD SetText : BOOL
+VAR_INPUT
+	Index : USINT;
+	Label : STRING(80);
+	DefaultText : STRING(255);
+	MaxLength : UINT;
+END_VAR]]></Declaration>
+      <Implementation>
+        <ST><![CDATA[IF Index < 1 OR Index > TcAgentConstants.MaxFields THEN
+	RETURN;
+END_IF
+Fields[Index].FieldType := UserInputTypeEnum.Text;
+Fields[Index].Label := Label;
+Fields[Index].DefaultText := DefaultText;
+Fields[Index].MaxLength := MaxLength;
+FieldCount := MAX(FieldCount, Index);
+SetText := TRUE;]]></ST>
+      </Implementation>
+    </Method>
+    <LineIds Name="UserInputFB">
+      <LineId Id="123" Count="39" />
+      <LineId Id="8" Count="0" />
+    </LineIds>
+    <LineIds Name="UserInputFB.MarkAsserted">
+      <LineId Id="4" Count="0" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="UserInputFB.Reset">
+      <LineId Id="4" Count="7" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="UserInputFB.SetCheckbox">
+      <LineId Id="9" Count="6" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="UserInputFB.SetNumber">
+      <LineId Id="13" Count="10" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="UserInputFB.SetSelection">
+      <LineId Id="10" Count="7" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+    <LineIds Name="UserInputFB.SetText">
+      <LineId Id="10" Count="7" />
+      <LineId Id="2" Count="0" />
+    </LineIds>
+  </POU>
+</TcPlcObject>
