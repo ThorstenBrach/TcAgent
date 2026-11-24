@@ -17,7 +17,7 @@ VAR_INPUT
 	Image : STRING(255);
 	/// The answers, separated by |, e.g. 'OK|Not OK|Repeat'
 	Buttons : STRING(255) := 'OK|Not OK';
-	/// Time limit for the answer, counted while the dialog is shown (T#0S = 5 minutes)
+	/// Time limit for the answer, counted while the dialog is shown; T#0S = no time limit (the person answers or aborts)
 	Timeout : TIME := T#5M;
 END_VAR
 VAR_OUTPUT

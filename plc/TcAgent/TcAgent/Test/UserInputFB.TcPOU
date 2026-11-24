@@ -9,40 +9,40 @@
 /// Without an operator it ends at once as Skipped - or, with UseDefaultsWithoutOperator, with the default values.
 FUNCTION_BLOCK UserInputFB
 VAR_INPUT
-  /// Short title, e.g. 'Teach pick position'
-  Title : STRING( 127 );
-  /// What the person enters and why
-  Instruction : STRING( 1023 );
-  /// Optional image: a file relative to the PLC project folder (or the solution folder)
-  Image : STRING( 255 );
-  /// Time limit for the answer, counted while the dialog is shown (T#0S = 5 minutes)
-  Timeout : TIME := T#5M;
-  /// Without an operator: use the default values (Result = DefaultsUsed) instead of Skipped
-  UseDefaultsWithoutOperator : BOOL;
+	/// Short title, e.g. 'Teach pick position'
+	Title : STRING(127);
+	/// What the person enters and why
+	Instruction : STRING(1023);
+	/// Optional image: a file relative to the PLC project folder (or the solution folder)
+	Image : STRING(255);
+	/// Time limit for the answer, counted while the dialog is shown; T#0S = no time limit (the person answers or aborts)
+	Timeout : TIME := T#5M;
+	/// Without an operator: use the default values (Result = DefaultsUsed) instead of Skipped
+	UseDefaultsWithoutOperator : BOOL;
 END_VAR
 VAR_OUTPUT
-  /// The step has its outcome: call TEST_FINISHED - or Reset to ask again
-  Done : BOOL;
-  /// Waiting for an operator, for the dialog or for the answer
-  Busy   : BOOL;
-  Result : ManualResultEnum;
-  /// The values per field index (checked by the dialog: type, range, length)
-  Values : UserInputValues;
-  /// The comment of the person (may be empty)
-  Comment : STRING( 255 );
-  /// Windows user who answered
-  User : STRING( 63 );
-  /// Time of the answer (local time of the PC, yyyy-mm-ddThh:mm:ss)
-  AnsweredAt : STRING( 31 );
-  /// Why it ended without an answer (timeout, abort, skipped, defaults used)
-  Message : STRING( 255 );
+	/// The step has its outcome: call TEST_FINISHED - or Reset to ask again
+	Done : BOOL;
+	/// Waiting for an operator, for the dialog or for the answer
+	Busy : BOOL;
+	Result : ManualResultEnum;
+	/// The values per field index (checked by the dialog: type, range, length)
+	Values : UserInputValues;
+	/// The comment of the person (may be empty)
+	Comment : STRING(255);
+	/// Windows user who answered
+	User : STRING(63);
+	/// Time of the answer (local time of the PC, yyyy-mm-ddThh:mm:ss)
+	AnsweredAt : STRING(31);
+	/// Why it ended without an answer (timeout, abort, skipped, defaults used)
+	Message : STRING(255);
 END_VAR
 VAR
-  Client     : ManualClientFB;
-  Fields     : ARRAY[ 1..TcAgentConstants.MaxFields ] OF UserInputField;
-  FieldCount : USINT;
-  Asserted   : BOOL;
-  Index      : USINT;
+	Client : ManualClientFB;
+	Fields : ARRAY[1..TcAgentConstants.MaxFields] OF UserInputField;
+	FieldCount : USINT;
+	Asserted : BOOL;
+	Index : USINT;
 END_VAR]]></Declaration>
     <Implementation>
       <ST><![CDATA[IF ( Done )

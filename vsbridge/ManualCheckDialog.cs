@@ -212,18 +212,19 @@ namespace TcAgentBridge
             win.Content = scroll;
             if (input) Recheck();
 
-            // remaining time: the PLC counts the same time from the moment this dialog is open; at 0 the dialog closes
+            // remaining time: the PLC counts the same time from the moment this dialog is open; at 0 the dialog closes.
+            // Timeout := T#0S (0 ms) = no time limit: no countdown, the dialog stays until the person answers or aborts
             long timeoutMs = (long)D(req, "timeoutMs");
-            var end = DateTime.Now.AddMilliseconds(timeoutMs > 0 ? timeoutMs : 300_000);
+            var end = DateTime.Now.AddMilliseconds(Math.Max(0, timeoutMs));
             var clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             clock.Tick += (s, e) =>
             {
                 var rest = end - DateTime.Now;
                 if (rest <= TimeSpan.Zero) { win.Tag = "timeout"; win.Close(); return; }
-                left.Text = "Time left: " + (rest.TotalHours >= 1 ? rest.ToString(@"h\:mm\:ss") : rest.ToString(@"m\:ss"));
+                left.Text = OilProtocol.TimeLimitText(timeoutMs, rest);
             };
-            clock.Start();
-            left.Text = "Time left: " + TimeSpan.FromMilliseconds(Math.Max(0, (end - DateTime.Now).TotalMilliseconds)).ToString(@"m\:ss");
+            if (timeoutMs > 0) clock.Start();
+            left.Text = OilProtocol.TimeLimitText(timeoutMs, end - DateTime.Now);
 
             // the window's close button is not an answer
             win.Closing += (s, e) =>

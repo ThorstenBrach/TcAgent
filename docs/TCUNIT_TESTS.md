@@ -438,6 +438,9 @@ right** (position reached, gripper closed, part placed), or has to **enter a val
 - The test calls the block in **every cycle** until `Done` (a TcUnit test over several cycles), then `TEST_FINISHED()`.
 - **One step at a time.** The library has one request slot; steps of parallel suites wait. The time limit
   (`Timeout`, default 5 minutes) counts only while the step's own dialog is shown.
+  `Timeout := T#0S` means **no time limit**: the dialog shows "No time limit" instead of the remaining time and stays until
+  the person answers or presses **Abort test run**. It still never hangs without a person: no operator = `MANUAL` at
+  once, and when TcAgent goes away while the dialog is open the step ends as `Aborted` after 5 s.
 - During a run (TcUnit Tests window, `tc_test_run`, `tcunit run --attach`) TcAgent reads the active step over ADS and
   shows a **modal dialog in Visual Studio**: title, instruction, image, buttons or fields, comment, remaining time and
   always **Abort test run**. Input fields are checked while typing (type, range, decimals, length); **OK** is enabled only

@@ -56,7 +56,7 @@ IF Step = 0 THEN
 	Shown := FALSE;
 	Result := ManualResultEnum.None;
 	Message := '';
-	TimeLimit := SEL(Timeout > T#0S, T#5M, Timeout);
+	TimeLimit := Timeout;     // T#0S = no time limit
 	HeartbeatSeen := TcAgentManualQueue.Handshake.Heartbeat;
 	OperatorSeen := FALSE;
 	HeartbeatTimer(IN := FALSE);
@@ -144,8 +144,8 @@ CASE Step OF
 			Shown := TRUE;
 			TcAgentManualQueue.Handshake.State := ManualStateEnum.Shown;
 		END_IF
-		// the time limit counts only while the dialog is shown
-		TimeoutTimer(IN := Shown, PT := TimeLimit);
+		// the time limit counts only while the dialog is shown; T#0S = no time limit (the person answers or aborts)
+		TimeoutTimer(IN := Shown AND TimeLimit > T#0S, PT := TimeLimit);
 		IF TimeoutTimer.Q THEN
 			TcAgentManualQueue.Handshake.State := ManualStateEnum.Timeout;
 			Release();
@@ -206,7 +206,7 @@ Message := '';]]></ST>
       </Implementation>
     </Method>
     <LineIds Name="ManualClientFB">
-      <LineId Id="211" Count="117" />
+      <LineId Id="371" Count="117" />
       <LineId Id="8" Count="0" />
     </LineIds>
     <LineIds Name="ManualClientFB.Finish">

@@ -184,6 +184,18 @@ namespace TcAgent
             return t.Length > max ? t.Substring(0, max) : t;
         }
 
+        /// <summary>The line under the dialog: "Time left: 4:12", or "No time limit" for Timeout := T#0S (timeoutMs 0).</summary>
+        public static string TimeLimitText(long timeoutMs, TimeSpan left)
+        {
+            if (timeoutMs <= 0) return "No time limit - answer, or \"Abort test run\"";
+            if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+            return "Time left: " + (left.TotalHours >= 1 ? left.ToString(@"h\:mm\:ss") : left.ToString(@"m\:ss"));
+        }
+
+        /// <summary>How long TcAgent waits for the dialog over the bridge: the time limit of the step plus 2 minutes; without
+        /// a time limit (0) as long as the dialog is open (the PLC still ends the step when the operator goes away).</summary>
+        public static int DialogWaitMs(long timeoutMs) => timeoutMs <= 0 ? int.MaxValue - 1 : (int)Math.Min(int.MaxValue - 1, timeoutMs + 120_000L);
+
         /// <summary>Why nobody can answer a manual step in this run, or null when a person can. confirmEnv/manualEnv are the
         /// values of TCAGENT_CONFIRM / TCAGENT_MANUAL; ideKnown = the run belongs to a Visual Studio (window, chat, --attach);
         /// dialogReady = the VS extension answered oil_ready (running, IDE visible).</summary>

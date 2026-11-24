@@ -134,4 +134,17 @@ public class OilProtocolTests
         Assert.False(OilProtocol.IsManualSkip("Manual check 'Gripper closed?': Not OK"));
         Assert.False(OilProtocol.IsManualSkip(null));
     }
+
+    [Fact]
+    public void ZeroTimeoutMeansNoTimeLimit()
+    {
+        Assert.StartsWith("No time limit", OilProtocol.TimeLimitText(0, TimeSpan.Zero));
+        Assert.Equal("Time left: 4:05", OilProtocol.TimeLimitText(300_000, TimeSpan.FromSeconds(245)));
+        Assert.Equal("Time left: 1:00:00", OilProtocol.TimeLimitText(3_600_000, TimeSpan.FromHours(1)));
+        Assert.Equal("Time left: 0:00", OilProtocol.TimeLimitText(1000, TimeSpan.FromSeconds(-3)));
+        // without a time limit TcAgent waits for the dialog as long as it is open; with one, the limit plus 2 minutes
+        Assert.Equal(int.MaxValue - 1, OilProtocol.DialogWaitMs(0));
+        Assert.Equal(420_000, OilProtocol.DialogWaitMs(300_000));
+        Assert.Equal(int.MaxValue - 1, OilProtocol.DialogWaitMs(long.MaxValue / 2));
+    }
 }

@@ -92,7 +92,9 @@ Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
        `IF TcAgent.AssertManual(Check, 'OK') THEN TEST_FINISHED(); END_IF` (`Check : TcAgent.ManualCheckFB` in the suite).
      - Input: define fields with `Input.SetNumber/SetText/SetSelection/SetCheckbox(Index := 1, ...)`, call `Input(...)`,
        `IF TcAgent.AssertUserInput(Input) THEN` use `Input.Values.Number[1]` ...; `IF Input.Done THEN TEST_FINISHED(); END_IF`.
-     - Call the block in every cycle until `Done` (the test runs over many cycles); put the clean-up (move back, open the
+     - `Timeout` (default `T#5M`) counts only while the dialog is shown; `T#0S` = no time limit (the person answers or
+       aborts). The test run's own timeout pauses while a step waits.
+ (the test runs over many cycles); put the clean-up (move back, open the
        gripper) where it runs for every outcome, also abort and timeout; `Repeat` = `Check.Reset()`.
      - Never answer a manual step yourself (no tool can, `ads_write` refuses it) - the person answers in the dialog.
        Without an operator (pipeline, `TCAGENT_CONFIRM=off`, `TCAGENT_MANUAL=0`) the step ends at once and the test is

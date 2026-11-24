@@ -193,8 +193,8 @@ public sealed class OilOperator : IDisposable
         activeId = id; active = r;
         // the dialog is open from here: the PLC starts the time limit of the step
         Write(P("ShownId"), id);
-        emit(new JsonObject { ["event"] = "manual", ["state"] = "shown", ["test"] = r.Test, ["title"] = r.Title, ["kind"] = req["kind"]?.ToString(), ["timeoutSec"] = timeoutMs / 1000 });
-        dialog = Task.Run(() => BridgeClient.Call(idePid, "oil_show", req, (int)Math.Min(int.MaxValue - 1, timeoutMs + 120_000L)));
+        emit(new JsonObject { ["event"] = "manual", ["state"] = "shown", ["test"] = r.Test, ["title"] = r.Title, ["kind"] = req["kind"]?.ToString(), ["timeoutSec"] = timeoutMs / 1000, ["noTimeLimit"] = timeoutMs == 0 });
+        dialog = Task.Run(() => BridgeClient.Call(idePid, "oil_show", req, OilProtocol.DialogWaitMs(timeoutMs)));    // 0 = no time limit
     }
 
     void Answer(uint plcId)
