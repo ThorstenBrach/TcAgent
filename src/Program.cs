@@ -248,7 +248,7 @@ public static class Log
                 Directory.CreateDirectory(dir);
                 // shared append with retries: several TcAgent processes (chat, other clients, CLI) write the same daily file
                 SharedFile.Append(Path.Combine(dir, $"tcagent-{now:yyyyMMdd}.log"),
-                    $"{now:HH:mm:ss.fff} [{Environment.ProcessId}{(client.Length > 0 ? " " + client : "")}] {m}{Environment.NewLine}", 5);
+                    $"{now:HH:mm:ss.fff} [{Environment.ProcessId}{(client.Length > 0 ? " " + client : "")}] {m}{Environment.NewLine}", 15);
             }
         }
         catch { /* file still locked after the retries - stderr has it */ }

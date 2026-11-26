@@ -57,10 +57,10 @@ public sealed partial class ToolRegistry
                    P("progId", "string", "e.g. VisualStudio.DTE.17.0 or TcXaeShell.DTE.17.0")),
             a => tc.Sta.Run(() => tc.Open(Str(a, "solutionPath"), Bool(a, "visible", true), Str(a, "progId"))));
 
-        Add("tc_status", "Shows the current connection, solution and target NetId.",
+        Add("tc_status", "Shows the current connection, solution and target NetId, the mode and the audit log - loudly when writing an audit entry failed.",
             Schema(), a => tc.Sta.Run(() =>
             {
-                var s = tc.InstanceInfo + $"\nMode: {policy.Mode}";
+                var s = tc.InstanceInfo + $"\nMode: {policy.Mode}\n" + AuditLog.StatusLine(policy.AuditPath);
                 if (tc.SysMan != null) try { s += "\nTarget NetId: " + (string)((dynamic)tc.SysMan).GetTargetNetId(); } catch { }
                 return s;
             }));

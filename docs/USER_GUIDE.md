@@ -2339,7 +2339,9 @@ Output next to it, outside `.tcagent`:
 | `setup.log` | Log of the first-start setup |
 
 Packaged clients (for example Claude Desktop) may redirect `%LOCALAPPDATA%` to
-`%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent`; `tc_policy action=audit_check` reads that location too.
+`%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent`; `tc_policy action=audit_check` reads that location too. A TcAgent
+running inside such a package sees that private copy instead of the real file, so run the audit check in TcAgent Chat in the IDE
+for a complete result. `tc_status` shows the audit log and reports it loudly when an audit entry could not be written.
 
 ---
 

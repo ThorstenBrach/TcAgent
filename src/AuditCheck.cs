@@ -5,6 +5,9 @@
 //   - writing the audit failed ("ERROR Audit: ..." in the log - e.g. a write conflict with another TcAgent process)
 //   - the process wrote to another audit file (TCAGENT_AUDIT of that client, or %LOCALAPPDATA% redirected for a packaged
 //     client such as Claude Desktop: %LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent\...)
+//   - the check itself runs inside a packaged client: it then sees the package's private copy of audit.jsonl, not the
+//     real file the processes outside the package (TcAgent Chat in the IDE, CLIs) write - said at the top of the report
+//   - a failed read-only call (tc_plc_read, ads_read ...) is not listed: only changing calls must have an entry
 //   - the call was read-only (never audited by design) - older logs do not show the action, so read actions of changing
 //     tools (tc_task list ...) cannot be told apart there
 //
@@ -16,25 +19,6 @@ using System.Text.RegularExpressions;
 
 namespace TcAgent;
 
-public sealed partial class ToolRegistry
-{
-    void RegisterPolicy()
-    {
-        Add("tc_policy", "Shows the guardrails: approved target systems for runtime operations, read-only mode, path of the audit log. " +
-                         "action=audit_check [date] (read-only) compares the day's TcAgent log (every tool call of every TcAgent process) with " +
-                         "the audit log and lists changing calls that are missing in the audit, with the likely reason.",
-            Schema(P("action", "string", "show (default) or audit_check"),
-                   P("date", "string", "audit_check: day to check, e.g. 2026-10-12, 12.10. or yesterday (default today)"),
-                   P("max", "integer", "audit_check: max. listed calls (default 100)")),
-            a => (Str(a, "action") ?? "show").Trim().ToLowerInvariant() switch
-            {
-                "show" or "" => policy.Describe(),
-                "audit_check" or "audit" => AuditCheck.Run(policy.AuditPath, Str(a, "date"), Math.Max(1, Int(a, "max", 100))),
-                _ => throw new Exception("action: show (default) or audit_check")
-            });
-    }
-}
-
 public static class AuditCheck
 {
     sealed class Call
@@ -45,7 +29,7 @@ public static class AuditCheck
         public string AuditedIn, Reason;
     }
 
-    sealed class Proc { public string Version, AuditPath, Mode, Client; public bool LogsAttrs; public int Calls; }
+    sealed class Proc { public string Version, AuditPath, Mode, Client, Package; public bool LogsAttrs; public int Calls, EntriesThatDay; }
 
     sealed class Entry { public DateTime Time; public string Tool, File; public int Pid; public bool Used; }
 
@@ -56,6 +40,7 @@ public static class AuditCheck
     static readonly Regex AuditError = new(@"^ERROR Audit: (.*)$", RegexOptions.Compiled);
     static readonly Regex Version = new(@"^TcAgent (\S+) started \(pid (\d+)\)", RegexOptions.Compiled);
     static readonly Regex PolicyLine = new(@"^Policy: targets=\[.*?\] mode=(\S+) audit=(.+)$", RegexOptions.Compiled);
+    static readonly Regex PackageLine = new(@"^Package: (\S+) - ", RegexOptions.Compiled);
     static readonly Regex Late = new(@"^((?:tc|ads)_\w+) finished after dialog:", RegexOptions.Compiled);
 
     public static DateTime ParseDay(string s)
@@ -94,11 +79,20 @@ public static class AuditCheck
         return roots;
     }
 
-    public static string Run(string ownAuditPath, string date, int max)
+    /// <param name="roots">TcAgent data folders to read logs and audit files from (default: %LOCALAPPDATA%\TcAgent and the package copies)</param>
+    /// <param name="ownPackage">package this check runs in (default: PackageIdentity.FamilyName; "" = none)</param>
+    public static string Run(string ownAuditPath, string date, int max, IList<string> roots = null, string ownPackage = null)
     {
         var day = ParseDay(date);
-        var roots = Roots();
+        roots ??= Roots();
+        ownPackage ??= PackageIdentity.FamilyName;
+        if (ownPackage == "") ownPackage = null;
         var o = new StringBuilder($"Audit check for {day:yyyy-MM-dd} (read-only)\n");
+        if (ownPackage != null)
+            o.AppendLine($"NOTE: this check runs inside the package {ownPackage} (an MSIX-packaged client). Windows shows it the package's private " +
+                         "copy of the files under %LOCALAPPDATA%\\TcAgent first - the audit entries of TcAgent processes outside the package " +
+                         "(TcAgent Chat in the IDE, CLIs) are in the real audit.jsonl, which cannot be read from here. Calls of those processes are " +
+                         "not reported as missing; for a complete check run it outside the package (e.g. in TcAgent Chat in the IDE).");
 
         // ---- log: the day and the next one (calls running over midnight end there)
         var calls = new List<Call>();
@@ -127,9 +121,13 @@ public static class AuditCheck
                                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var entries = new List<Entry>();
         var auditInfo = new List<string>();
+        var seen = new Dictionary<string, string>();        // identical content: inside a package the real path shows the private copy
         foreach (var f in auditFiles)
         {
             if (!File.Exists(f)) { auditInfo.Add($"  {f}: not found"); continue; }
+            var sig = Signature(f);
+            if (sig != null && seen.TryGetValue(sig, out var same)) { auditInfo.Add($"  {f}: the same content as {same} (read once)"); continue; }
+            if (sig != null) seen[sig] = f;
             int n = 0;
             try
             {
@@ -143,7 +141,7 @@ public static class AuditCheck
                     if (clock < day.AddMinutes(-5) || clock > day.AddDays(1).AddHours(2)) continue;
                     int.TryParse(j["pid"]?.ToString(), out var entryPid);
                     entries.Add(new Entry { Time = clock, Tool = j["tool"]?.ToString(), File = f, Pid = entryPid });
-                    if (clock.Date == day) n++;
+                    if (clock.Date == day) { n++; if (procs.TryGetValue(entryPid, out var ep)) ep.EntriesThatDay++; }
                 }
                 auditInfo.Add($"  {f}: {n} entries that day");
             }
@@ -154,14 +152,16 @@ public static class AuditCheck
         foreach (var c in calls)
         {
             procs.TryGetValue(c.Pid, out var p);
-            if (c.Error != null) { c.Expected = true; continue; }        // failed calls are always audited
             var args = new JsonObject();
             var attrs = c.Attrs ?? "";
             var am = Regex.Match(attrs, @"(?:^|\s)action=(\S+)");
             if (am.Success) args["action"] = am.Groups[1].Value;
             if (Regex.IsMatch(attrs, @"(?:^|\s)dryRun(?:\s|$)")) args["dryRun"] = true;
             var cls = Policy.ClassOf(c.Tool, args);
+            // a failed read-only call (tc_plc_read, ads_read, tc_docs read ...) needs no entry - only changing calls do,
+            // also when they failed (blocked, refused, error)
             if (cls != ToolClass.Read) c.Expected = true;
+            else if (c.Error != null) continue;
             else if (p?.LogsAttrs != true && c.Attrs == null && Policy.ClassOf(c.Tool) != ToolClass.Read) { c.Expected = true; c.Uncertain = true; }
         }
 
@@ -180,7 +180,7 @@ public static class AuditCheck
                 if (!string.Equals(hit.File, own, StringComparison.OrdinalIgnoreCase)) c.AuditedIn = hit.File;
                 continue;
             }
-            c.Reason = Reason(c, procs, auditErrors);
+            c.Reason = Reason(c, procs, auditErrors, ownPackage);
         }
 
         // ---- report
@@ -189,11 +189,17 @@ public static class AuditCheck
         o.AppendLine("Processes:");
         foreach (var (pid, p) in procs.Where(kv => kv.Value.Calls > 0).OrderBy(kv => kv.Key))
             o.AppendLine($"  pid {pid}: TcAgent {p.Version ?? "? (started before this day)"}{(string.IsNullOrEmpty(p.Client) ? "" : ", client " + p.Client)}" +
-                         $", {p.Calls} calls, audit {p.AuditPath ?? "? (not in this log)"}{(p.Mode != null ? ", mode " + p.Mode : "")}");
+                         $", {p.Calls} calls, {p.EntriesThatDay} audit entries, audit {p.AuditPath ?? "? (not in this log)"}{(p.Mode != null ? ", mode " + p.Mode : "")}" +
+                         (p.Package != null ? ", inside package " + p.Package : ""));
         var mine = calls;
         o.AppendLine($"Calls: {mine.Count} - {mine.Count(c => !c.Expected)} read-only (never audited by design), " +
                      $"{mine.Count(c => c.Expected && c.Error == null)} changing, {mine.Count(c => c.Error != null)} failed (audited as errors)" +
                      (late > 0 ? $", {late} completed after an IDE dialog" : ""));
+        var hidden = calls.Where(c => c.Reason == NotVisible).ToList();
+        foreach (var c in hidden) c.Reason = null;
+        if (hidden.Count > 0)
+            o.AppendLine($"Not checked: {hidden.Count} changing/failed calls of {hidden.Select(c => c.Pid).Distinct().Count()} process(es) outside the package " +
+                         $"(pids {string.Join(", ", hidden.Select(c => c.Pid).Distinct())}) - their audit file is not visible from inside {ownPackage}.");
         var missing = calls.Where(c => c.Reason != null && !c.Uncertain).OrderBy(c => c.Start).ToList();
         var unsure = calls.Where(c => c.Reason != null && c.Uncertain).OrderBy(c => c.Start).ToList();
         var elsewhere = calls.Where(c => c.AuditedIn != null).ToList();
@@ -218,10 +224,9 @@ public static class AuditCheck
         }
         if (missing.Count + unsure.Count > 0)
             o.AppendLine("\nPossible causes: the audit is written when a call ENDS (a call that hangs in an IDE dialog or whose process is killed " +
-                         "leaves none); older TcAgent versions lost entries when two TcAgent processes wrote audit.jsonl at the same moment " +
-                         "(now shared append with retries); a different TCAGENT_AUDIT per client; packaged clients (desktop apps from the Store) " +
-                         "write %LOCALAPPDATA% into %LOCALAPPDATA%\\Packages\\<package>\\LocalCache\\Local - those copies are included above when " +
-                         "readable; calls after midnight are in the next day's log.");
+                         "leaves none); a different TCAGENT_AUDIT per client; packaged clients (desktop apps from the Store) write %LOCALAPPDATA% " +
+                         "into %LOCALAPPDATA%\\Packages\\<package>\\LocalCache\\Local - those copies are included above when readable, but a check " +
+                         "running inside a package cannot read the real file; calls after midnight are in the next day's log.");
         return o.ToString();
     }
 
@@ -233,19 +238,42 @@ public static class AuditCheck
         (c.Error != null ? $" ERROR {(c.Error.Length > 120 ? c.Error[..120] + "..." : c.Error)}" : c.End != null ? $" (ended {c.End.Value:HH:mm:ss})" : "") +
         $" - {c.Reason}";
 
-    static string Reason(Call c, Dictionary<int, Proc> procs, List<(DateTime Time, int Pid, string Msg)> auditErrors)
+    const string NotVisible = "not visible from inside the package";
+
+    static string Reason(Call c, Dictionary<int, Proc> procs, List<(DateTime Time, int Pid, string Msg)> auditErrors, string ownPackage)
     {
+        procs.TryGetValue(c.Pid, out var p);
+        // the check runs inside a package and the process ran outside of it: its entries are in the real file, not readable here
+        if (ownPackage != null && p != null && p.Package == null && p.EntriesThatDay == 0) return NotVisible;
         if (c.End == null)
             return "no end in the log: the call never finished in this process (IDE dialog/hang, client closed or TcAgent killed) - the audit is written when a call ends";
         var at = c.End.Value;
         var err = auditErrors.FirstOrDefault(e => e.Pid == c.Pid && e.Time >= at.AddSeconds(-1) && e.Time <= at.AddSeconds(30));
         if (err.Msg != null) return "writing the audit failed: " + err.Msg;
-        procs.TryGetValue(c.Pid, out var p);
         if (p?.AuditPath != null && !File.Exists(p.AuditPath))
             return $"this process wrote its audit to {p.AuditPath} - not readable from here (other user/redirected %LOCALAPPDATA%)";
+        if (p != null && p.EntriesThatDay == 0)
+        {
+            var why = p.Package != null && ownPackage == null
+                ? $"it ran inside the package {p.Package}, so its entries went to that package's private copy - not found or not readable here"
+                : auditErrors.Any(e => e.Pid == c.Pid) ? "the log has audit write errors of this process (below)"
+                : "no audit write error in the log either - check the TCAGENT_AUDIT of that client and the audit files listed above";
+            return $"no audit entries at all that day for this process (pid {c.Pid}{(p.Version == null ? ", started before this day" : "")}): {why}";
+        }
         if (p?.Version == null)
             return "no audit entry found; the process started before this day (audit path and version unknown) - check its TCAGENT_AUDIT";
-        return "no audit entry found - likely lost in a write conflict with another TcAgent process (older versions), or the audit went to a redirected/other file";
+        return $"no audit entry found, although this process wrote {p.EntriesThatDay} other entries that day - the entry was not written for this call";
+    }
+
+    /// <summary>Size and last line - inside a package the real path and the private copy show the same file.</summary>
+    static string Signature(string f)
+    {
+        try
+        {
+            var lines = SharedFile.ReadLines(f);
+            return new FileInfo(f).Length + "|" + (lines.Count > 0 ? lines[^1] : "");
+        }
+        catch { return null; }
     }
 
     static void ParseLog(List<string> lines, DateTime day, bool primary, List<Call> calls, Dictionary<int, Proc> procs,
@@ -269,6 +297,7 @@ public static class AuditCheck
             Match x;
             if ((x = Version.Match(msg)).Success) { p.Version = x.Groups[1].Value; continue; }
             if ((x = PolicyLine.Match(msg)).Success) { p.Mode = x.Groups[1].Value; p.AuditPath = x.Groups[2].Value.Trim(); continue; }
+            if ((x = PackageLine.Match(msg)).Success) { p.Package = x.Groups[1].Value; continue; }
             if ((x = AuditError.Match(msg)).Success) { auditErrors.Add((time, pid, x.Groups[1].Value)); continue; }
             if (Late.IsMatch(msg)) { late++; continue; }
             if ((x = Started.Match(msg)).Success)

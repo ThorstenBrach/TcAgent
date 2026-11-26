@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: MIT
 namespace TcAgent;
 
-public enum ToolClass { Read, ProjectWrite, RuntimeWrite }
 
 public static class Log
 {

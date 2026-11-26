@@ -45,7 +45,7 @@ Starts Visual Studio 2022 (or TcXaeShell), opens a solution and waits until its 
 
 ### `tc_status`
 
-Shows the current connection, solution and target NetId.
+Shows the current connection, solution and target NetId, the mode and the audit log - loudly when writing an audit entry failed.
 
 ### `tc_version`
 
@@ -120,7 +120,7 @@ Adds a knowledge source (URL, folder, network drive). Parameters: `source` (requ
 ### `tc_policy`
 
 Shows the guardrails: target systems enabled for runtime actions, read-only mode, audit log path.
-`action=audit_check` (read-only) compares the day's TcAgent log (`%LOCALAPPDATA%\TcAgent\logs\tcagent-<date>.log`, every tool call of every TcAgent process, with action/dryRun) with the audit log(s) and lists changing or failed calls that have no audit entry, each with the likely reason: the call never ended in its process (IDE dialog/hang, client closed, process killed - the audit is written when a call ends), an audit write error in the log, a different audit file of that process (`TCAGENT_AUDIT`, or `%LOCALAPPDATA%` redirected for packaged clients: `%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent`, which is read as well), or - in logs of older versions without the action - a possibly read-only action. Also lists calls audited in another file than expected and the processes of the day (version, client, audit path, mode).
+`action=audit_check` (read-only) compares the day's TcAgent log (`%LOCALAPPDATA%\TcAgent\logs\tcagent-<date>.log`, every tool call of every TcAgent process, with action/dryRun) with the audit log(s) and lists changing or failed calls that have no audit entry, each with the likely reason: the call never ended in its process (IDE dialog/hang, client closed, process killed - the audit is written when a call ends), an audit write error in the log, a different audit file of that process (`TCAGENT_AUDIT`, or `%LOCALAPPDATA%` redirected for packaged clients: `%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent`, which is read as well), or - in logs of older versions without the action - a possibly read-only action. A process without any audit entry that day is named as such. Failed read-only calls (`tc_plc_read`, `ads_read` ...) are not listed. When the check itself runs inside a packaged client it says so: it then sees only the package's private copy, and calls of processes outside the package are reported as not checked instead of missing. Also lists calls audited in another file than expected and the processes of the day (version, client, audit path, mode).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

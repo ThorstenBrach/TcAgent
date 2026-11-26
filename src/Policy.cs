@@ -14,31 +14,10 @@ using Microsoft.Win32;
 
 namespace TcAgent;
 
-public enum ToolClass { Read, ProjectWrite, RuntimeWrite }
 public enum AgentMode { Agent, Propose, Ask }
 
-public sealed class Policy
+public sealed partial class Policy
 {
-    static readonly Dictionary<string, ToolClass> Classes = new()
-    {
-        ["tc_xml_set"] = ToolClass.ProjectWrite, ["tc_delete"] = ToolClass.ProjectWrite,
-        ["tc_link"] = ToolClass.ProjectWrite, ["tc_unlink"] = ToolClass.ProjectWrite,
-        ["tc_plc_write"] = ToolClass.ProjectWrite, ["tc_plc_create"] = ToolClass.ProjectWrite,
-        ["tc_plc_library_add"] = ToolClass.ProjectWrite, ["tc_save"] = ToolClass.ProjectWrite,
-        ["tc_coding_rules_add"] = ToolClass.ProjectWrite, ["tc_risk_rules"] = ToolClass.ProjectWrite, ["tc_docs_add"] = ToolClass.ProjectWrite, ["tc_io_add"] = ToolClass.ProjectWrite, ["tc_task"] = ToolClass.ProjectWrite, ["tc_boot_project"] = ToolClass.ProjectWrite, ["tc_dialogs"] = ToolClass.Read,
-        ["tc_runtime_startup"] = ToolClass.RuntimeWrite, ["tc_runtime_mode"] = ToolClass.RuntimeWrite, ["tc_io_scan_add"] = ToolClass.ProjectWrite, ["tc_motion_add"] = ToolClass.ProjectWrite, ["tc_motion"] = ToolClass.ProjectWrite,
-        ["tc_new_solution"] = ToolClass.ProjectWrite, ["tc_plc_project_add"] = ToolClass.ProjectWrite, ["tc_import"] = ToolClass.ProjectWrite,
-        ["tc_library"] = ToolClass.ProjectWrite, ["tc_library_save"] = ToolClass.ProjectWrite, ["tc_mapping_import"] = ToolClass.ProjectWrite,
-        ["tc_sbom"] = ToolClass.ProjectWrite, ["tc_library_lock"] = ToolClass.ProjectWrite, ["tc_plaintext"] = ToolClass.ProjectWrite,
-        ["tc_twincat_version"] = ToolClass.ProjectWrite, ["tc_platform"] = ToolClass.ProjectWrite, ["tc_variant"] = ToolClass.ProjectWrite,
-        ["tc_tccom"] = ToolClass.ProjectWrite, ["tc_scope_new"] = ToolClass.ProjectWrite, ["tc_scope"] = ToolClass.ProjectWrite,
-        ["tc_hmi_page"] = ToolClass.ProjectWrite, ["tc_hmi_control"] = ToolClass.ProjectWrite, ["tc_hmi_symbol"] = ToolClass.ProjectWrite, ["tc_packages_change"] = ToolClass.RuntimeWrite,
-        ["tc_realtime"] = ToolClass.ProjectWrite, ["tc_sfc"] = ToolClass.ProjectWrite, ["tc_doc"] = ToolClass.ProjectWrite, ["tc_userdoc"] = ToolClass.ProjectWrite, ["tc_refactor"] = ToolClass.ProjectWrite, ["tc_lessons"] = ToolClass.ProjectWrite, ["tc_coe"] = ToolClass.ProjectWrite, ["tc_route_add"] = ToolClass.RuntimeWrite,
-        ["tc_activate"] = ToolClass.RuntimeWrite, ["tc_plc_online"] = ToolClass.RuntimeWrite,
-        ["ads_write"] = ToolClass.RuntimeWrite, ["tc_test_run"] = ToolClass.RuntimeWrite, ["tc_backup"] = ToolClass.RuntimeWrite,
-        ["tc_knowledge"] = ToolClass.ProjectWrite, ["tc_improve"] = ToolClass.ProjectWrite, ["tc_sources"] = ToolClass.ProjectWrite, ["tc_test_skeleton"] = ToolClass.ProjectWrite,
-    };
-
     readonly HashSet<string> allowedTargets;
     public AgentMode Mode { get; }
     readonly string auditPath;
@@ -62,10 +41,12 @@ public sealed class Policy
         var m = (Environment.GetEnvironmentVariable("TCAGENT_MODE") ?? "agent").Trim().ToLowerInvariant();
         Mode = m switch { "propose" or "vorschlag" => AgentMode.Propose, "ask" or "read" or "fragen" => AgentMode.Ask, _ => AgentMode.Agent };
         if (ro == "1" || string.Equals(ro, "true", StringComparison.OrdinalIgnoreCase)) Mode = AgentMode.Ask;
-        auditPath = Environment.GetEnvironmentVariable("TCAGENT_AUDIT") ??
-                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "audit.jsonl");
-        Directory.CreateDirectory(Path.GetDirectoryName(auditPath)!);
+        auditPath = AuditLog.DefaultPath();
+        try { Directory.CreateDirectory(Path.GetDirectoryName(auditPath)!); }
+        catch (Exception ex) { Log.Error($"Audit: folder of {auditPath} cannot be created - {ex.Message}"); }
         Log.Info($"Policy: targets=[{string.Join(", ", allowedTargets)}] mode={Mode} audit={auditPath}");
+        // audit_check (AuditCheck.cs) reads this line: the files of this process may be a private copy of the package
+        if (PackageIdentity.FamilyName is { } pkg) Log.Info($"Package: {pkg} - %LOCALAPPDATA% is redirected for this process");
     }
 
     /// <summary>Command line only (TcAgent.exe hil --allow): targets a person allowed explicitly in the pipeline definition,
@@ -92,43 +73,6 @@ public sealed class Policy
         string.IsNullOrWhiteSpace(netId) || netId.Trim().Equals("local", StringComparison.OrdinalIgnoreCase) || netId.Trim() == "127.0.0.1.1.1" ||
         (localNetId != null && netId.Trim().Equals(localNetId, StringComparison.OrdinalIgnoreCase));
 
-    public static ToolClass ClassOf(string tool) =>
-        Classes.TryGetValue(tool, out var c) ? c : Plugins.IsPluginTool(tool) ? Plugins.ClassOf(tool) : ToolClass.Read;   // a plugin tool: its declared class (Plugins.cs)
-
-    // read-only actions of otherwise changing tools (tc_task list, tc_realtime show, tc_coe list, tc_scope list ...)
-    static readonly HashSet<string> ReadActions = new(StringComparer.OrdinalIgnoreCase) { "list", "show", "info", "read", "runtimes", "controls", "xml", "outline", "memory", "pending", "risks", "analyze", "data", "templates", "template", "result", "search", "platforms", "effective", "why", "runs", "history", "status", "diff" };
-
-    /// <summary>Class of a concrete call: read-only actions count as Read (no confirmation, allowed in ask/propose mode).</summary>
-    public static ToolClass ClassOf(string tool, JsonObject args)
-    {
-        var cls = ClassOf(tool);
-        if (cls == ToolClass.ProjectWrite && args?["action"] is JsonValue v && ReadActions.Contains(v.ToString())) return ToolClass.Read;
-        // tc_backup: only restore writes to the PLC (backup writes a file on this PC, list and diff only read)
-        if (tool == "tc_backup" && !(args?["action"] is JsonValue ba && ba.ToString().Trim().Equals("restore", StringComparison.OrdinalIgnoreCase)
-                                     && !(args?["dryRun"] is JsonValue bd && bd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))))
-            return ToolClass.Read;
-        // tc_test_run action=list only reads the code
-        if (tool == "tc_test_run" && args?["action"] is JsonValue ta && ta.ToString().Trim().Equals("list", StringComparison.OrdinalIgnoreCase)) return ToolClass.Read;
-        if (cls == ToolClass.ProjectWrite && args?["action"] == null && tool is "tc_userdoc" or "tc_refactor" or "tc_motion" or "tc_lessons") return ToolClass.Read;   // default action: data / analyze / list / search
-        // tc_risk_rules: only add/builtin/check write a file; show and test only read
-        if (cls == ToolClass.ProjectWrite && tool == "tc_risk_rules" && !(args?["action"] is JsonValue ra && ra.ToString().ToLowerInvariant() is "add" or "builtin" or "check"))
-            return ToolClass.Read;
-        // tc_library_lock: only action=write writes the lock file; check (the default) only reads
-        if (cls == ToolClass.ProjectWrite && tool == "tc_library_lock" && !(args?["action"] is JsonValue la && la.ToString().Trim().ToLowerInvariant() == "write"))
-            return ToolClass.Read;
-        // tc_sfc comments/flags without values only list the step comments / SFC flags
-        if (cls == ToolClass.ProjectWrite && tool == "tc_sfc" && args?["action"] is JsonValue sa && sa.ToString().ToLowerInvariant() is "comments" or "flags"
-            && args["comments"] == null && args["flags"] == null) return ToolClass.Read;
-        // tc_plaintext: export/check only write the text folder (like tc_export); an import with dryRun only plans
-        if (cls == ToolClass.ProjectWrite && tool == "tc_plaintext" &&
-            !(args?["action"] is JsonValue pa && pa.ToString().Trim().ToLowerInvariant() == "import" &&
-              !(args["dryRun"] is JsonValue pd && pd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))))
-            return ToolClass.Read;
-        // a static analysis run only reads - loading a settings file (.csa) changes the PLC project's settings
-        if (tool == "tc_static_analysis" && args?["settingsFile"] is JsonValue sf && sf.ToString().Trim().Length > 0) return ToolClass.ProjectWrite;
-        return cls;
-    }
-
     /// <summary>File the audit entries of this process go to (TCAGENT_AUDIT or %LOCALAPPDATA%\TcAgent\audit.jsonl).</summary>
     public string AuditPath => auditPath;
 
@@ -147,7 +91,7 @@ public sealed class Policy
                $"Writing allowed by the configuration (TCAGENT_ALLOW_TARGETS): {string.Join(", ", allowedTargets)}\n" +
                (released.Count == 0 ? "Released in the settings window: none\n"
                    : "Released in the settings window:\n" + string.Join("\n", released.Select(t => "  " + Targets.Describe(t, now))) + "\n") +
-               $"Audit log: {auditPath}";
+               AuditLog.StatusLine(auditPath);
     }
 
     string ModeText => Mode switch
@@ -208,10 +152,11 @@ public sealed class Policy
                 ["pid"] = Environment.ProcessId, ["client"] = Program.ClientName
             };
             if (note != null) line["note"] = note;
-            // shared append with retries: several TcAgent processes (chat, Claude, CLI) write the same audit file
-            SharedFile.Append(auditPath, line.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + Environment.NewLine);
+            // shared append with retries: several TcAgent processes (chat, Claude, CLI) write the same audit file;
+            // a failure is logged as error and shown by tc_status (AuditLog.cs) - never silent
+            AuditLog.Append(auditPath, line.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
         }
-        catch (Exception ex) { Log.Error("Audit: " + ex.Message); }
+        catch (Exception ex) { AuditLog.Failed(auditPath, $"{tool}: entry not built - {ex.Message}"); }
     }
 
     // Own AmsNetId from the TwinCAT registry (6 bytes)
