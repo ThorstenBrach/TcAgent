@@ -1940,6 +1940,27 @@ public sealed partial class ToolRegistry
     }
 
     /// <summary>tools/list of the MCP server: remembers what the client got (for notifications/tools/list_changed).</summary>
+    // ---------------------------------------------------------- MCP prompts (#44, Prompts.cs): the prompt library, no second store
+    /// <summary>The prompts that apply: for the solution TcAgent works in, before the first connection the solution in the
+    /// working directory of the client (no IDE is connected for this).</summary>
+    List<Prompts.Item> PromptItems()
+    {
+        var dir = lastSolutionDir;
+        if (dir == null)
+            try { var cwd = Environment.CurrentDirectory; if (Directory.EnumerateFiles(cwd, "*.sln").Any()) dir = cwd; } catch { }
+        return Prompts.Active(dir, KnowledgeLayers.Platforms(dir).Active);
+    }
+
+    public JsonObject PromptsList() => new() { ["prompts"] = Prompts.McpList(PromptItems()) };
+
+    public JsonObject PromptGet(JsonObject prm)
+    {
+        var name = (prm?["name"]?.ToString() ?? "").Trim().TrimStart('/');
+        var item = PromptItems().FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                   ?? throw new ArgumentException($"Unknown prompt: {name}");
+        return Prompts.McpGet(item, prm["arguments"] as JsonObject);
+    }
+
     public JsonArray ListForClient()
     {
         var l = List();

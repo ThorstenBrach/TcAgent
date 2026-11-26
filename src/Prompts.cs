@@ -156,6 +156,88 @@ public static class Prompts
         return found.Select(kv => (kv.Key, kv.Value)).ToList();
     }
 
+    // ------------------------------------------------------------------ MCP prompts (#44)
+    // The same prompts for every MCP client (slash commands in CLIs, the prompt picker of IDEs): prompts/list and prompts/get
+    // read the library above - there is no second store. The values the chat asks in its card become prompt arguments; the
+    // values the chat fills from the editor ({object}, {selection}, {solution}) are optional arguments.
+
+    static readonly (string Name, string Description, string Fallback)[] EditorValues =
+    {
+        ("object", "The PLC object it is about (tree path or name); empty = the object open in the editor", "the object open in the editor (tc_editor_context)"),
+        ("selection", "The selected code; empty = the selection in the editor", "the code selected in the editor (tc_editor_context)"),
+        ("solution", "The solution; empty = the connected one", "the connected solution"),
+    };
+
+    /// <summary>The MCP argument name of a value: letters, digits and _ (a question of the short form becomes e.g. which_target).</summary>
+    public static string ArgName(string name)
+    {
+        var s = Regex.Replace((name ?? "").ToLowerInvariant(), @"[^a-z0-9_]+", "_").Trim('_');
+        if (s.Length > 40) s = s[..40].TrimEnd('_');
+        return s.Length == 0 ? "value" : s;
+    }
+
+    /// <summary>The arguments of a prompt: its values (in the order of the text) and the editor values it uses.</summary>
+    public static List<(string Arg, string Description, bool Required, Param P, string Editor)> Arguments(Item item)
+    {
+        var list = new List<(string, string, bool, Param, string)>();
+        var used = new HashSet<string>();
+        string Unique(string a) { var n = a; for (int i = 2; !used.Add(n); i++) n = a + "_" + i; return n; }
+        foreach (var p in item.Params)
+        {
+            var d = p.Ask ?? p.Name;
+            if (p.Options.Count > 0) d += " (one of: " + string.Join(", ", p.Options) + ")";
+            if (!string.IsNullOrEmpty(p.Default)) d += " - default: " + p.Default;
+            if (!string.IsNullOrEmpty(p.Help)) d += ". " + p.Help;
+            list.Add((Unique(ArgName(p.Name)), d, p.Required && string.IsNullOrEmpty(p.Default), p, null));
+        }
+        foreach (var e in EditorValues)
+            if (item.Body.Contains("{" + e.Name + "}", StringComparison.Ordinal) || item.Params.Any(p => (p.Default ?? "").Contains("{" + e.Name + "}", StringComparison.Ordinal)))
+                list.Add((Unique(e.Name), e.Description, false, null, e.Name));
+        return list;
+    }
+
+    /// <summary>prompts/list: one entry per prompt that applies.</summary>
+    public static JsonArray McpList(IEnumerable<Item> items) =>
+        new(items.Select(i => (JsonNode)new JsonObject
+        {
+            ["name"] = i.Name,
+            ["title"] = i.Name,
+            ["description"] = string.IsNullOrEmpty(i.Description) ? i.Name : i.Description,
+            ["arguments"] = new JsonArray(Arguments(i).Select(a => (JsonNode)new JsonObject
+            {
+                ["name"] = a.Arg, ["description"] = a.Description, ["required"] = a.Required
+            }).ToArray())
+        }).ToArray());
+
+    /// <summary>prompts/get: the text with the given values (defaults, otherwise a hint for the agent). Missing required → exception.</summary>
+    public static JsonObject McpGet(Item item, JsonObject args)
+    {
+        var text = item.Body;
+        var missing = new List<string>();
+        string Given(string arg) => args?[arg] is JsonValue v && v.ToString().Trim() is { Length: > 0 } s ? s : null;
+        var all = Arguments(item);
+        foreach (var a in all.Where(x => x.Editor == null))
+        {
+            var given = Given(a.Arg);
+            var value = given ?? (string.IsNullOrEmpty(a.P.Default) ? null : a.P.Default);
+            if (value == null && a.Required) { missing.Add(a.Arg); continue; }
+            text = text.Replace(a.P.Token, value ?? $"({a.P.Ask ?? a.P.Name} - ask the user)");
+        }
+        if (missing.Count > 0) throw new ArgumentException($"prompt {item.Name}: missing argument(s) {string.Join(", ", missing)}");
+        // the editor values last: they may also come in through a default ({object})
+        foreach (var a in all.Where(x => x.Editor != null))
+            text = text.Replace("{" + a.Editor + "}", Given(a.Arg) ?? EditorValues.First(e => e.Name == a.Editor).Fallback);
+        return new JsonObject
+        {
+            ["description"] = string.IsNullOrEmpty(item.Description) ? item.Name : item.Description,
+            ["messages"] = new JsonArray(new JsonObject
+            {
+                ["role"] = "user",
+                ["content"] = new JsonObject { ["type"] = "text", ["text"] = text }
+            })
+        };
+    }
+
     // TcAgent.exe prompts [--solution <sln>] [--json]
     public static int RunCli(string[] args)
     {

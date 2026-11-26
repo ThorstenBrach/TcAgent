@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+- **The prompt library in every MCP client.** The prompts of the TcAgent Chat (built-in, company, team, user, platform
+  and project level) are now also MCP prompts: slash commands in CLIs such as Claude Code (`/mcp__tcagent__<name>`) and
+  the prompt picker of IDEs. The values the chat asks for become arguments; `{object}`, `{selection}` and `{solution}`
+  are optional. Same files, no second store.
+
 ### Changed
 - **`tc_skills action=add|mirror` counts as a project change.** It writes skill files, but went through as a read-only
   call: no confirmation, no audit entry, no knowledge backup, and it was not blocked in mode `ask`. `list`, `show` and a

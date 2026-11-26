@@ -194,6 +194,14 @@ params:
 With `tcagent-send: true` under `metadata` the prompt is sent right after the card, without the step through the input,
 unless a placeholder is still open. The default is inserting. `TcAgent.exe prompts` also reports mistakes in `params:`. `TcAgent.exe prompts [--solution <sln>] [--json]` lists what applies.
 
+**In other clients:** the same prompts are MCP prompts of the tcagent server (`prompts/list`, `prompts/get`) - slash
+commands in CLIs such as Claude Code (`/mcp__tcagent__<name>`), the prompt picker in IDEs. There is no second store: the
+levels above decide what is listed, for the solution TcAgent works in (before the first connection: a solution in the
+client's working folder). Each value of the card is an argument (a question of the short form becomes a name such as
+`what_should_go_onto_which_target`; choices and defaults are in its description); `{object}`, `{selection}` and
+`{solution}` are optional arguments - left empty, the text asks the agent to take them from the editor. An argument
+left empty without a default is put in as a request to ask the user; a required one without a default must be given.
+
 ## Daily checks
 
 `updates.json` on the company or team level decides about the checks of the VS extension for everybody, e.g.

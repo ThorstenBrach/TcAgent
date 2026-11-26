@@ -90,7 +90,7 @@ public static class Program
                         result = new JsonObject
                         {
                             ["protocolVersion"] = prm["protocolVersion"]?.GetValue<string>() ?? "2025-06-18",
-                            ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true } },
+                            ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true }, ["prompts"] = new JsonObject { ["listChanged"] = false } },
                             ["serverInfo"] = new JsonObject { ["name"] = "tcagent", ["version"] = ServerVersion },
                             ["instructions"] = "Controls TwinCAT 3 via the Automation Interface. Call tc_attach (running instance) or tc_open first. " +
                                                "Tree paths are TwinCAT paths with ^ as separator, e.g. 'TIPC^MyPlc^MyPlc Project^POUs^MAIN'. " +
@@ -104,6 +104,13 @@ public static class Program
                     case "tools/list":
                         result = new JsonObject { ["tools"] = tools.ListForClient() };
                         break;
+                    // the prompt library (Prompts.cs) as MCP prompts: slash commands in CLIs, the prompt picker of IDEs (#44)
+                    case "prompts/list":
+                        result = tools.PromptsList();
+                        break;
+                    case "prompts/get":
+                        result = tools.PromptGet(prm);
+                        break;
                     case "tools/call":
                         result = tools.Call(prm["name"]!.GetValue<string>(), prm["arguments"] as JsonObject ?? new JsonObject());
                         break;
@@ -111,6 +118,10 @@ public static class Program
                         error = new JsonObject { ["code"] = -32601, ["message"] = "Unknown method: " + method };
                         break;
                 }
+            }
+            catch (ArgumentException ex) when (method == "prompts/get")
+            {
+                error = new JsonObject { ["code"] = -32602, ["message"] = ex.Message };     // invalid params: unknown prompt, missing argument
             }
             catch (Exception ex)
             {
