@@ -169,6 +169,12 @@ The script
 A file is only written when its content changes; then a backup `*.bak-<date>` is created first (per file the very first backup – the state before TcAgent – and the last 3 are kept). Only the `tcagent` entry is modified.
 Clients that are not installed are skipped – after installing one later, simply run the script again.
 
+Never a downgrade: when the clients already use a newer TcAgent (`settings.json`, `server`, and its `TcAgent.exe` still
+exists), the script changes nothing and says so - for example when the extension of a second IDE (the XAE Shell) is older
+than the one in Visual Studio 2022. `-AllowDowngrade` registers the older version anyway. `settings.json` keeps who did
+the last registration and when (`server.registeredBy`, `server.registeredAt`); the chat window shows it in
+**About TcAgent**.
+
 Optional parameters: `-Solution <part of the solution path>` (which VS instance), `-AllowTargets <AmsNetIds>`
 (see [guardrails](#7-configure-guardrails)).
 

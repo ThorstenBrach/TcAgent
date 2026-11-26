@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
 
 ### Fixed
+- **An older extension no longer moves the AI clients back to its TcAgent version.** When the XAE Shell still had an
+  older extension than Visual Studio 2022, starting it registered the older `TcAgent.exe` in every client again (and
+  could remove the newer version's folder). The extension and `setup-clients.ps1` now leave a newer registration alone
+  and say so in `setup.log`; `-AllowDowngrade` registers an older version on purpose. `settings.json` records who did the
+  last registration and when, shown in About TcAgent.
 - **Audit log: no more lost entries when several TcAgent processes write at once, and no silent failures.** Two
   processes appending at the same moment could overwrite each other's line. Writers now take turns. A write that fails
   is logged as an error and shown by `tc_status` and `tc_policy`.

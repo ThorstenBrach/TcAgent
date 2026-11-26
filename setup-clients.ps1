@@ -17,6 +17,9 @@
 #           ~\.codex\AGENTS.md) - for client versions without skill support. Loaded in every session, also unrelated ones.
 #    none   no guide on the user level (existing blocks and the skills are removed); -SolutionDir still writes the project files.
 # The settings (environment variables of TcAgent) are kept in %LOCALAPPDATA%\TcAgent\settings.json - the single source.
+# Never a downgrade: when the clients already use a newer TcAgent (settings.json "server", its TcAgent.exe still exists), the
+# registration is left alone - e.g. an older extension in a second IDE (XAE Shell) runs this script with its own version.
+# -AllowDowngrade registers the given TcAgent.exe anyway. -RegisteredBy names who ran the setup (kept in settings.json).
 param(
     [string]$TcAgentExe = (Join-Path $PSScriptRoot 'bin\publish\TcAgent.exe'),
     [string]$Solution = $null,        # TCAGENT_SOLUTION (part of the solution path) - only needed to pin one specific instance
@@ -24,7 +27,9 @@ param(
     [string]$SolutionDir = $null,
     [string]$Search = $null,          # TCAGENT_SEARCH for tc_docs: searxng:<URL> or google:<API key>:<search engine ID>
     [ValidateSet('', 'skill', 'global', 'none')]
-    [string]$GuideMode = ''           # empty = value from settings.json "guideMode", otherwise "skill"
+    [string]$GuideMode = '',          # empty = value from settings.json "guideMode", otherwise "skill"
+    [switch]$AllowDowngrade,          # register an older TcAgent.exe than the one the clients use now
+    [string]$RegisteredBy = ''        # e.g. "Visual Studio 2022 extension 0.56.0" (default: this script)
 )
 $ErrorActionPreference = 'Stop'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -100,7 +105,23 @@ foreach ($k in $envVars.Keys) { Set-Prop $envObj $k $envVars[$k] }
 # the TcAgent.exe all clients start: path and version (version from the folder app\<version>\, otherwise from the file)
 $m = [regex]::Match($TcAgentExe, 'app[\\/]+([0-9][0-9.]*[0-9])[\\/]+TcAgent\.exe', 'IgnoreCase')
 $serverVersion = if ($m.Success) { $m.Groups[1].Value } else { (Get-Item $TcAgentExe).VersionInfo.ProductVersion }
+# never move the clients from a newer TcAgent to an older one (nothing has been written up to here)
+function Get-Ver([string]$v) { $mm = [regex]::Match([string]$v, '^\d+(\.\d+){1,3}'); if ($mm.Success) { return [version]$mm.Value } return $null }
+$current = $settings.server
+$curVer = if ($current) { Get-Ver $current.version } else { $null }
+$newVer = Get-Ver $serverVersion
+if (-not $AllowDowngrade -and $curVer -and $newVer -and $curVer -gt $newVer -and $current.exe -and (Test-Path ([string]$current.exe))) {
+    $by = if ($current.registeredBy) { " (registered by $($current.registeredBy)$(if ($current.registeredAt) { ', ' + $current.registeredAt }))" } else { '' }
+    Write-Host "Registration left unchanged: the clients use TcAgent $($current.version)$by, newer than $serverVersion ($TcAgentExe)."
+    Write-Host "Nothing was changed. To register the older version anyway: setup-clients.ps1 -TcAgentExe <path> -AllowDowngrade"
+    exit 0
+}
+if (-not $RegisteredBy) { $RegisteredBy = 'setup-clients.ps1' }
 $server = New-Object PSObject; Set-Prop $server 'exe' $TcAgentExe; Set-Prop $server 'version' $serverVersion
+# who registered it and when - unchanged when the same setup runs again (settings.json is then not rewritten)
+$same = $current -and [string]$current.exe -eq $TcAgentExe -and [string]$current.version -eq $serverVersion -and [string]$current.registeredBy -eq $RegisteredBy -and $current.registeredAt
+Set-Prop $server 'registeredBy' $RegisteredBy
+Set-Prop $server 'registeredAt' $(if ($same) { [string]$current.registeredAt } else { Get-Date -Format 'yyyy-MM-dd HH:mm:ss' })
 Set-Prop $settings 'env' $envObj
 Set-Prop $settings 'server' $server
 if (-not $GuideMode) { $GuideMode = if ($settings.guideMode -in @('skill', 'global', 'none')) { [string]$settings.guideMode } else { 'skill' } }
