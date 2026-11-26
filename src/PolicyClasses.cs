@@ -28,7 +28,27 @@ public sealed partial class Policy
         ["tc_activate"] = ToolClass.RuntimeWrite, ["tc_plc_online"] = ToolClass.RuntimeWrite,
         ["ads_write"] = ToolClass.RuntimeWrite, ["tc_test_run"] = ToolClass.RuntimeWrite, ["tc_backup"] = ToolClass.RuntimeWrite,
         ["tc_knowledge"] = ToolClass.ProjectWrite, ["tc_improve"] = ToolClass.ProjectWrite, ["tc_sources"] = ToolClass.ProjectWrite, ["tc_test_skeleton"] = ToolClass.ProjectWrite,
+        // skill files of the project, the user or a team; mirror copies into the agent CLIs' skill folders (list/show read)
+        ["tc_skills"] = ToolClass.ProjectWrite,
+
+        // read-only tools - explicit as well, so a new tool cannot slip through as "read" by forgetting it here (ADR 0023,
+        // GAP-001: a test fails for a tool without a class). Local files only (export, archive, feedback, workflow state,
+        // build output) count as read until the local-file class exists.
+        ["tc_instances"] = ToolClass.Read, ["tc_attach"] = ToolClass.Read, ["tc_open"] = ToolClass.Read, ["tc_status"] = ToolClass.Read,
+        ["tc_version"] = ToolClass.Read, ["tc_tree"] = ToolClass.Read, ["tc_xml_get"] = ToolClass.Read, ["tc_plc_read"] = ToolClass.Read,
+        ["tc_plc_search"] = ToolClass.Read, ["tc_plc_references"] = ToolClass.Read, ["tc_check"] = ToolClass.Read, ["tc_build"] = ToolClass.Read,
+        ["tc_errors"] = ToolClass.Read, ["tc_coding_rules"] = ToolClass.Read, ["tc_feedback"] = ToolClass.Read, ["tc_policy"] = ToolClass.Read,
+        ["tc_ask_user"] = ToolClass.Read, ["tc_ide"] = ToolClass.Read, ["tc_editor_context"] = ToolClass.Read, ["tc_editor_open"] = ToolClass.Read,
+        ["tc_goto_definition"] = ToolClass.Read, ["tc_find_references"] = ToolClass.Read, ["tc_lib_signatures"] = ToolClass.Read,
+        ["tc_export"] = ToolClass.Read, ["tc_condition"] = ToolClass.Read, ["tc_test_results"] = ToolClass.Read, ["tc_static_analysis"] = ToolClass.Read,
+        ["tc_plc_state"] = ToolClass.Read, ["ads_read"] = ToolClass.Read, ["ads_symbols"] = ToolClass.Read, ["tc_io_scan"] = ToolClass.Read,
+        ["tc_io_vars"] = ToolClass.Read, ["tc_mapping_export"] = ToolClass.Read, ["tc_hmi"] = ToolClass.Read, ["tc_safety"] = ToolClass.Read,
+        ["tc_docs"] = ToolClass.Read, ["tc_workflow"] = ToolClass.Read, ["tc_advisor"] = ToolClass.Read, ["tc_chat_history"] = ToolClass.Read,
+        ["tc_packages"] = ToolClass.Read, ["tc_licenses"] = ToolClass.Read, ["tc_archive"] = ToolClass.Read, ["tc_route_search"] = ToolClass.Read,
     };
+
+    /// <summary>true when the tool has an entry in the class table (every built-in tool must have one).</summary>
+    public static bool HasExplicitClass(string tool) => Classes.ContainsKey(tool);
 
     public static ToolClass ClassOf(string tool) =>
         Classes.TryGetValue(tool, out var c) ? c : Plugins.IsPluginTool(tool) ? Plugins.ClassOf(tool) : ToolClass.Read;   // a plugin tool: its declared class (Plugins.cs)
@@ -61,6 +81,9 @@ public sealed partial class Policy
         if (cls == ToolClass.ProjectWrite && tool == "tc_plaintext" &&
             !(args?["action"] is JsonValue pa && pa.ToString().Trim().ToLowerInvariant() == "import" &&
               !(args["dryRun"] is JsonValue pd && pd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))))
+            return ToolClass.Read;
+        // tc_skills add/mirror with dryRun only show what would be written (list/show are read actions above)
+        if (cls == ToolClass.ProjectWrite && tool == "tc_skills" && args?["dryRun"] is JsonValue kd && kd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))
             return ToolClass.Read;
         // a static analysis run only reads - loading a settings file (.csa) changes the PLC project's settings
         if (tool == "tc_static_analysis" && args?["settingsFile"] is JsonValue sf && sf.ToString().Trim().Length > 0) return ToolClass.ProjectWrite;

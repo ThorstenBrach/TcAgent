@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Changed
+- **`tc_skills action=add|mirror` counts as a project change.** It writes skill files, but went through as a read-only
+  call: no confirmation, no audit entry, no knowledge backup, and it was not blocked in mode `ask`. `list`, `show` and a
+  `dryRun` stay read-only. Every built-in tool now has an explicit class, so a new tool can no longer pass as read-only
+  by being forgotten.
 - **The agent guide is a skill for Copilot CLI, Gemini CLI and Codex too, no longer a block in their global
   instructions.** The client setup (`setup-clients.ps1`, also run by the extension) wrote the whole guide (about 470
   lines) into `~\.copilot\copilot-instructions.md`, `~\.gemini\GEMINI.md` and `~\.codex\AGENTS.md`, so every session of
