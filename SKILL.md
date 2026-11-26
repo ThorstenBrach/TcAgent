@@ -16,6 +16,10 @@ Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remo
    selection list if it supports it; otherwise you get the list – ask the user which one and call `tc_attach pid=…`.
    After an IDE restart it reconnects to the same solution.
    Otherwise `tc_attach` with `solution` (part of the path) or `pid` - if ambiguous you get a list; never guess.
+   The session stays with that IDE: when it is closed, calls fail with "attached IDE is no longer running" - TcAgent
+   never switches to another open IDE by itself; tell the user and `tc_attach` the right one.
+   **Several IDEs open:** check `tc_status` (solution path) before writing or saving, or pass `expectSolution` to
+   `tc_save`, `tc_plc_write`, `tc_plc_create`, `tc_delete`, `tc_library_save` - the call is refused in another solution.
 2. **Context:** If the user says "here", "this FB", "the method", "the selected line", call
    `tc_editor_context` first - returns tree path, part (declaration/implementation), cursor line, selection and the
    selected text with a code excerpt (cursor/selection only with the VS extension TcAgentBridge).

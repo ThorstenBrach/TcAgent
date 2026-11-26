@@ -47,9 +47,10 @@ public sealed partial class ToolRegistry
             Schema(), a => tc.Sta.Run(() => string.Join("\n",
                 tc.ListInstances().Select(i => $"pid={i.Pid}\t{i.Moniker}\t{i.Solution}")) is var s && s.Length > 0 ? s : "no instance"));
 
-        Add("tc_attach", "Connects to a running IDE instance (also happens automatically on the first tool call if the choice is unambiguous). Select by pid or part of the solution path. Without arguments: the IDE TcAgent was started from (TcAgent chat), otherwise TCAGENT_SOLUTION, otherwise the only instance with a solution. If several are open, the client shows a selection list (if supported); otherwise a list is returned - then ask the user and call again with pid.",
+        Add("tc_attach", "Connects to a running IDE instance (also happens automatically on the first tool call if the choice is unambiguous). Select by pid or part of the solution path. Without arguments: the IDE TcAgent was started from (TcAgent chat), otherwise TCAGENT_SOLUTION, otherwise the only instance with a solution. If several are open, the client shows a selection list (if supported); otherwise a list is returned - then ask the user and call again with pid. " +
+                         "The session stays bound to the chosen IDE: if it is closed, the following calls fail ('attached IDE no longer running') - TcAgent never switches to another open IDE on its own.",
             Schema(P("solution", "string", "Part of the solution path for selection"), P("pid", "integer", "Process ID of the IDE")),
-            a => tc.Sta.Run(() => tc.Attach(Str(a, "solution"), Int(a, "pid", 0))));
+            a => tc.Sta.Run(() => tc.AttachExplicit(Str(a, "solution"), Int(a, "pid", 0))));
 
         Add("tc_open", "Starts Visual Studio 2022 (or TcXaeShell), opens a solution and waits until its TwinCAT project is loaded.",
             Schema(Req(P("solutionPath", "string", "Full path to the .sln")),
@@ -60,7 +61,8 @@ public sealed partial class ToolRegistry
         Add("tc_status", "Shows the current connection, solution and target NetId, the mode and the audit log - loudly when writing an audit entry failed.",
             Schema(), a => tc.Sta.Run(() =>
             {
-                var s = tc.InstanceInfo + $"\nMode: {policy.Mode}\n" + AuditLog.StatusLine(policy.AuditPath);
+                var s = tc.InstanceInfo + (tc.BoundTarget.Length > 0 ? $"\nBound to: {tc.BoundTarget} (no automatic switch to another IDE)" : "") +
+                        $"\nMode: {policy.Mode}\n" + AuditLog.StatusLine(policy.AuditPath);
                 if (tc.SysMan != null) try { s += "\nTarget NetId: " + (string)((dynamic)tc.SysMan).GetTargetNetId(); } catch { }
                 return s;
             }));
@@ -208,7 +210,8 @@ public sealed partial class ToolRegistry
                          "tc_import kind=plcopen); without a backup nothing is deleted. The user is always asked first (unless TCAGENT_CONFIRM=off). " +
                          "Deleting a PLC object saves the TwinCAT project afterwards (TwinCAT removes the object's file at once). " +
                          "Never delete PLC objects only because they look empty (graphical code, embedded SFC actions).",
-            Schema(Req(P("parentPath", "string", "Path of the parent item")), Req(P("name", "string", "Name of the child"))),
+            Schema(Req(P("parentPath", "string", "Path of the parent item")), Req(P("name", "string", "Name of the child")),
+                   P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")),
             a =>
             {
                 var (parent, child) = DeleteArgs(a);
@@ -303,7 +306,8 @@ public sealed partial class ToolRegistry
         Add("tc_plc_write", "Overwrites declaration and/or implementation of a PLC object (ST text). With dryRun=true (always in 'propose' mode) nothing is written; a diff is returned instead.",
             Schema(Req(P("path", "string", "Tree path of the object")), P("declaration", "string", "complete declaration part"),
                    P("implementation", "string", "complete implementation part"),
-                   P("dryRun", "boolean", "Only show diff, change nothing")),
+                   P("dryRun", "boolean", "Only show diff, change nothing"),
+                   P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")),
             a => tc.Sta.Run(() =>
             {
                 var item = tc.Item(Str(a, "path"));
@@ -321,7 +325,8 @@ public sealed partial class ToolRegistry
                    P("implements", "string", "function_block only: interface(s), comma-separated - creates IMPLEMENTS and all methods/properties " +
                                               "of the interface (incl. EXTENDS) as stubs, like the TwinCAT dialog. Project and library interfaces."),
                    P("getImplementation", "string", "property: code of the Get accessor"), P("setImplementation", "string", "property: code of the Set accessor"),
-                   P("dryRun", "boolean", "Only show what would be created")),
+                   P("dryRun", "boolean", "Only show what would be created"),
+                   P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")),
             a => tc.Sta.Run(() => PlcCreate(a)));
 
         Add("tc_plc_search", "Searches declarations and implementations of all PLC objects (full text or regex). Hits with tree path, part and line - e.g. to find usages of an FB, a variable or a call. " +
@@ -412,8 +417,9 @@ public sealed partial class ToolRegistry
                 return "Closed (Cancel/X):\n  " + string.Join("\n  ", d);
             });
 
-        Add("tc_save", "Saves all modified files of the solution to disk (like Ctrl+Shift+S). Otherwise changes made by tools exist only in the IDE.",
-            Schema(), a => tc.Sta.Run(() => { tc.RequireDte().ExecuteCommand("File.SaveAll"); return "all saved"; }));
+        Add("tc_save", "Saves all modified files of the solution to disk (like Ctrl+Shift+S). Otherwise changes made by tools exist only in the IDE. " +
+                       "When several IDEs may be open, pass expectSolution (or check tc_status first) so nothing is saved in another solution.",
+            Schema(P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")), a => tc.Sta.Run(() => { tc.RequireDte().ExecuteCommand("File.SaveAll"); return "all saved"; }));
 
         // ---------------------------------------------------------- Build / Activate / Online
         Add("tc_check", "Checks all PLC objects for compiler errors (\"Check all objects\", including unused POUs) - without a build, " +
@@ -1983,6 +1989,14 @@ public sealed partial class ToolRegistry
         try { File.WriteAllText(busy, name); } catch { }
         try
         {
+            if (Str(args, "expectSolution") is { Length: > 0 } expected)
+            {
+                // the solution this call is meant for (#421): refused before anything is changed when another one is attached
+                var current = tc.Sta.Run(() => (string)tc.RequireDte().Solution.FullName);
+                if (!AttachRules.SolutionMatches(current, expected))
+                    throw new Exception($"NOT executed: the call is meant for '{expected}', but TcAgent is attached to " +
+                                        $"'{(string.IsNullOrEmpty(current) ? "(no solution)" : current)}'. Check with the user; tc_attach selects the right IDE.");
+            }
             CallOrder.RunBeforeTool(new Dictionary<CallCheck, Action>
             {
                 [CallCheck.Policy] = () => policy.Check(name, () => TargetOf(name, args), args),
@@ -2023,6 +2037,7 @@ public sealed partial class ToolRegistry
         }
         catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex); isError = true; Log.Error($"{name}: {ex}"); }
         finally { try { File.Delete(busy); } catch { } }
+        if (name != "tc_attach") text += tc.TakeConnectNote();
         try { ObserveWorkflow(name, args, isError, text); } catch (Exception ex) { Log.Error("Workflow: " + ex.Message); }
         // lessons learned: recall known solutions for this error, remind to save one after a hard-won success
         if (name != "tc_lessons" && Environment.GetEnvironmentVariable("TCAGENT_LESSONS_RECALL") != "0")

@@ -19,6 +19,9 @@ Connects to a running IDE instance (also happens automatically on the first tool
 control (section in the .sln, `Scc*` entries in the project files, `.vspscc` files), the answer warns: such bindings can
 make the IDE crash or refuse changes while TcAgent edits the project – unbind first (TcAgent does not change these files;
 `TcAgent.exe doctor --solution <sln>` shows the same warning).
+The session stays bound to the chosen IDE (also to one connected by `tc_open`, `tc_new_solution`, the chat's own IDE or the
+first automatic connection): when it is closed, every call fails with "the attached IDE is no longer running" and lists the
+open IDEs - TcAgent never continues in another IDE on its own. An IDE restarted with the same solution is used again.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -45,7 +48,7 @@ Starts Visual Studio 2022 (or TcXaeShell), opens a solution and waits until its 
 
 ### `tc_status`
 
-Shows the current connection, solution and target NetId, the mode and the audit log - loudly when writing an audit entry failed.
+Shows the current connection, solution and target NetId, the IDE the session is bound to, the mode and the audit log - loudly when writing an audit entry failed.
 
 ### `tc_version`
 
@@ -519,6 +522,12 @@ gets `METHOD <name> : <returnType>` with an empty `VAR_INPUT`. `dut_alias` needs
 ### `tc_save`
 
 Saves all modified files of the solution to disk (like Ctrl+Shift+S). Otherwise tool changes exist only in the IDE.
+`expectSolution` (also on `tc_plc_write`, `tc_plc_create`, `tc_delete`, `tc_library_save`): the solution the call is meant
+for - full `.sln` path, its name or its folder; the call is refused when TcAgent is attached to another solution.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `expectSolution` | string |  | Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one |
 
 ### `tc_plc_search`
 

@@ -22,6 +22,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
 
 ### Fixed
+- **Tools no longer continue in another IDE when the attached one is gone.** After `tc_attach` to an IDE that had been
+  closed, the next calls connected to the only other open IDE and ran there - including `tc_save`, which saved a
+  solution the user had not asked to save. A session now stays bound to the IDE it was attached to (by `tc_attach`,
+  `tc_open`, `tc_new_solution`, the chat's own IDE or the first automatic connection); when that IDE is gone, every call
+  fails with "the attached IDE is no longer running" and lists the open ones. An IDE restarted with the same solution
+  is still used again. The automatic connection on the first call now says in the answer which solution it picked,
+  `tc_status` shows the binding, and `tc_save`, `tc_plc_write`, `tc_plc_create`, `tc_delete` and `tc_library_save` take
+  an optional `expectSolution` that refuses the call in another solution.
 - **An older extension no longer moves the AI clients back to its TcAgent version.** When the XAE Shell still had an
   older extension than Visual Studio 2022, starting it registered the older `TcAgent.exe` in every client again (and
   could remove the newer version's folder). The extension and `setup-clients.ps1` now leave a newer registration alone
