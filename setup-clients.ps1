@@ -8,13 +8,23 @@
 #
 # -SolutionDir: additionally writes the guide into the project (for Git/team): AGENTS.md as the single source, CLAUDE.md and
 #  GEMINI.md import it, .github\copilot-instructions.md points to it.
+# -GuideMode: how the agent CLIs get the guide on the user level (kept in settings.json "guideMode", so later runs, e.g. after
+#  an update of the extension, keep the choice):
+#    skill  (default) as the skill "twincat-tcagent" (%USERPROFILE%\.claude\skills for Claude Code, %USERPROFILE%\.agents\skills
+#           for Copilot CLI, Gemini CLI and Codex): only name and description are in every session, the guide loads when a
+#           TwinCAT task needs it. A guide block from earlier versions is removed from the global instruction files (backup).
+#    global the whole guide in the global instruction files (~\.copilot\copilot-instructions.md, ~\.gemini\GEMINI.md,
+#           ~\.codex\AGENTS.md) - for client versions without skill support. Loaded in every session, also unrelated ones.
+#    none   no guide on the user level (existing blocks and the skills are removed); -SolutionDir still writes the project files.
 # The settings (environment variables of TcAgent) are kept in %LOCALAPPDATA%\TcAgent\settings.json - the single source.
 param(
     [string]$TcAgentExe = (Join-Path $PSScriptRoot 'bin\publish\TcAgent.exe'),
     [string]$Solution = $null,        # TCAGENT_SOLUTION (part of the solution path) - only needed to pin one specific instance
     [string]$AllowTargets = $null,    # TCAGENT_ALLOW_TARGETS, empty = keep existing value or default "local"
     [string]$SolutionDir = $null,
-    [string]$Search = $null           # TCAGENT_SEARCH for tc_docs: searxng:<URL> or google:<API key>:<search engine ID>
+    [string]$Search = $null,          # TCAGENT_SEARCH for tc_docs: searxng:<URL> or google:<API key>:<search engine ID>
+    [ValidateSet('', 'skill', 'global', 'none')]
+    [string]$GuideMode = ''           # empty = value from settings.json "guideMode", otherwise "skill"
 )
 $ErrorActionPreference = 'Stop'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -93,6 +103,8 @@ $serverVersion = if ($m.Success) { $m.Groups[1].Value } else { (Get-Item $TcAgen
 $server = New-Object PSObject; Set-Prop $server 'exe' $TcAgentExe; Set-Prop $server 'version' $serverVersion
 Set-Prop $settings 'env' $envObj
 Set-Prop $settings 'server' $server
+if (-not $GuideMode) { $GuideMode = if ($settings.guideMode -in @('skill', 'global', 'none')) { [string]$settings.guideMode } else { 'skill' } }
+Set-Prop $settings 'guideMode' $GuideMode
 Save-Json $settingsFile $settings
 $done.Add("Settings: $settingsFile (single source for all clients)")
 # user-only settings (SettingsSchema UserOnly) stay in settings.json but are not copied into the clients' configurations:
@@ -236,11 +248,59 @@ if (Test-Path $guidePath) {
         $new = if ($old -match '(?s)<!-- tcagent:begin.*?<!-- tcagent:end -->') {
             [regex]::Replace($old, '(?s)<!-- tcagent:begin.*?<!-- tcagent:end -->', [System.Text.RegularExpressions.MatchEvaluator]{ param($x) $blockText })
         } else { ($old.TrimEnd() + "`n`n" + $blockText).TrimStart() }
-        Save-Text $path ($new + "`n")
+        # TrimEnd: otherwise every run adds a line break, rewrites the file and makes a new backup
+        Save-Text $path ($new.TrimEnd() + "`n")
     }
-    if (Test-Path $geminiDir) { Merge-Guide (Join-Path $geminiDir 'GEMINI.md'); $done.Add("Guide: $geminiDir\GEMINI.md") }
-    if (Test-Path $codexDir) { Merge-Guide (Join-Path $codexDir 'AGENTS.md'); $done.Add("Guide: $codexDir\AGENTS.md") }
-    if (Test-Path $copilotDir) { Merge-Guide (Join-Path $copilotDir 'copilot-instructions.md'); $done.Add("Guide: $copilotDir\copilot-instructions.md") }
+    # the guide block in a file removed again (the rest of the file stays; a file that is then empty is deleted, after a backup)
+    function Remove-Guide($path) {
+        if (-not (Test-Path $path)) { return $false }
+        $old = [IO.File]::ReadAllText($path)
+        if ($old -notmatch '(?s)<!-- tcagent:begin.*?<!-- tcagent:end -->') { return $false }
+        $rest = [regex]::Replace($old, '(?s)\s*<!-- tcagent:begin.*?<!-- tcagent:end -->[ \t]*', '').Trim()
+        if ($rest.Length -eq 0) { Backup $path; Remove-Item -LiteralPath $path -Force }
+        else { Save-Text $path ($rest + "`n") }
+        return $true
+    }
+    # a guide skill TcAgent installed earlier removed (after a backup of its SKILL.md next to the folder)
+    function Remove-GuideSkill($dir) {
+        $f = Join-Path $dir 'SKILL.md'
+        if (-not (Test-Path $f)) { return $false }
+        if ([IO.File]::ReadAllText($f) -notmatch '(?m)^name:\s*twincat-tcagent\s*$') { return $false }
+        Copy-Item $f "$dir.SKILL.md.bak-$stamp" -Force
+        Remove-Item -LiteralPath $dir -Recurse -Force
+        return $true
+    }
+    # the global instruction files of the agent CLIs (Copilot CLI, Gemini CLI, Codex) - loaded in every session of the CLI
+    $globalFiles = @()
+    if (Test-Path $geminiDir) { $globalFiles += (Join-Path $geminiDir 'GEMINI.md') }
+    if (Test-Path $codexDir) { $globalFiles += (Join-Path $codexDir 'AGENTS.md') }
+    if (Test-Path $copilotDir) { $globalFiles += (Join-Path $copilotDir 'copilot-instructions.md') }
+    # the shared user skill folder of Copilot CLI, Gemini CLI and Codex (Agent Skills format)
+    $agentsSkill = Join-Path $env:USERPROFILE '.agents\skills\twincat-tcagent'
+    $claudeSkill = Join-Path $env:USERPROFILE '.claude\skills\twincat-tcagent'
+    $skillSrc = Join-Path $PSScriptRoot 'SKILL.md'
+    switch ($GuideMode) {
+        'global' {
+            foreach ($f in $globalFiles) { Merge-Guide $f; $done.Add("Guide: $f (global instructions, -GuideMode global)") }
+            if (Remove-GuideSkill $agentsSkill) { $done.Add("Guide skill removed (now global): $agentsSkill") }
+        }
+        default {
+            foreach ($f in $globalFiles) { if (Remove-Guide $f) { $done.Add("Guide removed from the global instructions (backup next to it): $f") } }
+            if ($GuideMode -eq 'skill' -and $globalFiles.Count -gt 0 -and (Test-Path $skillSrc)) {
+                # name and description from SKILL.md, the body is the client-neutral guide
+                $front = [regex]::Match([IO.File]::ReadAllText($skillSrc), '(?s)^\uFEFF?---\r?\n.*?\r?\n---\r?\n').Value
+                if ($front) {
+                    Save-Text (Join-Path $agentsSkill 'SKILL.md') ($front.TrimStart([char]0xFEFF) + "`n" + $guide)
+                    $done.Add("Guide: $agentsSkill\SKILL.md (skill for Copilot CLI, Gemini CLI, Codex)")
+                }
+                else { Write-Warning "SKILL.md has no front matter - guide skill for Copilot CLI, Gemini CLI, Codex not installed" }
+            }
+            if ($GuideMode -eq 'none') {
+                if (Remove-GuideSkill $agentsSkill) { $done.Add("Guide skill removed (-GuideMode none): $agentsSkill") }
+                if (Remove-GuideSkill $claudeSkill) { $done.Add("Guide skill removed (-GuideMode none): $claudeSkill") }
+            }
+        }
+    }
     # the skills that apply everywhere (built-in, company, user) into the skill folders of the agent CLIs (Agent Skills format)
     $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
     try {
@@ -248,10 +308,9 @@ if (Test-Path $guidePath) {
         if ($LASTEXITCODE -eq 0) { $out | Where-Object { "$_" -match '→' } | ForEach-Object { $done.Add("Skill: " + "$_".Trim()) } }
         else { Write-Warning "Skills not mirrored: $out" }
     } catch { Write-Warning "Skills not mirrored: $($_.Exception.Message)" } finally { $ErrorActionPreference = $eap }
-    # Claude Code: the TcAgent guide as a user skill (loaded on demand, also in the chat window)
-    $skillSrc = Join-Path $PSScriptRoot 'SKILL.md'
-    if ((Has-Cmd 'claude') -and (Test-Path $skillSrc)) {
-        $skillDst = Join-Path $env:USERPROFILE '.claude\skills\twincat-tcagent\SKILL.md'
+    # Claude Code: the TcAgent guide as a user skill (loaded on demand, also in the chat window) - in modes skill and global
+    if ($GuideMode -ne 'none' -and (Has-Cmd 'claude') -and (Test-Path $skillSrc)) {
+        $skillDst = Join-Path $claudeSkill 'SKILL.md'
         Save-Text $skillDst ([IO.File]::ReadAllText($skillSrc))
         $done.Add("Guide: $skillDst (Claude Code skill)")
     }

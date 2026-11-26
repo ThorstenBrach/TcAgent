@@ -186,8 +186,9 @@ switched off in **⋯ > About TcAgent**, or for everybody on the company level: 
 * **TcAgentBridge** (`vsbridge/`) – Visual Studio extension inside the IDE process. Provides what is not reachable from
   outside: cursor and selection, name resolution and cross references, library interfaces,
   the chat window and the inline question. Without it all other tools still work.
-* **Agent guide** (`agents/TCAGENT_GUIDE.md`, `SKILL.md`) – how an agent works safely with TcAgent; distributed as
-  `AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `copilot-instructions.md` and as a Claude skill.
+* **Agent guide** (`agents/TCAGENT_GUIDE.md`, `SKILL.md`) – how an agent works safely with TcAgent; installed as
+  the skill `twincat-tcagent` for Claude Code, Copilot CLI, Gemini CLI and Codex (loaded only for TwinCAT work), and
+  with `-SolutionDir` as `AGENTS.md`, `CLAUDE.md`, `GEMINI.md` and `copilot-instructions.md` in the project.
 
 ## Safety and guardrails
 

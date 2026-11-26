@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Changed
+- **The agent guide is a skill for Copilot CLI, Gemini CLI and Codex too, no longer a block in their global
+  instructions.** The client setup (`setup-clients.ps1`, also run by the extension) wrote the whole guide (about 470
+  lines) into `~\.copilot\copilot-instructions.md`, `~\.gemini\GEMINI.md` and `~\.codex\AGENTS.md`, so every session of
+  these CLIs carried it, also sessions without TwinCAT. It now installs the skill `twincat-tcagent` in
+  `%USERPROFILE%\.agents\skills` (Claude Code keeps it in `%USERPROFILE%\.claude\skills`): only name and description are
+  in every session, the guide loads when a TwinCAT task needs it. The old block is removed from the global files, with
+  a backup. `-GuideMode global` keeps the previous behaviour (for client versions without skills), `-GuideMode none`
+  installs no guide on the user level; the choice is kept in `settings.json`. The project files written with
+  `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
+
 ### Fixed
 - **Settings window: "Start tcpkg although users may write to its folder" no longer shows as "set from outside".** The
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
