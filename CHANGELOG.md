@@ -22,6 +22,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
 
 ### Fixed
+- **Desktop apps from the Store no longer keep a separate TcAgent state.** Such an app (for example Claude Desktop)
+  runs TcAgent inside its package, and Windows redirects `%LOCALAPPDATA%\TcAgent` for it into a private copy: its audit
+  entries, lessons and module settings were not seen by the IDE and the other clients, and it did not see theirs.
+  TcAgent now detects the redirection and merges the private copy at every start: audit lines are added to the real
+  file, files only in the copy are copied, and when both differ the real file stays and the other version is kept
+  next to it. Nothing is deleted - merged copies are renamed (`*.merged-<date>`), and `logs\package-merge.log` lists
+  what happened. Afterwards the app reads and writes the real files. `TCAGENT_PACKAGE_MERGE=0` turns it off.
 - **Tools no longer continue in another IDE when the attached one is gone.** After `tc_attach` to an IDE that had been
   closed, the next calls connected to the only other open IDE and ran there - including `tc_save`, which saved a
   solution the user had not asked to save. A session now stays bound to the IDE it was attached to (by `tc_attach`,

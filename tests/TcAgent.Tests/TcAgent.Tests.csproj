@@ -68,6 +68,7 @@
     <Compile Include="..\..\src\SharedFile.cs" Link="src\SharedFile.cs" />
     <Compile Include="..\..\src\PackageIdentity.cs" Link="src\PackageIdentity.cs" />
     <Compile Include="..\..\src\AttachRules.cs" Link="src\AttachRules.cs" />
+    <Compile Include="..\..\src\PackageMerge.cs" Link="src\PackageMerge.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

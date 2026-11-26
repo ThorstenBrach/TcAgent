@@ -38,13 +38,38 @@ public static class PackageIdentity
     }
 
     static readonly Lazy<string> fullName = new(() => Ask(false));
-    static readonly Lazy<string> familyName = new(() => Ask(true));
+    static readonly Lazy<string> familyName = new(() => Ask(true) ?? Probe());
 
     /// <summary>Full name of the package this process runs in (GetCurrentPackageFullName), null when it runs outside of one.</summary>
     public static string FullName => FamilyOverride ?? fullName.Value;
 
-    /// <summary>Family name (the folder name under %LOCALAPPDATA%\Packages), null outside of a package.</summary>
+    /// <summary>Family name (the folder name under %LOCALAPPDATA%\Packages) of the package whose redirection applies to this
+    /// process, null when %LOCALAPPDATA% is not redirected. A child of a packaged desktop app can be redirected without a
+    /// package identity of its own (GetCurrentPackageFullName says "no package") - then the probe finds it.</summary>
     public static string FamilyName => FamilyOverride ?? familyName.Value;
+
+    /// <summary>A new file in %LOCALAPPDATA%\TcAgent: where does it physically appear? In a package's LocalCache = redirected.</summary>
+    static string Probe()
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        string probe = null;
+        try
+        {
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var pk = Path.Combine(local, "Packages");
+            if (!Directory.Exists(pk)) return null;
+            var name = $"redirect-probe.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+            var dir = Path.Combine(local, "TcAgent");
+            Directory.CreateDirectory(dir);
+            probe = Path.Combine(dir, name);
+            File.WriteAllText(probe, "");
+            foreach (var d in Directory.EnumerateDirectories(pk))
+                if (File.Exists(Path.Combine(RedirectedRoot(local, Path.GetFileName(d)), name))) return Path.GetFileName(d);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        finally { try { if (probe != null) File.Delete(probe); } catch { } }
+    }
 
     public static bool IsPackaged => FamilyName != null;
 

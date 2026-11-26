@@ -23,6 +23,12 @@ public static class Program
         if (Cli.IsCommand(args)) { Console.OutputEncoding = new UTF8Encoding(false); return Cli.Run(args); }
         Mcp.Start();
         Log.Info($"TcAgent {ServerVersion} started (pid {Environment.ProcessId})");
+        // copies that packaged clients keep in %LOCALAPPDATA%\Packages\<family>\LocalCache\Local\TcAgent (#17, PackageMerge.cs)
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try { PackageMerge.RunAll(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), KnowledgeLayers.UserRoot); }
+            catch (Exception ex) { Log.Error("Package copy merge: " + ex.Message); }
+        });
         // the skills that apply everywhere stay current in the skill folders of the agent CLIs (copies, see Skills.Mirror) -
         // in the background, only what changed; TCAGENT_SKILL_MIRROR=0 switches it off
         if (Environment.GetEnvironmentVariable("TCAGENT_SKILL_MIRROR") != "0")

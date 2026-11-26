@@ -54,8 +54,8 @@ public static class AuditLog
             s += $"\nAUDIT WRITE FAILED {c.Failed} time(s) - last at {c.LastErrorTime:HH:mm:ss}: {c.LastError}. Changing calls of this process " +
                  "may be missing in the audit log; tell the person (the daily log has the details: ERROR Audit).";
         if (PackageIdentity.FamilyName is { } pkg)
-            s += $"\nThis TcAgent runs inside the package {pkg}: Windows redirects %LOCALAPPDATA% for it - files under %LOCALAPPDATA%\\TcAgent " +
-                 "may be a private copy that the IDE and other clients do not see.";
+            s += $"\nThis TcAgent runs inside the package {pkg}: Windows redirects %LOCALAPPDATA% for it - new files under %LOCALAPPDATA%\\TcAgent " +
+                 "go to the package's private copy; existing ones are merged at start (logs\\package-merge.log).";
         return s;
     }
 
