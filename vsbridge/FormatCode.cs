@@ -5,7 +5,8 @@
 //   The rules come from formatting.json on the knowledge levels of the solution (TcAgent.exe format --show-rules).
 //   The text goes into the editor like a paste of the whole part, so the undo of the editor takes it back in one step.
 //   Format on save: the rule editor.format-on-save (formatting.json, Formatter settings > In the editor) formats the object of
-//   the active window before File > Save / Ctrl+S / Save All runs - quietly, the status bar says what happened.
+//   the active window before File > Save / Ctrl+S runs, Save All every open PLC editor with unsaved changes - quietly, the
+//   status bar says what happened.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -47,14 +48,16 @@ namespace TcAgentBridge
         bool IsFormatKey(int vk) => fmtOn && vk == (int)fmtKey && System.Windows.Forms.Control.ModifierKeys == fmtMods;
 
         /// <summary>Formats the PLC object in the active editor: both parts, each only when it changes.
-        /// onSave: before a save - no message boxes, nothing said when there is nothing to format.</summary>
-        internal void FormatFromEditor(bool onSave = false)
+        /// onSave: before a save - no message boxes, nothing said when there is nothing to format.
+        /// docView: the editor of this window instead of the active one (Save All); batch: no status bar text, the caller says it.
+        /// Returns the number of parts that changed.</summary>
+        internal int FormatFromEditor(bool onSave = false, object docView = null, bool batch = false)
         {
             var said = new List<string>();
             fmtGerman = UiGerman();
             try
             {
-                var dv = ActiveDocView(out var doc);
+                var dv = docView ?? ActiveDocView(out _);
                 var cds = SafeGet(dv, "EditorView") ?? SafeGet(SafeGet(EnvProp("Engine"), "Frame"), "ActiveView");
                 var halves = new List<(System.Windows.Forms.Control Syn, string Part)>();
                 foreach (var pn in new[] { new[] { "InterfaceEditorView", "declaration" }, new[] { "ImplementationEditorView", "implementation" } })
@@ -67,11 +70,11 @@ namespace TcAgentBridge
                 // actions and transitions: one text editor without a declaration
                 if (halves.Count == 0 && SafeCall(dv, "GetActiveSynEdControl", SafeGet(dv, "EditorView")) is System.Windows.Forms.Control only)
                     halves.Add((only, "implementation"));
-                if (halves.Count == 0 && onSave) return;
-                if (halves.Count == 0) { FormatMessage(T("Format ST code: open a POU, method, property, action, DUT or GVL in the editor first.", "ST-Code formatieren: Öffne zuerst eine POU, Methode, Eigenschaft, Aktion, einen DUT oder eine GVL im Editor."), true); return; }
+                if (halves.Count == 0 && onSave) return 0;
+                if (halves.Count == 0) { FormatMessage(T("Format ST code: open a POU, method, property, action, DUT or GVL in the editor first.", "ST-Code formatieren: Öffne zuerst eine POU, Methode, Eigenschaft, Aktion, einen DUT oder eine GVL im Editor."), true); return 0; }
                 var exe = TcUnitControl.TcAgentExe();
-                if (exe == null && onSave) { Log("Format on save: TcAgent.exe not found"); return; }
-                if (exe == null) { FormatMessage(T("Format ST code: TcAgent.exe was not found - set it up in the TcAgent Chat first.", "ST-Code formatieren: TcAgent.exe wurde nicht gefunden - richte TcAgent zuerst im TcAgent Chat ein."), true); return; }
+                if (exe == null && onSave) { Log("Format on save: TcAgent.exe not found"); return 0; }
+                if (exe == null) { FormatMessage(T("Format ST code: TcAgent.exe was not found - set it up in the TcAgent Chat first.", "ST-Code formatieren: TcAgent.exe wurde nicht gefunden - richte TcAgent zuerst im TcAgent Chat ein."), true); return 0; }
                 var sln = TcUnitControl.SolutionPath();
                 int changed = 0;
                 var offNotes = new List<string>();
@@ -104,20 +107,96 @@ namespace TcAgentBridge
                     if (!Replace(syn, formatted)) said.Add(part + T(": the editor did not take the text - check it, Ctrl+Z takes it back", ": der Editor hat den Text nicht übernommen - bitte prüfen, Strg+Z nimmt es zurück"));
                     else changed++;
                 }
-                if (onSave && changed == 0 && said.Count == 0 && atCaret == null && offNotes.Count == 0) { Log("Format on save: already formatted"); return; }
+                if (onSave && changed == 0 && said.Count == 0 && atCaret == null && offNotes.Count == 0) { Log("Format on save: already formatted"); return 0; }
                 var msg = changed > 0 ? T($"TcAgent: {(onSave ? "formatted on save" : "formatted")} ({changed} part{(changed == 1 ? "" : "s")}) - Ctrl+Z takes it back", $"TcAgent: {(onSave ? "beim Speichern formatiert" : "formatiert")} ({changed} Teil{(changed == 1 ? "" : "e")}) - Strg+Z nimmt es zurück")
                                       : T("TcAgent: already formatted", "TcAgent: bereits formatiert");
                 if (atCaret != null) msg = (changed > 0 ? T($"TcAgent: formatted ({changed} part{(changed == 1 ? "" : "s")}), but ", $"TcAgent: formatiert ({changed} Teil{(changed == 1 ? "" : "e")}), aber ") : "TcAgent: ") + atCaret;
                 else if (offNotes.Count > 0) msg += " - " + string.Join("; ", offNotes);
                 if (said.Count > 0 && onSave) msg += " - " + string.Join("; ", said);
                 else if (said.Count > 0) FormatMessage(T("Format ST code", "ST-Code formatieren") + "\n\n" + string.Join("\n", said), true);
-                SetStatus(msg);
-                // the save writes "Item(s) Saved" into the status bar afterwards: say it again once it is done
-                if (onSave) ui?.BeginInvoke(new Action(() => SetStatus(msg)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                if (!batch)
+                {
+                    SetStatus(msg);
+                    // the save writes "Item(s) Saved" into the status bar afterwards: say it again once it is done
+                    if (onSave) ui?.BeginInvoke(new Action(() => SetStatus(msg)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                }
                 Log(msg + (said.Count > 0 ? " | " + string.Join(" | ", said) : ""));
+                return changed;
             }
-            catch (Exception ex) when (onSave) { SetStatus(T("TcAgent: format on save failed - saved as it was: ", "TcAgent: Formatieren beim Speichern fehlgeschlagen - so gespeichert, wie es war: ") + Inner(ex)); Log("Format on save: " + Inner(ex)); }
+            catch (Exception ex) when (onSave) { if (!batch) SetStatus(T("TcAgent: format on save failed - saved as it was: ", "TcAgent: Formatieren beim Speichern fehlgeschlagen - so gespeichert, wie es war: ") + Inner(ex)); Log("Format on save: " + Inner(ex)); }
             catch (Exception ex) { FormatMessage(T("Format ST code failed: ", "ST-Code formatieren fehlgeschlagen: ") + Inner(ex), true); }
+            return 0;
+        }
+
+        /// <summary>Save All: every open PLC editor with unsaved changes, not only the active one (a window saved unformatted
+        /// loses its "changed" mark, so it could only be formatted on save again after the next edit). Each window is shown
+        /// for a moment - the editor pastes into a visible text only - and the window that was active is active again at the end.</summary>
+        void FormatAllChangedEditors()
+        {
+            var shell = GetService(typeof(SVsUIShell)) as IVsUIShell;
+            if (shell == null || shell.GetDocumentWindowEnum(out var frames) != 0 || frames == null) { FormatFromEditor(onSave: true); return; }
+            var mon = GetService(typeof(SVsShellMonitorSelection)) as IVsMonitorSelection;
+            object activeObj = null;
+            try { mon?.GetCurrentElementValue(2 /* SEID_DocumentFrame */, out activeObj); } catch { }
+            var active = activeObj as IVsWindowFrame;
+            var dte = GetService(typeof(EnvDTE.DTE)) as EnvDTE.DTE;
+            var dirty = new List<IVsWindowFrame>();
+            var one = new IVsWindowFrame[1];
+            while (frames.Next(1, one, out var got) == 0 && got == 1)
+            {
+                var f = one[0];
+                if (f != null && Changed(f, dte)) dirty.Add(f);
+            }
+            // the active window last, so it stays in front
+            if (active != null && dirty.Remove(active)) dirty.Add(active);
+            else if (active != null && dirty.Count == 0) dirty.Add(active);   // nothing marked as changed: as before, the active window
+            Log($"Format on save: Save All - {dirty.Count} changed window(s)");
+            var names = new List<string>();
+            int parts = 0;
+            foreach (var f in dirty)
+            {
+                try
+                {
+                    if (!ReferenceEquals(f, active)) { f.Show(); System.Windows.Forms.Application.DoEvents(); }
+                    f.GetProperty((int)__VSFPROPID.VSFPROPID_DocView, out object dv);
+                    int n = FormatFromEditor(onSave: true, docView: dv, batch: true);
+                    if (n > 0)
+                    {
+                        parts += n;
+                        f.GetProperty((int)__VSFPROPID.VSFPROPID_Caption, out object cap);
+                        names.Add((cap as string ?? "?").TrimEnd('*', ' '));
+                    }
+                }
+                catch (Exception ex) { Log("Format on save: Save All: " + Inner(ex)); }
+            }
+            if (active != null && dirty.Count > 0 && !ReferenceEquals(dirty[dirty.Count - 1], active)) try { active.Show(); } catch { }
+            if (names.Count == 0) return;
+            var msg = T($"TcAgent: formatted on Save All - {names.Count} window{(names.Count == 1 ? "" : "s")} ({string.Join(", ", names)}) - Ctrl+Z in a window takes it back",
+                        $"TcAgent: bei „Alle speichern“ formatiert - {names.Count} Fenster ({string.Join(", ", names)}) - Strg+Z im Fenster nimmt es zurück");
+            SetStatus(msg);
+            ui?.BeginInvoke(new Action(() => SetStatus(msg)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            Log(msg + $" ({parts} parts)");
+        }
+
+        /// <summary>Has the document of this window unsaved changes? Its document data, else the DTE document of the same name.</summary>
+        static bool Changed(IVsWindowFrame f, EnvDTE.DTE dte)
+        {
+            try
+            {
+                if (f.GetProperty((int)__VSFPROPID.VSFPROPID_DocData, out object data) == 0 && data is IVsPersistDocData pd && pd.IsDocDataDirty(out int d) == 0)
+                    return d != 0;
+            }
+            catch { }
+            try
+            {
+                f.GetProperty((int)__VSFPROPID.VSFPROPID_pszMkDocument, out object mk);
+                var name = mk as string;
+                if (string.IsNullOrEmpty(name) || dte == null) return false;
+                foreach (EnvDTE.Document doc in dte.Documents)
+                    if (string.Equals(doc.FullName, name, StringComparison.OrdinalIgnoreCase)) return !doc.Saved;
+            }
+            catch { }
+            return false;
         }
 
         // ------------------------------------------------------------------ format on save
@@ -220,7 +299,8 @@ namespace TcAgentBridge
                 { Log("Format on save: skipped - the active window is not an editor"); return; }
                 fmtOnSaveBusy = true;
                 Log("Format on save (" + (saveAll ? "Save All" : "Save") + ")");
-                FormatFromEditor(onSave: true);
+                if (saveAll) FormatAllChangedEditors();
+                else FormatFromEditor(onSave: true);
             }
             catch (Exception ex) { Log("Format on save: " + Inner(ex)); }
             finally { fmtOnSaveBusy = false; }
