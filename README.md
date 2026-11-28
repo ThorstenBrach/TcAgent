@@ -318,9 +318,8 @@ docs/                   installation, tool reference, CI pipelines (docs/pipelin
 
 ## Known limitations
 
-* Windows with Visual Studio 2022 or the TwinCAT XAE Shell (both tested the same way).
-* Scope and HMI changes are written to the project files while the project is unloaded in the IDE and reloaded afterwards –
-  unsaved changes in their open editors are saved first. Scope needs matching Scope packages for the IDE (see troubleshooting).
+* Scope and HMI changes are written to the project files while the project is unloaded in the IDE and reloaded afterwards;
+  the project and its open editors are saved first.
 * Every Automation Interface call runs on the IDE's UI thread – while the agent works, the IDE can pause briefly.
 * Tested with TwinCAT 3.1 build 4026; other builds may need adjustments.
 * The runtime data backup (`tc_backup`, `TcAgent.exe backup|restore`) is experimental – not yet tested against a running PLC.
