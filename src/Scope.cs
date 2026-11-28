@@ -441,9 +441,14 @@ public sealed partial class ToolRegistry
     }
 
     /// <summary>The project item of a file, also in sub folders - by its full path, else by its name.</summary>
-    static ProjectItem FindItem(Project p, string file)
+    static ProjectItem FindItem(Project p, string file) => FindItem(p, file, out _);
+
+    /// <param name="elsewhere">the item has the same name but another path in Visual Studio - the project file was changed
+    /// on disk (moved file) and Visual Studio has not reloaded it yet; then no item is returned</param>
+    static ProjectItem FindItem(Project p, string file, out string elsewhere)
     {
         ProjectItem byName = null;
+        string other = null;
         ProjectItem Walk(ProjectItems items, int depth)
         {
             if (items == null || depth > 8) return null;
@@ -453,14 +458,21 @@ public sealed partial class ToolRegistry
                 try { full = pi.FileNames[1]; } catch { }
                 try { name = pi.Name; } catch { }
                 if (!string.IsNullOrEmpty(full) && string.Equals(SafeFull(full), SafeFull(file), StringComparison.OrdinalIgnoreCase)) return pi;
-                if (byName == null && string.Equals(name, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) byName = pi;
+                if (string.Equals(name, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrEmpty(full)) byName ??= pi;      // no path readable: the name has to do
+                    else other ??= full;
+                }
                 ProjectItems sub = null;
                 try { sub = pi.ProjectItems; } catch { }
                 if (Walk(sub, depth + 1) is { } hit) return hit;
             }
             return null;
         }
-        try { return Walk(p?.ProjectItems, 0) ?? byName; } catch { return byName; }
+        ProjectItem hit;
+        try { hit = Walk(p?.ProjectItems, 0) ?? byName; } catch { hit = byName; }
+        elsewhere = hit == null ? other : null;
+        return hit;
     }
 
     static string SafeFull(string p) { try { return Path.GetFullPath(p); } catch { return p; } }
@@ -492,11 +504,17 @@ public sealed partial class ToolRegistry
                 try { fresh = tc.LoadedProject(projFile, out note); }
                 catch (IdeLostException) { throw; }
                 catch (Exception ex) { problem = ex.Message; return null; }
-            item = fresh != null ? FindItem(fresh, r.File) : null;
+            string elsewhere = null;
+            item = fresh != null ? FindItem(fresh, r.File, out elsewhere) : null;
             if (item == null)
             {
-                problem = $"{Path.GetFileName(r.File)} is not part of the measurement project {SafeName(fresh ?? r.Project)} in Visual Studio " +
-                          $"(the file is on disk: {r.File}) - add it to the project or reload the project, then retry.";
+                problem = elsewhere != null
+                    ? $"Visual Studio still has {Path.GetFileName(r.File)} at {elsewhere}, but on disk it is {r.File}: the project file of " +
+                      $"{SafeName(fresh ?? r.Project)} was changed outside Visual Studio and is not reloaded yet. Visual Studio asks about it " +
+                      "when its window is activated (reload, save data) - ask the user to switch to Visual Studio and answer, then retry. " +
+                      "Change scope configurations with tc_scope instead of on disk."
+                    : $"{Path.GetFileName(r.File)} is not part of the measurement project {SafeName(fresh ?? r.Project)} in Visual Studio " +
+                      $"(the file is on disk: {r.File}) - add it to the project or reload the project, then retry.";
                 return null;
             }
             if (note.Length > 0) Log.Info(note.Trim());
