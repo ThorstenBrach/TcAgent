@@ -440,18 +440,68 @@ public sealed partial class ToolRegistry
         }
     }
 
+    /// <summary>The project item of a file, also in sub folders - by its full path, else by its name.</summary>
+    static ProjectItem FindItem(Project p, string file)
+    {
+        ProjectItem byName = null;
+        ProjectItem Walk(ProjectItems items, int depth)
+        {
+            if (items == null || depth > 8) return null;
+            foreach (ProjectItem pi in items)
+            {
+                string full = null, name = null;
+                try { full = pi.FileNames[1]; } catch { }
+                try { name = pi.Name; } catch { }
+                if (!string.IsNullOrEmpty(full) && string.Equals(SafeFull(full), SafeFull(file), StringComparison.OrdinalIgnoreCase)) return pi;
+                if (byName == null && string.Equals(name, Path.GetFileName(file), StringComparison.OrdinalIgnoreCase)) byName = pi;
+                ProjectItems sub = null;
+                try { sub = pi.ProjectItems; } catch { }
+                if (Walk(sub, depth + 1) is { } hit) return hit;
+            }
+            return null;
+        }
+        try { return Walk(p?.ProjectItems, 0) ?? byName; } catch { return byName; }
+    }
+
+    static string SafeFull(string p) { try { return Path.GetFullPath(p); } catch { return p; } }
+
+    static string SafeName(Project p) { try { return p?.Name ?? "?"; } catch { return "?"; } }
+
+    /// <summary>The .tcmproj in the folder of a scope file or above it.</summary>
+    static string MeasurementProjectFileOf(string file)
+    {
+        for (var d = Path.GetDirectoryName(file); !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+            if (Directory.GetFiles(d, "*.tcmproj").FirstOrDefault() is { } f) return f;
+        return null;
+    }
+
     /// <summary>The Scope automation object of a configuration, or null with the reason.</summary>
     IScopeOps FindScopeOps(ScopeRef r, out string problem)
     {
         problem = null;
-        ProjectItem item = null;
-        try
+        var item = FindItem(r.Project, r.File);
+        if (item == null)
         {
-            foreach (ProjectItem pi in r.Project.ProjectItems)
-                if (string.Equals(pi.Name, Path.GetFileName(r.File), StringComparison.OrdinalIgnoreCase)) item = pi;
+            // the editing actions unload and reload the project: the Project object of an earlier lookup can be stale, so
+            // look the project up again (and reload it when an earlier change left it unloaded)
+            string projFile = null, note = "";
+            try { projFile = r.Project.FullName; } catch { }
+            if (string.IsNullOrEmpty(projFile)) projFile = MeasurementProjectFileOf(r.File);
+            Project fresh = null;
+            if (projFile != null)
+                try { fresh = tc.LoadedProject(projFile, out note); }
+                catch (IdeLostException) { throw; }
+                catch (Exception ex) { problem = ex.Message; return null; }
+            item = fresh != null ? FindItem(fresh, r.File) : null;
+            if (item == null)
+            {
+                problem = $"{Path.GetFileName(r.File)} is not part of the measurement project {SafeName(fresh ?? r.Project)} in Visual Studio " +
+                          $"(the file is on disk: {r.File}) - add it to the project or reload the project, then retry.";
+                return null;
+            }
+            if (note.Length > 0) Log.Info(note.Trim());
+            r = r with { Project = fresh };
         }
-        catch { }
-        if (item == null) { problem = $"{Path.GetFileName(r.File)} not found in {r.Project.Name}"; return null; }
         // candidates: the item's object, its child items, the project object
         var candidates = new List<(string where, object o)>();
         void AddCand(string where, Func<object> get) { try { var o = get(); if (o != null) candidates.Add((where, o)); } catch { } }

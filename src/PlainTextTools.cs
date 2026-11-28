@@ -79,6 +79,11 @@ public sealed partial class ToolRegistry
             return o.ToString();
         }
 
+        // the plan compares with the project files: objects that an earlier (interrupted) import or another tool created in
+        // the IDE are only in the .plcproj after a save - without it they show as "exists on disk but is not in the plcproj",
+        // and a later "Save changes?" dialog of the IDE can stop the import half-way
+        if (attached != null && string.Equals(Path.GetFullPath(attached), sln, StringComparison.OrdinalIgnoreCase))
+            o.AppendLine("IDE: " + SaveBeforeReading());
         var plan = PlainText.Import(slnDir, plcs, folder, Str(a, "fromPlc"), only);
         AppendReport(o, plan);
         if (plan.Errors.Count > 0) throw new Exception("NOT imported (nothing changed):\n" + o.ToString().TrimEnd());
@@ -138,6 +143,11 @@ public sealed partial class ToolRegistry
                 Step($"new {PlainText.KindText(ch.NewKind)} {objPath}", () =>
                 {
                     if (file.Data == null) throw new Exception("generated file not found");
+                    ITcSmTreeItem existing = null;
+                    try { existing = tc.Item(objPath); } catch { }
+                    if (existing != null)
+                        throw new Exception("the object is in the IDE but not in the saved .plcproj (left by an interrupted import, or its file " +
+                                            "was moved) - not created twice. Delete it in the IDE (or reopen the solution), then import again.");
                     tmp ??= Path.Combine(Path.GetTempPath(), "tcagent-st-" + Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(tmp);
                     var path = Path.Combine(tmp, Path.GetFileName(file.Path));

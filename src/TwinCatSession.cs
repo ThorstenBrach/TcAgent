@@ -456,6 +456,27 @@ public sealed class TwinCatSession
         return list;
     }
 
+    /// <summary>The project files of the open solution, also in solution folders and also of unloaded projects (by their
+    /// UniqueName, the path relative to the solution).</summary>
+    public static List<string> ProjectFiles(DTE2 dte)
+    {
+        var files = new List<string>();
+        string slnDir = "";
+        try { slnDir = Path.GetDirectoryName(dte.Solution.FullName) ?? ""; } catch { }
+        foreach (var p in AllProjects(dte.Solution.Projects))
+        {
+            string full = null, kind = null, unique = null;
+            try { full = p.FullName; } catch { }
+            if (!string.IsNullOrEmpty(full)) { files.Add(full); continue; }
+            try { kind = p.Kind; } catch { }
+            if (!string.Equals(kind, KindUnloaded, StringComparison.OrdinalIgnoreCase)) continue;
+            try { unique = p.UniqueName; } catch { }
+            if (string.IsNullOrEmpty(unique)) continue;
+            try { files.Add(Path.GetFullPath(Path.IsPathRooted(unique) ? unique : Path.Combine(slnDir, unique))); } catch { }
+        }
+        return files;
+    }
+
     /// <summary>The project of the open solution with this project file, also in solution folders. An unloaded project has no
     /// FullName - it is found by its UniqueName (the path relative to the solution) and reported with unloaded=true.</summary>
     public static Project FindProject(DTE2 dte, string projectFile, out bool unloaded)
@@ -763,6 +784,10 @@ public sealed class TwinCatSession
             runtime.AddRange(r.Where(e => !runtime.Contains(e)));
         }
         var tCheck = sw.Elapsed.TotalSeconds - tBuild;
+        // a failed save of an earlier write ("Writing file ... failed") stays in the error list until the IDE restarts - it is
+        // not a compiler message and does not make the build fail
+        var fileMessages = compile.Where(IsFileWriteMessage).ToList();
+        compile = compile.Where(e => !IsFileWriteMessage(e)).ToList();
         int errs = compile.Count(e => e.Level == "ERROR"), warns = compile.Count(e => e.Level == "WARN");
         var o = new StringBuilder($"Build {(failed == 0 && errs == 0 ? "SUCCEEDED" : "FAILED")}: " +
                                   $"{failed} failed projects, {errs} compiler errors, {warns} warnings\n");
@@ -775,9 +800,22 @@ public sealed class TwinCatSession
         foreach (var e in compile.Where(e => !EsiDuplicate(e))) o.AppendLine(e.ToString());
         if (esiDup > 0)
             o.AppendLine($"({esiDup} INFO messages 'device ... already exists in file ...' hidden - duplicate ESI device descriptions of the TwinCAT installation, not a project problem)");
+        AppendFileMessages(o, fileMessages);
         if (runtime.Count > 0)
             o.AppendLine($"({runtime.Count} runtime/TcUnit messages hidden - see tc_errors kind=runtime or tc_test_results)");
         return o.ToString();
+    }
+
+    /// <summary>"Writing file ... failed" (a save that failed, e.g. while another process held the file): an IDE message, not
+    /// one of the compiler. It stays in the error list after a later successful save.</summary>
+    static bool IsFileWriteMessage(ErrorEntry e) => Guards.IsFileWriteMessage(e.Text);
+
+    static void AppendFileMessages(StringBuilder o, List<ErrorEntry> messages)
+    {
+        if (messages.Count == 0) return;
+        o.AppendLine($"\nFile messages of the IDE ({messages.Count}, not counted as compiler errors - they stay in the error list after a later " +
+                     "successful save; check the file with tc_plc_read, tc_save writes it again):");
+        foreach (var e in messages.Take(10)) o.AppendLine("  " + e.Level + " " + (e.Text ?? "").Replace("\n", " "));
     }
 
     // The gate before tc_activate: a plain build (no "check all objects" - unused code does not break the build)
@@ -796,6 +834,11 @@ public sealed class TwinCatSession
         {
             action(plc);
             var (c, r) = ReadErrorList(max);
+            // for reports like "check 0 errors, build 51": what the list held after each PLC project
+            string plcName = "?";
+            try { plcName = plc.Name; } catch { }
+            Log.Info($"error list after {plcName}: {c.Count(e => e.Level == "ERROR")} errors, {c.Count(e => e.Level == "WARN")} warnings, " +
+                     $"{c.Count} compile entries ({c.Count(e => string.IsNullOrEmpty(e.File) && string.IsNullOrEmpty(e.Project))} without file and project), {r.Count} runtime");
             compile.AddRange(c.Where(e => !compile.Contains(e)));
             runtime.AddRange(r.Where(e => !runtime.Contains(e)));
         }
@@ -821,6 +864,8 @@ public sealed class TwinCatSession
         static bool FromHmi(ErrorEntry e) => (e.Project ?? "").EndsWith(".hmiproj", StringComparison.OrdinalIgnoreCase) ||
                                             (e.File ?? "").EndsWith(".hmiproj", StringComparison.OrdinalIgnoreCase);
         all = all.Where(e => !FromHmi(e)).ToList();
+        var fileMessages = all.Where(IsFileWriteMessage).ToList();
+        all = all.Where(e => !IsFileWriteMessage(e)).ToList();
         var compile = all.Where(e => e.Level != "INFO" && FromCompiler(e)).ToList();
         var other = all.Where(e => e.Level is "ERROR" or "WARN" && !FromCompiler(e)).ToList();
         int errs = compile.Count(e => e.Level == "ERROR"), warns = compile.Count(e => e.Level == "WARN");
@@ -837,6 +882,7 @@ public sealed class TwinCatSession
             o.AppendLine($"\nOther messages in the error list without source position ({other.Count}, not counted - e.g. from an import or older):");
             foreach (var e in other.Take(10)) o.AppendLine("  " + e.Level + " " + e.Text.Replace("\n", " "));
         }
+        AppendFileMessages(o, fileMessages);
         if (runtime.Count > 0)
             o.AppendLine($"({runtime.Count} runtime/TcUnit messages hidden - see tc_errors kind=runtime or tc_test_results)");
         return o.ToString();

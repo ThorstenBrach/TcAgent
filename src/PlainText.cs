@@ -1599,7 +1599,7 @@ public static class PlainText
                         var (xml, res) = NewObjectXml(kind, name, main, subs, version.Value.Version, version.Value.ProductVersion);
                         var include = (relDir != "" ? relDir + "\\" : "") + name + Extensions[kind];
                         var full = Combine(p.Dir, include);
-                        if (File.Exists(full)) { rep.Errors.Add($"{rel}: {include} exists on disk but is not in the plcproj - not overwritten"); continue; }
+                        if (File.Exists(full)) { rep.Errors.Add($"{rel}: {include} exists on disk but is not in the plcproj - not overwritten (left by an interrupted import or an unsaved project? save it in the IDE with tc_save, then import again)"); continue; }
                         rep.Files.Add((full, Encode(xml, true)));
                         plcText = AddToPlcProj(plcText, include);
                         byName[name.ToLowerInvariant()] = new PlcObj { Include = include, Folder = relDir, Name = name, Ext = Extensions[kind], FullPath = full };

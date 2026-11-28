@@ -105,10 +105,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   processes appending at the same moment could overwrite each other's line. Writers now take turns. A write that fails
   is logged as an error and shown by `tc_status` and `tc_policy`.
 - **`tc_policy action=audit_check` no longer reports a whole day as missing when it runs inside a packaged desktop
-  client.** Such a client sees only its private copy of `%LOCALAPPDATA%\TcAgent\audit.jsonl`, not the entries of
-  TcAgent Chat in the IDE or of the CLIs. The check now says so, and lists those calls as "not checked" instead of
-  missing. Failed read-only calls are no longer listed, and a process without any entry that day is named as such
-  instead of guessing a write conflict.
+  client.** While such a client has its own private copy of `%LOCALAPPDATA%\TcAgent\audit.jsonl`, it does not see the
+  entries of TcAgent Chat in the IDE or of the CLIs. The check now says so, and lists those calls as "not checked" instead
+  of missing. Without a private copy (the normal case after the start-up merge) Windows reads and writes the real file in
+  place: the check and `tc_status`/`tc_policy` then say that the real file is used and the check is complete, instead of
+  claiming the opposite. Failed read-only calls are no longer listed, and a process without any entry that day is named
+  as such instead of guessing a write conflict.
 - **Settings window: "Start tcpkg although users may write to its folder" no longer shows as "set from outside".** The
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
   by e.g. `mcp-copilot.json`. TcAgent reads this switch only from your own settings and the Windows environment (never
@@ -121,6 +123,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   style the chosen entry was shown in two places at once (empty field, two texts on top of each other in the list), and
   the next change ended Visual Studio or the XAE Shell. Affected every choice in the settings window, the duration when
   releasing a target, and the level in the formatter settings.
+- **`tc_scope record_start`, `record_stop` and `export` find the scope configuration again after an edit.** They said
+  "<file>.tcscopex not found in <project>" although `add_chart`/`add_channel` worked with the same path: they looked only
+  at the top level of the measurement project and used the project as it was before the editing actions unloaded and
+  reloaded it. They now search sub folders too, match by the full file path, look the project up again (reloading it when
+  an earlier change left it unloaded) and say clearly when the file is on disk but not part of the project.
+- **HMI tools without `project` find an unloaded HMI project of the solution.** After a change with `reload=false` the
+  HMI project stays unloaded, and the next `tc_hmi_control`, `tc_hmi_page` or `tc_hmi_symbol` call without `project` said
+  "No TwinCAT HMI project (.hmiproj) found". The automatic search now counts unloaded projects (and projects in solution
+  folders) like `tc_hmi action=build` does.
+- **`tc_test_run` returns when the run is over, at the latest at its timeout.** A run of 10 tests that TcUnit finished
+  after 7 minutes answered only after almost 4 hours: TcUnit's "finished" flag was not read, and the run's timeout was
+  held as long as the PLC library TcAgent reported a manual step as open - also when no step was shown. Now the run
+  also ends when every selected test has its final result, and only a step that TcAgent actually shows pauses the
+  timeout, at most for the step's own time limit plus a minute.
+- **`tc_build` and `tc_check` no longer count a stale "Writing file ... failed" as a compiler error.** After a save that
+  failed once (the file was held by another process) the IDE keeps that line in the error list, also after a later
+  successful save and a rebuild; `tc_build` reported "1 compiler error" with "0 failed projects". Such lines are now
+  listed apart as file messages of the IDE. The daily log also records what the error list held after each PLC project
+  of a check, to find out why a check can report fewer errors than a build.
+- **The hint for "Value was either too large or too small for a UInt32" comes with every `tc_*` tool**, not only with
+  `tc_tree`, `tc_plc_read`, `tc_plc_create` and `tc_plc_write`: `tc_check`, `tc_xml_get`, searches and refactoring walk the
+  same project tree of a PLC project the IDE has not settled yet (save all, reopen the solution, retry).
+- **`tc_plaintext action=import` through the IDE recovers from an import that a dialog stopped half-way.** The new
+  objects stayed in the IDE but not in the saved `.plcproj`; the next import said "exists on disk but is not in the
+  plcproj" for each, and after moving the files "object already exists". The import now saves what is open in the IDE
+  before it compares (agent mode), so such objects are updated as existing ones, and that save also keeps the IDE's
+  "Save changes?" question from coming up during the import. An object that is in the IDE tree but not in the saved
+  project is not created a second time; the message says what to do.
 
 ## [0.56.0] – 2026-11-23
 

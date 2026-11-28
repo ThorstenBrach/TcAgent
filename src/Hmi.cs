@@ -137,10 +137,10 @@ public sealed partial class ToolRegistry
         {
             tc.Sta.Run(() =>
             {
-                foreach (EnvDTE.Project p in tc.RequireDte().Solution.Projects)
-                {
-                    try { if ((p.FullName ?? "").EndsWith(".hmiproj", StringComparison.OrdinalIgnoreCase)) found.Add(p.FullName); } catch { }
-                }
+                // loaded and unloaded ones (an earlier edit with reload=false leaves it unloaded - tc_hmi build reloads it),
+                // also in solution folders
+                found.AddRange(TwinCatSession.ProjectFiles(tc.RequireDte())
+                    .Where(f => f.EndsWith(".hmiproj", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase));
                 if (found.Count == 0)
                 {
                     var dir = Path.GetDirectoryName(tc.RequireDte().Solution.FullName);

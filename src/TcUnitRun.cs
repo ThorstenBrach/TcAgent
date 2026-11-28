@@ -447,12 +447,21 @@ public sealed class TcUnitRun
                 var text = pj?.ToJsonString();
                 if (text != null && text != lastProgress) { lastProgress = text; emit(pj); }
             }
-            if (finished)
+            // every selected test has its final result, but TcUnit's "finished" flag does not come (not readable, or not set):
+            // the run is over all the same - waiting on would only end at the timeout, or never while a pause holds it
+            bool allFinal = known > 0 && done >= known;
+            if (finished || allFinal)
             {
                 foreach (var l in lives) Poll(ads, l);
-                // let the last messages of the ADS log queue out (TcUnit sends them with a pause in between)
-                if (++idle >= 3) return "finished";
+                // let the last messages of the ADS log queue out (TcUnit sends them with a pause in between); without the flag
+                // give TcUnit a few more seconds to set it
+                if (++idle >= (finished ? 3 : 20))
+                {
+                    if (!finished) Log.Info($"TcUnit run: all {known} selected tests have their final result, but TcUnit's finished flag was not read - ending the wait");
+                    return "finished";
+                }
             }
+            else idle = 0;
         }
     }
 

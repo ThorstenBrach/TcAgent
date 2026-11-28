@@ -446,7 +446,9 @@ right** (position reached, gripper closed, part placed), or has to **enter a val
   always **Abort test run**. Input fields are checked while typing (type, range, decimals, length); **OK** is enabled only
   when every value is valid, and TcAgent checks them again before it writes them.
 - TcAgent writes back the button, the comment, the values, the **Windows user** and the **time**, nothing else: what
-  happens with the values is in the test code. The run's own timeout pauses while a step waits for its answer.
+  happens with the values is in the test code. The run's own timeout pauses while a step is shown and waits for its
+  answer, at most for the step's own time limit plus a minute. A run also ends when every selected test has its final
+  result, even if TcUnit's "finished" flag cannot be read.
 - **Abort test run** ends the step as `Aborted`; the test fails (its own clean-up code still runs for about 2 s), then
   TcAgent stops the run and resets the PLC – the remaining tests are "not run", the run's status is `aborted`.
 
