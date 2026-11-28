@@ -224,8 +224,11 @@ reload them). Therefore:
   answer within 60 s) the import is refused too, unless `--force` is given – use it only when you know the IDE is closed.
 * `tc_plaintext action=import` (the agent) writes **through the connected IDE** when the solution is open there: changed
   declarations/implementations with the same write path as `tc_plc_write`, new methods/properties/actions/accessors
-  like `tc_plc_create`, new objects as generated object files imported like `tc_import kind=pou_files`. Nothing is
-  saved until `tc_save`; then `tc_check`. If the solution is open in a different IDE than the connected one the import
+  like `tc_plc_create`, new objects as generated object files imported like `tc_import kind=pou_files`. Before it
+  compares, it saves what is open in the IDE (agent mode), so objects created there before - e.g. by an import that a
+  dialog stopped half-way - are in the `.plcproj` and are updated instead of reported as "exists on disk but is not in
+  the plcproj". A new object that is in the IDE tree but not in the saved project is never created twice. The imported
+  changes are not saved until `tc_save`; then `tc_check`. If the solution is open in a different IDE than the connected one the import
   is refused; if it is not open anywhere the files are written directly. `dryRun=true` (always in `propose` mode) only
   lists the changes.
 * `TcAgent.exe st import --attach <pid>` does the same through that running IDE, without the agent (the context menu

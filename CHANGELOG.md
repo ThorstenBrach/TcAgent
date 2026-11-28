@@ -145,6 +145,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **The hint for "Value was either too large or too small for a UInt32" comes with every `tc_*` tool**, not only with
   `tc_tree`, `tc_plc_read`, `tc_plc_create` and `tc_plc_write`: `tc_check`, `tc_xml_get`, searches and refactoring walk the
   same project tree of a PLC project the IDE has not settled yet (save all, reopen the solution, retry).
+- **`tc_plaintext action=import` through the IDE recovers from an import that a dialog stopped half-way.** The new
+  objects stayed in the IDE but not in the saved `.plcproj`; the next import said "exists on disk but is not in the
+  plcproj" for each, and after moving the files "object already exists". The import now saves what is open in the IDE
+  before it compares (agent mode), so such objects are updated as existing ones, and that save also keeps the IDE's
+  "Save changes?" question from coming up during the import. An object that is in the IDE tree but not in the saved
+  project is not created a second time; the message says what to do.
 
 ## [0.56.0] – 2026-11-23
 
