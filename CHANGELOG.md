@@ -38,6 +38,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   then left out). `TcAgent.exe st import --attach <pid>` imports through that running IDE, like `tc_plaintext`.
 
 ### Changed
+- **Knowledge files are always written in English, whatever the answer language.** With the TcAgent Chat set to
+  another language (e.g. German), the agent also wrote lessons and other knowledge in that language, because the
+  language rule covered every text a person reads. Now the chat prompt and the MCP server instructions (so every
+  client) say: answer the user in the chosen language, but write all knowledge and configuration files - lessons,
+  skills, coding and risk rules, workflows, prompts, briefs, knowledge sources, feedback reports and the comments in
+  them - in English. The descriptions of `tc_lessons`, `tc_skills`, `tc_coding_rules_add`, `tc_risk_rules`,
+  `tc_docs_add`, `tc_improve` and `tc_feedback` say so too, and after such a call TcAgent adds a note when a saved
+  text does not look like English (a hint only, nothing is blocked). Existing files are not translated.
 - **`tc_skills action=add|mirror` counts as a project change.** It writes skill files, but went through as a read-only
   call: no confirmation, no audit entry, no knowledge backup, and it was not blocked in mode `ask`. `list`, `show` and a
   `dryRun` stay read-only. Every built-in tool now has an explicit class, so a new tool can no longer pass as read-only

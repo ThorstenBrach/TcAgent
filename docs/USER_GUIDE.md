@@ -122,7 +122,10 @@ work without the extension. The extension runs **inside** the IDE process and ad
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
 - **Answer language** – **⋯ > Answer language**: the language of Windows (the default), the language of the question, or one
   of the languages of your Windows user. It also holds for the prepared prompts, which are written in English. Code and
-  identifiers stay as they are.
+  identifiers stay as they are. **Knowledge files are always English**, whatever the answer language: lessons, skills,
+  coding and risk rules, workflows, prompts, briefs, knowledge sources and feedback reports the agent writes are shared and
+  merged by teams in several countries. When a text the agent saves does not look like English, TcAgent tells the agent to
+  rewrite it (a hint only, nothing is blocked).
 
   <img src="img/chat/answer-language.png" width="400" alt="The menu of the chat with the answer languages">
 

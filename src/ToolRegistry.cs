@@ -1840,7 +1840,8 @@ public sealed partial class ToolRegistry
     };
 
     // ------------------------------------------------------------------ Registry / Schema
-    void Add(string name, string desc, JsonObject schema, Func<JsonObject, string> h) => tools.Add(new Tool(name, desc, schema, h));
+    // tools that write knowledge or configuration files carry the rule that these files are English (KnowledgeLanguage.cs)
+    void Add(string name, string desc, JsonObject schema, Func<JsonObject, string> h) => tools.Add(new Tool(name, KnowledgeLanguage.Describe(name, desc), schema, h));
 
     // Target system of a runtime operation: explicit netId or the solution's current target
     string TargetOf(string tool, JsonObject a) => tool switch
@@ -2077,6 +2078,10 @@ public sealed partial class ToolRegistry
         finally { try { File.Delete(busy); } catch { } }
         if (name != "tc_attach") text += tc.TakeConnectNote();
         try { ObserveWorkflow(name, args, isError, text); } catch (Exception ex) { Log.Error("Workflow: " + ex.Message); }
+        // knowledge and configuration files are English: a hint (never a refusal) when the saved text looks like another language
+        if (!isError && KnowledgeLanguage.IsWriter(name) && args != null)
+            text += KnowledgeLanguage.Hint(name, args.Where(p => p.Value is JsonValue v && v.TryGetValue<string>(out _))
+                                                    .Select(p => new KeyValuePair<string, string>(p.Key, p.Value!.GetValue<string>()))) ?? "";
         // lessons learned: recall known solutions for this error, remind to save one after a hard-won success
         if (name != "tc_lessons" && Environment.GetEnvironmentVariable("TCAGENT_LESSONS_RECALL") != "0")
         {
