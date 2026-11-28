@@ -11,6 +11,7 @@ read and write PLC code, check and build, navigate, look up library APIs, config
 <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 <img alt="TwinCAT 3.1" src="https://img.shields.io/badge/TwinCAT-3.1%20(4026)-0a5ea8">
 <img alt="Visual Studio 2022" src="https://img.shields.io/badge/Visual%20Studio-2022-5c2d91">
+<img alt="TwinCAT XAE Shell" src="https://img.shields.io/badge/TwinCAT-XAE%20Shell-5c2d91">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-server-22d3ee">
 </p>
 
@@ -169,9 +170,9 @@ or a CLI in your terminal use the very same tools.
 | Claude Desktop | `claude_desktop_config.json` |
 | Claude Code | `claude mcp add tcagent` (user scope) + skill |
 | GitHub Copilot in Visual Studio 17.14+ | `%USERPROFILE%\.mcp.json` – choose **Agent** mode, enable the tcagent tools |
-| GitHub Copilot CLI | `~\.copilot\mcp-config.json` |
-| Gemini CLI | `~\.gemini\settings.json` |
-| ChatGPT / OpenAI Codex CLI | `~\.codex\config.toml` |
+| GitHub Copilot CLI | `~\.copilot\mcp-config.json` + skill in `~\.agents\skills` |
+| Gemini CLI | `~\.gemini\settings.json` + skill in `~\.agents\skills` |
+| ChatGPT / OpenAI Codex CLI | `~\.codex\config.toml` + skill in `~\.agents\skills` |
 
 The ChatGPT desktop app only connects to MCP servers by URL. TcAgent deliberately stays local (stdio): a tool that
 changes PLC code and starts and stops controllers does not belong on the network.

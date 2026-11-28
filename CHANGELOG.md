@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **Documentation:** the README no longer calls the XAE Shell package a preview and names the XAE Shell in the
   requirements; installation and updates in the shell are described as in the package. README and user guide say that
   the prompt library is available as MCP prompts in every client, and the README names Export ST / Import ST in the
-  project tree and `--only` for a part of the project.
+  project tree and `--only` for a part of the project. The client table names the skill for Copilot CLI, Gemini CLI and
+  Codex too. Current screenshots of the Gates settings page and of the manual test step dialog.
 
 ## [0.57.0] – 2026-11-28
 
