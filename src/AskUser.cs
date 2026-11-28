@@ -55,7 +55,10 @@ public sealed partial class ToolRegistry
         try { qs = AskQuestions.Parse(a["questions"]); }
         catch (ArgumentException ex) { throw new Exception("NOT asked: " + ex.Message); }
 
-        var answers = AskAnswers(qs);
+        var answers = AskAnswers(qs, skipCardWhenModal: true);
+        if (answers == null && LastAskBlockedByDialog)
+            return "NOT asked: the IDE shows a modal dialog, which blocks the chat card until it is closed (tc_dialogs lists it). " +
+                   "Say in your reply what the dialog is about and what to answer there, or ask your question in the reply.";
         if (answers == null)
             return "NOT asked: no question dialog is available (the client cannot show questions and no TcAgent Chat is reachable). " +
                    "Ask the user in your reply instead and wait for the answer.";
@@ -72,7 +75,10 @@ public sealed partial class ToolRegistry
     /// <summary>Asks in the TcAgent Chat or the client's dialog. null = nobody can be asked, empty = closed without an answer.
     /// ideCardFallback=false: a client other than the TcAgent Chat is asked only in its own dialog, never by a card in the IDE
     /// (for questions that must not block when nobody of this client can see them - the new-code gate).</summary>
-    Dictionary<string, string> AskAnswers(List<AskQuestions.Question> qs, bool ideCardFallback = true)
+    /// <summary>The last AskAnswers skipped the chat card because a modal IDE dialog was open.</summary>
+    bool LastAskBlockedByDialog;
+
+    Dictionary<string, string> AskAnswers(List<AskQuestions.Question> qs, bool ideCardFallback = true, bool skipCardWhenModal = false)
     {
         int pid = tc.AttachedPid > 0 ? tc.AttachedPid : int.TryParse(Environment.GetEnvironmentVariable("TCAGENT_VS_PID"), out var vp) ? vp : 0;
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
@@ -104,8 +110,17 @@ public sealed partial class ToolRegistry
             return Mcp.LastElicitOutcome is "decline" or "cancel" && Mcp.LastElicitMs >= 1500 ? new Dictionary<string, string>() : null;
         }
 
+        // a modal dialog of the IDE blocks every input in its windows, the chat card included: the person could not answer
+        // the card before closing that dialog - often the very dialog the question is about. Then only the client's own
+        // dialog is used (outside the IDE); without one the caller asks in its reply.
+        bool modal = false;
+        try { modal = skipCardWhenModal && pid > 0 && IdeDialogs.Find(pid).Count > 0; } catch { }
+        LastAskBlockedByDialog = modal;
         foreach (var channel in AskQuestions.Channels(fromChat, Mcp.CanElicit, ideCardFallback))
+        {
+            if (channel == "bridge" && modal) { Log.Info("question not shown as a chat card: the IDE shows a modal dialog"); continue; }
             if ((channel == "bridge" ? ViaBridge() : ViaClient()) is { } answers) return answers;
+        }
         return null;
     }
 }
