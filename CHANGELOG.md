@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.57.0] – 2026-11-28
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (knowledge and configuration files always in English).
+
 ### Added
 - **Remove scope configurations and measurement projects: `tc_scope action=remove_config` and `remove_project`.**
   `remove_config path=<project>/<file.tcscopex>` takes a configuration out of its measurement project and off the disk;
@@ -47,11 +51,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   then left out). `TcAgent.exe st import --attach <pid>` imports through that running IDE, like `tc_plaintext`.
 
 ### Changed
-- **`build.ps1` works while AI clients run, and `build-vsix.ps1` updates the developer build too.** Clients registered
-  from the source folder start `bin\publish\TcAgent.exe`; a running client held its files, so the publish failed and a new
-  VSIX left those clients on the old program (new tool actions were "unknown"). `build.ps1` now builds into a separate
-  folder and copies over: a file in use is set aside (`*.old-<time>`, removed by the next build), and every client started
-  afterwards runs the new version. `build-vsix.ps1` runs it at the end when `bin\publish` exists.
 - **Knowledge files are always written in English, whatever the answer language.** With the TcAgent Chat set to
   another language (e.g. German), the agent also wrote lessons and other knowledge in that language, because the
   language rule covered every text a person reads. Now the chat prompt and the MCP server instructions (so every
@@ -83,10 +82,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **Agent guidance for ST changes** - one to a few objects with `tc_plc_read` / `tc_plc_write`; more objects or text-wide
   edits with `tc_plaintext` and `only` = just the part that changes (export right before editing, the same `only` for
   export, dry run and import); never an export and import of the whole project for a local change.
-- **Contributing: ticket references.** Every commit names the issue(s) it resolves (`Refs #123`, `Fixes #123`,
-  `owner/repo#123`); a commit-msg hook (`git config core.hooksPath .githooks`) and a CI check enforce it, and
-  `tools/release-tickets.ps1` lists the resolved issues in the release text and comments each done issue with commit
-  and version. See CONTRIBUTING.md, "Ticket references".
 
 ### Fixed
 - **Changing an unsaved project no longer stops at "Save changes?".** Tools that unload a project for a change
@@ -1369,7 +1364,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.56.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.57.0...HEAD
+[0.57.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.53.0...v0.54.0
