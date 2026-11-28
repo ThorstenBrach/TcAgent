@@ -21,7 +21,32 @@ if (-not (Test-Path $interop)) {
 
 if ($InteropOnly) { return }
 
-# 2) Build
-dotnet publish "$here\TcAgent.csproj" -c Release -r win-x64 --self-contained false -o "$here\bin\publish" 2>&1 | Tee-Object -FilePath "$here\build.log"
+# 2) Build into a fresh folder, then copy into bin\publish. AI clients registered to bin\publish\TcAgent.exe (Claude, the
+#    TcAgent Chat ...) keep its files open while they run, so a publish straight into the folder failed and left the old
+#    program in place. A file in use is renamed (*.old-<time>, Windows allows that for a running program) and the new one
+#    copied next to it: running clients keep the old version, every client started afterwards gets the new one.
+$dest = Join-Path $here 'bin\publish'
+$stage = Join-Path $here 'bin\publish-stage'
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+dotnet publish "$here\TcAgent.csproj" -c Release -r win-x64 --self-contained false -o $stage 2>&1 | Tee-Object -FilePath "$here\build.log"
 if ($LASTEXITCODE -ne 0) { throw "Build failed - see build.log" }
-Write-Host "OK: $here\bin\publish\TcAgent.exe" -ForegroundColor Green
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+Get-ChildItem $dest -Recurse -File -Filter '*.old-*' -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item $_.FullName -Force -ErrorAction SilentlyContinue }
+$stamp = Get-Date -Format 'yyyyMMddHHmmss'
+$inUse = 0
+foreach ($file in Get-ChildItem $stage -Recurse -File) {
+    $target = Join-Path $dest $file.FullName.Substring($stage.Length + 1)
+    New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+    try { Copy-Item -LiteralPath $file.FullName -Destination $target -Force -ErrorAction Stop }
+    catch {
+        Rename-Item -LiteralPath $target -NewName ((Split-Path $target -Leaf) + ".old-$stamp") -ErrorAction Stop
+        Copy-Item -LiteralPath $file.FullName -Destination $target -Force -ErrorAction Stop
+        $inUse++
+    }
+}
+Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+Write-Host "OK: $dest\TcAgent.exe" -ForegroundColor Green
+if ($inUse -gt 0) {
+    Write-Host "$inUse file(s) were in use by running AI clients and were set aside (*.old-$stamp). Restart the AI clients" -ForegroundColor Yellow
+    Write-Host "(Claude Desktop: tray icon > Quit; Claude Code / CLIs; TcAgent Chat: restart Visual Studio) to get the new version." -ForegroundColor Yellow
+}

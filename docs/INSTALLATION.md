@@ -248,7 +248,7 @@ In addition, every client can require confirmation of individual tool calls – 
 | Symptom | Cause and fix |
 |---|---|
 | Tools do not appear in the client | Client not fully restarted (Claude Desktop: quit via tray icon). Check the path in the configuration. |
-| `build.ps1` reports the file is locked | A client still has `TcAgent.exe` open – quit the client, build again. |
+| A client still runs the old version after `build.ps1` / `build-vsix.ps1` | Files a running client holds are set aside (`*.old-<time>`) and the new ones copied next to them, so the build works while clients run - but a running client keeps its version. Quit the clients (Claude Desktop: tray icon > Quit) and start them again. |
 | "No running Visual Studio/XAE instance" | Open VS with a TwinCAT solution; with several instances pick one from the list the client shows, or use `tc_attach pid=…` / `solution=…`. |
 | `tc_build` reports 0 errors although the code is wrong | Unused POUs are not compiled during build. Check for compiler errors with `tc_check` ("Check all objects") or `tc_build checkAll=true`. |
 | The IDE crashes or says "Cannot insert project" while TcAgent changes the project | The solution is still bound to TFS/VSS source control. `tc_attach` and `TcAgent.exe doctor --solution <sln>` warn about it. Remove the bindings first (File > Source Control > Change Source Control > Unbind, or delete the `Scc*` entries and `.vspscc` files in your own commit). |

@@ -107,6 +107,12 @@ $shellZip = Join-Path $here "bin\TcAgent-XaeShell-$version.zip"
 if (Test-Path $shellZip) { Remove-Item $shellZip -Force }
 Compress-Archive -Path "$pkg\*" -DestinationPath $shellZip
 Write-Host "XAE Shell package: $shellZip ($((Get-ChildItem $pkg -Directory -Filter 'bridge-vs*' | ForEach-Object Name) -join ', '))"
+# 4) the developer build too, when there is one: AI clients registered from the source folder (setup-clients.ps1) start
+#    bin\publish\TcAgent.exe - without this they kept running the old version after a new VSIX was installed
+if (Test-Path "$here\bin\publish\TcAgent.exe") {
+    Write-Host "Updating the developer build bin\publish (AI clients registered from the source folder start it) ..."
+    & "$here\build.ps1"
+}
 Write-Host ""
 Write-Host "OK: $vsix" -ForegroundColor Green
 Write-Host "Install: double-click (close Visual Studio first). Uninstall: Extensions > Manage Extensions > TcAgent."
