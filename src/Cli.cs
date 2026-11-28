@@ -813,8 +813,8 @@ public static partial class Cli
                     throw new Exception("Unknown option " + a);
             }
         }
-        if (o.Command != "ci" && (o.Config != null || o.Only != null || o.Init || (o.Command is not ("st" or "skills" or "sources" or "restore" or "knowledgebase") && (o.From != null || o.DryRun))))
-            throw new Exception("--config, --only, --from, --dry-run and --init are only for ci (--from and --dry-run also for st import and restore, --dry-run for skills mirror and sources sync)");
+        if (o.Command != "ci" && (o.Config != null || (o.Only != null && o.Command != "st") || o.Init || (o.Command is not ("st" or "skills" or "sources" or "restore" or "knowledgebase") && (o.From != null || o.DryRun))))
+            throw new Exception("--config, --only, --from, --dry-run and --init are only for ci (--only also for st, --from and --dry-run also for st import and restore, --dry-run for skills mirror and sources sync)");
         if ((o.Clean || o.Force) && o.Command != "st") throw new Exception("--clean and --force are only for st");
         if (o.Command is "help" or "version") return o;
         if (o.Command is "st") { ValidateSt(o); return o; }
@@ -942,15 +942,18 @@ public static partial class Cli
       GitHub job summary). --only/--from select steps by run or name (--from also by number), --dry-run prints the
       command lines, --init writes a starter file, --solution overrides the file's solution. Format: docs/PIPELINE.md.
 
-  TcAgent.exe st export --solution <sln> [--plc <names>] [--out <folder>] [--clean]
-  TcAgent.exe st check  --solution <sln> [--plc <names>] [--out <folder>]
-  TcAgent.exe st import --solution <sln> [--plc <names>] [--from <folder>] [--from-plc <name>] [--dry-run] [--force]
+  TcAgent.exe st export --solution <sln> [--plc <names>] [--only <part>] [--out <folder>] [--clean]
+  TcAgent.exe st check  --solution <sln> [--plc <names>] [--only <part>] [--out <folder>]
+  TcAgent.exe st import --solution <sln> [--plc <names>] [--only <part>] [--from <folder>] [--from-plc <name>] [--dry-run] [--force]
+  TcAgent.exe st import --attach <pid> [--solution <sln>] [--plc <names>] [--only <part>] [--from <folder>] [--dry-run]
       PLC code as plain-text ST files (one .st per POU/GVL/DUT/interface with its methods/properties/actions) and back -
       works on the project files, no IDE. Default folder: <solution folder>\st\<PLC project>\<folder>\<name>.st, plus
       <PLC project>\references.json with the library references of the .plcproj (export/check only, import ignores it).
       export writes only changed files (--clean also removes .st files without object, never references.json). check:
       exit 1 if the text folder (.st files and references.json) differs from the project (CI gate). import changes the existing objects (Ids kept), creates new methods/properties/
-      actions/objects, never deletes; --dry-run lists the changes. Refused (exit 2) while the solution is open in an IDE.
+      actions/objects, never deletes; --dry-run lists the changes. Refused (exit 2) while the solution is open in an IDE;
+      with --attach <pid> it writes through that running IDE instead (like tc_plaintext, not saved). --only limits all
+      three to folders/objects of the PLC project, e.g. --only POUs\Motors,GVL_Main (references.json is then left out).
       Graphical implementations (SFC, LD, FBD, CFC) stay as they are. Format: docs/PLAINTEXT.md.
 
   TcAgent.exe tcunit list --solution <sln>|--attach [pid] [--plc <name>]
@@ -1107,7 +1110,8 @@ Options
   --keep-dialogs           do not close dialogs of the IDE (default: closed like Cancel/X and logged - they block the IDE)
   --progid <id>            COM ProgID of the IDE, e.g. TcXaeShell.DTE.17.0 (default: VS 2022, then TcXaeShell)
   --config <file>          ci: pipeline file (default: .tcagent\pipeline.json in the current folder or above)
-  --only <a,b>             ci: run only these steps (run or name; also steps with ""enabled"": false)
+  --only <a,b>             ci: run only these steps (run or name; also steps with ""enabled"": false); st: only these
+                           folders/objects of the PLC project (relative to it, e.g. POUs\Motors or FB_Motor)
   --from <n|step>          ci: start at this step (number in the file, run or name); st import: text folder
   --dry-run                ci: print the resolved command lines, run nothing; st import: list the changes, write nothing
   --clean                  st export: remove .st files whose object no longer exists (references.json is kept)

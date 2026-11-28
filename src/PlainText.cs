@@ -1180,6 +1180,56 @@ public static class PlainText
         return r == "." ? "" : r.Replace(Path.DirectorySeparatorChar, '\\');
     }
 
+    /// <summary>A part of a PLC project (st --only, tc_plaintext only=, the "Export ST"/"Import ST" context menu): folders and
+    /// objects given relative to the PLC project, e.g. "POUs\Motors" (the folder and everything below it),
+    /// "POUs\Motors\FB_Motor" (one object), "FB_Motor" (an object of this name in any folder) or "POUs\FB_Motor\Run"
+    /// (a method, property or action: its object). '/' works like '\'; ".st", ".TcPOU" ... at the end are ignored.</summary>
+    public sealed class Scope
+    {
+        readonly List<string> entries;
+        /// <summary>The entries that matched an object or file (to warn about the others).</summary>
+        readonly HashSet<string> used = new(StringComparer.OrdinalIgnoreCase);
+        Scope(List<string> e) { entries = e; }
+
+        /// <summary>null when nothing is given (= the whole PLC project).</summary>
+        public static Scope Parse(IEnumerable<string> raw)
+        {
+            var list = new List<string>();
+            foreach (var r in raw ?? Enumerable.Empty<string>())
+            {
+                if (string.IsNullOrWhiteSpace(r)) continue;
+                var e = r.Trim().Replace('/', '\\').Trim('\\');
+                foreach (var ext in new[] { ".st", ".TcPOU", ".TcDUT", ".TcGVL", ".TcIO" })
+                    if (e.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) { e = e[..^ext.Length]; break; }
+                e = string.Join("\\", e.Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
+                if (e.Length > 0 && !list.Contains(e, StringComparer.OrdinalIgnoreCase)) list.Add(e);
+            }
+            return list.Count == 0 ? null : new Scope(list);
+        }
+
+        public IReadOnlyList<string> Entries => entries;
+
+        /// <summary>Is the object &lt;folder&gt;\&lt;name&gt; (folder relative to the PLC project, "" = top level) in the scope?</summary>
+        public bool Matches(string folder, string name)
+        {
+            var full = (string.IsNullOrEmpty(folder) ? "" : folder + "\\") + name;
+            bool hit = false;
+            foreach (var e in entries)
+            {
+                bool m = e.Equals(full, StringComparison.OrdinalIgnoreCase)                                   // the object
+                      || full.StartsWith(e + "\\", StringComparison.OrdinalIgnoreCase)                       // a folder above it
+                      || e.StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase)                       // a method/property/action of it
+                      || (!e.Contains('\\') && e.Equals(name, StringComparison.OrdinalIgnoreCase));          // its name
+                if (m) { used.Add(e); hit = true; }
+            }
+            return hit;
+        }
+
+        public IEnumerable<string> Unused => entries.Where(e => !used.Contains(e));
+
+        public override string ToString() => string.Join(", ", entries);
+    }
+
     /// <summary>Export self check: importing the text must not change anything.</summary>
     static List<string> SelfCheck(string xml, Block obj, string text)
     {
@@ -1310,15 +1360,20 @@ public static class PlainText
         return found.OrderByDescending(p => p.Count(c => c == '^')).ToList();
     }
 
-    public static Report Export(string slnDir, IReadOnlyCollection<string> filters, string outDir, bool check, bool clean)
+    /// <param name="only">A part of the PLC projects (Scope); null/empty = everything. With a part, references.json is neither
+    /// written nor compared, and clean/check only look at the .st files of the part.</param>
+    public static Report Export(string slnDir, IReadOnlyCollection<string> filters, string outDir, bool check, bool clean,
+                                IReadOnlyCollection<string> only = null)
     {
         var rep = new Report();
+        var scope = Scope.Parse(only);
         foreach (var p in SelectPlcs(slnDir, filters, rep))
         {
             var root = Path.Combine(outDir, p.Stem);
             var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var o in p.Objects)
             {
+                if (scope != null && !scope.Matches(o.Folder, o.Name)) continue;
                 var rel = Path.Combine(new[] { p.Stem }.Concat(o.Folder.Split('\\', StringSplitOptions.RemoveEmptyEntries)).Append(o.Name + ".st").ToArray());
                 if (!File.Exists(o.FullPath)) { rep.Warnings.Add($"{p.Stem}: {o.Include} is in the plcproj but missing on disk"); continue; }
                 string text;
@@ -1362,15 +1417,21 @@ public static class PlainText
                 }
                 else rep.Unchanged++;
             }
-            ExportReferences(p, outDir, check, rep);
+            if (scope == null) ExportReferences(p, outDir, check, rep);
             foreach (var f in StFiles(root))
             {
                 if (expected.Contains(Path.GetFullPath(f))) continue;
+                if (scope != null && !scope.Matches(RelDir(root, f), Path.GetFileNameWithoutExtension(f))) continue;
                 var rel = Path.GetRelativePath(outDir, f);
                 if (check) rep.Differences.Add("not in the project: " + rel);
                 else if (clean) { File.Delete(f); rep.Removed++; }
                 else rep.Warnings.Add($"{rel}: no such object in the project (--clean removes it)");
             }
+        }
+        if (scope != null)
+        {
+            foreach (var e in scope.Unused) rep.Warnings.Add($"{e}: no such folder or object in the PLC project");
+            if (rep.Objects == 0 && rep.Errors.Count == 0) rep.Errors.Add($"nothing selected: no object matches {scope}");
         }
         return rep;
     }
@@ -1439,10 +1500,14 @@ public static class PlainText
     /// <summary>Plans the import of the text folder into the existing project. Nothing is written here: the files to write
     /// are in Report.Files (WriteFiles), the changes per object in Report.Changes. With errors nothing may be written.
     /// fromPlc: the PLC folder in the text folder has another name (exported from a project with another name) - then
-    /// exactly one PLC project is imported, from &lt;fromDir&gt;\&lt;fromPlc&gt;.</summary>
-    public static Report Import(string slnDir, IReadOnlyCollection<string> filters, string fromDir, string fromPlc = null)
+    /// exactly one PLC project is imported, from &lt;fromDir&gt;\&lt;fromPlc&gt;.
+    /// only: a part of the PLC project (Scope) - only .st files of this part are compared and imported (new files below a
+    /// selected folder are created); null/empty = the whole text folder.</summary>
+    public static Report Import(string slnDir, IReadOnlyCollection<string> filters, string fromDir, string fromPlc = null,
+                                IReadOnlyCollection<string> only = null)
     {
         var rep = new Report();
+        var scope = Scope.Parse(only);
         var plcs = SelectPlcs(slnDir, filters, rep).ToList();
         if (!string.IsNullOrWhiteSpace(fromPlc) && plcs.Count != 1)
         {
@@ -1474,6 +1539,7 @@ public static class PlainText
             {
                 var relDir = RelDir(root, f);
                 var name = Path.GetFileNameWithoutExtension(f);
+                if (scope != null && !scope.Matches(relDir, name)) continue;
                 var rel = Path.GetRelativePath(fromDir, f);
                 string text;
                 try { text = ReadText(f).Text; }
@@ -1534,10 +1600,12 @@ public static class PlainText
                 { rep.Errors.Add($"{rel}: {ex.Message}"); }
             }
             foreach (var o in p.Objects)
-                if (!seen.Contains((o.Folder.ToLowerInvariant(), o.Name.ToLowerInvariant())))
+                if (!seen.Contains((o.Folder.ToLowerInvariant(), o.Name.ToLowerInvariant())) && (scope == null || scope.Matches(o.Folder, o.Name)))
                     rep.Lines.Add($"{p.Stem}: {o.Include} not in the text folder (kept)");
             if (plcText != p.Text) rep.Files.Add((p.Path, Encode(plcText, p.Bom)));
         }
+        if (scope != null)
+            foreach (var e in scope.Unused) rep.Warnings.Add($"{e}: no such folder or object in the PLC project or the text folder");
         return rep;
     }
 
