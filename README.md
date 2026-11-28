@@ -64,7 +64,7 @@ Details: [docs/ADVISOR.md](docs/ADVISOR.md).
 |---|---|---|
 | **Your context** | The agent knows the object, line and selection you are working on – ask "what does *this* do?" | `tc_editor_context` |
 | **PLC code** | Read, change (optionally as a diff to approve), create POUs, methods, properties, DUTs, GVLs; implement interfaces in one step | `tc_plc_read`, `tc_plc_write`, `tc_plc_create` |
-| **Plain-text ST** | The whole PLC code as `.st` files (one per POU with its methods/properties/actions) for reviews, Git diffs and bulk edits – and back into the project, Ids kept, nothing deleted; also as CI gate | `tc_plaintext` |
+| **Plain-text ST** | The whole PLC code as `.st` files (one per POU with its methods/properties/actions) for reviews, Git diffs and bulk edits – and back into the project, Ids kept, nothing deleted; also only a folder or some objects (`--only`), from the project tree with **Export ST …** / **Import ST …** next to PLCopenXML, and as CI gate | `tc_plaintext`, `TcAgent.exe st` |
 | **SFC step chains** | Read and write sequential function charts as text – steps, actions, transitions, alternative and parallel branches, jumps; renumber steps, step comments, SFC flags | `tc_sfc` |
 | **Lessons learned** | The agent remembers hard-won solutions – what the problem was, why, and how it was solved – and recalls them by itself when the same error comes up again (project, personal or team file) | `tc_lessons` |
 | **Chat history** | The TcAgent Chat keeps its conversations per solution on your PC: open the project again and ask where you stopped – the agent gets a summary with the open tasks of its plan and reads more when needed; **⋯ > Earlier conversations** reads, continues or deletes one | `tc_chat_history` |
@@ -95,7 +95,7 @@ Details: [docs/ADVISOR.md](docs/ADVISOR.md).
 | **Skills & workflows** | How your team does a task, in the open Agent Skills format (built-in: requirements interview, PLC debugging, code review, spec review, alarm diagnosis, ST patterns and more), workflows with checkpoints TcAgent enforces (e.g. your confirmed specification before any code, `tc_check` with 0 errors before the review; activation only after a clean build) - also the review of a whole project (`/review-prj`), levels company / user / platform / project | `tc_skills`, `tc_workflow`, `tc_knowledge` |
 | **Self-improvement** | Local run logs of the workflows (counts only), KPIs and trends, improvement proposals found by fixed rules – applied only after you agree, measured over the next 10 runs, reverted if they did not help; window **TcAgent Knowledge** with overview, effective knowledge, sources and history | `tc_improve` |
 | **Advisor** | An agent that reads and advises, never changes: at night or after a failed pipeline it reviews what changed (Shadow), at the running plant it finds where it hangs (Live, also started by a watch); findings with evidence and a ready order - you rate them and send the order to an agent with one click | `tc_advisor`, `TcAgent.exe advise` – [docs/ADVISOR.md](docs/ADVISOR.md) |
-| **Prompt library** | Prepared prompts in the TcAgent Chat: `/` or **Prompts** lists them with search and preview, placeholders from the editor; on every knowledge level and from Git repositories | `TcAgent.exe prompts` |
+| **Prompt library** | Prepared prompts in the TcAgent Chat: `/` or **Prompts** lists them with search and preview, placeholders from the editor; on every knowledge level and from Git repositories; the same prompts in every MCP client (slash commands such as `/mcp__tcagent__<name>` in Claude Code, the prompt picker of IDEs) | `TcAgent.exe prompts` |
 | **Settings & targets** | **Tools > TcAgent settings**: every TcAgent setting in one window with description and default, export/import, reload of the agent servers; target systems with read/write access (writing time-limited), imported from the TwinCAT routes | `TcAgent.exe settings`, `TcAgent.exe targets` |
 | **TcAgent Chat** | Answer language, folders shared with the agent (read without asking, kept for this chat or in the knowledge), notice of new versions with release notes and a checked download, About with versions and licenses, Reset TcAgent | **⋯** in the chat |
 | **Skill sources** | Skills, workflows and rules from Git repositories with lock file, license check, plugin and version check, and overlay; `TcAgent.exe sources sync` restores the pinned set in a pipeline | `tc_sources` |
@@ -134,11 +134,11 @@ tells you whether a machine is ready and what is missing – step by step in [do
 
 ## Install
 
-**Requirements:** Windows 10/11, Visual Studio 2022 with TwinCAT 3.1 XAE (tested with build 4026) and a
+**Requirements:** Windows 10/11, Visual Studio 2022 with TwinCAT 3.1 XAE or the TwinCAT XAE Shell (tested with build 4026) and a
 **TE1030** license (TwinCAT 3 Documentation Generation).
 
 1. Download `TcAgent-<version>.vsix` from the [releases](https://github.com/ThorstenBrach/TcAgent/releases), close Visual Studio, double-click the file.
-   Only the TwinCAT XAE Shell, no Visual Studio 2022? Take `TcAgent-XaeShell-<version>.zip` instead (preview) – see
+   Only the TwinCAT XAE Shell, no Visual Studio 2022? Take `TcAgent-XaeShell-<version>.zip` instead – see
    [docs/INSTALLATION.md](docs/INSTALLATION.md#only-the-xae-shell-no-visual-studio-2022).
 2. Start Visual Studio 2022 with your TwinCAT solution. TcAgent asks once whether it should register itself in the
    AI clients it finds (Claude Desktop/Code, GitHub Copilot in VS and CLI, Gemini CLI, Codex CLI). A backup of every
@@ -148,8 +148,9 @@ tells you whether a machine is ready and what is missing – step by step in [do
 No scripts, no administrator rights, no .NET installation needed. Details, client sign-in and troubleshooting:
 [docs/INSTALLATION.md](docs/INSTALLATION.md). Building from source: [Build](#build-from-source).
 
-**TwinCAT XAE Shell:** TcAgent controls the shell just like Visual Studio. For the chat window and the inline question in the
-shell run `vsbridge\install-xaeshell.ps1` once (shell closed, asks for administrator rights).
+**TwinCAT XAE Shell:** TcAgent works in the shell just like in Visual Studio, with the chat window, the inline question and
+the TcAgent windows. `install-xaeshell.ps1` from the ZIP installs it once (shell closed, asks for administrator rights);
+later versions come through **What's new …** in the chat.
 
 What changed in each version: [CHANGELOG.md](CHANGELOG.md).
 

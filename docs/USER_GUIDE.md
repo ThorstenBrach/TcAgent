@@ -200,6 +200,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   yes/no or a search list of POUs, GVLs and tasks); a prompt marked to send goes off right after that. **Save as prompt …** under your
   own message keeps it. The prompts are files of the knowledge: kind *Prompts* in the Files tab of the knowledge window,
   from repositories through the Sources tab like skills ([KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md#prompts)).
+  The same prompts are MCP prompts in every other client: slash commands in CLIs such as Claude Code
+  (`/mcp__tcagent__<name>`) and the prompt picker of IDEs. The values the card asks for become arguments; `{object}`,
+  `{selection}` and `{solution}` are optional there - left empty, the agent takes them from the editor.
 - **TcAgent Knowledge** – a tool window with everything the agent knows about your work and where it comes
   from: see [The knowledge window](#the-knowledge-window).
 - **Documents in the chat** – paste (Ctrl+V), drop or attach (**📎 Attach …**) manuals, data sheets, screenshots and long texts. Text files
