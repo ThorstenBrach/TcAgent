@@ -123,6 +123,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   style the chosen entry was shown in two places at once (empty field, two texts on top of each other in the list), and
   the next change ended Visual Studio or the XAE Shell. Affected every choice in the settings window, the duration when
   releasing a target, and the level in the formatter settings.
+- **`tc_scope record_start`, `record_stop` and `export` find the scope configuration again after an edit.** They said
+  "<file>.tcscopex not found in <project>" although `add_chart`/`add_channel` worked with the same path: they looked only
+  at the top level of the measurement project and used the project as it was before the editing actions unloaded and
+  reloaded it. They now search sub folders too, match by the full file path, look the project up again (reloading it when
+  an earlier change left it unloaded) and say clearly when the file is on disk but not part of the project.
 
 ## [0.56.0] – 2026-11-23
 
