@@ -6,15 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
-### Changed
-- **Export ST / Import ST dialogs** - on one object a Save/Open dialog for one `.st` file; on a folder or the PLC project
-  a dialog like TwinCAT's PLCopenXML one: the objects as a tree with check boxes and their state (changed, new,
-  unchanged), the text folder with Browse …. Before an import the changes per object are shown (Import / Cancel); the
-  result is a line in the status bar, errors a dialog with the log behind Details. Only in the context menu - the agent
-  and pipelines keep using `tc_plaintext` / `st` without dialogs.
-- **`TcAgent.exe st export|check|import --dry-run --json`** - one JSON line with the state of every object / the planned
-  changes.
-
 ### Added
 - **Manual test steps in TcUnit tests (Operator in the Loop, OIL - not Hardware in the Loop).** When a person has to judge what a test did (gripper closed,
   part placed) or enter a value (a teach position), the test uses the new PLC library **TcAgent**:
@@ -60,6 +51,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   a backup. `-GuideMode global` keeps the previous behaviour (for client versions without skills), `-GuideMode none`
   installs no guide on the user level; the choice is kept in `settings.json`. The project files written with
   `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
+- **Export ST / Import ST dialogs** - on one object a Save/Open dialog for one `.st` file; on a folder or the PLC project
+  a dialog like TwinCAT's PLCopenXML one: the objects as a tree with check boxes and their state (changed, new,
+  unchanged), the text folder with Browse …. Before an import the changes per object are shown (Import / Cancel); the
+  result is a line in the status bar, errors a dialog with the log behind Details. Only in the context menu - the agent
+  and pipelines keep using `tc_plaintext` / `st` without dialogs.
+- **`TcAgent.exe st export|check|import --dry-run --json`** - one JSON line with the state of every object / the planned
+  changes.
 
 ### Fixed
 - **Format on save: Save All formats every changed editor window.** Before, only the window with the focus was formatted;
