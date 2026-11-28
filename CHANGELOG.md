@@ -137,6 +137,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   held as long as the PLC library TcAgent reported a manual step as open - also when no step was shown. Now the run
   also ends when every selected test has its final result, and only a step that TcAgent actually shows pauses the
   timeout, at most for the step's own time limit plus a minute.
+- **`tc_build` and `tc_check` no longer count a stale "Writing file ... failed" as a compiler error.** After a save that
+  failed once (the file was held by another process) the IDE keeps that line in the error list, also after a later
+  successful save and a rebuild; `tc_build` reported "1 compiler error" with "0 failed projects". Such lines are now
+  listed apart as file messages of the IDE. The daily log also records what the error list held after each PLC project
+  of a check, to find out why a check can report fewer errors than a build.
 
 ## [0.56.0] – 2026-11-23
 

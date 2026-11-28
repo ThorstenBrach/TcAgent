@@ -141,6 +141,11 @@ public static class Guards
     /// <summary>Hint for an OverflowException ("Value was either too large or too small for a UInt32") from the Automation
     /// Interface while a tool walks the PLC tree: seen on a PLC project added in the same IDE session, gone after the
     /// solution was reopened (ThorstenBrach/TcAgent-internal#403). Empty for other errors and tools.</summary>
+    /// <summary>An error list text of a failed save ("Writing file ... failed") - an IDE message, not a compiler message.</summary>
+    public static bool IsFileWriteMessage(string t) =>
+        t != null && (t.Contains("Writing file", StringComparison.OrdinalIgnoreCase) && t.Contains("failed", StringComparison.OrdinalIgnoreCase)
+                      || t.Contains("Schreiben der Datei", StringComparison.OrdinalIgnoreCase) && t.Contains("fehlgeschlagen", StringComparison.OrdinalIgnoreCase));
+
     public static string TreeOverflowHint(string tool, Exception ex)
     {
         if (tool is not ("tc_tree" or "tc_plc_read" or "tc_plc_create" or "tc_plc_write")) return "";
