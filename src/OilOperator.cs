@@ -77,7 +77,8 @@ public sealed class OilOperator : IDisposable
     public bool OperatorAvailable { get; private set; }
     /// <summary>Why manual steps are reported as skipped (no operator) or not handled at all (library version).</summary>
     public string Problem { get; private set; }
-    /// <summary>A manual step waits for its answer (pending or shown): the run's timeout does not count meanwhile.</summary>
+    /// <summary>A manual step shown by this TcAgent waits for its answer: the run's timeout does not count meanwhile (at most
+    /// for the step's own time limit plus a minute).</summary>
     public volatile bool Busy;
     /// <summary>The person pressed "Abort test run".</summary>
     public volatile bool AbortRequested;
@@ -123,7 +124,7 @@ public sealed class OilOperator : IDisposable
     }
 
     // ------------------------------------------------------------------ the loop
-    uint activeId, lastHandled;
+    uint activeId, lastHandled, activeTimeoutMs;
     Record active;
     Task<JsonObject> dialog;
 
@@ -145,7 +146,10 @@ public sealed class OilOperator : IDisposable
                                                            state == OilState.Timeout ? "no answer within the time limit of the step" : "the PLC ended the request (reset or its test ended)");
                 }
                 else if (OperatorAvailable && open && id != 0 && id != lastHandled) Show(id);
-                Busy = active != null || open;
+                // only a step this TcAgent shows pauses the run's timeout, and at most for the step's own time limit (plus a
+                // margin): a request left open in the PLC that nobody shows must never hold the run for hours
+                Busy = active != null &&
+                       (activeTimeoutMs == 0 || DateTime.Now - active.Shown < TimeSpan.FromMilliseconds(activeTimeoutMs) + TimeSpan.FromMinutes(1));
             }
             catch (Exception ex) { Log.Error("Manual test steps: " + ex.Message); }
             for (int i = 0; i < 5 && !stop; i++) Thread.Sleep(50);
@@ -190,7 +194,7 @@ public sealed class OilOperator : IDisposable
                 ["maxLength"] = f.MaxLength, ["options"] = f.Options, ["default"] = OilProtocol.DefaultInput(f)
             }).ToArray())
         };
-        activeId = id; active = r;
+        activeId = id; active = r; activeTimeoutMs = timeoutMs;
         // the dialog is open from here: the PLC starts the time limit of the step
         Write(P("ShownId"), id);
         emit(new JsonObject { ["event"] = "manual", ["state"] = "shown", ["test"] = r.Test, ["title"] = r.Title, ["kind"] = req["kind"]?.ToString(), ["timeoutSec"] = timeoutMs / 1000, ["noTimeLimit"] = timeoutMs == 0 });

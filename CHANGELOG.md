@@ -132,6 +132,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   HMI project stays unloaded, and the next `tc_hmi_control`, `tc_hmi_page` or `tc_hmi_symbol` call without `project` said
   "No TwinCAT HMI project (.hmiproj) found". The automatic search now counts unloaded projects (and projects in solution
   folders) like `tc_hmi action=build` does.
+- **`tc_test_run` returns when the run is over, at the latest at its timeout.** A run of 10 tests that TcUnit finished
+  after 7 minutes answered only after almost 4 hours: TcUnit's "finished" flag was not read, and the run's timeout was
+  held as long as the PLC library TcAgent reported a manual step as open - also when no step was shown. Now the run
+  also ends when every selected test has its final result, and only a step that TcAgent actually shows pauses the
+  timeout, at most for the step's own time limit plus a minute.
 
 ## [0.56.0] – 2026-11-23
 
