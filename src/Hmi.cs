@@ -29,10 +29,15 @@ public sealed partial class ToolRegistry
     void RegisterHmi()
     {
         Add("tc_hmi", "TwinCAT HMI project (file based): info (pages, startup view, ADS runtimes, mapped symbols), read (a view/content file), " +
-                      "controls (available control types and their attributes from the installed control package), build (via Visual Studio). " +
-                      "Create the HMI project once in Visual Studio; pages/controls/symbols then with tc_hmi_page, tc_hmi_control, tc_hmi_symbol.",
-            Schema(Req(P("action", "string", "info, read, controls or build")),
+                      "controls (available control types and their attributes from the installed control package), build (via Visual Studio), " +
+                      "new (adds a TwinCAT HMI project from the installed starter template to the solution - TE2000 must be installed). " +
+                      "Pages/controls/symbols then with tc_hmi_page, tc_hmi_control, tc_hmi_symbol.",
+            Schema(Req(P("action", "string", "info, read, controls, build or new")),
                    P("project", "string", "Path of the .hmiproj or its name (empty = the only HMI project of the solution)"),
+                   P("name", "string", "new: name of the HMI project (letters, digits, _)"),
+                   P("folder", "string", "new: parent folder (default: the solution folder; the project gets its own sub folder)"),
+                   P("template", "string", "new: path of a .vstemplate (default: the TwinCAT HMI starter project for this IDE)"),
+                   P("dryRun", "boolean", "new: only say what would be created"),
                    P("file", "string", "read: file relative to the project, e.g. Desktop.view or Content/Main.content"),
                    P("filter", "string", "controls: only types containing this text, e.g. Button")),
             a => Hmi(a));
@@ -216,8 +221,64 @@ public sealed partial class ToolRegistry
     }
 
     // ================================================================== tc_hmi
+    static readonly string HmiTemplateRoot = @"C:\Program Files (x86)\Beckhoff\TwinCAT\Functions\TE2000-HMI-Engineering\Templates\ProjectTemplates";
+
+    /// <summary>The TwinCAT HMI starter project template that fits the IDE: TcXaeShell, Vs22 (DTE 17), Vs19 (16), Vs17 (15).</summary>
+    internal static string HmiStarterTemplate(string root, bool xaeShell, string dteVersion)
+    {
+        if (!Directory.Exists(root)) return null;
+        var major = (dteVersion ?? "").Split('.')[0];
+        var order = new List<string>();
+        if (xaeShell) order.Add("TcXaeShell");
+        order.Add(major switch { "17" => "Vs22", "16" => "Vs19", "15" => "Vs17", _ => "Vs22" });
+        order.AddRange(new[] { "Vs22", "Vs19", "Vs17", "TcXaeShell" });
+        foreach (var ide in order.Distinct())
+        {
+            var dir = Path.Combine(root, ide);
+            if (!Directory.Exists(dir)) continue;
+            var t = Directory.GetFiles(dir, "StarterPrj.vstemplate", SearchOption.AllDirectories)
+                             .OrderBy(f => f.Contains("ProjectGenerator", StringComparison.OrdinalIgnoreCase) ? 1 : 0).FirstOrDefault();
+            if (t != null) return t;
+        }
+        return null;
+    }
+
+    /// <summary>tc_hmi action=new: a TwinCAT HMI project from the installed starter template (like tc_scope_new). STA thread.</summary>
+    string HmiNew(JsonObject a)
+    {
+        var name = Str(a, "name") ?? throw new Exception("name is required (name of the HMI project)");
+        if (!Regex.IsMatch(name, @"^[A-Za-z_][A-Za-z0-9_]*$")) throw new Exception($"name '{name}': letters, digits and _ only, not starting with a digit");
+        var dte = tc.RequireDte();
+        var sln = dte.Solution.FullName;
+        if (string.IsNullOrEmpty(sln)) throw new Exception("No solution open - open or create one first (tc_open, tc_new_solution).");
+        bool xae = false;
+        try { using var proc = System.Diagnostics.Process.GetProcessById(tc.AttachedPid); xae = proc.ProcessName.Contains("TcXaeShell", StringComparison.OrdinalIgnoreCase); } catch { }
+        string version = null;
+        try { version = dte.Version; } catch { }
+        var template = Str(a, "template") ?? HmiStarterTemplate(HmiTemplateRoot, xae, version)
+                       ?? throw new Exception("TwinCAT HMI project template not found - is TE2000 HMI Engineering installed? Pass template=<path of a .vstemplate>.");
+        var parent = Str(a, "folder") ?? Path.GetDirectoryName(sln)!;
+        var folder = Path.Combine(parent, name);
+        if (File.Exists(Path.Combine(folder, name + ".hmiproj"))) throw new Exception($"{Path.Combine(folder, name + ".hmiproj")} already exists - add it in Visual Studio (Add > Existing Project).");
+        var existing = TwinCatSession.ProjectFiles(dte).Where(f => f.EndsWith(".hmiproj", StringComparison.OrdinalIgnoreCase)).ToList();
+        if (DryRun(a))
+            return $"PROPOSAL (nothing created): HMI project {name} in {folder}, template {template}" +
+                   (existing.Count > 0 ? $"\nThe solution has HMI projects already: {string.Join(", ", existing)} - the HMI tools then need project=." : "");
+        Directory.CreateDirectory(folder);
+        dte.Solution.AddFromTemplate(template, folder, name, false);
+        var proj = Path.Combine(folder, name + ".hmiproj");
+        try { dte.ExecuteCommand("File.SaveAll"); } catch { }       // a new, unsaved project would make the next change ask "Save changes?"
+        var o = new StringBuilder(File.Exists(proj) ? $"HMI project created: {proj}" : $"HMI project {name} added from the template, but {proj} was not found - check the Solution Explorer");
+        o.Append($" (template {Path.GetFileName(Path.GetDirectoryName(template))}\\{Path.GetFileName(template)})");
+        if (existing.Count > 0) o.Append($"\nThe solution has more HMI projects now: pass project={name} to the HMI tools.");
+        o.Append("\nNext: tc_hmi action=info, then tc_hmi_symbol / tc_hmi_page / tc_hmi_control. The first build restores the NuGet packages of the HMI framework.");
+        return o.ToString();
+    }
+
     string Hmi(JsonObject a)
     {
+        if ((Str(a, "action") ?? "").Trim().Equals("new", StringComparison.OrdinalIgnoreCase))
+            return tc.Sta.Run(() => HmiNew(a), 300_000);
         var p = FindHmi(Str(a, "project"));
         switch ((Str(a, "action") ?? "").ToLowerInvariant())
         {
@@ -271,7 +332,7 @@ public sealed partial class ToolRegistry
                     return reloaded + $"HMI build {(sb.LastBuildInfo == 0 ? "OK" : "FAILED")}: {mine.Count(e => e.Level == "ERROR")} errors, {mine.Count(e => e.Level == "WARN")} warnings\n" +
                            string.Join("\n", mine.Take(200)) + "\nPublish to the HMI server in Visual Studio (TwinCAT HMI > Publish).";
                 }, 600_000);
-            default: throw new Exception("action: info, read, controls or build");
+            default: throw new Exception("action: info, read, controls, build or new");
         }
     }
 

@@ -1585,7 +1585,11 @@ the pipeline.
 - `tc_scope` actions: `list` (configurations, charts, axes, channels with their PLC variables), `add_config` (a
   `.tcscopex` for an empty measurement project), `add_chart`, `add_axis`, `add_channel symbol=MAIN.fSine` (type and size
   read via ADS, sampled with the task cycle; `netId`/`port` default `127.0.0.1.1.1`/851, `dataType` if the PLC is not
-  reachable), `remove_channel`, `record_start`, `record_stop`, `export file=...`.
+  reachable), `remove_channel`, `record_start`, `record_stop`, `export file=...`, `remove_config
+  path=<project>/<file.tcscopex>` (the configuration leaves its project and the disk) and `remove_project name=<project>`
+  (the measurement project leaves the solution; `deleteFiles=true` also deletes its folder, never the solution folder or a
+  folder with other projects). Both removals always ask you and keep a backup in `%LOCALAPPDATA%\TcAgent\backup\scope`
+  first (the configuration file, or a ZIP of the project folder; recorded data as `.svdx`).
 - Export formats by extension: `.csv`, `.svdx`/`.svd`, `.bin`, `.tdms`, `.dat` (TDMS/DAT need a Scope license).
 - Paths: `'<project>/<file.tcscopex>/<chart>/<axis>'` by name; missing parts mean the first one.
 
@@ -1645,7 +1649,9 @@ and **reload** it (backups in `%LOCALAPPDATA%\TcAgent\backup\hmi`). Open editors
 
 ### Limits
 
-- Create the HMI project once in Visual Studio; TcAgent works on its files.
+- `tc_hmi action=new name=<name>` adds a TwinCAT HMI project from the installed starter template (TE2000) to the solution,
+  in its own folder next to the solution (`folder`, `template`, `dryRun`); otherwise create it in Visual Studio. TcAgent
+  then works on its files.
 - `tc_hmi action=controls` needs the control package – build the HMI project once in the IDE if it reports
   "Control package not found".
 

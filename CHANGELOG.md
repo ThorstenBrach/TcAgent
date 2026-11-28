@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Remove scope configurations and measurement projects: `tc_scope action=remove_config` and `remove_project`.**
+  `remove_config path=<project>/<file.tcscopex>` takes a configuration out of its measurement project and off the disk;
+  `remove_project name=<project>` takes a measurement project out of the solution, `deleteFiles=true` also deletes its
+  folder (never the solution folder or a folder with other projects). Both always ask, like `tc_delete`, and keep a backup
+  first in `%LOCALAPPDATA%\TcAgent\backup\scope` (the file, or a ZIP of the folder; recorded data as `.svdx`).
+- **Create a TwinCAT HMI project: `tc_hmi action=new name=<name>`.** Adds a project from the installed TE2000 starter
+  template (the one for Visual Studio 2022/2019/2017 or the XAE Shell) to the solution, saves it, and says when the
+  solution then has several HMI projects. `dryRun=true` only names template and folder.
 - **Manual test steps in TcUnit tests (Operator in the Loop, OIL - not Hardware in the Loop).** When a person has to judge what a test did (gripper closed,
   part placed) or enter a value (a teach position), the test uses the new PLC library **TcAgent**:
   `TcAgent.ManualCheckFB` (title, instruction, optional image, buttons such as `OK|Not OK|Repeat`, evaluated with
