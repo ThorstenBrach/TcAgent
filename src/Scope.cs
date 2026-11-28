@@ -33,12 +33,15 @@ public sealed partial class ToolRegistry
 
         Add("tc_scope", "TwinCAT Scope: list (configurations, charts, axes, channels with their PLC variables), add_config (.tcscopex from the YT template into an empty measurement project), add_chart, add_axis, " +
                         "add_channel (channel for a PLC variable: type and size read via ADS, sampled with the task cycle), remove_channel, " +
-                        "record_start, record_stop, export (file by extension: .csv, .svdx/.svd, .bin, .tdms, .dat - TDMS/DAT need a Scope license). " +
+                        "record_start, record_stop, export (file by extension: .csv, .svdx/.svd, .bin, .tdms, .dat - TDMS/DAT need a Scope license), " +
+                        "remove_config (a .tcscopex out of its project and off the disk), remove_project (a measurement project out of the solution, " +
+                        "deleteFiles=true also deletes its folder) - both always ask the user and keep a backup first. " +
                         "Configuration changes are written to the .tcscopex file and the measurement project is reloaded in Visual Studio. " +
-                        "Paths: '<project>/<file.tcscopex>/<chart>/<axis>' by name, missing parts = the first one.",
-            Schema(Req(P("action", "string", "list, add_config, add_chart, add_axis, add_channel, remove_channel, record_start, record_stop, export")),
-                   P("path", "string", "e.g. 'TcAgentScope/YT Scope Project.tcscopex/Chart 1/Axis 1' (empty = the first scope/chart/axis)"),
-                   P("name", "string", "add_config: file name (default YT Scope Project); add_chart/add_axis: name; add_channel: channel name (default: the symbol); remove_channel: channel name"),
+                        "Paths: '<project>/<file.tcscopex>/<chart>/<axis>' by name, missing parts = the first one (not for remove_config).",
+            Schema(Req(P("action", "string", "list, add_config, add_chart, add_axis, add_channel, remove_channel, record_start, record_stop, export, remove_config, remove_project")),
+                   P("path", "string", "e.g. 'TcAgentScope/YT Scope Project.tcscopex/Chart 1/Axis 1' (empty = the first scope/chart/axis); remove_config: '<project>/<file.tcscopex>'"),
+                   P("name", "string", "add_config: file name (default YT Scope Project); add_chart/add_axis: name; add_channel: channel name (default: the symbol); remove_channel: channel name; remove_project: the measurement project"),
+                   P("deleteFiles", "boolean", "remove_project: also delete the project's folder (only a folder that holds just this project; default false)"),
                    P("symbol", "string", "add_channel: PLC variable, e.g. MAIN.fSine"),
                    P("netId", "string", "add_channel: AmsNetId (default 127.0.0.1.1.1)"),
                    P("port", "integer", "add_channel: ADS port (default 851)"),
@@ -129,6 +132,151 @@ public sealed partial class ToolRegistry
             return 0;
         }, out var note);
         return note + dataNote;
+    }
+
+    static string ScopeBackupDir()
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "backup", "scope");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    /// <summary>Recorded data of a configuration saved to the backup folder (Visual Studio would ask "Save dataset?" when the
+    /// configuration goes away). Returns the note for the output, "" when there was nothing to save.</summary>
+    string KeepRecordedData(ScopeRef r)
+    {
+        var ops = FindScopeOps(r, out _);
+        if (ops == null) return "";
+        var svdx = Path.Combine(ScopeBackupDir(), $"{DateTime.Now:yyyyMMdd-HHmmss-fff}_{Path.GetFileNameWithoutExtension(r.File)}.svdx");
+        try { ops.SaveSVD(svdx); } catch { }
+        return File.Exists(svdx) ? $"\nRecorded data saved first: {svdx}" : "";
+    }
+
+    /// <summary>The measurement project named by name= or the first part of path=, or the only one.</summary>
+    Project MeasurementProjectArg(JsonObject a)
+    {
+        var projects = MeasurementProjects();
+        if (projects.Count == 0) throw new Exception("No TwinCAT Measurement (Scope) project in the solution.");
+        var wanted = Str(a, "name") ?? (Str(a, "path") ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
+        if (!string.IsNullOrEmpty(wanted))
+            return projects.FirstOrDefault(p => p.Name.Equals(wanted, StringComparison.OrdinalIgnoreCase))
+                   ?? throw new Exception($"Measurement project '{wanted}' not found. The solution has: {string.Join(", ", projects.Select(p => p.Name))}");
+        return projects.Count == 1 ? projects[0] : throw new Exception("Several measurement projects - pass name=: " + string.Join(", ", projects.Select(p => p.Name)));
+    }
+
+    /// <summary>What a remove_project / remove_config would remove - the text of the confirmation (no IDE changes).</summary>
+    string ScopeRemoveDescription(JsonObject a)
+    {
+        var action = (Str(a, "action") ?? "").Trim().ToLowerInvariant();
+        if (action == "remove_config")
+        {
+            var r = ResolveScopeFile(Str(a, "path"));
+            return $"Remove the Scope configuration {Path.GetFileName(r.File)} from the measurement project {r.Project.Name} and delete the file " +
+                   "(a copy goes to %LOCALAPPDATA%\\TcAgent\\backup\\scope).";
+        }
+        var p = MeasurementProjectArg(a);
+        return $"Remove the measurement project {p.Name} from the solution" +
+               (Bool(a, "deleteFiles", false) ? $" and delete its folder {Path.GetDirectoryName(p.FullName)}" : " (its files stay on disk)") +
+               " - a ZIP of the folder goes to %LOCALAPPDATA%\\TcAgent\\backup\\scope.";
+    }
+
+    static bool IsScopeRemoval(string tool, JsonObject a) =>
+        tool == "tc_scope" && (Str(a, "action") ?? "").Trim().ToLowerInvariant() is "remove_config" or "remove_project";
+
+    /// <summary>The confirmation of a removal: asked at every TCAGENT_CONFIRM level except off, like tc_delete. Throws on a no.</summary>
+    void ConfirmScopeRemove(JsonObject args)
+    {
+        if (Confirm.Configured == Confirm.Level.Off) return;
+        var what = tc.Sta.Run(() => ScopeRemoveDescription(args));
+        var ok = Confirm.Ask("tc_scope", what, tc.AttachedPid);
+        if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused)
+        {
+            if (ok == false && !Confirm.LastNotShown && run != null) run.Corrections++;
+            if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
+            throw new OperationCanceledException(refused);
+        }
+    }
+
+    /// <summary>Like ResolveScope, but the path must name the .tcscopex - a removal never falls back to "the first one".</summary>
+    ScopeRef ResolveScopeFile(string path)
+    {
+        var r = ResolveScope(path);
+        var parts = (path ?? "").Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (!parts.Any(x => x.Equals(Path.GetFileName(r.File), StringComparison.OrdinalIgnoreCase) ||
+                            x.Equals(Path.GetFileNameWithoutExtension(r.File), StringComparison.OrdinalIgnoreCase)))
+            throw new Exception("path must name the configuration: '<project>/<file.tcscopex>' (tc_scope action=list shows them)");
+        return r;
+    }
+
+    /// <summary>tc_scope action=remove_config: the .tcscopex leaves the measurement project and the disk (backup first).</summary>
+    string ScopeRemoveConfig(JsonObject a)
+    {
+        var r = ResolveScopeFile(Str(a, "path"));
+        var projFile = r.Project.FullName;
+        var backup = Path.Combine(ScopeBackupDir(), $"{DateTime.Now:yyyyMMdd-HHmmss-fff}_{Path.GetFileName(r.File)}");
+        File.Copy(r.File, backup, true);
+        File.Copy(projFile, Path.Combine(ScopeBackupDir(), $"{DateTime.Now:yyyyMMdd-HHmmss-fff}_{Path.GetFileName(projFile)}"), true);
+        var dataNote = KeepRecordedData(r);
+        var rel = Path.GetRelativePath(Path.GetDirectoryName(projFile)!, r.File);
+        int removed = 0;
+        using (dataNote.Length > 0 ? AnswerSaveDatasetNo() : null)
+            tc.EditUnloaded(projFile, () =>
+            {
+                var pd = XDocument.Load(projFile, LoadOptions.PreserveWhitespace);
+                foreach (var e in pd.Descendants().Where(e => e.Attribute("Include") is { } inc &&
+                                                              string.Equals(inc.Value.Replace('/', '\\'), rel, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
+                    var group = e.Parent;
+                    e.Remove(); removed++;
+                    if (group != null && !group.HasElements && group.Name.LocalName == "ItemGroup") group.Remove();
+                }
+                pd.Save(projFile);
+                File.Delete(r.File);
+                return 0;
+            }, out var note);
+        return $"Scope configuration removed: {r.Project.Name}/{Path.GetFileName(r.File)} ({removed} project entr{(removed == 1 ? "y" : "ies")}, file deleted). " +
+               $"Backup: {backup}" + dataNote;
+    }
+
+    /// <summary>tc_scope action=remove_project: the measurement project leaves the solution (a ZIP of its folder first);
+    /// deleteFiles=true deletes its folder too - only a folder that holds just this project.</summary>
+    string ScopeRemoveProject(JsonObject a)
+    {
+        var dte = tc.RequireDte();
+        var p = MeasurementProjectArg(a);
+        var name = p.Name;
+        var projFile = p.FullName;
+        var dir = Path.GetDirectoryName(projFile)!;
+        var slnDir = Path.GetDirectoryName(dte.Solution.FullName) ?? "";
+        bool deleteFiles = Bool(a, "deleteFiles", false);
+        if (deleteFiles)
+        {
+            // never the solution folder or a folder with other projects in it
+            if (string.Equals(Path.GetFullPath(dir).TrimEnd('\\'), Path.GetFullPath(slnDir).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                throw new Exception($"NOT removed: the measurement project lies in the solution folder itself ({dir}) - its folder is not deleted. Remove it without deleteFiles.");
+            var others = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories)
+                .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".sln" or ".tsproj" or ".plcproj" or ".hmiproj" or ".csproj" or ".tcmproj"
+                            && !string.Equals(f, projFile, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (others.Count > 0)
+                throw new Exception($"NOT removed: the folder {dir} also holds {string.Join(", ", others.Select(Path.GetFileName))} - it is not deleted. Remove the project without deleteFiles.");
+        }
+        var zip = Path.Combine(ScopeBackupDir(), $"{DateTime.Now:yyyyMMdd-HHmmss-fff}_{name}.zip");
+        System.IO.Compression.ZipFile.CreateFromDirectory(dir, zip, System.IO.Compression.CompressionLevel.Optimal, includeBaseDirectory: true);
+        var dataNote = "";
+        foreach (var f in Directory.GetFiles(dir, "*.tcscopex", SearchOption.AllDirectories))
+            try { dataNote += KeepRecordedData(new ScopeRef(p, f, null, null)); } catch { }
+        // its documents first (a scope with data or unsaved changes would ask while the project goes away)
+        foreach (Document d in dte.Documents.Cast<Document>().ToList())
+            try { if ((d.FullName ?? "").StartsWith(dir, StringComparison.OrdinalIgnoreCase)) d.Close(vsSaveChanges.vsSaveChangesNo); } catch { }
+        using (dataNote.Length > 0 ? AnswerSaveDatasetNo() : null)
+            dte.Solution.Remove(p);
+        try { dte.Solution.SaveAs(dte.Solution.FullName); } catch (Exception ex) { Log.Info("saving the solution after removing a measurement project: " + ex.Message); }
+        var o = new StringBuilder($"Measurement project removed from the solution: {name}. Backup: {zip}");
+        if (deleteFiles)
+            try { Directory.Delete(dir, true); o.Append($"\nFolder deleted: {dir}"); }
+            catch (Exception ex) { o.Append($"\nFolder NOT deleted ({ex.Message}) - delete {dir} by hand when Visual Studio has let go of it."); }
+        else o.Append($"\nIts files stay in {dir} (deleteFiles=true deletes them).");
+        return o.Append(dataNote).ToString();
     }
 
     /// <summary>While disposed-not: answers Visual Studio's "Save dataset?" question of the Scope with "No" (the data was saved before).</summary>
@@ -275,6 +423,10 @@ public sealed partial class ToolRegistry
             }
             case "add_config":
                 return ScopeAddConfig(a);
+            case "remove_config":
+                return ScopeRemoveConfig(a);
+            case "remove_project":
+                return ScopeRemoveProject(a);
             case "add_chart":
             {
                 var r = ResolveScope(Str(a, "path"));

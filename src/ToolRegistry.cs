@@ -2052,6 +2052,8 @@ public sealed partial class ToolRegistry
                 {
                     // tc_delete: backup first, then always a question (ADR 0023, GAP-007)
                     if (name == "tc_delete") { ConfirmDelete(args); return; }
+                    // removing a measurement project or a scope configuration: always a question, like tc_delete (Scope.cs)
+                    if (IsScopeRemoval(name, args)) { ConfirmScopeRemove(args); return; }
                     if (!Confirm.Needed(name, args)) return;
                     string target = null;
                     try { target = TargetOf(name, args); } catch { }
