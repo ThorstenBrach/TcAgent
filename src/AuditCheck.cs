@@ -88,11 +88,18 @@ public static class AuditCheck
         ownPackage ??= PackageIdentity.FamilyName;
         if (ownPackage == "") ownPackage = null;
         var o = new StringBuilder($"Audit check for {day:yyyy-MM-dd} (read-only)\n");
-        if (ownPackage != null)
-            o.AppendLine($"NOTE: this check runs inside the package {ownPackage} (an MSIX-packaged client). Windows shows it the package's private " +
-                         "copy of the files under %LOCALAPPDATA%\\TcAgent first - the audit entries of TcAgent processes outside the package " +
-                         "(TcAgent Chat in the IDE, CLIs) are in the real audit.jsonl, which cannot be read from here. Calls of those processes are " +
-                         "not reported as missing; for a complete check run it outside the package (e.g. in TcAgent Chat in the IDE).");
+        // Windows hides the real audit.jsonl from a package only while the package has its own private copy of it; without one
+        // (e.g. after the start-up merge renamed it) the real file is read and changed in place and the check is complete
+        string shadowedBy = ownPackage != null && PrivateAuditCopy(roots, ownPackage) is { } copy && File.Exists(copy) ? ownPackage : null;
+        if (shadowedBy != null)
+            o.AppendLine($"NOTE: this check runs inside the package {ownPackage} (an MSIX-packaged client), and the package has its own private " +
+                         "copy of audit.jsonl. Windows shows it that copy instead of the real file - the audit entries of TcAgent processes " +
+                         "outside the package (TcAgent Chat in the IDE, CLIs) are in the real audit.jsonl, which cannot be read from here. Calls " +
+                         "of those processes are not reported as missing; for a complete check run it outside the package (e.g. in TcAgent Chat in the IDE).");
+        else if (ownPackage != null)
+            o.AppendLine($"NOTE: this check runs inside the package {ownPackage} (an MSIX-packaged client). The package has no private copy of " +
+                         "audit.jsonl, so the real %LOCALAPPDATA%\\TcAgent\\audit.jsonl is read and written directly - the check sees the " +
+                         "entries of every TcAgent process and is complete.");
 
         // ---- log: the day and the next one (calls running over midnight end there)
         var calls = new List<Call>();
@@ -180,7 +187,7 @@ public static class AuditCheck
                 if (!string.Equals(hit.File, own, StringComparison.OrdinalIgnoreCase)) c.AuditedIn = hit.File;
                 continue;
             }
-            c.Reason = Reason(c, procs, auditErrors, ownPackage);
+            c.Reason = Reason(c, procs, auditErrors, ownPackage, shadowedBy != null);
         }
 
         // ---- report
@@ -226,7 +233,8 @@ public static class AuditCheck
             o.AppendLine("\nPossible causes: the audit is written when a call ENDS (a call that hangs in an IDE dialog or whose process is killed " +
                          "leaves none); a different TCAGENT_AUDIT per client; packaged clients (desktop apps from the Store) write %LOCALAPPDATA% " +
                          "into %LOCALAPPDATA%\\Packages\\<package>\\LocalCache\\Local - those copies are included above when readable, but a check " +
-                         "running inside a package cannot read the real file; calls after midnight are in the next day's log.");
+                         "running inside a package that has its own copy of audit.jsonl cannot read the real file; calls after midnight are in " +
+                         "the next day's log.");
         return o.ToString();
     }
 
@@ -240,11 +248,23 @@ public static class AuditCheck
 
     const string NotVisible = "not visible from inside the package";
 
-    static string Reason(Call c, Dictionary<int, Proc> procs, List<(DateTime Time, int Pid, string Msg)> auditErrors, string ownPackage)
+    /// <summary>The private copy of audit.jsonl of a package: from the roots when one of them is that package's copy, else the
+    /// default place under %LOCALAPPDATA%\Packages.</summary>
+    static string PrivateAuditCopy(IList<string> roots, string package)
+    {
+        var mark = $"{Path.DirectorySeparatorChar}Packages{Path.DirectorySeparatorChar}{package}{Path.DirectorySeparatorChar}";
+        var root = roots.FirstOrDefault(r => SafeFull(r).Contains(mark, StringComparison.OrdinalIgnoreCase))
+                   ?? PackageIdentity.RedirectedRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), package);
+        return Path.Combine(root, "audit.jsonl");
+    }
+
+    static string Reason(Call c, Dictionary<int, Proc> procs, List<(DateTime Time, int Pid, string Msg)> auditErrors, string ownPackage,
+                         bool realFileHidden)
     {
         procs.TryGetValue(c.Pid, out var p);
-        // the check runs inside a package and the process ran outside of it: its entries are in the real file, not readable here
-        if (ownPackage != null && p != null && p.Package == null && p.EntriesThatDay == 0) return NotVisible;
+        // the check runs inside a package whose private copy hides the real file, and the process ran outside of it:
+        // its entries are in the real file, not readable here
+        if (realFileHidden && p != null && p.Package == null && p.EntriesThatDay == 0) return NotVisible;
         if (c.End == null)
             return "no end in the log: the call never finished in this process (IDE dialog/hang, client closed or TcAgent killed) - the audit is written when a call ends";
         var at = c.End.Value;

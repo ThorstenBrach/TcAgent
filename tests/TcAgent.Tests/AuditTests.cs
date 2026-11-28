@@ -244,4 +244,31 @@ public sealed class AuditTests : IDisposable
         Assert.Contains("MISSING in the audit: 1", report);
         Assert.Contains("pid 500 tc_save", report);
     }
+
+    [Fact]
+    public void InsideAPackageWithoutPrivateCopyTheRealFileIsCheckedCompletely()
+    {
+        // after the start-up merge the package has no own audit.jsonl: Windows reads the real file, nothing is hidden
+        var r = Root();
+        var copy = Root(Path.Combine("Packages", "SomeClient_abc123", "LocalCache", "Local", "TcAgent"));
+        var audit = Path.Combine(r, "audit.jsonl");
+        LogLines(r, Start(400, "chat:claude").Select(l => l.Replace("AUDIT", audit))
+            .Concat(Start(500, "").Select(l => l.Replace("[500 ]", "[500]").Replace("AUDIT", audit)))
+            .Concat(new[]
+            {
+                "08:00:00.020 [500] Package: SomeClient_abc123 - %LOCALAPPDATA% is redirected for this process",
+                "09:00:00.000 [400 chat:claude] tc_save started",
+                "09:00:00.200 [400 chat:claude] tc_save done (200 ms)",
+                "09:00:01.000 [500] tc_plc_write started",
+                "09:00:01.200 [500] tc_plc_write done (200 ms)",
+            }).ToArray());
+        File.WriteAllLines(audit, new[] { Entry("09:00:01.2100000", "tc_plc_write", 500) });
+        var report = AuditCheck.Run(audit, "2026-11-20", 100, new[] { r, copy }, "SomeClient_abc123");
+        Assert.Contains("The package has no private copy of audit.jsonl", report);
+        Assert.DoesNotContain("cannot be read from here", report);
+        Assert.DoesNotContain("Not checked:", report);
+        // the outside process really has no entry - reported, not hidden
+        Assert.Contains("MISSING in the audit: 1", report);
+        Assert.Contains("pid 400 chat:claude tc_save", report);
+    }
 }

@@ -105,10 +105,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   processes appending at the same moment could overwrite each other's line. Writers now take turns. A write that fails
   is logged as an error and shown by `tc_status` and `tc_policy`.
 - **`tc_policy action=audit_check` no longer reports a whole day as missing when it runs inside a packaged desktop
-  client.** Such a client sees only its private copy of `%LOCALAPPDATA%\TcAgent\audit.jsonl`, not the entries of
-  TcAgent Chat in the IDE or of the CLIs. The check now says so, and lists those calls as "not checked" instead of
-  missing. Failed read-only calls are no longer listed, and a process without any entry that day is named as such
-  instead of guessing a write conflict.
+  client.** While such a client has its own private copy of `%LOCALAPPDATA%\TcAgent\audit.jsonl`, it does not see the
+  entries of TcAgent Chat in the IDE or of the CLIs. The check now says so, and lists those calls as "not checked" instead
+  of missing. Without a private copy (the normal case after the start-up merge) Windows reads and writes the real file in
+  place: the check and `tc_status`/`tc_policy` then say that the real file is used and the check is complete, instead of
+  claiming the opposite. Failed read-only calls are no longer listed, and a process without any entry that day is named
+  as such instead of guessing a write conflict.
 - **Settings window: "Start tcpkg although users may write to its folder" no longer shows as "set from outside".** The
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
   by e.g. `mcp-copilot.json`. TcAgent reads this switch only from your own settings and the Windows environment (never

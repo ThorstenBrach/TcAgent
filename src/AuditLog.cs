@@ -54,8 +54,19 @@ public static class AuditLog
             s += $"\nAUDIT WRITE FAILED {c.Failed} time(s) - last at {c.LastErrorTime:HH:mm:ss}: {c.LastError}. Changing calls of this process " +
                  "may be missing in the audit log; tell the person (the daily log has the details: ERROR Audit).";
         if (PackageIdentity.FamilyName is { } pkg)
+        {
             s += $"\nThis TcAgent runs inside the package {pkg}: Windows redirects %LOCALAPPDATA% for it - new files under %LOCALAPPDATA%\\TcAgent " +
-                 "go to the package's private copy; existing ones are merged at start (logs\\package-merge.log).";
+                 "go to the package's private copy, existing ones are changed in place; the private copy is merged at start (logs\\package-merge.log).";
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var copy = Path.Combine(PackageIdentity.RedirectedRoot(local, pkg), "audit.jsonl");
+            bool defaultFile;
+            try { defaultFile = string.Equals(Path.GetFullPath(path ?? ""), Path.Combine(local, "TcAgent", "audit.jsonl"), StringComparison.OrdinalIgnoreCase); }
+            catch { defaultFile = false; }
+            if (defaultFile)                    // an own TCAGENT_AUDIT elsewhere is not redirected the same way
+                s += File.Exists(copy)
+                ? $"\nThe package has its own copy of audit.jsonl ({copy}): this process's entries land there and reach the real file at the next start."
+                : "\nThe package has no own copy of audit.jsonl: this process writes the real file, and tc_policy action=audit_check sees every process.";
+        }
         return s;
     }
 
