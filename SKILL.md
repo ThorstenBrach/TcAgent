@@ -391,11 +391,23 @@ treat them like project rules for that library.
 - New solution / PLC project: `tc_new_solution`, `tc_plc_project_add`. Export/import PLCopen XML or XTI: `tc_export`, `tc_import`.
 - Plain-text ST (`tc_plaintext`): `action=export` writes the PLC code as `.st` files (`<solution>\st\<PLC>\<folder>\<name>.st`,
   implementations indented by two blanks, methods/properties/actions after END_FUNCTION_BLOCK; plus `<PLC>\references.json`
-  with the library references) - use it when the user wants the code as text (review, Git, bulk edit);
-  `action=check` lists differences; `action=import dryRun=true` first, then `action=import` takes edited files back into the
-  existing project (writes through the IDE when it is open there - then `tc_save`, `tc_check`). Keep the implementation
-  indented by two blanks; graphical bodies (`// @implementation SFC ...`) are not touched; it never deletes, renames or moves objects.
-  For single changes `tc_plc_write` stays the normal way.
+  with the library references); `action=check` lists differences; `action=import dryRun=true` first, then `action=import`
+  takes edited files back into the existing project (writes through the IDE when it is open there - then `tc_save`,
+  `tc_check`). Keep the implementation indented by two blanks; graphical bodies (`// @implementation SFC ...`) are not
+  touched; it never deletes, renames or moves objects.
+- **Which way to change code:**
+  - **One to a few objects:** `tc_plc_read` / `tc_plc_write` (or `tc_plc_create` for new ones) - straight through the IDE,
+    no files, no round trip. This is the normal way.
+  - **Many objects or a change across the text** (renaming a variable in many POUs, search and replace, the same pattern in
+    every FB of a folder) and **review / Git diffs:** `tc_plaintext` with `only` = just the part you change (folders or
+    objects relative to the PLC project, e.g. `only="POUs\Motors"` or `only="FB_Motor,FB_Valve"`): `tc_save`, `export`
+    with that `only`, edit the `.st` files, `import dryRun=true` with the **same** `only`, show the changes, `import`, then
+    `tc_check` and build.
+  - **Never export and import the whole project for a local change.** It is slow on large projects, and an import of files
+    that were exported earlier puts their old state back into every object the user or the IDE changed in between. Export
+    right before you edit, import right after, both with the same `only`.
+  - To read or search a lot of code at once, an `export` with `only` (or `tc_plc_search`) is faster than many `tc_plc_read`
+    calls; reading alone never needs an import.
 - Libraries: `tc_library` (references, placeholders, repositories, install; `action=ensure_tcunit` makes TcUnit ready - installs the shipped one only if missing or older and adds the reference; `action=ensure_tcagent` the same for the PLC library TcAgent of the manual test steps, after asking the user), `tc_library_save` (save a PLC project as library).
 - `tc_static_analysis` (TE1200) shows errors/warnings, optionally as SARIF. `tc_mapping_export`/`tc_mapping_import` for I/O mappings,
   `tc_archive` for a .tszip (the TwinCAT project, not HMI/Scope projects), `tc_twincat_version` and `tc_platform` for the build environment, `tc_variant` for project variants.

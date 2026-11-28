@@ -13,8 +13,10 @@ TcAgent.exe st import --solution MyMachine.sln              # .st files -> exist
 ```
 
 The agent uses the same with `tc_plaintext` (`action` = `export`, `check` or `import`, see [TOOLS.md](TOOLS.md#tc_plaintext)).
-In Visual Studio / the XAE Shell the same is in the context menu of the project tree: **Export ST …** / **Import ST …**
-for the selected PLC project, folder or objects (see [Only a part of the project](#only-a-part-of-the-project)).
+All three work on the whole PLC project, on single folders or on **single objects** (one POU, GVL, DUT or interface = one
+`.st` file): `only` / `--only` with folders and object names, see [Only a part of the project](#only-a-part-of-the-project).
+In Visual Studio / the XAE Shell the same is in the context menu of the project tree: **Export ST …** / **Import ST …** on
+the PLC project or a folder (a tree to choose the objects) or on a single object (a Save / Open dialog for its one `.st` file).
 
 All three commands work on the project files (`.plcproj`, `.TcPOU`, `.TcGVL`, `.TcDUT`, `.TcIO`) – no IDE is started,
 a large project takes seconds. Tasks (`.TcTTO`) and other files are not exported.
@@ -274,6 +276,12 @@ dialog):** **Export ST …** / **Import ST …** on nodes of a PLC project in th
   and Esc cancel) and writes them with `st import --attach <pid of this IDE> --only …`: the same import as `tc_plaintext`
   through the open IDE (see below), not saved afterwards.
 * Success is a line in the status bar of the IDE; errors are a dialog with the log behind **Details**.
+
+<p><img src="img/st/context-menu.png" width="220" alt="Export ST … and Import ST … in the context menu of a PLC folder, next to PLCopenXML"> <img src="img/st/export-tree.png" width="500" alt="Export ST: the objects of the folder as a tree with check boxes and their state"></p>
+<p><em>Right-click a PLC folder or project: Export ST … opens the tree of its objects – all checked, the changed ones marked.</em></p>
+
+<p><img src="img/st/import-tree.png" width="500" alt="Import ST: only the changed .st file is checked"> <img src="img/st/import-preview.png" width="470" alt="Import ST: the changes per object before anything is written"></p>
+<p><em>Import ST … checks only the changed and new files, then shows what changes in the project – Import or Cancel.</em></p>
 
 ## In the pipeline
 

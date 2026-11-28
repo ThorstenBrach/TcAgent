@@ -58,6 +58,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   and pipelines keep using `tc_plaintext` / `st` without dialogs.
 - **`TcAgent.exe st export|check|import --dry-run --json`** - one JSON line with the state of every object / the planned
   changes.
+- **Agent guidance for ST changes** - one to a few objects with `tc_plc_read` / `tc_plc_write`; more objects or text-wide
+  edits with `tc_plaintext` and `only` = just the part that changes (export right before editing, the same `only` for
+  export, dry run and import); never an export and import of the whole project for a local change.
 
 ### Fixed
 - **Format on save: Save All formats every changed editor window.** Before, only the window with the focus was formatted;
