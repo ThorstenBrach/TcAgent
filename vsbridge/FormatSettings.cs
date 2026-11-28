@@ -315,7 +315,7 @@ namespace TcAgentBridge
             clear.HorizontalAlignment = HorizontalAlignment.Right; searchBox.Children.Add(clear);
             var profile = new ComboBox { MinWidth = 120, Margin = new Thickness(6, 0, 0, 0), ToolTip = T("Puts the values of a profile into the window (not locked rules); Save writes the changed ones", "Übernimmt die Werte eines Profils ins Fenster (nicht gesperrte Regeln); Speichern schreibt die geänderten") };
             var level = new ComboBox { MinWidth = 110, Margin = new Thickness(6, 0, 0, 0), ToolTip = T("The knowledge level whose formatting.json gets the changed rules", "Die Wissens-Ebene, deren formatting.json die geänderten Regeln bekommt") };
-            ComboBoxItem Lv(string v) => new ComboBoxItem { Content = LevelName(v), Tag = v };
+            Choice Lv(string v) => new Choice(LevelName(v), v);
             if (!string.IsNullOrEmpty(sln)) level.Items.Add(Lv("project"));
             level.Items.Add(Lv("user"));
             if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TCAGENT_TEAM"))) level.Items.Add(Lv("team"));
@@ -537,7 +537,7 @@ namespace TcAgentBridge
                     var ta = new TextBlock { Text = a, Opacity = 0.65, Margin = new Thickness(0, 1, 8, 1) }; var tb = new TextBlock { Text = b, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) };
                     Grid.SetRow(ta, i); Grid.SetRow(tb, i); Grid.SetColumn(tb, 1); g.Children.Add(ta); g.Children.Add(tb); i++;
                 }
-                var lvName = (level.SelectedItem as ComboBoxItem)?.Content as string;
+                var lvName = (level.SelectedItem as Choice)?.Text;
                 Fact(T("Rule", "Regel"), rr.Key + " (formatting.json)");
                 Fact(T("What it does", "Was sie tut"), rr.Description);
                 Fact(T("Values", "Werte"), string.Join(" · ", rr.Values.Split('|').Select(x => x.Trim()).Select(x => x == "number" ? T("a number", "eine Zahl") : Disp(rr.Key, x))));
@@ -760,7 +760,7 @@ namespace TcAgentBridge
             {
                 var diff = current.Where(k => k.Value != loaded[k.Key]).ToDictionary(k => k.Key, k => (object)k.Value);
                 if (diff.Count == 0) return;
-                var lv = (level.SelectedItem as ComboBoxItem)?.Tag as string ?? "project";
+                var lv = (level.SelectedItem as Choice)?.Value ?? "project";
                 var file = Path.Combine(Path.GetTempPath(), "tcagent-format-save-" + Process.GetCurrentProcess().Id + ".json");
                 File.WriteAllText(file, new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["rules"] = diff }), new UTF8Encoding(false));
                 save.IsEnabled = false; progress.Visibility = Visibility.Visible; statusLeft.Text = T("Saving …", "Speichere …");

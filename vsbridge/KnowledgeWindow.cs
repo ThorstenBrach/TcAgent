@@ -1,4 +1,4 @@
-﻿// TcAgent Knowledge - tool window in Visual Studio/TwinCAT XAE Shell: everything the agent gets and where it comes from,
+// TcAgent Knowledge - tool window in Visual Studio/TwinCAT XAE Shell: everything the agent gets and where it comes from,
 // and how the engineering workflows develop (docs/KNOWLEDGE_LAYERS.md, "Knowledge manager").
 //
 //   Overview       what the agent gets in this project (each count leads to the Files tab), what needs attention, KPI tiles
@@ -176,7 +176,9 @@ namespace TcAgentBridge
         EnvDTE.DocumentEvents docEvents;   // kept: the events object must live as long as the window
 
         // tabs: the selected one underlined; a badge counts what needs attention there
-        static readonly ControlTemplate TabTemplate = MakeTabTemplate();
+        // one per thread: a template belongs to the thread that made it (see PromptRowTemplate in ChatPrompts.cs)
+        [ThreadStatic] static ControlTemplate tabTemplate;
+        static ControlTemplate TabTemplate => tabTemplate ?? (tabTemplate = MakeTabTemplate());
 
         static ControlTemplate MakeTabTemplate()
         {

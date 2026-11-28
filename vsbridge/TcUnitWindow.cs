@@ -1,4 +1,4 @@
-﻿// TcUnit Tests - tool window in Visual Studio/TwinCAT XAE Shell, laid out like the Test Explorer of Visual Studio
+// TcUnit Tests - tool window in Visual Studio/TwinCAT XAE Shell, laid out like the Test Explorer of Visual Studio
 // (the XAE Shell has none): a tool bar with words (Run all, Run selected, Run failed, Stop, Report, ⋯), the counters as
 // filter chips (All / Passed / Failed / Off) with a search box, the progress bar with "Running · 4 of 18 · <test>" or the
 // result of the run and its target, a tree list PLC project > suite instance > test with the columns Test / Description /
@@ -180,7 +180,10 @@ namespace TcAgentBridge
             return t;
         }
 
-        internal static readonly ControlTemplate FlatButton = Flat(typeof(Button)), FlatToggle = Flat(typeof(ToggleButton));
+        // one per thread: a template belongs to the thread that made it (see PromptRowTemplate in ChatPrompts.cs)
+        [ThreadStatic] static ControlTemplate flatButton, flatToggle;
+        internal static ControlTemplate FlatButton => flatButton ?? (flatButton = Flat(typeof(Button)));
+        internal static ControlTemplate FlatToggle => flatToggle ?? (flatToggle = Flat(typeof(ToggleButton)));
 
         /// <summary>Column header: flat, with the gripper that resizes the column (PART_HeaderGripper).</summary>
         /// <summary>The selected row in the colors of the VS theme (the WPF default is a light blue on which the light text of the
