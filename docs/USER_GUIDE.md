@@ -1207,6 +1207,8 @@ comment, Windows user and time go into the report (last.json, HTML, JUnit) and t
 tool can, and `ads_write` refuses the handshake. When nobody can answer (pipeline, `TCAGENT_CONFIRM=off`,
 `TCAGENT_MANUAL=off`) the step ends at once and the test is reported as **manual** (JUnit skipped) – never as passed.
 
+<p><img src="img/tcunit-manual-step.png" width="640" alt="Manual test step in Visual Studio: values to enter, a comment, the time left, Abort test run and OK"></p>
+
 > **Abort test run is a software stop of the test run only – it never replaces the emergency stop of the machine.**
 
 Get the library into a project: *"Make the TcAgent PLC library ready for the test project"* (`tc_library

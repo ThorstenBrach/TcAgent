@@ -452,6 +452,8 @@ right** (position reached, gripper closed, part placed), or has to **enter a val
 - **Abort test run** ends the step as `Aborted`; the test fails (its own clean-up code still runs for about 2 s), then
   TcAgent stops the run and resets the PLC – the remaining tests are "not run", the run's status is `aborted`.
 
+<p><img src="img/tcunit-manual-step.png" width="640" alt="Manual test step dialog of a UserInputFB: a distance with range, a speed as a selection list, a checkbox, an optional comment, the time left, Abort test run and OK"></p>
+
 > **Abort test run is a software stop of the test run only. It never replaces the emergency stop of the machine.**
 > Whoever runs tests that move hardware stands at the machine with the emergency stop within reach.
 
