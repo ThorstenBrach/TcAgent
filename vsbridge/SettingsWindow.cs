@@ -23,6 +23,16 @@ using Microsoft.VisualStudio.PlatformUI;
 
 namespace TcAgentBridge
 {
+    /// <summary>An entry of a ComboBox in a themed dialog: text shown, value meant. Not a ComboBoxItem: the themed dialog
+    /// style of the IDE shows the selected entry itself in the box, so a ComboBoxItem would sit in two places at once
+    /// (box empty, two texts on top of each other in the list, then the IDE ends in Visual.RemoveVisualChild).</summary>
+    internal sealed class Choice
+    {
+        public string Text, Value;
+        public Choice(string text, string value) { Text = text; Value = value; }
+        public override string ToString() => Text;
+    }
+
     public sealed partial class BridgePackage
     {
         const int CmdSettings = 0x0105;
@@ -193,12 +203,13 @@ namespace TcAgentBridge
                 {
                     var box = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
                     var vals = d["values"] is ArrayList al ? al.Cast<object>().Select(x => x?.ToString() ?? "").ToList() : new List<string>();
-                    foreach (var v in vals) box.Items.Add(new ComboBoxItem { Content = ValueWord(d, v), Tag = v });
+                    foreach (var v in vals) box.Items.Add(new Choice(ValueWord(d, v), v));
                     var cur = string.IsNullOrEmpty(r.Value) ? SStr(d, "default") ?? "" : r.Value;
-                    box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ((string)i.Tag).Equals(cur, StringComparison.OrdinalIgnoreCase)) ?? box.Items.OfType<ComboBoxItem>().FirstOrDefault();
+                    box.SelectedItem = box.Items.OfType<Choice>().FirstOrDefault(i => i.Value.Equals(cur, StringComparison.OrdinalIgnoreCase)) ?? box.Items.OfType<Choice>().FirstOrDefault();
                     box.SelectionChanged += (s, e) =>
                     {
-                        var v = (string)((ComboBoxItem)box.SelectedItem).Tag;
+                        if (!(box.SelectedItem is Choice c)) return;
+                        var v = c.Value;
                         r.Value = v.Equals(SStr(d, "default") ?? "", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(r.Original) ? r.Original : v;
                         Changed();
                     };
@@ -564,8 +575,8 @@ namespace TcAgentBridge
                 var forTime = new RadioButton { Content = T("for", "für"), IsChecked = until != "forever" && until != "date", VerticalAlignment = VerticalAlignment.Center, GroupName = "until" };
                 var dur = new ComboBox { Margin = new Thickness(4, 0, 14, 0), MinWidth = 110 };
                 foreach (var (k, en, de) in new[] { ("30m", "30 minutes", "30 Minuten"), ("1h", "1 hour", "1 Stunde"), ("4h", "4 hours", "4 Stunden"), ("today", "today", "heute"), ("7d", "7 days", "7 Tage") })
-                    dur.Items.Add(new ComboBoxItem { Content = T(en, de), Tag = k });
-                dur.SelectedIndex = Math.Max(0, dur.Items.OfType<ComboBoxItem>().ToList().FindIndex(i => (string)i.Tag == until));
+                    dur.Items.Add(new Choice(T(en, de), k));
+                dur.SelectedIndex = Math.Max(0, dur.Items.OfType<Choice>().ToList().FindIndex(i => i.Value == until));
                 if (dur.SelectedIndex < 0) dur.SelectedIndex = 1;
                 var untilDate = new RadioButton { Content = T("until", "bis"), VerticalAlignment = VerticalAlignment.Center, GroupName = "until" };
                 var dateBox = new TextBox { Text = DateTime.Now.AddHours(3).ToString("dd.MM.yyyy HH:mm"), Width = 120, Margin = new Thickness(4, 0, 14, 0), Padding = new Thickness(3, 1, 3, 1) };
@@ -612,7 +623,7 @@ namespace TcAgentBridge
                 d.Loaded += (s, e) => { (idBox.IsReadOnly ? nameBox : string.IsNullOrEmpty(idBox.Text) ? idBox : nameBox).Focus(); };
                 ok.Click += (s, e) => { d.DialogResult = true; };
                 if (d.ShowDialog() != true) return;
-                var how = ro.IsChecked == true ? "forever" : forever.IsChecked == true ? "forever" : untilDate.IsChecked == true ? date.Value.ToString("s") : (string)((ComboBoxItem)dur.SelectedItem).Tag;
+                var how = ro.IsChecked == true ? "forever" : forever.IsChecked == true ? "forever" : untilDate.IsChecked == true ? date.Value.ToString("s") : ((Choice)dur.SelectedItem).Value;
                 SaveTarget(idBox.Text.Trim(), nameBox.Text.Trim(), rw.IsChecked == true, how);
             }
 
@@ -645,7 +656,7 @@ namespace TcAgentBridge
                 var rw = new RadioButton { Content = T("read and write for", "lesen und schreiben für"), VerticalAlignment = VerticalAlignment.Center };
                 var dur = new ComboBox { Margin = new Thickness(4, 0, 0, 0), MinWidth = 110, IsEnabled = false };
                 foreach (var (k, en, de) in new[] { ("1h", "1 hour", "1 Stunde"), ("4h", "4 hours", "4 Stunden"), ("today", "today", "heute"), ("forever", "for good", "dauerhaft") })
-                    dur.Items.Add(new ComboBoxItem { Content = T(en, de), Tag = k });
+                    dur.Items.Add(new Choice(T(en, de), k));
                 dur.SelectedIndex = 0;
                 rw.Checked += (s, e) => dur.IsEnabled = true; ro.Checked += (s, e) => dur.IsEnabled = false;
                 var may = new WrapPanel { Margin = new Thickness(14, 10, 14, 0) };
@@ -666,7 +677,7 @@ namespace TcAgentBridge
                 if (d.ShowDialog() != true) return;
                 var chosen = boxes.Where(b => b.Box.IsChecked == true).Select(b => b.Route).ToList();
                 var write = rw.IsChecked == true;
-                var until = write ? (string)((ComboBoxItem)dur.SelectedItem).Tag : "forever";
+                var until = write ? ((Choice)dur.SelectedItem).Value : "forever";
                 busy = true; progress.Visibility = Visibility.Visible;
                 try
                 {
