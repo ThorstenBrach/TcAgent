@@ -106,7 +106,11 @@ foreach ($k in $envVars.Keys) { Set-Prop $envObj $k $envVars[$k] }
 $m = [regex]::Match($TcAgentExe, 'app[\\/]+([0-9][0-9.]*[0-9])[\\/]+TcAgent\.exe', 'IgnoreCase')
 $serverVersion = if ($m.Success) { $m.Groups[1].Value } else { (Get-Item $TcAgentExe).VersionInfo.ProductVersion }
 # never move the clients from a newer TcAgent to an older one (nothing has been written up to here)
-function Get-Ver([string]$v) { $mm = [regex]::Match([string]$v, '^\d+(\.\d+){1,3}'); if ($mm.Success) { return [version]$mm.Value } return $null }
+# a source build registered up to 0.57.0 recorded the SDK default "1.0.0+<commit>": no version to compare (src\RegisteredVersion.cs)
+function Get-Ver([string]$v) {
+    if ($v -match '^1\.0\.0(\.0)?\+[0-9a-fA-F]{7,40}$') { return $null }
+    $mm = [regex]::Match([string]$v, '^\d+(\.\d+){1,3}'); if ($mm.Success) { return [version]$mm.Value } return $null
+}
 $current = $settings.server
 $curVer = if ($current) { Get-Ver $current.version } else { $null }
 $newVer = Get-Ver $serverVersion
