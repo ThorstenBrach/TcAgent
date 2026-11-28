@@ -72,6 +72,27 @@ public class TcUnitInstallTests
         finally { try { Directory.Delete(root, true); } catch { } }
     }
 
+    [Theory]
+    [InlineData("TcAgent, 0.1.0.0 (TcAgent)", true)]
+    [InlineData("Placeholder TcAgent -> TcAgent, 0.1.0.0 (TcAgent)", true)]
+    [InlineData("TcUnit, 1.3.2.0 (www.tcunit.org)", false)]
+    [InlineData("TcAgentHelpers, 1.0 (Example)", false)]
+    public void TheTcAgentLibraryReferenceIsFoundByItsName(string reference, bool found) =>
+        Assert.Equal(found, TcUnitInstall.IsReferenced(new[] { "Tc2_Standard, * (Beckhoff Automation GmbH)", reference }, TcUnitInstall.TcAgentLibraryName));
+
+    [Fact]
+    public void TheTcAgentLibraryIsShippedNextToTcAgentExe()
+    {
+        Assert.EndsWith(Path.Combine("plc", "library", "TcAgent"), TcUnitInstall.TcAgentBundleRoot);
+        // the version TcAgent reports as shipped is the one of the library folder of the repository (when it is built)
+        var dir = AppContext.BaseDirectory;
+        while (dir != null && !Directory.Exists(Path.Combine(dir, "plc", "library", "TcAgent"))) dir = Path.GetDirectoryName(dir);
+        if (dir == null) return;                                           // not built yet (needs TwinCAT): nothing to compare
+        var b = TcUnitInstall.Bundled(Path.Combine(dir, "plc", "library", "TcAgent"));
+        Assert.NotNull(b);
+        Assert.Equal(TcUnitInstall.ParseVersion(OilProtocol.ShippedLibraryVersion), b.Value.Version);
+    }
+
     [Fact]
     public void NoBundleFolderGivesNull() =>
         Assert.Null(TcUnitInstall.Bundled(Path.Combine(Path.GetTempPath(), "tcagent-missing-" + Guid.NewGuid().ToString("N"))));

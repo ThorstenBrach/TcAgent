@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="ManualStateEnum" Id="{023beceb-90d0-426d-8aec-da368950c65e}">
+    <Declaration><![CDATA[/// State of the active manual step in the handshake (internal)
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE ManualStateEnum :
+(
+	Idle := 0,
+	Pending := 1,
+	Shown := 2,
+	Answered := 3,
+	Timeout := 4,
+	Aborted := 5,
+	Skipped := 6
+) INT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

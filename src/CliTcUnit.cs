@@ -35,6 +35,7 @@ public static partial class Cli
     static void ValidateTcUnit(Options o)
     {
         if (o.Sub is not ("list" or "run" or "report" or "watch" or "ensure")) throw new Exception("tcunit needs list, run, report, watch or ensure, e.g. TcAgent.exe tcunit list --solution <sln>");
+        if (o.Sub != "ensure" && (o.TcAgentLib || o.Yes || o.Reference)) throw new Exception("--tcagent-lib, --yes and --reference are options of tcunit ensure");
         if (o.Sub == "ensure" && (o.Tests.Count > 0 || o.Download || o.Junit != null || o.Target != null)) throw new Exception("tcunit ensure only installs TcUnit - --tests, --download, --junit and --target are options of tcunit run");
         // list, report and watch read files: --attach only names the IDE whose solution they read (feedback FB-D902BE21)
         if (o.Sub is "list" or "report" or "watch" && o.Solution == null && o.Attach != null) { o.Solution = SolutionOfIde(o.Attach); o.Attach = null; }
@@ -155,12 +156,22 @@ public static partial class Cli
     /// is changed for good; the project is not (the IDE closes without saving), so a missing reference is only reported.</summary>
     static int TcUnitEnsureCli(Options o, TwinCatSession tc)
     {
+        if (o.TcAgentLib && !o.Yes)
+        {
+            // the library repository of this PC is changed for good: only after a yes
+            var what = $"Install the PLC library TcAgent {OilProtocol.ShippedLibraryVersion} into the TwinCAT library repository of this PC (if missing or older)" +
+                       (o.Reference ? " and add the reference to the PLC project" : "") + "?";
+            if (Console.IsInputRedirected) { Say("NOT installed: " + what + " - confirm with --yes."); return Usage; }
+            Console.Write(what + " [y/N] ");
+            if (!(Console.ReadLine() ?? "").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase)) { Say("Nothing installed."); return Ok; }
+        }
         var text = tc.Sta.Run(() =>
         {
             var plcs = SelectedPlcs(o, tc);
             if (plcs.Count == 0) throw new Exception("no PLC project found");
             if (plcs.Count > 1) throw new Exception("Several PLC projects - choose one with --plc.");
-            return TcUnitInstall.Ensure(plcs[0], addReference: false, ToolRegistry.DescribeLib);
+            return o.TcAgentLib ? TcUnitInstall.EnsureTcAgent(plcs[0], addReference: o.Reference, ToolRegistry.DescribeLib)
+                                : TcUnitInstall.Ensure(plcs[0], addReference: false, ToolRegistry.DescribeLib);
         }, 300_000);
         Say(text);
         return Ok;

@@ -11,6 +11,9 @@
 //
 // The decisions (versions, reference) are here and unit-tested; the calls into TwinCAT are in TcUnitInstallCom.cs.
 //
+// The PLC library TcAgent (manual test steps, docs/TCUNIT_TESTS.md) is shipped and installed the same way, but only on
+// request: tc_library action=ensure_tcagent (asks the user first) / TcAgent.exe tcagentlib ensure --yes.
+//
 // SPDX-License-Identifier: MIT
 
 namespace TcAgent;
@@ -63,8 +66,19 @@ public static partial class TcUnitInstall
 
     /// <summary>True when one of the reference descriptions ("TcUnit, 1.3.2 (www.tcunit.org)" or
     /// "Placeholder TcUnit -> ...") already names TcUnit.</summary>
-    public static bool IsReferenced(IEnumerable<string> references) =>
-        references.Any(r => r.StartsWith(LibraryName + ",", StringComparison.OrdinalIgnoreCase) ||
-                            r.StartsWith($"Placeholder {LibraryName} ", StringComparison.OrdinalIgnoreCase) ||
-                            r.Contains($"-> {LibraryName},", StringComparison.OrdinalIgnoreCase));
+    public static bool IsReferenced(IEnumerable<string> references, string name = LibraryName) =>
+        references.Any(r => r.StartsWith(name + ",", StringComparison.OrdinalIgnoreCase) ||
+                            r.StartsWith($"Placeholder {name} ", StringComparison.OrdinalIgnoreCase) ||
+                            r.Contains($"-> {name},", StringComparison.OrdinalIgnoreCase));
+
+    // ------------------------------------------------------------------ the PLC library TcAgent (ManualCheckFB, UserInputFB)
+    // Shipped as plc\library\TcAgent\<version>\TcAgent.library next to TcAgent.exe (source: plc\TcAgentLib in the repository).
+    // Installed only on request (tc_library action=ensure_tcagent asks first, TcAgent.exe tcagentlib ensure --yes); the
+    // reference is added only when asked (reference=true).
+    public const string TcAgentLibraryName = "TcAgent";
+    public const string TcAgentVendor = "TcAgent";
+
+    /// <summary>Folder with the shipped versions of the PLC library TcAgent; tests point it elsewhere.</summary>
+    public static string TcAgentBundleRootOverride;
+    public static string TcAgentBundleRoot => TcAgentBundleRootOverride ?? Path.Combine(AppContext.BaseDirectory, "plc", "library", TcAgentLibraryName);
 }

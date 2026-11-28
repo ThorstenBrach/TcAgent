@@ -1,0 +1,21 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="UserInputTypeEnum" Id="{e1f506c7-6354-4e2a-a9df-488822a91791}">
+    <Declaration><![CDATA[/// Type of an input field of UserInput
+{attribute 'qualified_only'}
+{attribute 'strict'}
+TYPE UserInputTypeEnum :
+(
+	None := 0,
+	/// number with range, unit and decimals -> Values.Number[i]
+	Number := 1,
+	/// text with a maximum length -> Values.Text[i]
+	Text := 2,
+	/// one entry of a list ('A|B|C') -> Values.Selection[i] (1 = first entry)
+	Selection := 3,
+	/// yes/no -> Values.Checked[i]
+	Checkbox := 4
+) INT;
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

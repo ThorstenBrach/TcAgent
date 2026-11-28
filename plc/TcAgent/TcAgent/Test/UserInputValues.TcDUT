@@ -1,0 +1,18 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="UserInputValues" Id="{ac864c24-80e2-4b1a-9e9b-62e65e7a395b}">
+    <Declaration><![CDATA[/// The values of UserInput, typed, per field index (only the member of the field's type is set)
+TYPE UserInputValues :
+STRUCT
+	/// Number fields
+	Number : ARRAY[1..TcAgentConstants.MaxFields] OF LREAL;
+	/// Text fields
+	Text : ARRAY[1..TcAgentConstants.MaxFields] OF STRING(255);
+	/// Selection fields: 1 = first entry of the list
+	Selection : ARRAY[1..TcAgentConstants.MaxFields] OF INT;
+	/// Checkbox fields
+	Checked : ARRAY[1..TcAgentConstants.MaxFields] OF BOOL;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

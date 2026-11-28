@@ -1170,6 +1170,28 @@ on the command line (`TcAgent.exe tcunit list|run`). Runs started elsewhere – 
 start), by another client or a pipeline on the same target – appear live in the window as well (it only reads them over
 ADS; stop such a run where it was started). Use, configuration and how to write tests for it:
 [TCUNIT_TESTS.md](TCUNIT_TESTS.md).
+
+### Manual test steps (PLC library TcAgent)
+
+**Operator in the Loop (OIL)** – not to be confused with Hardware in the Loop (HIL, `TcAgent.exe hil`): when a person has to judge what a test did (gripper closed, part placed) or enter a value (a teach position), the test
+uses the PLC library **TcAgent** that comes with TcAgent:
+
+- `TcAgent.ManualCheckFB` – title, instruction, optional image and buttons such as `'OK|Not OK|Repeat'`;
+  `TcAgent.AssertManual(Check, 'OK')` evaluates the answer.
+- `TcAgent.UserInputFB` – up to 8 fields (number with range, unit and decimals; text; selection list; checkbox), checked
+  in the dialog; the values come back typed in `Input.Values`, and the test code decides what to do with them.
+
+During a run the step appears as a **modal dialog in Visual Studio** with the remaining time, a comment field and always
+**Abort test run**. One step is shown at a time; its time limit counts only while it is on screen. Answer, values,
+comment, Windows user and time go into the report (last.json, HTML, JUnit) and the audit log. Only a person answers – no
+tool can, and `ads_write` refuses the handshake. When nobody can answer (pipeline, `TCAGENT_CONFIRM=off`,
+`TCAGENT_MANUAL=off`) the step ends at once and the test is reported as **manual** (JUnit skipped) – never as passed.
+
+> **Abort test run is a software stop of the test run only – it never replaces the emergency stop of the machine.**
+
+Get the library into a project: *"Make the TcAgent PLC library ready for the test project"* (`tc_library
+action=ensure_tcagent`, asks first) or `TcAgent.exe tcunit ensure --tcagent-lib --solution <sln> [--reference] [--yes]`.
+Details and an example with a demo gripper: [TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-operator-in-the-loop-oil).
 ---
 
 ## Program documentation
@@ -1745,6 +1767,7 @@ and port 851; `netId` and `port` select others.
 | `install`, `uninstall` | Install a `.library`/`.compiled-library` file into a repository (`overwrite`) or remove it |
 | `scan` | All installed libraries (`filter`) |
 | `ensure_tcunit` | TcUnit ready for tests: installs the TcUnit shipped with TcAgent only if TcUnit is missing or older (a newer one stays), then adds the reference to the PLC project if it has none (`reference=false` only installs) |
+| `ensure_tcagent` | The PLC library TcAgent ready (manual test steps): asks you, then installs the version shipped with TcAgent if it is missing or older; adds the reference only with `reference=true` – see [Manual test steps](#manual-test-steps-plc-library-tcagent) |
 
 `tc_library_save file=MyLib.library [install=true]` saves a PLC project as library and optionally installs it into the
 default repository – for example as a pipeline artifact.
@@ -2225,6 +2248,7 @@ client.
 | `TCAGENT_MODE` | `agent` | `agent`, `propose` (code changes only as diff), `ask` (read only) |
 | `TCAGENT_READONLY` | – | `1`/`true` = same as `TCAGENT_MODE=ask` (older spelling) |
 | `TCAGENT_CONFIRM` | `runtime` | `runtime`, `all` or `off` – see [Confirmations](#confirmations-tcagent_confirm) |
+| `TCAGENT_MANUAL` | on | `0`/`off`: manual test steps of the PLC library TcAgent are not shown, they end at once as "manual" (JUnit skipped) – see [Manual test steps](#manual-test-steps-plc-library-tcagent) |
 | `TCAGENT_SOLUTION` | – | Part of the solution path to pin one IDE instance (normally not needed) |
 | `TCAGENT_AUDIT` | `%LOCALAPPDATA%\TcAgent\audit.jsonl` | Audit log of every changing call |
 | `TCAGENT_RULES` | – | Additional coding rules (files/folders, `;`-separated), e.g. company rules |

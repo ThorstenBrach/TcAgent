@@ -1,4 +1,4 @@
-// TcUnit Tests - tool window in Visual Studio/TwinCAT XAE Shell, laid out like the Test Explorer of Visual Studio
+﻿// TcUnit Tests - tool window in Visual Studio/TwinCAT XAE Shell, laid out like the Test Explorer of Visual Studio
 // (the XAE Shell has none): a tool bar with words (Run all, Run selected, Run failed, Stop, Report, ⋯), the counters as
 // filter chips (All / Passed / Failed / Off) with a search box, the progress bar with "Running · 4 of 18 · <test>" or the
 // result of the run and its target, a tree list PLC project > suite instance > test with the columns Test / Description /
@@ -921,7 +921,7 @@ namespace TcAgentBridge
         bool StatusShown(TestNode t)
         {
             if (fAll.IsChecked == true) return true;
-            return (fPassed.IsChecked == true && t.Status == "passed") || (fFailed.IsChecked == true && t.Status == "failed") || (fSkipped.IsChecked == true && t.Status == "skipped");
+            return (fPassed.IsChecked == true && t.Status == "passed") || (fFailed.IsChecked == true && t.Status == "failed") || (fSkipped.IsChecked == true && t.Status is "skipped" or "manual");
         }
 
         static bool SwitchedOff(SuiteNode s) => s.Tests.Count > 0 && s.Tests.All(t => t.Status == "skipped");
@@ -1054,6 +1054,7 @@ namespace TcAgentBridge
                 case "failed": return ("✖", Red);
                 case "running": return ("◐", Blue);
                 case "skipped": return ("⊘", Gray);
+                case "manual": return ("✋", Gray);      // a manual step nobody could answer (no operator)
                 default: return ("○", Gray);
             }
         }
@@ -1066,13 +1067,13 @@ namespace TcAgentBridge
             Count(fAll, all.Count);
             Count(fPassed, all.Count(t => t.Status == "passed"));
             Count(fFailed, all.Count(t => t.Status == "failed"));
-            Count(fSkipped, all.Count(t => t.Status == "skipped"));
+            Count(fSkipped, all.Count(t => t.Status is "skipped" or "manual"));
             runFailed.IsEnabled = running == null && all.Any(t => t.Status == "failed");
         }
 
         Row Selected() => list.SelectedItem as Row;
 
-        static string Text(string status) => status == "notrun" ? "not run" : status == "skipped" ? "switched off" : status;
+        static string Text(string status) => status == "notrun" ? "not run" : status == "skipped" ? "switched off" : status == "manual" ? "manual step not answered" : status;
 
         // ------------------------------------------------------------------ details (laid out like the HTML report)
         TextBlock Words(string text, double size = 12, bool bold = false, Brush brush = null)
@@ -1755,8 +1756,18 @@ namespace TcAgentBridge
                     UpdateProject();
                     UpdateCounters();
                     if (Selected() == t.Row) ShowDetails();
-                    if (t.Status is "passed" or "failed" or "skipped") runFinished.Add(t.Instance + "@" + t.Name);
+                    if (t.Status is "passed" or "failed" or "skipped" or "manual") runFinished.Add(t.Instance + "@" + t.Name);
                     UpdateSelection();
+                    break;
+                }
+                case "manual":
+                {
+                    // a manual step of the PLC library TcAgent: the dialog is open (modal) or the step ended
+                    var st = S(ev, "state");
+                    status.Text = st == "shown"
+                        ? $"Manual step of {S(ev, "test")}: '{S(ev, "title")}' - waiting for the answer in the dialog"
+                        : $"Manual step '{S(ev, "title")}': {st}" + (S(ev, "answer") is string an && an.Length > 0 ? " - " + an : "") +
+                          (S(ev, "user") is string who && who.Length > 0 ? " (" + who + ")" : "");
                     break;
                 }
                 case "finishing":

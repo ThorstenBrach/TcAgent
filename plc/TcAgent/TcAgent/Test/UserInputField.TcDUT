@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="UserInputField" Id="{76679852-743d-47c2-9fd6-e186a9fce57b}">
+    <Declaration><![CDATA[/// Definition of one input field of UserInput (set with SetNumber, SetText, SetSelection, SetCheckbox)
+TYPE UserInputField :
+STRUCT
+	FieldType : UserInputTypeEnum;
+	Label : STRING(80);
+	Minimum : LREAL;
+	Maximum : LREAL;
+	Unit : STRING(15);
+	Decimals : USINT;
+	MaxLength : UINT;
+	Options : STRING(255);
+	DefaultNumber : LREAL;
+	DefaultText : STRING(255);
+	DefaultSelection : INT;
+	DefaultChecked : BOOL;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

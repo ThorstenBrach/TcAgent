@@ -6,7 +6,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+- **Manual test steps in TcUnit tests (Operator in the Loop, OIL - not Hardware in the Loop).** When a person has to judge what a test did (gripper closed,
+  part placed) or enter a value (a teach position), the test uses the new PLC library **TcAgent**:
+  `TcAgent.ManualCheckFB` (title, instruction, optional image, buttons such as `OK|Not OK|Repeat`, evaluated with
+  `TcAgent.AssertManual`) and `TcAgent.UserInputFB` (up to 8 fields: number with range, unit and decimals, text, selection
+  list, checkbox; typed values in `Values`, `TcAgent.AssertUserInput`). During a run (TcUnit Tests window, `tc_test_run`,
+  `tcunit run --attach`) TcAgent shows the step as a modal dialog in Visual Studio with comment field, remaining time and
+  always **Abort test run** (a software stop of the run - never a replacement for the emergency stop). One step at a time;
+  its time limit counts only while it is shown, and the run's timeout pauses meanwhile. Answer, values, comment, Windows
+  user and time go into last.json, report.html, JUnit and the audit log. Only a person answers: there is no tool for it,
+  and `ads_write` and the runtime restore refuse the handshake and the state of these blocks. Without an operator
+  (pipeline, `TCAGENT_CONFIRM=off`, new switch `TCAGENT_MANUAL=off`) the step ends at once and the test is reported as
+  **manual** (JUnit skipped) - never as passed, it never hangs. See docs/TCUNIT_TESTS.md, section 11.
+- **PLC library TcAgent 0.1.0** (source in `plc\TcAgent`, namespace `TcAgent`): shipped with TcAgent
+  (`plc\library\TcAgent\<version>\TcAgent.library` in the VSIX and the XAE Shell ZIP) and installed only on request:
+  `tc_library action=ensure_tcagent` asks first, `TcAgent.exe tcunit ensure --tcagent-lib [--reference] [--yes]`.
+  `TcAgentManualQueue` holds the library version and the interface version; TcAgent says at the start of a run when the
+  library in the PLC does not fit.
+
 ### Fixed
+- **`tc_library action=ensure_tcunit` works.** It was documented but answered "unknown action"; now it installs the
+  shipped TcUnit if needed and adds the reference, like `tcunit ensure` on the command line.
 - **Settings window: "Start tcpkg although users may write to its folder" no longer shows as "set from outside".** The
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
   by e.g. `mcp-copilot.json`. TcAgent reads this switch only from your own settings and the Windows environment (never

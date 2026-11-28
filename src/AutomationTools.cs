@@ -60,20 +60,34 @@ public sealed partial class ToolRegistry
         // ---------------------------------------------------------- libraries
         Add("tc_library", "Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with library: sets it), " +
                           "freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), " +
-                          "ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none).",
-            Schema(Req(P("action", "string", "list, add, add_placeholder, remove, resolve, freeze, repositories, add_repository, remove_repository, install, uninstall, scan, ensure_tcunit")),
+                          "ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), " +
+                          "ensure_tcagent (the PLC library TcAgent for manual test steps, ManualCheckFB/UserInputFB: asks the user, then installs the shipped version if it is missing or older; " +
+                          "adds the reference only with reference=true).",
+            Schema(Req(P("action", "string", "list, add, add_placeholder, remove, resolve, freeze, repositories, add_repository, remove_repository, install, uninstall, scan, ensure_tcunit, ensure_tcagent")),
                    P("plcProjectPath", "string", "PLC project (empty = the only one)"),
                    P("name", "string", "Library or placeholder name, e.g. Tc2_Standard; also 'Tc2_Math, * (Beckhoff Automation GmbH)'"),
                    P("version", "string", "Version, '*' = newest (default)"),
                    P("company", "string", "Distributor, e.g. Beckhoff Automation GmbH"),
                    P("library", "string", "resolve / add_placeholder: library name the placeholder points to"),
                    P("repository", "string", "Repository name (install/uninstall/add_repository/remove_repository)"),
-                   P("path", "string", "install: .library/.compiled-library file; add_repository: root folder; ensure_tcunit: other TcUnit.library than the shipped one"),
-                   P("reference", "boolean", "ensure_tcunit: add the TcUnit reference if missing (default true)"),
+                   P("path", "string", "install: .library/.compiled-library file; add_repository: root folder; ensure_tcunit / ensure_tcagent: another .library than the shipped one"),
+                   P("reference", "boolean", "ensure_tcunit: add the TcUnit reference if missing (default true); ensure_tcagent: add the TcAgent reference (default false)"),
                    P("index", "integer", "add_repository: position (default 0)"),
                    P("overwrite", "boolean", "install: overwrite an installed version (default false)"),
                    P("filter", "string", "scan: only libraries containing this text")),
-            a => tc.Sta.Run(() => Library(a), 300_000));
+            a =>
+            {
+                // the PLC library TcAgent goes into the library repository of this PC only when the user agrees (not silently)
+                if ((Str(a, "action") ?? "").Equals("ensure_tcagent", StringComparison.OrdinalIgnoreCase) && Confirm.Configured != Confirm.Level.Off)
+                {
+                    var what = $"Make the PLC library TcAgent {OilProtocol.ShippedLibraryVersion} (manual test steps) ready: install it into the TwinCAT library repository " +
+                               "of this PC if it is missing or older" + (Bool(a, "reference", false) ? ", and add the reference TcAgent to the PLC project" : "") + ".";
+                    var ok = Confirm.Ask("tc_library", what, tc.AttachedPid);
+                    if (ok == null) return "NOT installed: nobody could be asked. Ask the user in your reply; in a pipeline use TcAgent.exe tcagentlib ensure --yes.";
+                    if (ok != true) return "NOT installed: the user declined.";
+                }
+                return tc.Sta.Run(() => Library(a), 300_000);
+            });
 
         Add("tc_library_save", "Saves a PLC project as library (.library) and optionally installs it into the default repository - e.g. as a pipeline artifact.",
             Schema(Req(P("file", "string", "Target .library file")),
@@ -431,6 +445,10 @@ public sealed partial class ToolRegistry
             case "uninstall":
                 ComCall.Invoke(refs, "UninstallLibrary", Str(a, "repository") ?? "System", Need(name, "name"), version, company);
                 return $"uninstalled: {name} {version}";
+            case "ensure_tcunit":
+                return TcUnitInstall.Ensure(plc, Bool(a, "reference", true), DescribeLib, Str(a, "path"));
+            case "ensure_tcagent":
+                return TcUnitInstall.EnsureTcAgent(plc, Bool(a, "reference", false), DescribeLib, Str(a, "path"));
             case "scan":
             {
                 var filter = Str(a, "filter") ?? "";

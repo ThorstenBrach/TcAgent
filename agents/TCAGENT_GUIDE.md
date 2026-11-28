@@ -84,6 +84,25 @@ Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
      `1.` lines, `Expected:` with `-` lines, `Link: <url>` - the window and the test report show them.
    - `TcUnit.RUN_IN_SEQUENCE()` gives progress and results per test; do not switch an existing project from
      `TcUnit.RUN()` without asking (it changes how the suites run).
+   - **Manual steps - Operator in the Loop (OIL, a person at the machine; not Hardware in the Loop/HIL) - only when a person is really needed:** to judge something on real hardware
+     that the code cannot measure (part placed, gripper closed, no collision), or to enter a value only a person knows
+     (a teach position). Never as a replacement for an automatic assert - whatever the PLC can check, it checks itself,
+     and a test with a manual step does not run unattended. Keep such tests in their own suite.
+     - Check: `Check(Title := ..., Instruction := ..., Buttons := 'OK|Not OK|Repeat', Timeout := T#2M);` then
+       `IF TcAgent.AssertManual(Check, 'OK') THEN TEST_FINISHED(); END_IF` (`Check : TcAgent.ManualCheckFB` in the suite).
+     - Input: define fields with `Input.SetNumber/SetText/SetSelection/SetCheckbox(Index := 1, ...)`, call `Input(...)`,
+       `IF TcAgent.AssertUserInput(Input) THEN` use `Input.Values.Number[1]` ...; `IF Input.Done THEN TEST_FINISHED(); END_IF`.
+     - `Timeout` (default `T#5M`) counts only while the dialog is shown; `T#0S` = no time limit (the person answers or
+       aborts). The test run's own timeout pauses while a step waits.
+ (the test runs over many cycles); put the clean-up (move back, open the
+       gripper) where it runs for every outcome, also abort and timeout; `Repeat` = `Check.Reset()`.
+     - Never answer a manual step yourself (no tool can, `ads_write` refuses it) - the person answers in the dialog.
+       Without an operator (pipeline, `TCAGENT_CONFIRM=off`, `TCAGENT_MANUAL=0`) the step ends at once and the test is
+       `MANUAL`: say so, never count it as passed.
+     - "Abort test run" in the dialog is a software stop of the run, never the emergency stop of the machine - say so when
+       you write tests that move hardware.
+     - The library comes in with `tc_library action=ensure_tcagent` (asks the user). Details and an example:
+       `docs/TCUNIT_TESTS.md`, section 11.
 
 9. **Done means proven:** say that something works, is fixed or passes only with a tool output from after the last change
    (`tc_check`, `tc_build`, `tc_test_run`, a value read with `ads_read`). Without one, say what was not checked. "It should
@@ -370,7 +389,7 @@ treat them like project rules for that library.
   existing project (writes through the IDE when it is open there - then `tc_save`, `tc_check`). Keep the implementation
   indented by two blanks; graphical bodies (`// @implementation SFC ...`) are not touched; it never deletes, renames or moves objects.
   For single changes `tc_plc_write` stays the normal way.
-- Libraries: `tc_library` (references, placeholders, repositories, install; `action=ensure_tcunit` makes TcUnit ready - installs the shipped one only if missing or older and adds the reference), `tc_library_save` (save a PLC project as library).
+- Libraries: `tc_library` (references, placeholders, repositories, install; `action=ensure_tcunit` makes TcUnit ready - installs the shipped one only if missing or older and adds the reference; `action=ensure_tcagent` the same for the PLC library TcAgent of the manual test steps, after asking the user), `tc_library_save` (save a PLC project as library).
 - `tc_static_analysis` (TE1200) shows errors/warnings, optionally as SARIF. `tc_mapping_export`/`tc_mapping_import` for I/O mappings,
   `tc_archive` for a .tszip (the TwinCAT project, not HMI/Scope projects), `tc_twincat_version` and `tc_platform` for the build environment, `tc_variant` for project variants.
 - Network: `tc_route_search` (ADS broadcast), `tc_route_add` (runtime action - confirmation), `tc_tccom` (TcCOM module instances).

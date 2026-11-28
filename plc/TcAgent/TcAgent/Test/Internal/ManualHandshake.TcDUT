@@ -1,0 +1,46 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <DUT Name="ManualHandshake" Id="{d89887b8-5357-4f4f-ac32-88dfd4891085}">
+    <Declaration><![CDATA[/// Handshake between the library and TcAgent for manual test steps (internal, interface version 1).
+/// The library writes the request; TcAgent writes Heartbeat, ShownId and the answer - AnswerId last.
+TYPE ManualHandshake :
+STRUCT
+	// ---- written by the library
+	/// Id of the active request, new for every request
+	RequestId : UDINT;
+	State : ManualStateEnum;
+	Kind : ManualKindEnum;
+	Title : STRING(127);
+	Instruction : STRING(1023);
+	Image : STRING(255);
+	Buttons : STRING(255);
+	TimeoutMs : UDINT;
+	/// Instance path of the asking block (finds the TcUnit suite)
+	InstancePath : STRING(255);
+	/// TcUnit test that asks
+	TestName : STRING(255);
+	FieldCount : USINT;
+	Fields : ARRAY[1..TcAgentConstants.MaxFields] OF UserInputField;
+	// ---- written by TcAgent
+	/// Counted up while a person can answer
+	Heartbeat : UDINT;
+	/// The dialog shows this request: the time limit runs from now
+	ShownId : UDINT;
+	/// The answer belongs to this request (written last)
+	AnswerId : UDINT;
+	Answer : STRING(63);
+	Comment : STRING(255);
+	User : STRING(63);
+	AnsweredAt : STRING(31);
+	Values : ARRAY[1..TcAgentConstants.MaxFields] OF UserInputValue;
+	AbortRun : BOOL;
+	// ---- queue of the library
+	/// Block instance that holds the request slot (0 = free)
+	Owner : UDINT;
+	/// Counted up by the holder every call: a holder not called any more loses the slot
+	OwnerAlive : UDINT;
+	NextInstance : UDINT;
+END_STRUCT
+END_TYPE]]></Declaration>
+  </DUT>
+</TcPlcObject>

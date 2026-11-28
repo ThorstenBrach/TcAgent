@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1">
+  <Itf Name="ITF_TestRefactor" Id="{a37c08e6-c408-4c82-9bd2-e2ed2130b11d}">
+    <Declaration><![CDATA[INTERFACE ITF_TestRefactor
+]]></Declaration>
+    <Method Name="Start" Id="{20c5f27b-7ba5-41e8-9dd5-a91cc7ddd325}">
+      <Declaration><![CDATA[METHOD Start : BOOL
+VAR_INPUT
+END_VAR
+]]></Declaration>
+    </Method>
+  </Itf>
+</TcPlcObject>

@@ -68,11 +68,18 @@ public sealed class TcUnitRun
         public string Instance, Name, Status = "notrun", Message;
         public double? Duration;
         public bool Selected;
-        public JsonObject Json() => new()
+        /// <summary>Manual steps of the test (PLC library TcAgent), in the order they were shown.</summary>
+        public List<OilOperator.Record> Manual = new();
+        public JsonObject Json()
         {
-            ["instance"] = Instance, ["test"] = Name, ["status"] = Status, ["message"] = Message,
-            ["duration"] = Duration is double d ? Math.Round(d, 4) : null
-        };
+            var j = new JsonObject
+            {
+                ["instance"] = Instance, ["test"] = Name, ["status"] = Status, ["message"] = Message,
+                ["duration"] = Duration is double d ? Math.Round(d, 4) : null
+            };
+            if (Manual.Count > 0) j["manual"] = new JsonArray(Manual.Select(m => (JsonNode)m.Json()).ToArray());
+            return j;
+        }
     }
 
     const string LocalNetId = "127.0.0.1.1.1";
@@ -97,6 +104,7 @@ public sealed class TcUnitRun
             ["event"] = "done", ["status"] = status, ["message"] = message,
             ["passed"] = Results.Count(r => r.Status == "passed"), ["failed"] = Results.Count(r => r.Status == "failed"),
             ["skipped"] = Results.Count(r => r.Status == "skipped"), ["notRun"] = Results.Count(r => r.Status == "notrun" && r.Selected),
+            ["manual"] = Results.Count(r => r.Status == "manual"),
             ["exitCode"] = code
         };
         emit(o);
@@ -157,6 +165,7 @@ public sealed class TcUnitRun
         bool? autostartBefore = null;
         bool started = false;
         AdsVars ads = null;
+        OilOperator oil = null;
         try
         {
             // ---- is the code in the runtime the current one?
@@ -203,11 +212,18 @@ public sealed class TcUnitRun
                 try { ads.WriteBool(path, value); }
                 catch (Exception ex) { return Done("error", Cli.Infra, $"Writing {path} := {value} failed: {Msg(ex)} - is the code in the runtime older than the files? Run with download."); }
             policy.Audit("tc_test_run", new JsonObject { ["target"] = target, ["writes"] = sel.Writes.Count, ["tests"] = string.Join(",", o.Tests) }, true, "selection written", sw.ElapsedMilliseconds);
+            // manual test steps (PLC library TcAgent): the person answers in Visual Studio - after the reset (it sets the
+            // handshake back), before the start (the heartbeat must run when the first step asks)
+            oil = new OilOperator(target, project.AmsPort, tc?.AttachedPid ?? 0, Path.GetDirectoryName(sln), Path.GetDirectoryName(project.PlcProj), emit,
+                                  (tool, args) => policy.Audit(tool, args, true, (string)args["outcome"], 0));
+            try { oil.Start(); } catch (Exception ex) { Step("Manual test steps not available: " + Msg(ex)); }
             var runStart = DateTime.Now;
             ads.Control(AdsState.Run);
             started = true;
             Step("PLC started - TcUnit is running ...");
-            var outcome = Monitor(ads, project, sel, cfg.Progress, timeout);
+            var outcome = Monitor(ads, project, sel, cfg.Progress, timeout, oil);
+            oil.Dispose();
+            ApplyManual(oil);
 
             // failure texts with EXP/ACT from the runtime messages (the PLC knows only MSG) - only if a test failed, and in a
             // time budget: reading a large error list through the IDE takes long (thousands of tests: minutes before)
@@ -219,12 +235,13 @@ public sealed class TcUnitRun
                     ["text"] = "TcUnit finished - reading the failure messages from the error list ..."
                 });
                 MergeLog(runStart, TimeSpan.FromSeconds(15));
+                ApplyManual(oil);
             }
             ads.Control(AdsState.Reset);
             started = false;
 
             foreach (var r in Results.Where(r => r.Selected && r.Status is "running")) r.Status = "notrun";
-            int failed = Results.Count(r => r.Status == "failed"), passed = Results.Count(r => r.Status == "passed");
+            int failed = Results.Count(r => r.Status == "failed"), passed = Results.Count(r => r.Status == "passed"), manual = Results.Count(r => r.Status == "manual");
             // every run also leaves its results for tcunit report (TcUnitReport.cs)
             try
             {
@@ -238,17 +255,20 @@ public sealed class TcUnitRun
             }
             catch (Exception ex) { Step("Results for the report not written: " + Msg(ex)); }
             if (o.Junit != null) WriteJunit(o.Junit, project, outcome);
-            var tail = string.Create(CultureInfo.InvariantCulture, $"{passed} passed, {failed} failed, {Results.Count(r => r.Status == "skipped")} skipped, {Results.Count(r => r.Selected && r.Status == "notrun")} not run ({sw.Elapsed.TotalSeconds:0.0} s)");
+            var manualText = manual > 0 ? $", {manual} manual (not answered)" : "";
+            var tail = string.Create(CultureInfo.InvariantCulture, $"{passed} passed, {failed} failed, {Results.Count(r => r.Status == "skipped")} skipped, {Results.Count(r => r.Selected && r.Status == "notrun")} not run{manualText} ({sw.Elapsed.TotalSeconds:0.0} s)");
             return outcome switch
             {
                 "finished" => Done(failed == 0 ? "passed" : "failed", failed == 0 ? Cli.Ok : Cli.Failed, (failed == 0 ? "TESTS OK: " : "TESTS FAILED: ") + tail),
                 "cancelled" => Done("cancelled", Cli.Failed, "Cancelled: " + tail),
+                "aborted" => Done("aborted", Cli.Failed, "Aborted by the operator (Abort test run): " + tail),
                 _ => Done("timeout", Cli.Infra, $"Timeout after {timeout}: " + tail)
             };
         }
         catch (Exception ex) { return Done("error", Cli.Infra, Msg(ex)); }
         finally
         {
+            try { oil?.Dispose(); } catch { }
             if (started) try { ads.Control(AdsState.Reset); } catch { }
             ads?.Dispose();
             if (autostartBefore == false) try { tc.Sta.Run(() => { ((dynamic)tc.Item("TIPC^" + project.Name)).BootProjectAutostart = false; return 0; }); } catch { }
@@ -351,7 +371,7 @@ public sealed class TcUnitRun
     }
 
     /// <summary>Follows the run until TcUnit printed its final results. Returns finished, cancelled or timeout.</summary>
-    string Monitor(AdsVars ads, TcUnitDiscovery.Project project, TcUnitDiscovery.Selection sel, string progressPath, TimeSpan timeout)
+    string Monitor(AdsVars ads, TcUnitDiscovery.Project project, TcUnitDiscovery.Selection sel, string progressPath, TimeSpan timeout, OilOperator oil = null)
     {
         var lives = sel.Selected.Keys.Select(k => new Live { Instance = k }).ToList();
         bool sequence = project.RunMode != "parallel";
@@ -359,10 +379,23 @@ public sealed class TcUnitRun
         var sw = Stopwatch.StartNew();
         string lastRunning = null, lastProgress = null;
         int idle = 0;
+        var tick = DateTime.Now;
+        DateTime? abortAt = null;
         while (true)
         {
             if (cancelled()) return "cancelled";
+            // a manual step waits for a person: the run's timeout does not count meanwhile (the step has its own)
+            var now = DateTime.Now;
+            if (oil?.Busy == true) end += now - tick;
+            tick = now;
             if (DateTime.Now > end) return "timeout";
+            // "Abort test run" in the dialog: the test sees the abort (AssertManual fails it, its own clean-up can run)
+            // for a short moment, then the run stops - the PLC is reset by the caller
+            if (oil?.AbortRequested == true)
+            {
+                abortAt ??= now;
+                if (now - abortAt.Value > TimeSpan.FromSeconds(2)) { foreach (var l in lives) Poll(ads, l); return "aborted"; }
+            }
             Thread.Sleep(300);
             string current = ads.Str("GVL_TcUnit.CurrentTestSuiteBeingCalled^.InstancePath");
             var cur = current == null ? null : lives.FirstOrDefault(l => current.EndsWith("." + l.Instance, StringComparison.OrdinalIgnoreCase) || current.Equals(l.Instance, StringComparison.OrdinalIgnoreCase));
@@ -468,6 +501,31 @@ public sealed class TcUnitRun
 
     static JsonObject Event(TestResult r) { var j = r.Json(); j["event"] = "result"; return j; }
 
+    /// <summary>Manual steps to their tests; a test whose manual step nobody could answer (AssertManual: "MANUAL SKIPPED:")
+    /// is "manual" - not failed, not passed. Emits the changed results again.</summary>
+    void ApplyManual(OilOperator oil)
+    {
+        foreach (var r in Results)
+        {
+            var steps = oil?.For(r.Instance, r.Name) ?? new List<OilOperator.Record>();
+            bool changed = steps.Count != r.Manual.Count;
+            r.Manual = steps;
+            var status = ManualStatus(r.Status, r.Message);
+            if (status != r.Status) { r.Status = status; changed = true; }
+            if (changed && r.Selected) emit(Event(r));
+        }
+    }
+
+    /// <summary>"manual" for a failed test whose failure is a manual step that was not shown (no operator), else the status.</summary>
+    public static string ManualStatus(string status, string message) => status == "failed" && OilProtocol.IsManualSkip(message) ? "manual" : status;
+
+    /// <summary>The manual steps of a test as text (JUnit system-out, the reply of tc_test_run).</summary>
+    public static string ManualText(IEnumerable<OilOperator.Record> steps) => string.Join("\n", steps.Select(m =>
+        $"Manual {(m.Kind == OilKind.UserInput ? "input" : "check")} '{m.Title}': {m.Outcome}" +
+        (m.Answer != null ? $", answer '{m.Answer}'" : "") + (m.Values.Count > 0 ? " (" + string.Join("; ", m.Values.Select(v => v.Label + " = " + v.Value)) + ")" : "") +
+        (string.IsNullOrEmpty(m.Comment) ? "" : $", comment '{m.Comment}'") + (m.User != null ? $", by {m.User} at {m.Time}" : "") +
+        (m.Note != null ? $" - {m.Note}" : "") + (string.IsNullOrWhiteSpace(m.Instruction) ? "" : $"\n  Instruction: {m.Instruction}")));
+
     /// <summary>Values of the progress block (config "progress"), e.g. GVL_Progress.Progress with Total, Current, Done, Test, Remaining, Finished.</summary>
     static JsonObject ProgressBlock(AdsVars ads, string path)
     {
@@ -522,13 +580,22 @@ public sealed class TcUnitRun
                 {
                     Suite = g.Key, Name = x.Name, Duration = x.Duration,
                     Status = !x.Selected ? "SKIPPED (switched off for this run)"
-                           : x.Status switch { "passed" => "PASS", "failed" => "FAIL", "skipped" => "SKIPPED", _ => "SKIPPED (not run)" },
-                    Failure = x.Status == "failed" ? x.Message ?? "failed" : null
+                           : x.Status switch
+                           {
+                               "passed" => "PASS", "failed" => "FAIL", "skipped" => "SKIPPED",
+                               "manual" => "SKIPPED (manual step not answered: " + (x.Message ?? "no operator") + ")", _ => "SKIPPED (not run)"
+                           },
+                    Failure = x.Status == "failed" ? x.Message ?? "failed" : null,
+                    Output = x.Manual.Count > 0 ? ManualText(x.Manual) : null
                 });
             r.Suites.Add(s);
         }
         var suites = JUnit.TestSuites(r, p.Name).ToList();
-        if (outcome != "finished") suites.Add(JUnit.ErrorSuite("TcUnit", "run", outcome == "cancelled" ? "The run was cancelled." : "TcUnit did not finish in time."));
+        if (outcome != "finished") suites.Add(JUnit.ErrorSuite("TcUnit", "run", outcome switch
+        {
+            "cancelled" => "The run was cancelled.", "aborted" => "The run was aborted by the operator (Abort test run in a manual step).",
+            _ => "TcUnit did not finish in time."
+        }));
         JUnit.Write(path, "TcAgent tcunit", suites);
         if (!quiet) Step("JUnit: " + Path.GetFullPath(path));
     }

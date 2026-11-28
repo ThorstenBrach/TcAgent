@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <GVL Name="TcAgentConstants" Id="{3123ec02-ed0b-4514-92bf-f0b9d6e70a16}">
+    <Declaration><![CDATA[/// Constants of the PLC library TcAgent
+{attribute 'qualified_only'}
+VAR_GLOBAL CONSTANT
+	/// Version of the library (SemVer); the same as in the project information
+	Version : STRING(15) := '0.1.0';
+	/// Version of the interface between this library and TcAgent; TcAgent checks it before it answers a manual step
+	InterfaceVersion : UINT := 1;
+	/// Most input fields of one UserInput dialog
+	MaxFields : USINT := 8;
+	/// Start of the assertion message of a manual step nobody could answer; TcAgent reports such a test as "manual"
+	SkippedMarker : STRING(31) := 'MANUAL SKIPPED: ';
+END_VAR]]></Declaration>
+  </GVL>
+</TcPlcObject>

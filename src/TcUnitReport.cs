@@ -126,6 +126,7 @@ public static class TcUnitReport
         public double? Duration;
         public bool Selected = true;
         public TcUnitDiscovery.Test Test;
+        public JsonArray Manual;
     }
 
     static string E(string s) => WebUtility.HtmlEncode(s ?? "");
@@ -138,7 +139,8 @@ public static class TcUnitReport
             return arr.OfType<JsonObject>().Select(r => new Item
             {
                 Instance = (string)r["instance"], Name = (string)r["test"], Status = (string)r["status"], Message = (string)r["message"],
-                Duration = r["duration"] is JsonValue d && d.TryGetValue<double>(out var x) ? x : null, Selected = (bool?)r["selected"] ?? true
+                Duration = r["duration"] is JsonValue d && d.TryGetValue<double>(out var x) ? x : null, Selected = (bool?)r["selected"] ?? true,
+                Manual = r["manual"] as JsonArray
             }).ToList();
         var list = new List<Item>();
         foreach (var s in XDocument.Load(junit).Descendants("testsuite"))
@@ -192,7 +194,7 @@ public static class TcUnitReport
 
         var ran = items.Where(i => i.Selected).ToList();
         int passed = ran.Count(i => i.Status == "passed"), failed = ran.Count(i => i.Status == "failed"),
-            skipped = ran.Count(i => i.Status == "skipped"), notRun = ran.Count(i => i.Status is "notrun" or "running"), off = items.Count(i => !i.Selected);
+            skipped = ran.Count(i => i.Status is "skipped" or "manual"), notRun = ran.Count(i => i.Status is "notrun" or "running"), off = items.Count(i => !i.Selected);
         var slnDir = Path.GetDirectoryName(Path.GetFullPath(sln))!;
         var title = proj?.Name ?? (string)run?["project"] ?? Path.GetFileNameWithoutExtension(sln);
         var when = DateTime.TryParse((string)run?["started"], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var st) ? st : File.GetLastWriteTime(junit);
@@ -227,7 +229,7 @@ public static class TcUnitReport
           .Append("details.test{border-top:1px solid var(--line)}details.test:first-of-type{border-top:0}")
           .Append("details.test>summary{cursor:pointer;display:grid;grid-template-columns:110px minmax(180px,1.2fr) 2fr 90px;gap:10px;padding:7px 14px;align-items:center;list-style:none}")
           .Append("details.test>summary::-webkit-details-marker{display:none}details.test>summary:hover{background:var(--bg)}")
-          .Append(".st{font-weight:600;font-size:13px;white-space:nowrap}.st.passed{color:var(--ok)}.st.failed{color:var(--bad)}.st.skipped{color:var(--skip)}.st.notrun,.st.off{color:var(--none)}")
+          .Append(".st{font-weight:600;font-size:13px;white-space:nowrap}.st.passed{color:var(--ok)}.st.failed{color:var(--bad)}.st.skipped,.st.manual{color:var(--skip)}.st.notrun,.st.off{color:var(--none)}")
           .Append(".tn{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;overflow-wrap:anywhere}.td{color:var(--muted)}.num{text-align:right;color:var(--muted);font-size:12.5px}")
           .Append(".body{padding:4px 18px 14px 134px}.body h4{margin:10px 0 4px;font-size:13px}.kv{display:grid;grid-template-columns:120px 1fr;gap:2px 10px;font-size:13px}.kv span:nth-child(odd){color:var(--muted)}")
           .Append("pre{white-space:pre-wrap;margin:2px 0;font:12px ui-monospace,Consolas,monospace;color:var(--bad);background:var(--badbg);padding:8px 10px;border-radius:6px}")
@@ -254,6 +256,7 @@ public static class TcUnitReport
         var rate = passed + failed == 0 ? "&ndash;" : (100.0 * passed / (passed + failed)).ToString("0.0", CultureInfo.InvariantCulture) + " %";
         sb.Append("<div class='cards'>").Append(Card("", "Tests run", (passed + failed).ToString())).Append(Card("ok", "Passed", passed.ToString()))
           .Append(Card("bad", "Failed", failed.ToString())).Append(Card("skip", "Skipped / not run", (skipped + notRun).ToString()))
+          .Append(ran.Any(i => i.Status == "manual") ? Card("skip", "Manual, not answered", ran.Count(i => i.Status == "manual").ToString()) : "")
           .Append(Card("", "Pass rate", rate));
         if (off > 0) sb.Append(Card("", "Switched off", off.ToString()));
         sb.Append("</div>");
@@ -266,8 +269,8 @@ public static class TcUnitReport
           .Append("<button id='open'>expand all</button><button id='close'>collapse all</button></div>");
 
         // the status goes into class names: only the known values (last.json may come from anywhere)
-        string Look(Item i) => !i.Selected ? "off" : i.Status is "passed" or "failed" or "skipped" ? i.Status : "notrun";
-        string Label(string s) => s switch { "passed" => "&#10004; passed", "failed" => "&#10006; failed", "skipped" => "&#8856; skipped", "off" => "&ndash; switched off", _ => "&#9675; not run" };
+        string Look(Item i) => !i.Selected ? "off" : i.Status is "passed" or "failed" or "skipped" or "manual" ? i.Status : "notrun";
+        string Label(string s) => s switch { "passed" => "&#10004; passed", "failed" => "&#10006; failed", "skipped" => "&#8856; skipped", "manual" => "&#9995; manual", "off" => "&ndash; switched off", _ => "&#9675; not run" };
         TcUnitDiscovery.Instance Inst(Item i) => i.Instance != null && instances.TryGetValue(i.Instance, out var x) ? x : null;
         var summarySuites = new List<(string Name, int Run, int Ok, int Bad, int Skip, double Time)>();
         var summaryGroups = new List<(string Name, int Run, int Ok, int Bad, int Skip, double Time)>();
@@ -276,7 +279,7 @@ public static class TcUnitReport
         void Group(StringBuilder o, string name, string sub, string desc, string details, List<Item> list, List<(string, int, int, int, int, double)> summary)
         {
             var gr = list.Where(i => i.Selected).ToList();
-            int gp = gr.Count(i => i.Status == "passed"), gf = gr.Count(i => i.Status == "failed"), gs = gr.Count(i => i.Status is "skipped" or "notrun" or "running");
+            int gp = gr.Count(i => i.Status == "passed"), gf = gr.Count(i => i.Status == "failed"), gs = gr.Count(i => i.Status is "skipped" or "manual" or "notrun" or "running");
             var gt = gr.Sum(i => i.Duration ?? 0);
             if (gr.Count > 0) summary.Add((name, gp + gf, gp, gf, gs, gt));
             o.Append("<details class='suite'").Append(gf > 0 ? " open" : "").Append("><summary><span class='name'>").Append(E(name)).Append("</span>")
@@ -301,7 +304,8 @@ public static class TcUnitReport
                 if (t?.Details != null) o.Append(TcUnitDoc.Html(t.Details));
                 else if (t == null && inst?.Suite.Details != null) o.Append("<div class='muted'>Test case of the suite:</div>").Append(TcUnitDoc.Html(inst.Suite.Details));
                 if (!string.IsNullOrEmpty(i.Message))
-                    o.Append("<h4>Failure</h4><pre>").Append(E(string.Join("\n", i.Message.Split('\n').Distinct()).Replace(", ACT:", "\nACT:").Replace(", MSG:", "\nMSG:"))).Append("</pre>");
+                    o.Append(look == "manual" ? "<h4>Manual step not answered</h4><pre>" : "<h4>Failure</h4><pre>").Append(E(string.Join("\n", i.Message.Split('\n').Distinct()).Replace(", ACT:", "\nACT:").Replace(", MSG:", "\nMSG:"))).Append("</pre>");
+                if (i.Manual is { Count: > 0 }) o.Append(ManualHtml(i.Manual));
                 o.Append("<h4>Details</h4><div class='kv'><span>Suite</span><span>").Append(E(i.Instance)).Append(inst != null ? " : " + E(inst.Suite.Type) : "").Append("</span>");
                 if (sdesc != null) o.Append("<span>Suite purpose</span><span>").Append(E(sdesc)).Append("</span>");
                 if (t != null)
@@ -371,6 +375,42 @@ public static class TcUnitReport
           .Append(E(Program.ServerVersion)).Append(" &ndash; results: ").Append(E(junit)).Append("</p></main><script>")
           .Append(Script).Append("</script></body></html>");
         return sb.ToString();
+    }
+
+    /// <summary>The manual steps of a test: question, instruction, image, answer, values, comment, person, time.</summary>
+    static string ManualHtml(JsonArray steps)
+    {
+        var o = new StringBuilder("<h4>Manual steps</h4>");
+        foreach (var s in steps.OfType<JsonObject>())
+        {
+            string S(string k) => s[k]?.ToString();
+            o.Append("<table class='steps'><tr><th>").Append(S("kind") == "input" ? "Input" : "Check").Append("</th><td><b>").Append(E(S("title"))).Append("</b></td></tr>");
+            if (!string.IsNullOrWhiteSpace(S("instruction"))) o.Append("<tr><th>Instruction</th><td style='white-space:pre-wrap'>").Append(E(S("instruction"))).Append("</td></tr>");
+            if (S("buttons") is { Length: > 0 } b) o.Append("<tr><th>Choices</th><td>").Append(E(b.Replace("|", " / "))).Append("</td></tr>");
+            if (s["values"] is JsonArray vals)
+                foreach (var v in vals.OfType<JsonObject>()) o.Append("<tr><th>").Append(E(v["label"]?.ToString())).Append("</th><td>").Append(E(v["value"]?.ToString())).Append("</td></tr>");
+            var outcome = S("outcome");
+            o.Append("<tr><th>Result</th><td class='").Append(outcome == "answered" ? "" : "st failed").Append("'>").Append(E(outcome))
+             .Append(S("answer") is { Length: > 0 } a ? " &ndash; <b>" + E(a) + "</b>" : "").Append(S("note") is { Length: > 0 } n ? " &ndash; " + E(n) : "").Append("</td></tr>");
+            if (S("comment") is { Length: > 0 } cm) o.Append("<tr><th>Comment</th><td>").Append(E(cm)).Append("</td></tr>");
+            if (S("user") is { Length: > 0 } u) o.Append("<tr><th>Person</th><td>").Append(E(u)).Append(" &middot; ").Append(E(S("time"))).Append("</td></tr>");
+            if (ImageData(S("imageFile")) is string img) o.Append("<tr><th>Image</th><td><img alt='' style='max-width:420px;max-height:300px' src='").Append(img).Append("'></td></tr>");
+            else if (S("image") is { Length: > 0 } im) o.Append("<tr><th>Image</th><td class='muted'>").Append(E(im)).Append(" (not found)</td></tr>");
+            o.Append("</table>");
+        }
+        return o.ToString();
+    }
+
+    /// <summary>An image of a manual step as data URI (the report stays one file; CSP allows img-src data:). Up to 3 MB.</summary>
+    static string ImageData(string file)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(file) || !File.Exists(file) || new FileInfo(file).Length > 3_000_000) return null;
+            var mime = Path.GetExtension(file).ToLowerInvariant() switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".bmp" => "image/bmp", _ => null };
+            return mime == null ? null : "data:" + mime + ";base64," + Convert.ToBase64String(File.ReadAllBytes(file));
+        }
+        catch { return null; }
     }
 
     // the only script of the report (fixed text, its hash is in the Content-Security-Policy)

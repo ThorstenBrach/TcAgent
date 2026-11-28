@@ -1,0 +1,17 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
+  <GVL Name="TcAgentManualQueue" Id="{5b75913e-aab3-4632-ad75-b03512069694}">
+    <Declaration><![CDATA[/// The manual test steps between the library and TcAgent (internal): the version TcAgent reads over ADS and the handshake
+/// of the one active request (ManualCheck, UserInput) - written by the library and by TcAgent only, never by
+/// application code.
+{attribute 'qualified_only'}
+VAR_GLOBAL
+  /// The library version, readable over ADS (constants are not)
+  LibraryVersion : STRING( 15 ) := '0.1.0';
+  /// The interface version, readable over ADS
+  InterfaceVersion : UINT := 1;
+  /// The handshake of the active request
+  Handshake : ManualHandshake;
+END_VAR]]></Declaration>
+  </GVL>
+</TcPlcObject>
