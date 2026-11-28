@@ -712,13 +712,18 @@ solution is open in the connected IDE the import writes through the IDE (then `t
 Without an agent: `TcAgent.exe st export|check|import --solution X.sln` – works on the project files, no IDE; `st import`
 is refused while the solution is open in an IDE.
 
-**From the project tree:** right-click a PLC project, a folder or objects (POU, GVL, DUT, interface, also a method) in the
-Solution Explorer – next to TwinCAT's PLCopenXML entries – and choose **Export ST …** or **Import ST …**. TcAgent saves
-the solution and asks for the text folder (default `<solution folder>\st`). Export writes only the selected part.
-Import shows first what would change in the selected part and, after **Yes**, writes it through the open IDE: only
-the changed parts are replaced, new methods/properties/actions and new files below a selected folder are created,
-nothing is deleted, other objects are not touched. The project is not saved afterwards – look at the changes, then
-save and build. Handy when a script changed only some `.st` files.
+**From the project tree:** right-click in the Solution Explorer – next to TwinCAT's PLCopenXML entries – and choose
+**Export ST …** or **Import ST …** (TcAgent saves the solution first):
+
+- on **one object** (POU, GVL, DUT, interface, or a method of it): a Save or Open dialog for one `.st` file;
+- on a **folder or the PLC project**: a dialog with the objects below it as a tree with check boxes and their state
+  (changed, new, unchanged) and the text folder (default `<solution folder>\st`, **Browse …**) – like TwinCAT's
+  PLCopenXML dialog. Import checks only the changed and new files.
+
+Before an import TcAgent shows what changes per object; **Import** writes it through the open IDE: only the changed
+parts are replaced, new methods/properties/actions and new objects are created, nothing is deleted, other objects are
+not touched. The project is not saved afterwards – look at the changes, then save and build. Handy when a script
+changed only some `.st` files. The agent never sees these dialogs – it uses `tc_plaintext` with `only`.
 
 ### Details worth knowing
 

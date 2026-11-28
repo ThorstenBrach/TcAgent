@@ -946,6 +946,7 @@ public static partial class Cli
   TcAgent.exe st check  --solution <sln> [--plc <names>] [--only <part>] [--out <folder>]
   TcAgent.exe st import --solution <sln> [--plc <names>] [--only <part>] [--from <folder>] [--from-plc <name>] [--dry-run] [--force]
   TcAgent.exe st import --attach <pid> [--solution <sln>] [--plc <names>] [--only <part>] [--from <folder>] [--dry-run]
+      (export, check and import --dry-run also with --json: the state of every object / the planned changes as one JSON line)
       PLC code as plain-text ST files (one .st per POU/GVL/DUT/interface with its methods/properties/actions) and back -
       works on the project files, no IDE. Default folder: <solution folder>\st\<PLC project>\<folder>\<name>.st, plus
       <PLC project>\references.json with the library references of the .plcproj (export/check only, import ignores it).

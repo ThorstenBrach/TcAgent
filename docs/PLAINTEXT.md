@@ -255,10 +255,25 @@ TcAgent.exe st import --solution MyMachine.sln --plc MyPlc --only POUs\Motors --
   a selected folder are created; objects of the part without `.st` file are kept as always.
 * An entry that matches nothing is a warning; an export where nothing matches is an error.
 
-**Context menu:** **Export ST …** / **Import ST …** on a PLC project, folder or objects in the Solution Explorer (also
-several of one PLC project) save the solution, ask for the text folder and run `st export --only …` or – for the import
-– first `st import --dry-run --only …` and, after confirmation, `st import --attach <pid of this IDE> --only …`: the same
-import as `tc_plaintext` through the open IDE (see below), not saved afterwards.
+`--json` (export, check, `import --dry-run`) prints one JSON line instead of the text: `items` (every object of the part
+with `path`, `kind` POU/GVL/DUT/ITF and `status` – check: `same`, `differs`, `missing` = no .st file, `new` = .st file
+without object; export: `written`, `unchanged`), `changes` (import: one entry per changed or new object), `warnings`,
+`errors`.
+
+**Context menu (only for the user – the agent and pipelines use `tc_plaintext` / `st` with `only`/`--only` and never see a
+dialog):** **Export ST …** / **Import ST …** on nodes of a PLC project in the Solution Explorer save the solution first.
+
+* **One object** (POU, GVL, DUT, interface; a method, property or action means its object): Export opens a Save dialog
+  for one `.st` file (default `<solution folder>\st\<PLC project>\<folder>\<name>.st`), Import an Open dialog for one
+  `.st` file – its name does not matter, it goes into the selected object.
+* **A folder, the PLC project or several nodes:** a dialog like TwinCAT's PLCopenXML dialog – the objects below the node
+  as a tree with check boxes and their state (✎ changed, + new / no .st file yet, ✓ unchanged; from `st check --json`),
+  the text folder with **Browse …**, **Select all / Select none / Changed only**. Export checks everything, Import only
+  the changed and new files.
+* **Import** then shows the changes per object (from `st import --dry-run --json`) with **Import** / **Cancel** (Enter
+  and Esc cancel) and writes them with `st import --attach <pid of this IDE> --only …`: the same import as `tc_plaintext`
+  through the open IDE (see below), not saved afterwards.
+* Success is a line in the status bar of the IDE; errors are a dialog with the log behind **Details**.
 
 ## In the pipeline
 
