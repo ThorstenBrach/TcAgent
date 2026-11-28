@@ -69,6 +69,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **Agent guidance for ST changes** - one to a few objects with `tc_plc_read` / `tc_plc_write`; more objects or text-wide
   edits with `tc_plaintext` and `only` = just the part that changes (export right before editing, the same `only` for
   export, dry run and import); never an export and import of the whole project for a local change.
+- **Contributing: ticket references.** Every commit names the issue(s) it resolves (`Refs #123`, `Fixes #123`,
+  `owner/repo#123`); a commit-msg hook (`git config core.hooksPath .githooks`) and a CI check enforce it, and
+  `tools/release-tickets.ps1` lists the resolved issues in the release text and comments each done issue with commit
+  and version. See CONTRIBUTING.md, "Ticket references".
 
 ### Fixed
 - **Format on save: Save All formats every changed editor window.** Before, only the window with the focus was formatted;

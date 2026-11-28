@@ -1,0 +1,37 @@
+# Checks that every commit names the ticket(s) it resolves - the same rule as the commit-msg hook
+# (.githooks/commit-msg), both use tools/check-ticket-refs.sh. See CONTRIBUTING.md, "Ticket references".
+name: Ticket references
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ticket-refs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check the commit messages
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            sh tools/check-ticket-refs.sh --range "$PR_BASE..$PR_HEAD"
+          elif [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+               || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            # New branch or the old head is gone (force push): check only the pushed head commit.
+            sh tools/check-ticket-refs.sh --commit "$AFTER"
+          else
+            sh tools/check-ticket-refs.sh --range "$BEFORE..$AFTER"
+          fi
