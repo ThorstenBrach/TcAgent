@@ -175,15 +175,14 @@ namespace TcAgentBridge
                 state["consent"] = consent;
                 SaveState(state);
             }
-            // an older extension (e.g. the XAE Shell's next to an updated VS 2022) never moves the clients back to its version
-            if (NewerRegistration() is string newer)
-            {
-                log("Installer: " + newer);
-                AppendSetupLog(newer);
-                return;
-            }
-            if (newVersion || !File.Exists(Exe)) Task.Run(() => Run(consent, log, notify));
-            else if (!StampCurrent())   // same version, rebuilt (developer builds): only copy the new files
+            // an older extension (e.g. the XAE Shell's next to an updated VS 2022) never moves the clients back to its version -
+            // but its own app folder is still brought up to date: the extension's windows and menus (TcUnit window, Export /
+            // Import ST, Knowledge) run app\<own version>\TcAgent.exe, and a rebuild with the same version number left them on
+            // the old program (a newer CLI/MCP registration from the source folder kept every later copy from happening)
+            bool newerRegistered = NewerRegistration() is string newer && Logged(newer);
+            bool Logged(string text) { log("Installer: " + text); AppendSetupLog(text); return true; }
+            if (newVersion && !newerRegistered || !File.Exists(Exe)) Task.Run(() => Run(consent && !newerRegistered, log, notify));
+            else if (!StampCurrent())   // same version, rebuilt (developer builds), or a newer registration: only copy the new files
                 Task.Run(() =>
                 {
                     try { CopyApp(log); }
@@ -203,8 +202,9 @@ namespace TcAgentBridge
             try
             {
                 if (!IsVsixInstall) { notify("Developer installation: run setup-clients.ps1 from the source folder."); return; }
-                if (NewerRegistration() is string newer) { AppendSetupLog(newer); notify("TcAgent: " + newer); return; }
+                // the own app folder first: the extension's windows and menus run it, whatever the clients are registered to
                 CopyApp(log);
+                if (NewerRegistration() is string newer) { AppendSetupLog(newer); notify("TcAgent: " + newer); return; }
                 var interop = EnsureInterop(log);
                 if (interop == null) notify("TcAgent: TwinCAT type library not found - is TwinCAT 3 XAE installed? Details: " + SetupLog);
                 if (setupClients)

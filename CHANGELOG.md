@@ -75,6 +75,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   and version. See CONTRIBUTING.md, "Ticket references".
 
 ### Fixed
+- **Export ST / Import ST and the TcUnit window no longer run an outdated TcAgent.exe.** They use the copy in
+  `%LOCALAPPDATA%\TcAgent\app\<version>`. When the AI clients were registered to a newer TcAgent than the extension (e.g.
+  a build from the source folder), the extension skipped updating that copy too, so a newer extension with the same
+  version number kept the old program: Export ST of a single object failed with "--only ... only for ci". The extension
+  now always updates its own copy and only leaves the clients' registration alone.
 - **Format on save: Save All formats every changed editor window.** Before, only the window with the focus was formatted;
   the other open PLC editors with unsaved changes were saved unformatted and lost their "changed" mark, so they could only
   be formatted on save again after the next edit. Now each of them is formatted first (shown for a moment, the active
