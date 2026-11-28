@@ -128,6 +128,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   at the top level of the measurement project and used the project as it was before the editing actions unloaded and
   reloaded it. They now search sub folders too, match by the full file path, look the project up again (reloading it when
   an earlier change left it unloaded) and say clearly when the file is on disk but not part of the project.
+- **HMI tools without `project` find an unloaded HMI project of the solution.** After a change with `reload=false` the
+  HMI project stays unloaded, and the next `tc_hmi_control`, `tc_hmi_page` or `tc_hmi_symbol` call without `project` said
+  "No TwinCAT HMI project (.hmiproj) found". The automatic search now counts unloaded projects (and projects in solution
+  folders) like `tc_hmi action=build` does.
 
 ## [0.56.0] – 2026-11-23
 

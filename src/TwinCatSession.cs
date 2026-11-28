@@ -456,6 +456,27 @@ public sealed class TwinCatSession
         return list;
     }
 
+    /// <summary>The project files of the open solution, also in solution folders and also of unloaded projects (by their
+    /// UniqueName, the path relative to the solution).</summary>
+    public static List<string> ProjectFiles(DTE2 dte)
+    {
+        var files = new List<string>();
+        string slnDir = "";
+        try { slnDir = Path.GetDirectoryName(dte.Solution.FullName) ?? ""; } catch { }
+        foreach (var p in AllProjects(dte.Solution.Projects))
+        {
+            string full = null, kind = null, unique = null;
+            try { full = p.FullName; } catch { }
+            if (!string.IsNullOrEmpty(full)) { files.Add(full); continue; }
+            try { kind = p.Kind; } catch { }
+            if (!string.Equals(kind, KindUnloaded, StringComparison.OrdinalIgnoreCase)) continue;
+            try { unique = p.UniqueName; } catch { }
+            if (string.IsNullOrEmpty(unique)) continue;
+            try { files.Add(Path.GetFullPath(Path.IsPathRooted(unique) ? unique : Path.Combine(slnDir, unique))); } catch { }
+        }
+        return files;
+    }
+
     /// <summary>The project of the open solution with this project file, also in solution folders. An unloaded project has no
     /// FullName - it is found by its UniqueName (the path relative to the solution) and reported with unloaded=true.</summary>
     public static Project FindProject(DTE2 dte, string projectFile, out bool unloaded)
