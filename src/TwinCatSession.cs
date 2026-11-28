@@ -385,6 +385,11 @@ public sealed class TwinCatSession
             catch (Exception ex) when (IsIdeLost(ex)) { throw Lost(ex, $"closing the documents of {file} (nothing was changed)"); }
             catch { }
         }
+        // an unsaved project (e.g. just created, or a designer holding changes outside its document) makes Unload Project
+        // ask "Save changes to the following items?" - a modal dialog the agent cannot answer. Save the project first.
+        try { if (!proj.Saved) proj.Save(); }
+        catch (Exception ex) when (IsIdeLost(ex)) { throw Lost(ex, $"saving {file} before unloading it (nothing was changed)"); }
+        catch (Exception ex) { Log.Info($"saving {file} before unloading: {ex.Message}"); }
         var slnName = Path.GetFileNameWithoutExtension(dte.Solution.FullName);
         var projName = proj.Name;
         // Project.UnloadProject/ReloadProject act on the selection in the Solution Explorer - it has to be the active window,
