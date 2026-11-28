@@ -53,6 +53,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
 
 ### Fixed
+- **Format on save: Save All formats every changed editor window.** Before, only the window with the focus was formatted;
+  the other open PLC editors with unsaved changes were saved unformatted and lost their "changed" mark, so they could only
+  be formatted on save again after the next edit. Now each of them is formatted first (shown for a moment, the active
+  window is in front again at the end); the status bar names the formatted windows.
 - **`tc_library action=ensure_tcunit` works.** It was documented but answered "unknown action"; now it installs the
   shipped TcUnit if needed and adds the reference, like `tcunit ensure` on the command line.
 - **Desktop apps from the Store no longer keep a separate TcAgent state.** Such an app (for example Claude Desktop)
