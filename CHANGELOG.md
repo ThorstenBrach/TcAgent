@@ -46,6 +46,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   then left out). `TcAgent.exe st import --attach <pid>` imports through that running IDE, like `tc_plaintext`.
 
 ### Changed
+- **`build.ps1` works while AI clients run, and `build-vsix.ps1` updates the developer build too.** Clients registered
+  from the source folder start `bin\publish\TcAgent.exe`; a running client held its files, so the publish failed and a new
+  VSIX left those clients on the old program (new tool actions were "unknown"). `build.ps1` now builds into a separate
+  folder and copies over: a file in use is set aside (`*.old-<time>`, removed by the next build), and every client started
+  afterwards runs the new version. `build-vsix.ps1` runs it at the end when `bin\publish` exists.
 - **Knowledge files are always written in English, whatever the answer language.** With the TcAgent Chat set to
   another language (e.g. German), the agent also wrote lessons and other knowledge in that language, because the
   language rule covered every text a person reads. Now the chat prompt and the MCP server instructions (so every
