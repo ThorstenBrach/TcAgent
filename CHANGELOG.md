@@ -98,6 +98,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
   by e.g. `mcp-copilot.json`. TcAgent reads this switch only from your own settings and the Windows environment (never
   from an MCP configuration), so the setup no longer copies it and the window ignores such copies.
+- **TcAgent Chat: the first "/" in the input no longer ends Visual Studio.** The prompt list used a row template that
+  belonged to whichever thread first touched the chat window, often a background thread, so showing the list crashed the
+  IDE ("The calling thread cannot access this object"). Each window now makes its templates on its own UI thread; the
+  Knowledge and TcUnit windows had the same pattern and are fixed too.
 
 ## [0.56.0] – 2026-11-23
 

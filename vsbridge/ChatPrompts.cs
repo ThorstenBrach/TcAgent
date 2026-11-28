@@ -289,8 +289,12 @@ namespace TcAgentBridge
             return new ListBoxItem { Content = t, IsEnabled = false, Focusable = false };
         }
 
-        // a row without the theme's pale selection: the selected row is filled, so it stands out while the focus stays in the input
-        static readonly ControlTemplate PromptRowTemplate = MakePromptRowTemplate();
+        // a row without the theme's pale selection: the selected row is filled, so it stands out while the focus stays in the input.
+        // Per window and made on its UI thread: a template belongs to the thread that made it (it cannot be frozen). As a static
+        // field it was made by whichever thread first touched ChatControl - e.g. the watchdog reading ChatControl.Activity - and
+        // the first "/" then ended Visual Studio with "The calling thread cannot access this object" (FrameworkTemplate.Seal).
+        ControlTemplate promptRowTemplate;
+        ControlTemplate PromptRowTemplate => promptRowTemplate ?? (promptRowTemplate = MakePromptRowTemplate());
 
         static ControlTemplate MakePromptRowTemplate()
         {
@@ -301,7 +305,7 @@ namespace TcAgentBridge
             return new ControlTemplate(typeof(ListBoxItem)) { VisualTree = border };
         }
 
-        static ListBoxItem PromptRow(PromptItem p)
+        ListBoxItem PromptRow(PromptItem p)
         {
             var name = new TextBlock { Text = "/" + p.Name, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 12, 0) };
             var desc = new TextBlock { Text = p.Description ?? "", TextTrimming = TextTrimming.CharacterEllipsis };
