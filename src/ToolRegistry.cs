@@ -411,7 +411,11 @@ public sealed partial class ToolRegistry
             a =>
             {
                 var d = IdeDialogs.Find(tc.AttachedPid);
-                if (d.Count == 0) return tc.AttachedPid > 0 ? "No dialog open." : "Not connected to an IDE.";
+                if (d.Count == 0)
+                    return tc.AttachedPid > 0
+                        ? "No dialog open. Note: after a file of the solution was changed on disk outside the IDE, Visual Studio asks " +
+                          "(reload, save data ...) only when its window is activated again - such a question cannot be seen before."
+                        : "Not connected to an IDE.";
                 if ((Str(a, "action") ?? "list") != "close") return "Open dialogs:\n  " + string.Join("\n  ", d);
                 foreach (var x in d) IdeDialogs.Close(x);
                 return "Closed (Cancel/X):\n  " + string.Join("\n  ", d);
@@ -2048,6 +2052,8 @@ public sealed partial class ToolRegistry
                 {
                     // tc_delete: backup first, then always a question (ADR 0023, GAP-007)
                     if (name == "tc_delete") { ConfirmDelete(args); return; }
+                    // removing a measurement project or a scope configuration: always a question, like tc_delete (Scope.cs)
+                    if (IsScopeRemoval(name, args)) { ConfirmScopeRemove(args); return; }
                     if (!Confirm.Needed(name, args)) return;
                     string target = null;
                     try { target = TargetOf(name, args); } catch { }
@@ -2112,7 +2118,9 @@ public sealed partial class ToolRegistry
     /// (the call itself keeps running and completes as soon as the dialog is closed).</summary>
     string RunWatchingDialogs(string name, Func<string> handler, JsonObject args = null)
     {
-        if (name == "tc_dialogs") return handler();
+        // tc_dialogs looks at the dialogs themselves; tc_ask_user does not use the IDE automation (chat card, client dialog)
+        // and waits for a person on purpose - often to ask about the very dialog that is open
+        if (name is "tc_dialogs" or "tc_ask_user") return handler();
         var started = System.Diagnostics.Stopwatch.StartNew();
         var task = System.Threading.Tasks.Task.Run(handler);
         int seen = 0;

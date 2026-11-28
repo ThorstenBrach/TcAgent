@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Remove scope configurations and measurement projects: `tc_scope action=remove_config` and `remove_project`.**
+  `remove_config path=<project>/<file.tcscopex>` takes a configuration out of its measurement project and off the disk;
+  `remove_project name=<project>` takes a measurement project out of the solution, `deleteFiles=true` also deletes its
+  folder (never the solution folder or a folder with other projects). Both always ask, like `tc_delete`, and keep a backup
+  first in `%LOCALAPPDATA%\TcAgent\backup\scope` (the file, or a ZIP of the folder; recorded data as `.svdx`).
+- **Create a TwinCAT HMI project: `tc_hmi action=new name=<name>`.** Adds a project from the installed TE2000 starter
+  template (the one for Visual Studio 2022/2019/2017 or the XAE Shell) to the solution, saves it, and says when the
+  solution then has several HMI projects. `dryRun=true` only names template and folder.
 - **Manual test steps in TcUnit tests (Operator in the Loop, OIL - not Hardware in the Loop).** When a person has to judge what a test did (gripper closed,
   part placed) or enter a value (a teach position), the test uses the new PLC library **TcAgent**:
   `TcAgent.ManualCheckFB` (title, instruction, optional image, buttons such as `OK|Not OK|Repeat`, evaluated with
@@ -75,6 +83,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   and version. See CONTRIBUTING.md, "Ticket references".
 
 ### Fixed
+- **Changing an unsaved project no longer stops at "Save changes?".** Tools that unload a project for a change
+  (`tc_hmi_control`, `tc_hmi_page`, `tc_hmi_symbol`, `tc_scope` ...) saved its open documents but not the project itself;
+  a project created just before made Visual Studio ask before unloading it. The project is now saved first.
+- **`tc_scope record_start`/`record_stop`/`export` notice a measurement project changed on disk but not reloaded.**
+  When a `.tcscopex` was moved on disk and the `.tcmproj` edited outside Visual Studio, they kept working on the old
+  configuration. They now say that Visual Studio still has the old path and asks about the reload only when its window
+  is activated. `tc_dialogs` says the same when it finds no dialog.
+- **`tc_ask_user` works while the IDE shows a modal dialog.** It was refused with "The IDE is showing a dialog", so the
+  agent could not ask about that very dialog. A modal dialog blocks the chat card too, so the question then goes only to
+  the client's own question dialog; without one the agent is told to explain the dialog in its reply.
+- **`tc_test_run`: a PLC project name from `.tcagent\tcunit.json` that does not exist is named as coming from there.**
 - **Export ST / Import ST and the TcUnit window no longer run an outdated TcAgent.exe.** They use the copy in
   `%LOCALAPPDATA%\TcAgent\app\<version>`. When the AI clients were registered to a newer TcAgent than the extension (e.g.
   a build from the source folder), the extension skipped updating that copy too, so a newer extension with the same

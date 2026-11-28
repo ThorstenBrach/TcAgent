@@ -1127,13 +1127,14 @@ Adds a TwinCAT Scope configuration (Measurement project, TE130x Scope View) to t
 
 ### `tc_scope`
 
-TwinCAT Scope: list (configurations, charts, axes, channels with their PLC variables), add_config (.tcscopex from the YT template into an empty measurement project), add_chart, add_axis, add_channel (channel for a PLC variable: type and size read via ADS, sampled with the task cycle), remove_channel, record_start, record_stop, export (file by extension: .csv, .svdx/.svd, .bin, .tdms, .dat - TDMS/DAT need a Scope license). Configuration changes are written to the .tcscopex file and the measurement project is reloaded in Visual Studio. Paths: '<project>/<file.tcscopex>/<chart>/<axis>' by name, missing parts = the first one.
+TwinCAT Scope: list (configurations, charts, axes, channels with their PLC variables), add_config (.tcscopex from the YT template into an empty measurement project), add_chart, add_axis, add_channel (channel for a PLC variable: type and size read via ADS, sampled with the task cycle), remove_channel, record_start, record_stop, export (file by extension: .csv, .svdx/.svd, .bin, .tdms, .dat - TDMS/DAT need a Scope license), remove_config (a .tcscopex out of its project and off the disk), remove_project (a measurement project out of the solution, deleteFiles=true also deletes its folder) - both always ask the user and keep a backup first. Configuration changes are written to the .tcscopex file and the measurement project is reloaded in Visual Studio. Paths: '<project>/<file.tcscopex>/<chart>/<axis>' by name, missing parts = the first one (not for remove_config).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `action` | string | yes | list, add_config, add_chart, add_axis, add_channel, remove_channel, record_start, record_stop, export |
-| `path` | string |  | e.g. 'TcAgentScope/YT Scope Project.tcscopex/Chart 1/Axis 1' (empty = the first scope/chart/axis) |
-| `name` | string |  | add_config: file name (default YT Scope Project); add_chart/add_axis: name; add_channel: channel name (default: the symbol); remove_channel: channel name |
+| `action` | string | yes | list, add_config, add_chart, add_axis, add_channel, remove_channel, record_start, record_stop, export, remove_config, remove_project |
+| `path` | string |  | e.g. 'TcAgentScope/YT Scope Project.tcscopex/Chart 1/Axis 1' (empty = the first scope/chart/axis); remove_config: '<project>/<file.tcscopex>' |
+| `name` | string |  | add_config: file name (default YT Scope Project); add_chart/add_axis: name; add_channel: channel name (default: the symbol); remove_channel: channel name; remove_project: the measurement project |
+| `deleteFiles` | boolean |  | remove_project: also delete the project's folder (only a folder that holds just this project; default false) |
 | `symbol` | string |  | add_channel: PLC variable, e.g. MAIN.fSine |
 | `netId` | string |  | add_channel: AmsNetId (default 127.0.0.1.1.1) |
 | `port` | integer |  | add_channel: ADS port (default 851) |
@@ -1145,7 +1146,7 @@ TwinCAT Scope: list (configurations, charts, axes, channels with their PLC varia
 
 ### `tc_hmi`
 
-TwinCAT HMI project (file based): info (pages, startup view, ADS runtimes, mapped symbols), read (a view/content file), controls (available control types and their attributes from the installed control package), build (via Visual Studio). Create the HMI project once in Visual Studio; pages/controls/symbols then with tc_hmi_page, tc_hmi_control, tc_hmi_symbol.
+TwinCAT HMI project (file based): info (pages, startup view, ADS runtimes, mapped symbols), read (a view/content file), controls (available control types and their attributes from the installed control package), build (via Visual Studio), new (adds a TwinCAT HMI project from the installed starter template to the solution - TE2000 must be installed). Pages/controls/symbols then with tc_hmi_page, tc_hmi_control, tc_hmi_symbol.
 
 `build` reloads an HMI project that an earlier change left unloaded (`reload=false`, or a save question during the reload answered
 with No) and says so; if the reload fails, the error says that the project is unloaded and how to reload it. The edit tools also
@@ -1153,8 +1154,12 @@ reload a project they find already unloaded when `reload` is true.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `action` | string | yes | info, read, controls or build |
+| `action` | string | yes | info, read, controls, build or new |
 | `project` | string |  | Path of the .hmiproj or its name (empty = the only HMI project of the solution) |
+| `name` | string |  | new: name of the HMI project (letters, digits, _) |
+| `folder` | string |  | new: parent folder (default: the solution folder; the project gets its own sub folder) |
+| `template` | string |  | new: path of a .vstemplate (default: the TwinCAT HMI starter project for this IDE) |
+| `dryRun` | boolean |  | new: only say what would be created |
 | `file` | string |  | read: file relative to the project, e.g. Desktop.view or Content/Main.content |
 | `filter` | string |  | controls: only types containing this text, e.g. Button |
 

@@ -124,7 +124,7 @@ public sealed class TcUnitRun
         // otherwise the run and the report afterwards would show the old texts and line numbers)
         if (tc != null) SaveOpenFiles();
         var disc = TcUnitDiscovery.Discover(sln);
-        var project = ChooseProject(disc, o.Plc ?? cfg.PlcProject, out var why);
+        var project = ChooseProject(disc, o.Plc ?? cfg.PlcProject, out var why, o.Plc == null && cfg.PlcProject != null);
         if (project == null) return Done("error", Cli.Usage, why);
         List<string> tests;
         try { tests = TcUnitDiscovery.ExpandSelectionFiles(o.Tests, Path.GetDirectoryName(sln)); }
@@ -287,7 +287,7 @@ public sealed class TcUnitRun
         if (string.IsNullOrEmpty(sln) || !File.Exists(sln)) return Done("error", Cli.Usage, "Solution not found: " + sln);
         var cfg = TcUnitConfig.Load(Path.GetDirectoryName(sln));
         var disc = TcUnitDiscovery.Discover(sln);
-        var project = ChooseProject(disc, o.Plc ?? cfg.PlcProject, out var why);
+        var project = ChooseProject(disc, o.Plc ?? cfg.PlcProject, out var why, o.Plc == null && cfg.PlcProject != null);
         if (project == null) return Done("error", Cli.Usage, why);
         var wantedRaw = o.Target ?? cfg.Target;
         string target = string.IsNullOrWhiteSpace(wantedRaw) || wantedRaw.Trim().Equals("local", StringComparison.OrdinalIgnoreCase) ? LocalNetId : wantedRaw.Trim();
@@ -639,7 +639,7 @@ public sealed class TcUnitRun
         return original;
     }
 
-    static TcUnitDiscovery.Project ChooseProject(TcUnitDiscovery.Result d, string wanted, out string why)
+    static TcUnitDiscovery.Project ChooseProject(TcUnitDiscovery.Result d, string wanted, out string why, bool fromConfig = false)
     {
         why = null;
         if (!string.IsNullOrWhiteSpace(wanted))
@@ -647,7 +647,7 @@ public sealed class TcUnitRun
             var w = wanted.Trim();
             var p = d.Projects.FirstOrDefault(x => x.Name.Equals(w, StringComparison.OrdinalIgnoreCase) || x.TreePath.Equals(w, StringComparison.OrdinalIgnoreCase)
                                                    || ("TIPC^" + x.Name).Equals(w, StringComparison.OrdinalIgnoreCase));
-            if (p == null) why = $"PLC project '{w}' not found - the solution has: {string.Join(", ", d.Projects.Select(x => x.Name))}" +
+            if (p == null) why = $"PLC project '{w}'{(fromConfig ? " (plcProject in .tcagent\\tcunit.json)" : "")} not found - the solution has: {string.Join(", ", d.Projects.Select(x => x.Name))}" +
                                  (d.Notes.Count > 0 ? " - " + string.Join("; ", d.Notes) : "");
             return p;
         }

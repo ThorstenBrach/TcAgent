@@ -85,6 +85,10 @@ public sealed partial class Policy
         // tc_skills add/mirror with dryRun only show what would be written (list/show are read actions above)
         if (cls == ToolClass.ProjectWrite && tool == "tc_skills" && args?["dryRun"] is JsonValue kd && kd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))
             return ToolClass.Read;
+        // tc_hmi only reads, except action=new (adds an HMI project to the solution) without dryRun
+        if (tool == "tc_hmi" && args?["action"] is JsonValue ha && ha.ToString().Trim().Equals("new", StringComparison.OrdinalIgnoreCase)
+            && !(args["dryRun"] is JsonValue hd && hd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase)))
+            return ToolClass.ProjectWrite;
         // a static analysis run only reads - loading a settings file (.csa) changes the PLC project's settings
         if (tool == "tc_static_analysis" && args?["settingsFile"] is JsonValue sf && sf.ToString().Trim().Length > 0) return ToolClass.ProjectWrite;
         return cls;
