@@ -63,6 +63,13 @@
     <Compile Include="..\..\src\StLogicLayout.cs" Link="src\StLogicLayout.cs" />
     <Compile Include="..\..\src\SymbolResolve.cs" Link="src\SymbolResolve.cs" />
     <Compile Include="..\..\src\OilProtocol.cs" Link="src\OilProtocol.cs" />
+    <Compile Include="..\..\src\PolicyClasses.cs" Link="src\PolicyClasses.cs" />
+    <Compile Include="..\..\src\AuditCheck.cs" Link="src\AuditCheck.cs" />
+    <Compile Include="..\..\src\AuditLog.cs" Link="src\AuditLog.cs" />
+    <Compile Include="..\..\src\SharedFile.cs" Link="src\SharedFile.cs" />
+    <Compile Include="..\..\src\PackageIdentity.cs" Link="src\PackageIdentity.cs" />
+    <Compile Include="..\..\src\AttachRules.cs" Link="src\AttachRules.cs" />
+    <Compile Include="..\..\src\PackageMerge.cs" Link="src\PackageMerge.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

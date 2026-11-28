@@ -394,7 +394,7 @@ namespace TcAgentBridge
                 }
             }
             string ide = Regex.Match(KnowledgeControl.BridgeLines(), @"IDE \(this window\):\*\* (.*)").Groups[1].Value.Trim();
-            var installed = new List<string[]> { new[] { "Extension", BridgePackage.BridgeVersion }, new[] { "Server (TcAgent.exe)", Installer.RegisteredServerVersion() ?? "not set up" }, new[] { "IDE", ide }, new[] { "TwinCAT", "…" } };
+            var installed = new List<string[]> { new[] { "Extension", BridgePackage.BridgeVersion }, new[] { "Server (TcAgent.exe)", Installer.RegistrationInfo() ?? Installer.RegisteredServerVersion() ?? "not set up" }, new[] { "IDE", ide }, new[] { "TwinCAT", "…" } };
             var components = new List<string[]> { new[] { "Component", "Version", "License" } };
             Head("THIS INSTALLATION"); Rows(install, installed); body.Children.Add(install);
             Head("COMPONENTS"); Rows(comps, components); body.Children.Add(comps);

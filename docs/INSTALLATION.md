@@ -154,13 +154,26 @@ The script
   in the environment wins,
 * registers TcAgent as an MCP server in all clients it finds (Claude Desktop, Claude Code, Copilot in VS,
   Copilot CLI, Gemini CLI, Codex CLI),
-* installs the agent guide for each client (`AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`, the Claude Code skill);
+* installs the agent guide as the skill **`twincat-tcagent`**: `%USERPROFILE%\.claude\skills\twincat-tcagent\` for Claude
+  Code, `%USERPROFILE%\.agents\skills\twincat-tcagent\` for Copilot CLI, Gemini CLI and Codex. Only the skill's name and
+  description are in every session; the client loads the guide when a TwinCAT task needs it, and sessions without
+  TwinCAT stay free of it. A guide block from earlier versions in the global instruction files
+  (`~\.copilot\copilot-instructions.md`, `~\.gemini\GEMINI.md`, `~\.codex\AGENTS.md`) is removed, with a backup.
+  `-GuideMode global` writes the whole guide into those global files as before (for a client version without skill
+  support), `-GuideMode none` installs no guide on the user level; the choice is kept in `settings.json` (`guideMode`),
+  so later runs, e.g. after an update of the extension, keep it;
   with `-SolutionDir` also in the project so it reaches the team via Git: **`AGENTS.md`** is the single source there,
   `CLAUDE.md` and `GEMINI.md` only import it, `.github\copilot-instructions.md` points to it,
 * creates the chat window configuration (`%LOCALAPPDATA%\TcAgent\chat-backends.json`).
 
 A file is only written when its content changes; then a backup `*.bak-<date>` is created first (per file the very first backup – the state before TcAgent – and the last 3 are kept). Only the `tcagent` entry is modified.
 Clients that are not installed are skipped – after installing one later, simply run the script again.
+
+Never a downgrade: when the clients already use a newer TcAgent (`settings.json`, `server`, and its `TcAgent.exe` still
+exists), the script changes nothing and says so - for example when the extension of a second IDE (the XAE Shell) is older
+than the one in Visual Studio 2022. `-AllowDowngrade` registers the older version anyway. `settings.json` keeps who did
+the last registration and when (`server.registeredBy`, `server.registeredAt`); the chat window shows it in
+**About TcAgent**.
 
 Optional parameters: `-Solution <part of the solution path>` (which VS instance), `-AllowTargets <AmsNetIds>`
 (see [guardrails](#7-configure-guardrails)).

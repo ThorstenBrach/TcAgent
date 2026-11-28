@@ -92,7 +92,8 @@ public sealed partial class ToolRegistry
         Add("tc_library_save", "Saves a PLC project as library (.library) and optionally installs it into the default repository - e.g. as a pipeline artifact.",
             Schema(Req(P("file", "string", "Target .library file")),
                    P("plcProjectPath", "string", "PLC project (empty = the only one)"),
-                   P("install", "boolean", "Also install into the repository (default false)")),
+                   P("install", "boolean", "Also install into the repository (default false)"),
+                   P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")),
             a => tc.Sta.Run(() =>
             {
                 var plc = PlcProject(Str(a, "plcProjectPath"));

@@ -1,6 +1,8 @@
 // Appending lines to files that several TcAgent processes write at the same time (audit log, daily log, feedback):
 // File.AppendAllText opens the file without write sharing - a second process then gets "file in use" and the line was lost.
-// Here: shared append (FileShare.ReadWrite) with a few retries.
+// Here: append with a few retries. Writers hold the file exclusively for the moment of their write (readers may keep it
+// open): two handles that both may write each keep their own end-of-file position, so a line written through one was
+// overwritten by the next line of the other (lost audit entries). A second writer now gets "in use" and retries.
 //
 // SPDX-License-Identifier: MIT
 using System.Text;
@@ -12,19 +14,20 @@ public static class SharedFile
     static readonly UTF8Encoding Utf8 = new(false);
 
     /// <summary>Appends text (one or more complete lines) - retries for about a second if another process holds the file.</summary>
-    public static void Append(string path, string text, int attempts = 10)
+    public static void Append(string path, string text, int attempts = 25)
     {
         var bytes = Utf8.GetBytes(text);
         for (int i = 1; ; i++)
         {
             try
             {
-                using var f = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+                // FileShare.Read: no second writer at the same time (its own end position would overwrite this line)
+                using var f = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read | FileShare.Delete);
                 f.Write(bytes, 0, bytes.Length);
                 return;
             }
-            catch (IOException) when (i < attempts) { Thread.Sleep(20 * i); }
-            catch (UnauthorizedAccessException) when (i < attempts) { Thread.Sleep(20 * i); }
+            catch (IOException) when (i < attempts) { Thread.Sleep(Math.Min(10 * i, 100) + Random.Shared.Next(10)); }
+            catch (UnauthorizedAccessException) when (i < attempts) { Thread.Sleep(Math.Min(10 * i, 100) + Random.Shared.Next(10)); }
         }
     }
 

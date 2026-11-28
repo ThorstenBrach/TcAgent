@@ -21,7 +21,46 @@ public sealed class TwinCatSession
     // ProgIDs in the order in which new instances are started
     static readonly string[] ProgIds = { "VisualStudio.DTE.17.0", "TcXaeShell.DTE.17.0", "TcXaeShell.DTE.15.0" };
 
-    public TwinCatSession(StaWorker sta) { Sta = sta; }
+    public TwinCatSession(StaWorker sta)
+    {
+        Sta = sta;
+        // started by the TcAgent Chat of an IDE: this session belongs to that IDE from the start - if it is not there, the
+        // calls fail instead of picking another open IDE (#421)
+        if (int.TryParse(Environment.GetEnvironmentVariable("TCAGENT_VS_PID"), out var vsPid) && vsPid > 0) { bound = true; boundPid = vsPid; }
+    }
+
+    // ------------------------------------------------------------------ Binding (#421, AttachRules.cs)
+    bool bound;                // connected once (tc_attach, tc_open, tc_new_solution, automatically) or asked for a target
+    int boundPid;
+    string boundSolution;
+    volatile string connectNote;
+
+    /// <summary>The target this session is bound to ("" = none yet).</summary>
+    public string BoundTarget => bound ? AttachRules.Target(boundPid, boundSolution) : "";
+
+    void BindTo(int pid, string solution) { bound = true; boundPid = pid; boundSolution = string.IsNullOrEmpty(solution) ? null : solution; }
+
+    /// <summary>The note of an automatic connection, once (CallTool adds it to the answer).</summary>
+    public string TakeConnectNote() { var n = connectNote; connectNote = null; return n ?? ""; }
+
+    /// <summary>tc_attach: an explicit choice binds the session to that target - also when it is not running, so the following
+    /// calls fail instead of continuing in the IDE that happened to be connected before.</summary>
+    public string AttachExplicit(string solutionHint, int pid)
+    {
+        if (pid > 0 || !string.IsNullOrEmpty(solutionHint))
+        {
+            try { return Attach(solutionHint, pid); }
+            catch
+            {
+                // not found / ambiguous: forget the previous IDE, stay bound to what was asked for
+                Dte = null; SysMan = null; InstanceInfo = "not connected";
+                BindTo(pid, solutionHint);
+                lastSolution = null;
+                throw;
+            }
+        }
+        return Attach(null, 0);
+    }
 
     // ------------------------------------------------------------------ Instances
     public record DteInstance(string Moniker, int Pid, string Solution, object Dte);
@@ -78,6 +117,7 @@ public sealed class TwinCatSession
         Bind((DTE2)pick.Dte, $"{pick.Moniker} | {pick.Solution}");
         lastSolution = pick.Solution;
         AttachedPid = pick.Pid;
+        BindTo(pick.Pid, pick.Solution);
         // a solution still bound to TFS/VSS: the IDE may crash or refuse changes (SourceControlBindings.cs)
         string scc = null;
         try { scc = SourceControlBindings.Warning(pick.Solution); } catch { }
@@ -182,8 +222,9 @@ public sealed class TwinCatSession
     string lastSolution;
     DateTime lostAt = DateTime.MinValue;
 
-    // Check the connection and (re)establish it automatically if needed:
-    // after a server restart (never connected) or when the IDE was restarted (COM object dead).
+    // Check the connection and (re)establish it automatically if needed: after a server restart (never connected: the only
+    // open IDE, said in the answer) or when the bound IDE was restarted (COM object dead: the same solution again).
+    // A session that was connected never moves to another IDE on its own (#421).
     void EnsureConnected()
     {
         if (Dte != null)
@@ -191,37 +232,45 @@ public sealed class TwinCatSession
             try { _ = Dte.Solution.FullName; return; }
             catch { Log.Info("Connection to the IDE lost"); Dte = null; SysMan = null; InstanceInfo = "not connected"; lostAt = DateTime.Now; }
         }
-        // Right after the IDE went away (crash, closed) do not reconnect on our own: queued calls would otherwise continue
-        // in a freshly restarted IDE (and could crash it again). After a pause, or with tc_attach, it reconnects.
-        if (DateTime.Now - lostAt < TimeSpan.FromSeconds(30))
+        if (!bound)
         {
-            // The user restarted the IDE on purpose (e.g. after an update) and it has been running for a while: reconnect.
-            // A freshly started IDE (crash + automatic restart) is still not used, so queued changes cannot continue there.
             try
             {
-                Attach(string.IsNullOrEmpty(lastSolution) ? null : lastSolution, 0);
-                var started = System.Diagnostics.Process.GetProcessById(AttachedPid).StartTime;
-                if (DateTime.Now - started > TimeSpan.FromSeconds(20) && started < lostAt)
-                {
-                    Log.Info("Reconnected to an IDE that was already running: " + InstanceInfo);
-                    lostAt = DateTime.MinValue;
-                    return;
-                }
-                Dte = null; SysMan = null; InstanceInfo = "not connected";
+                Attach(null, 0);
+                connectNote = AttachRules.AutoNote(AttachedPid, lastSolution);
+                Log.Info("Connected automatically: " + InstanceInfo);
+                return;
             }
-            catch { Dte = null; SysMan = null; InstanceInfo = "not connected"; }
-            throw new Exception("The connection to the IDE was lost just now (IDE crashed or closed). Tell the user and wait until the IDE " +
-                                "is open again, then call tc_attach - do not repeat changes blindly.");
+            catch (Exception ex)
+            {
+                throw new Exception("Not connected, automatic connection not possible - call tc_attach with solution or pid.\n" + ex.Message);
+            }
         }
-        try
+        var inst = ListInstances();
+        var view = inst.Select(i => (i.Pid, i.Solution)).ToList();
+        var idx = AttachRules.FindBound(view, boundPid, boundSolution ?? lastSolution);
+        if (idx < 0)
         {
-            Attach(string.IsNullOrEmpty(lastSolution) ? null : lastSolution, 0);
-            Log.Info("Connected automatically: " + InstanceInfo);
+            Log.Info("Bound IDE not running: " + AttachRules.Target(boundPid, boundSolution ?? lastSolution));
+            throw new Exception(AttachRules.GoneMessage(boundPid, boundSolution ?? lastSolution, view));
         }
-        catch (Exception ex)
+        var pick = inst[idx];
+        // Right after the IDE went away (crash, closed) do not reconnect on our own: queued calls would otherwise continue
+        // in a freshly restarted IDE (and could crash it again). An IDE the user restarted on purpose and that has been
+        // running for a while is used again (the same solution).
+        if (DateTime.Now - lostAt < TimeSpan.FromSeconds(30) && pick.Pid != AttachedPid)
         {
-            throw new Exception("Not connected, automatic connection not possible - call tc_attach with solution or pid.\n" + ex.Message);
+            DateTime started;
+            try { started = System.Diagnostics.Process.GetProcessById(pick.Pid).StartTime; } catch { started = DateTime.Now; }
+            if (!(DateTime.Now - started > TimeSpan.FromSeconds(20) && started < lostAt))
+                throw new Exception("The connection to the IDE was lost just now (IDE crashed or closed). Tell the user and wait until the IDE " +
+                                    "is open again, then call tc_attach - do not repeat changes blindly.");
         }
+        Bind((DTE2)pick.Dte, $"{pick.Moniker} | {pick.Solution}");
+        AttachedPid = pick.Pid;
+        if (!string.IsNullOrEmpty(pick.Solution)) { lastSolution = pick.Solution; BindTo(pick.Pid, pick.Solution); }
+        lostAt = DateTime.MinValue;
+        Log.Info("Reconnected to the bound IDE: " + InstanceInfo);
     }
 
     static string Describe(List<DteInstance> inst) =>
@@ -247,6 +296,8 @@ public sealed class TwinCatSession
                 WaitForTwinCatProject(dte, $"{id} (started) | {solutionPath}", solutionPath);
                 AttachedPid = 0;
                 try { AttachedPid = ListInstances().FirstOrDefault(i => string.Equals(i.Solution, solutionPath, StringComparison.OrdinalIgnoreCase))?.Pid ?? 0; } catch { }
+                lastSolution = Path.GetFullPath(solutionPath);
+                BindTo(AttachedPid, lastSolution);
                 return InstanceInfo;
             }
             catch (Exception ex) { last = ex; }
@@ -285,6 +336,8 @@ public sealed class TwinCatSession
                 Bind(dte, $"{id} (new solution) | {sln}");
                 AttachedPid = 0;
                 try { AttachedPid = ListInstances().FirstOrDefault(i => string.Equals(i.Solution, sln, StringComparison.OrdinalIgnoreCase))?.Pid ?? 0; } catch { }
+                lastSolution = sln;
+                BindTo(AttachedPid, sln);
                 return InstanceInfo;
             }
             catch (Exception ex)

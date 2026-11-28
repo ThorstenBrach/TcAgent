@@ -2271,6 +2271,7 @@ client.
 | `TCAGENT_LESSONS` | – | Team file or folder for lessons (older; newer: the `lessons` folder of the team level) |
 | `TCAGENT_PLUGINS` | on | `0` loads no plugins (to find a problem) |
 | `TCAGENT_SKILL_MIRROR` | on | `0` stops copying the skills into the skill folders of the agent CLIs |
+| `TCAGENT_PACKAGE_MERGE` | on | `0` stops merging the private copies of desktop apps from the Store (`%LOCALAPPDATA%\Packages\<app>\LocalCache\Local\TcAgent`) into `%LOCALAPPDATA%\TcAgent` |
 | `TCAGENT_IDE_ASSEMBLIES` | – | Folders searched first for EnvDTE and the TwinCAT interop, `;`-separated |
 | `TCAGENT_FORMAT_DEBUG` | – | A folder: the formatter writes its first and second run there (to find a problem) |
 
@@ -2362,8 +2363,14 @@ Output next to it, outside `.tcagent`:
 | `app\<version>\`, `lib\` | Installed TcAgent and the generated interop (VSIX) |
 | `setup.log` | Log of the first-start setup |
 
-Packaged clients (for example Claude Desktop) may redirect `%LOCALAPPDATA%` to
-`%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent`; `tc_policy action=audit_check` reads that location too.
+Packaged clients (desktop apps from the Store, for example Claude Desktop) redirect `%LOCALAPPDATA%` for the TcAgent they
+start: new files go to `%LOCALAPPDATA%\Packages\<package>\LocalCache\Local\TcAgent`, and a file that exists in both places is
+shown from there. TcAgent merges these copies at every start, so the IDE and all clients see the same audit log, lessons and
+settings: audit lines are added to the real file, files only in the copy are copied (by a TcAgent outside the package), and
+when both differ the real file stays (the package's version is kept as `<name>.from-<package>`). Nothing is deleted; a merged
+copy is renamed to `<name>.merged-<date>`. What was merged is in `logs\package-merge.log`; `TCAGENT_PACKAGE_MERGE=0` turns it
+off. `tc_status` says when TcAgent runs inside such a package. `tc_policy action=audit_check` reads the package copies too; a
+check running inside a package says that it cannot see everything - run it in TcAgent Chat in the IDE for a complete result. `tc_status` shows the audit log and reports it loudly when an audit entry could not be written.
 
 ---
 

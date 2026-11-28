@@ -24,10 +24,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   `tc_library action=ensure_tcagent` asks first, `TcAgent.exe tcunit ensure --tcagent-lib [--reference] [--yes]`.
   `TcAgentManualQueue` holds the library version and the interface version; TcAgent says at the start of a run when the
   library in the PLC does not fit.
+- **The prompt library in every MCP client.** The prompts of the TcAgent Chat (built-in, company, team, user, platform
+  and project level) are now also MCP prompts: slash commands in CLIs such as Claude Code (`/mcp__tcagent__<name>`) and
+  the prompt picker of IDEs. The values the chat asks for become arguments; `{object}`, `{selection}` and `{solution}`
+  are optional. Same files, no second store.
+
+### Changed
+- **`tc_skills action=add|mirror` counts as a project change.** It writes skill files, but went through as a read-only
+  call: no confirmation, no audit entry, no knowledge backup, and it was not blocked in mode `ask`. `list`, `show` and a
+  `dryRun` stay read-only. Every built-in tool now has an explicit class, so a new tool can no longer pass as read-only
+  by being forgotten.
+- **The agent guide is a skill for Copilot CLI, Gemini CLI and Codex too, no longer a block in their global
+  instructions.** The client setup (`setup-clients.ps1`, also run by the extension) wrote the whole guide (about 470
+  lines) into `~\.copilot\copilot-instructions.md`, `~\.gemini\GEMINI.md` and `~\.codex\AGENTS.md`, so every session of
+  these CLIs carried it, also sessions without TwinCAT. It now installs the skill `twincat-tcagent` in
+  `%USERPROFILE%\.agents\skills` (Claude Code keeps it in `%USERPROFILE%\.claude\skills`): only name and description are
+  in every session, the guide loads when a TwinCAT task needs it. The old block is removed from the global files, with
+  a backup. `-GuideMode global` keeps the previous behaviour (for client versions without skills), `-GuideMode none`
+  installs no guide on the user level; the choice is kept in `settings.json`. The project files written with
+  `-SolutionDir` are unchanged. Suggested in [#2](https://github.com/ThorstenBrach/TcAgent/issues/2).
 
 ### Fixed
 - **`tc_library action=ensure_tcunit` works.** It was documented but answered "unknown action"; now it installs the
   shipped TcUnit if needed and adds the reference, like `tcunit ensure` on the command line.
+- **Desktop apps from the Store no longer keep a separate TcAgent state.** Such an app (for example Claude Desktop)
+  runs TcAgent inside its package, and Windows redirects `%LOCALAPPDATA%\TcAgent` for it into a private copy: its audit
+  entries, lessons and module settings were not seen by the IDE and the other clients, and it did not see theirs.
+  TcAgent now detects the redirection and merges the private copy at every start: audit lines are added to the real
+  file, files only in the copy are copied, and when both differ the real file stays and the other version is kept
+  next to it. Nothing is deleted - merged copies are renamed (`*.merged-<date>`), and `logs\package-merge.log` lists
+  what happened. Afterwards the app reads and writes the real files. `TCAGENT_PACKAGE_MERGE=0` turns it off.
+- **Tools no longer continue in another IDE when the attached one is gone.** After `tc_attach` to an IDE that had been
+  closed, the next calls connected to the only other open IDE and ran there - including `tc_save`, which saved a
+  solution the user had not asked to save. A session now stays bound to the IDE it was attached to (by `tc_attach`,
+  `tc_open`, `tc_new_solution`, the chat's own IDE or the first automatic connection); when that IDE is gone, every call
+  fails with "the attached IDE is no longer running" and lists the open ones. An IDE restarted with the same solution
+  is still used again. The automatic connection on the first call now says in the answer which solution it picked,
+  `tc_status` shows the binding, and `tc_save`, `tc_plc_write`, `tc_plc_create`, `tc_delete` and `tc_library_save` take
+  an optional `expectSolution` that refuses the call in another solution.
+- **An older extension no longer moves the AI clients back to its TcAgent version.** When the XAE Shell still had an
+  older extension than Visual Studio 2022, starting it registered the older `TcAgent.exe` in every client again (and
+  could remove the newer version's folder). The extension and `setup-clients.ps1` now leave a newer registration alone
+  and say so in `setup.log`; `-AllowDowngrade` registers an older version on purpose. `settings.json` records who did the
+  last registration and when, shown in About TcAgent.
+- **Audit log: no more lost entries when several TcAgent processes write at once, and no silent failures.** Two
+  processes appending at the same moment could overwrite each other's line. Writers now take turns. A write that fails
+  is logged as an error and shown by `tc_status` and `tc_policy`.
+- **`tc_policy action=audit_check` no longer reports a whole day as missing when it runs inside a packaged desktop
+  client.** Such a client sees only its private copy of `%LOCALAPPDATA%\TcAgent\audit.jsonl`, not the entries of
+  TcAgent Chat in the IDE or of the CLIs. The check now says so, and lists those calls as "not checked" instead of
+  missing. Failed read-only calls are no longer listed, and a process without any entry that day is named as such
+  instead of guessing a write conflict.
 - **Settings window: "Start tcpkg although users may write to its folder" no longer shows as "set from outside".** The
   client setup copied it from `settings.json` into the AI clients' MCP configurations, so the window showed it as locked
   by e.g. `mcp-copilot.json`. TcAgent reads this switch only from your own settings and the Windows environment (never

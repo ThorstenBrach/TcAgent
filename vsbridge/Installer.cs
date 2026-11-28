@@ -90,6 +90,66 @@ namespace TcAgentBridge
             catch { return null; }
         }
 
+        /// <summary>The registered server (settings.json "server"): version, exe, who registered it and when - null if not set up.</summary>
+        public static Dictionary<string, object> RegisteredServer()
+        {
+            try
+            {
+                var settings = Path.Combine(Local, "settings.json");
+                if (!File.Exists(settings)) return null;
+                var js = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(settings));
+                return js != null && js.TryGetValue("server", out var s) ? s as Dictionary<string, object> : null;
+            }
+            catch { return null; }
+        }
+
+        static string Field(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as string : null;
+
+        /// <summary>"0.56.0" -> 0.56.0 (a suffix such as "+abc" or "-dev" is ignored); null if it is not a version.</summary>
+        public static Version ParseVersion(string v)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(v ?? "", @"^\d+(\.\d+){1,3}");
+            return m.Success && Version.TryParse(m.Value, out var r) ? r : null;
+        }
+
+        /// <summary>The clients use a newer TcAgent than this extension (its TcAgent.exe still exists): an older extension -
+        /// e.g. in the XAE Shell next to an updated Visual Studio 2022 - leaves the registration alone (#419). The text says why.</summary>
+        public static string NewerRegistration()
+        {
+            var srv = RegisteredServer();
+            var reg = ParseVersion(Field(srv, "version"));
+            var own = ParseVersion(BridgePackage.BridgeVersion);
+            var exe = Field(srv, "exe");
+            if (reg == null || own == null || reg <= own || string.IsNullOrEmpty(exe) || !File.Exists(exe)) return null;
+            var by = Field(srv, "registeredBy");
+            var at = Field(srv, "registeredAt");
+            return $"The AI clients use TcAgent {Field(srv, "version")}" + (by != null ? $" (registered by {by}{(at != null ? ", " + at : "")})" : "") +
+                   $", newer than this extension ({BridgePackage.BridgeVersion} in {IdeName()}) - registration left unchanged. " +
+                   "Update the extension in this IDE to the same version.";
+        }
+
+        /// <summary>Who ran the last client setup, for the chat's version info: "0.56.0 (Visual Studio extension 0.56.0, 2026-11-23 22:19:51)".</summary>
+        public static string RegistrationInfo()
+        {
+            var srv = RegisteredServer();
+            var v = Field(srv, "version");
+            if (v == null) return null;
+            var by = Field(srv, "registeredBy");
+            var at = Field(srv, "registeredAt");
+            return v + (by != null || at != null ? $" (registered by {by ?? "?"}{(at != null ? ", " + at : "")})" : "");
+        }
+
+        static string IdeName()
+        {
+            try { return Path.GetFileNameWithoutExtension(Process.GetCurrentProcess().MainModule.FileName) is string n && n.IndexOf("TcXaeShell", StringComparison.OrdinalIgnoreCase) >= 0 ? "TwinCAT XAE Shell" : "Visual Studio"; }
+            catch { return "this IDE"; }
+        }
+
+        static void AppendSetupLog(string text)
+        {
+            try { File.AppendAllText(SetupLog, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}"); } catch { }
+        }
+
         public static string AppDir => Path.Combine(Local, "app", BridgePackage.BridgeVersion);
         public static string Exe => Path.Combine(AppDir, "TcAgent.exe");
         public static bool IsVsixInstall => File.Exists(Path.Combine(Source, "TcAgent.exe"));
@@ -115,6 +175,13 @@ namespace TcAgentBridge
                 state["consent"] = consent;
                 SaveState(state);
             }
+            // an older extension (e.g. the XAE Shell's next to an updated VS 2022) never moves the clients back to its version
+            if (NewerRegistration() is string newer)
+            {
+                log("Installer: " + newer);
+                AppendSetupLog(newer);
+                return;
+            }
             if (newVersion || !File.Exists(Exe)) Task.Run(() => Run(consent, log, notify));
             else if (!StampCurrent())   // same version, rebuilt (developer builds): only copy the new files
                 Task.Run(() =>
@@ -136,6 +203,7 @@ namespace TcAgentBridge
             try
             {
                 if (!IsVsixInstall) { notify("Developer installation: run setup-clients.ps1 from the source folder."); return; }
+                if (NewerRegistration() is string newer) { AppendSetupLog(newer); notify("TcAgent: " + newer); return; }
                 CopyApp(log);
                 var interop = EnsureInterop(log);
                 if (interop == null) notify("TcAgent: TwinCAT type library not found - is TwinCAT 3 XAE installed? Details: " + SetupLog);
@@ -144,6 +212,9 @@ namespace TcAgentBridge
                     var (code, output) = RunSetup();
                     File.WriteAllText(SetupLog, output);
                     var lines = output.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("- ")).ToList();
+                    // the script found a newer registration itself (another IDE's extension registered it meanwhile)
+                    var unchanged = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("Registration left unchanged"));
+                    if (code == 0 && unchanged != null) { notify("TcAgent: " + unchanged); return; }
                     notify(code == 0
                         ? $"TcAgent {BridgePackage.BridgeVersion} registered:\n  " + string.Join("\n  ", lines) + "\nRestart the AI clients you use; quit desktop apps completely (tray icon > Quit)."
                         : $"TcAgent: client setup failed (exit code {code}) - see {SetupLog}");
@@ -217,6 +288,8 @@ namespace TcAgentBridge
             foreach (var d in Directory.GetDirectories(root))
             {
                 if (string.Equals(Path.GetFileName(d), BridgePackage.BridgeVersion, StringComparison.OrdinalIgnoreCase)) continue;
+                // never a newer version than this extension: another IDE's extension installed and registered it (#419)
+                if (ParseVersion(Path.GetFileName(d)) is Version dv && ParseVersion(BridgePackage.BridgeVersion) is Version own && dv > own) continue;
                 // a client (TcAgent Chat, Claude Desktop ...) may still run TcAgent.exe from there: a recursive delete would remove
                 // the not yet loaded DLLs under the running process and break it (every tool then fails with an empty error)
                 if (InUse(Path.Combine(d, "TcAgent.exe"))) { log("old version still in use, kept: " + d); continue; }
@@ -237,7 +310,7 @@ namespace TcAgentBridge
         {
             var script = Path.Combine(AppDir, "setup-clients.ps1");
             var psi = new ProcessStartInfo("powershell.exe",
-                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -TcAgentExe \"{Exe}\"")
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -TcAgentExe \"{Exe}\" -RegisteredBy \"{IdeName()} extension {BridgePackage.BridgeVersion}\"")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
                 WorkingDirectory = AppDir

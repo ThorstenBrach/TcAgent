@@ -23,6 +23,12 @@ public static class Program
         if (Cli.IsCommand(args)) { Console.OutputEncoding = new UTF8Encoding(false); return Cli.Run(args); }
         Mcp.Start();
         Log.Info($"TcAgent {ServerVersion} started (pid {Environment.ProcessId})");
+        // copies that packaged clients keep in %LOCALAPPDATA%\Packages\<family>\LocalCache\Local\TcAgent (#17, PackageMerge.cs)
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try { PackageMerge.RunAll(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), KnowledgeLayers.UserRoot); }
+            catch (Exception ex) { Log.Error("Package copy merge: " + ex.Message); }
+        });
         // the skills that apply everywhere stay current in the skill folders of the agent CLIs (copies, see Skills.Mirror) -
         // in the background, only what changed; TCAGENT_SKILL_MIRROR=0 switches it off
         if (Environment.GetEnvironmentVariable("TCAGENT_SKILL_MIRROR") != "0")
@@ -84,7 +90,7 @@ public static class Program
                         result = new JsonObject
                         {
                             ["protocolVersion"] = prm["protocolVersion"]?.GetValue<string>() ?? "2025-06-18",
-                            ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true } },
+                            ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true }, ["prompts"] = new JsonObject { ["listChanged"] = false } },
                             ["serverInfo"] = new JsonObject { ["name"] = "tcagent", ["version"] = ServerVersion },
                             ["instructions"] = "Controls TwinCAT 3 via the Automation Interface. Call tc_attach (running instance) or tc_open first. " +
                                                "Tree paths are TwinCAT paths with ^ as separator, e.g. 'TIPC^MyPlc^MyPlc Project^POUs^MAIN'. " +
@@ -98,6 +104,13 @@ public static class Program
                     case "tools/list":
                         result = new JsonObject { ["tools"] = tools.ListForClient() };
                         break;
+                    // the prompt library (Prompts.cs) as MCP prompts: slash commands in CLIs, the prompt picker of IDEs (#44)
+                    case "prompts/list":
+                        result = tools.PromptsList();
+                        break;
+                    case "prompts/get":
+                        result = tools.PromptGet(prm);
+                        break;
                     case "tools/call":
                         result = tools.Call(prm["name"]!.GetValue<string>(), prm["arguments"] as JsonObject ?? new JsonObject());
                         break;
@@ -105,6 +118,10 @@ public static class Program
                         error = new JsonObject { ["code"] = -32601, ["message"] = "Unknown method: " + method };
                         break;
                 }
+            }
+            catch (ArgumentException ex) when (method == "prompts/get")
+            {
+                error = new JsonObject { ["code"] = -32602, ["message"] = ex.Message };     // invalid params: unknown prompt, missing argument
             }
             catch (Exception ex)
             {
@@ -248,7 +265,7 @@ public static class Log
                 Directory.CreateDirectory(dir);
                 // shared append with retries: several TcAgent processes (chat, other clients, CLI) write the same daily file
                 SharedFile.Append(Path.Combine(dir, $"tcagent-{now:yyyyMMdd}.log"),
-                    $"{now:HH:mm:ss.fff} [{Environment.ProcessId}{(client.Length > 0 ? " " + client : "")}] {m}{Environment.NewLine}", 5);
+                    $"{now:HH:mm:ss.fff} [{Environment.ProcessId}{(client.Length > 0 ? " " + client : "")}] {m}{Environment.NewLine}", 15);
             }
         }
         catch { /* file still locked after the retries - stderr has it */ }
