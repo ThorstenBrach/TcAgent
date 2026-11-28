@@ -85,6 +85,10 @@ public sealed partial class Policy
         // tc_skills add/mirror with dryRun only show what would be written (list/show are read actions above)
         if (cls == ToolClass.ProjectWrite && tool == "tc_skills" && args?["dryRun"] is JsonValue kd && kd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))
             return ToolClass.Read;
+        // tc_scope remove_config/remove_project with dryRun only describe what would be removed
+        if (tool == "tc_scope" && args?["action"] is JsonValue sca && sca.ToString().Trim().ToLowerInvariant() is "remove_config" or "remove_project"
+            && args["dryRun"] is JsonValue scd && scd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase))
+            return ToolClass.Read;
         // tc_hmi only reads, except action=new (adds an HMI project to the solution) without dryRun
         if (tool == "tc_hmi" && args?["action"] is JsonValue ha && ha.ToString().Trim().Equals("new", StringComparison.OrdinalIgnoreCase)
             && !(args["dryRun"] is JsonValue hd && hd.ToString().Equals("true", StringComparison.OrdinalIgnoreCase)))

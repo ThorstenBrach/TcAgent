@@ -1135,6 +1135,7 @@ TwinCAT Scope: list (configurations, charts, axes, channels with their PLC varia
 | `path` | string |  | e.g. 'TcAgentScope/YT Scope Project.tcscopex/Chart 1/Axis 1' (empty = the first scope/chart/axis); remove_config: '<project>/<file.tcscopex>' |
 | `name` | string |  | add_config: file name (default YT Scope Project); add_chart/add_axis: name; add_channel: channel name (default: the symbol); remove_channel: channel name; remove_project: the measurement project |
 | `deleteFiles` | boolean |  | remove_project: also delete the project's folder (only a folder that holds just this project; default false) |
+| `dryRun` | boolean |  | remove_config/remove_project: only say what would be removed and backed up - nothing is asked or changed |
 | `symbol` | string |  | add_channel: PLC variable, e.g. MAIN.fSine |
 | `netId` | string |  | add_channel: AmsNetId (default 127.0.0.1.1.1) |
 | `port` | integer |  | add_channel: ADS port (default 851) |

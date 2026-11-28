@@ -42,6 +42,7 @@ public sealed partial class ToolRegistry
                    P("path", "string", "e.g. 'TcAgentScope/YT Scope Project.tcscopex/Chart 1/Axis 1' (empty = the first scope/chart/axis); remove_config: '<project>/<file.tcscopex>'"),
                    P("name", "string", "add_config: file name (default YT Scope Project); add_chart/add_axis: name; add_channel: channel name (default: the symbol); remove_channel: channel name; remove_project: the measurement project"),
                    P("deleteFiles", "boolean", "remove_project: also delete the project's folder (only a folder that holds just this project; default false)"),
+                   P("dryRun", "boolean", "remove_config/remove_project: only say what would be removed and backed up - nothing is asked or changed"),
                    P("symbol", "string", "add_channel: PLC variable, e.g. MAIN.fSine"),
                    P("netId", "string", "add_channel: AmsNetId (default 127.0.0.1.1.1)"),
                    P("port", "integer", "add_channel: ADS port (default 851)"),
@@ -180,8 +181,8 @@ public sealed partial class ToolRegistry
                " - a ZIP of the folder goes to %LOCALAPPDATA%\\TcAgent\\backup\\scope.";
     }
 
-    static bool IsScopeRemoval(string tool, JsonObject a) =>
-        tool == "tc_scope" && (Str(a, "action") ?? "").Trim().ToLowerInvariant() is "remove_config" or "remove_project";
+    bool IsScopeRemoval(string tool, JsonObject a) =>
+        tool == "tc_scope" && (Str(a, "action") ?? "").Trim().ToLowerInvariant() is "remove_config" or "remove_project" && !DryRun(a);
 
     /// <summary>The confirmation of a removal: asked at every TCAGENT_CONFIRM level except off, like tc_delete. Throws on a no.</summary>
     void ConfirmScopeRemove(JsonObject args)
@@ -423,6 +424,8 @@ public sealed partial class ToolRegistry
             }
             case "add_config":
                 return ScopeAddConfig(a);
+            case "remove_config" or "remove_project" when DryRun(a):
+                return "PROPOSAL (nothing removed, nothing asked): " + ScopeRemoveDescription(a);
             case "remove_config":
                 return ScopeRemoveConfig(a);
             case "remove_project":

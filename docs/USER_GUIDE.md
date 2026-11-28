@@ -1589,7 +1589,8 @@ the pipeline.
   path=<project>/<file.tcscopex>` (the configuration leaves its project and the disk) and `remove_project name=<project>`
   (the measurement project leaves the solution; `deleteFiles=true` also deletes its folder, never the solution folder or a
   folder with other projects). Both removals always ask you and keep a backup in `%LOCALAPPDATA%\TcAgent\backup\scope`
-  first (the configuration file, or a ZIP of the project folder; recorded data as `.svdx`).
+  first (the configuration file, or a ZIP of the project folder; recorded data as `.svdx`). `dryRun=true` only says what
+  would be removed, without asking or changing anything.
 - Export formats by extension: `.csv`, `.svdx`/`.svd`, `.bin`, `.tdms`, `.dat` (TDMS/DAT need a Scope license).
 - Paths: `'<project>/<file.tcscopex>/<chart>/<axis>'` by name; missing parts mean the first one.
 

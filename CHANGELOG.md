@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   `remove_project name=<project>` takes a measurement project out of the solution, `deleteFiles=true` also deletes its
   folder (never the solution folder or a folder with other projects). Both always ask, like `tc_delete`, and keep a backup
   first in `%LOCALAPPDATA%\TcAgent\backup\scope` (the file, or a ZIP of the folder; recorded data as `.svdx`).
+  `dryRun=true` (and the propose mode) only describes the removal - nothing is asked or changed.
 - **Create a TwinCAT HMI project: `tc_hmi action=new name=<name>`.** Adds a project from the installed TE2000 starter
   template (the one for Visual Studio 2022/2019/2017 or the XAE Shell) to the solution, saves it, and says when the
   solution then has several HMI projects. `dryRun=true` only names template and folder.

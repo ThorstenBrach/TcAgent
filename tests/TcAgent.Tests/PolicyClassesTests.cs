@@ -57,6 +57,8 @@ public sealed class PolicyClassesTests
     [InlineData("tc_scope", """{"action":"add_chart"}""", ToolClass.ProjectWrite)]
     [InlineData("tc_scope", """{"action":"remove_config"}""", ToolClass.ProjectWrite)]
     [InlineData("tc_scope", """{"action":"remove_project","deleteFiles":true}""", ToolClass.ProjectWrite)]
+    [InlineData("tc_scope", """{"action":"remove_project","dryRun":true}""", ToolClass.Read)]
+    [InlineData("tc_scope", """{"action":"remove_config","dryRun":true}""", ToolClass.Read)]
     [InlineData("tc_hmi", """{"action":"info"}""", ToolClass.Read)]
     [InlineData("tc_hmi", """{"action":"new","name":"Hmi","dryRun":true}""", ToolClass.Read)]
     [InlineData("tc_hmi", """{"action":"new","name":"Hmi"}""", ToolClass.ProjectWrite)]
