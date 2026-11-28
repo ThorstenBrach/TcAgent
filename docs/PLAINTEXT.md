@@ -13,8 +13,10 @@ TcAgent.exe st import --solution MyMachine.sln              # .st files -> exist
 ```
 
 The agent uses the same with `tc_plaintext` (`action` = `export`, `check` or `import`, see [TOOLS.md](TOOLS.md#tc_plaintext)).
-In Visual Studio / the XAE Shell the same is in the context menu of the project tree: **Export ST …** / **Import ST …**
-for the selected PLC project, folder or objects (see [Only a part of the project](#only-a-part-of-the-project)).
+All three work on the whole PLC project, on single folders or on **single objects** (one POU, GVL, DUT or interface = one
+`.st` file): `only` / `--only` with folders and object names, see [Only a part of the project](#only-a-part-of-the-project).
+In Visual Studio / the XAE Shell the same is in the context menu of the project tree: **Export ST …** / **Import ST …** on
+the PLC project or a folder (a tree to choose the objects) or on a single object (a Save / Open dialog for its one `.st` file).
 
 All three commands work on the project files (`.plcproj`, `.TcPOU`, `.TcGVL`, `.TcDUT`, `.TcIO`) – no IDE is started,
 a large project takes seconds. Tasks (`.TcTTO`) and other files are not exported.
