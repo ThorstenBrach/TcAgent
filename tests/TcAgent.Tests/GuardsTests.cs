@@ -125,6 +125,8 @@ public sealed class GuardsTests
     [InlineData("tc_tree")]
     [InlineData("tc_plc_read")]
     [InlineData("tc_plc_create")]
+    [InlineData("tc_check")]
+    [InlineData("tc_xml_get")]
     public void AnOverflowWhileWalkingTheTreeGetsTheReopenHint(string tool)
     {
         var overflow = new OverflowException("Value was either too large or too small for a UInt32.");

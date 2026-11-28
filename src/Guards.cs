@@ -148,7 +148,9 @@ public static class Guards
 
     public static string TreeOverflowHint(string tool, Exception ex)
     {
-        if (tool is not ("tc_tree" or "tc_plc_read" or "tc_plc_create" or "tc_plc_write")) return "";
+        // every tc_* tool walks the project tree of the Automation Interface (check, build, search, export, refactor ...);
+        // ads_* convert PLC values themselves, an overflow there is about the value
+        if (tool == null || !tool.StartsWith("tc_", StringComparison.Ordinal)) return "";
         for (var e = ex; e != null; e = e.InnerException)
             if (e is OverflowException)
                 return " - the IDE has probably not settled a newly added PLC project yet (a known state of the Automation Interface " +

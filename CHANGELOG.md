@@ -142,6 +142,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   successful save and a rebuild; `tc_build` reported "1 compiler error" with "0 failed projects". Such lines are now
   listed apart as file messages of the IDE. The daily log also records what the error list held after each PLC project
   of a check, to find out why a check can report fewer errors than a build.
+- **The hint for "Value was either too large or too small for a UInt32" comes with every `tc_*` tool**, not only with
+  `tc_tree`, `tc_plc_read`, `tc_plc_create` and `tc_plc_write`: `tc_check`, `tc_xml_get`, searches and refactoring walk the
+  same project tree of a PLC project the IDE has not settled yet (save all, reopen the solution, retry).
 
 ## [0.56.0] – 2026-11-23
 
