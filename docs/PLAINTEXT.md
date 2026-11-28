@@ -275,6 +275,12 @@ dialog):** **Export ST …** / **Import ST …** on nodes of a PLC project in th
   through the open IDE (see below), not saved afterwards.
 * Success is a line in the status bar of the IDE; errors are a dialog with the log behind **Details**.
 
+<p><img src="img/st/context-menu.png" width="220" alt="Export ST … and Import ST … in the context menu of a PLC folder, next to PLCopenXML"> <img src="img/st/export-tree.png" width="500" alt="Export ST: the objects of the folder as a tree with check boxes and their state"></p>
+<p><em>Right-click a PLC folder or project: Export ST … opens the tree of its objects – all checked, the changed ones marked.</em></p>
+
+<p><img src="img/st/import-tree.png" width="500" alt="Import ST: only the changed .st file is checked"> <img src="img/st/import-preview.png" width="470" alt="Import ST: the changes per object before anything is written"></p>
+<p><em>Import ST … checks only the changed and new files, then shows what changes in the project – Import or Cancel.</em></p>
+
 ## In the pipeline
 
 ```powershell
