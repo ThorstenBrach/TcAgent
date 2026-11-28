@@ -31,7 +31,10 @@ public sealed partial class ToolRegistry
                             "new .st files are created, nothing is deleted. Keep implementations indented by two blanks (that separates them from " +
                             "the declaration); '// @implementation SFC - ...' marks a graphical body that stays as it is. " +
                             "Use import with dryRun=true first. When the solution is open in the connected IDE the import writes through the IDE " +
-                            "(then tc_save and tc_check); export/check read the files on disk - call tc_save first if there are unsaved changes.",
+                            "(then tc_save and tc_check); export/check read the files on disk - call tc_save first if there are unsaved changes. " +
+                            "For one to a few objects use tc_plc_read/tc_plc_write instead; for more, export and import only the part you change " +
+                            "(the same only for export, dryRun and import, export right before editing) - never round-trip the whole project " +
+                            "for a local change: an import of older files puts their old state back into objects changed meanwhile.",
             Schema(Req(P("action", "string", "export, check or import")),
                    P("solution", "string", "Path of the .sln (default: the solution of the connected IDE)"),
                    P("plc", "string", "Only these PLC projects, comma-separated (plcproj name or PLC project name; default: all)"),
