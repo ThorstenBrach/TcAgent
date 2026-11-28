@@ -2469,7 +2469,7 @@ safety in HIL runs is your responsibility.
 Every Automation Interface call runs on the IDE's UI thread.
 
 **Which TwinCAT versions are supported?**
-Tested with TwinCAT 3.1 build 4026; other builds may need adjustments. Some features depend on the build (for example
+Tested with TwinCAT 3.1 builds 4024 (XAE Shell) and 4026 (Visual Studio 2022); other builds may need adjustments. Some features depend on the build (for example
 SARIF export from 4026.20, the Package Manager from 4026).
 
 **Where do I see what changed between versions?**

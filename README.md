@@ -9,7 +9,7 @@ read and write PLC code, check and build, navigate, look up library APIs, config
 
 <p align="center">
 <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
-<img alt="TwinCAT 3.1" src="https://img.shields.io/badge/TwinCAT-3.1%20(4026)-0a5ea8">
+<img alt="TwinCAT 3.1" src="https://img.shields.io/badge/TwinCAT-3.1%20(4024%20%7C%204026)-0a5ea8">
 <img alt="Visual Studio 2022" src="https://img.shields.io/badge/Visual%20Studio-2022-5c2d91">
 <img alt="TwinCAT XAE Shell" src="https://img.shields.io/badge/TwinCAT-XAE%20Shell-5c2d91">
 <img alt="MCP" src="https://img.shields.io/badge/MCP-server-22d3ee">
@@ -135,7 +135,7 @@ tells you whether a machine is ready and what is missing – step by step in [do
 
 ## Install
 
-**Requirements:** Windows 10/11, Visual Studio 2022 with TwinCAT 3.1 XAE or the TwinCAT XAE Shell (tested with build 4026) and a
+**Requirements:** Windows 10/11, Visual Studio 2022 with TwinCAT 3.1 XAE or the TwinCAT XAE Shell (tested with builds 4024 and 4026) and a
 **TE1030** license (TwinCAT 3 Documentation Generation).
 
 1. Download `TcAgent-<version>.vsix` from the [releases](https://github.com/ThorstenBrach/TcAgent/releases), close Visual Studio, double-click the file.
@@ -321,7 +321,7 @@ docs/                   installation, tool reference, CI pipelines (docs/pipelin
 * Scope and HMI changes are written to the project files while the project is unloaded in the IDE and reloaded afterwards;
   the project and its open editors are saved first.
 * Every Automation Interface call runs on the IDE's UI thread – while the agent works, the IDE can pause briefly.
-* Tested with TwinCAT 3.1 build 4026; other builds may need adjustments.
+* Tested with TwinCAT 3.1 builds 4024 (XAE Shell) and 4026 (Visual Studio 2022); other builds may need adjustments.
 * The runtime data backup (`tc_backup`, `TcAgent.exe backup|restore`) is experimental – not yet tested against a running PLC.
 
 ## Legal

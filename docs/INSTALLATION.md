@@ -39,7 +39,7 @@ The remaining sections describe the **manual / developer setup** from source.
 | Windows SDK or .NET Framework 4.8 Developer Pack | `TlbImp.exe` for the interop assembly | VS Installer under "Individual components" |
 | At least one AI client | see [step 5](#5-install-and-sign-in-to-ai-clients) | |
 
-The TwinCAT XAE Shell works as well (TcAgent attaches to `TcXaeShell.DTE`). The VS extension (step 3, chat window and inline
+The TwinCAT XAE Shell works as well (TcAgent attaches to `TcXaeShell.DTE`; tested with build 4024). The VS extension (step 3, chat window and inline
 question) is built for the shell with `vsbridge\install-xaeshell.ps1` (close the shell first; it builds as a normal user and
 then asks for administrator rights for the copy into the shell's folder - `-BuildOnly` only builds, without installing) -
 the VSIX itself only installs into Visual Studio 2022. The server (`TcAgent.exe`) for the shell comes from that VSIX: after an
