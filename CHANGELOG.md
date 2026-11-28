@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+- **No more "The AI clients use TcAgent 1.0.0+… newer than this extension" after a build from the source folder.**
+  `TcAgent.exe` had no file version of its own, so `setup-clients.ps1` registered a source build (`bin\publish`) as
+  `1.0.0+<commit>`, and the extension took that for a newer TcAgent: a warning in the chat and an orange
+  "server ≠ extension" in its top bar. The file version now comes from the program's own version (e.g. `0.57.0+<commit>`);
+  a source build of the same release shows quietly as "(source build)", and an older registration as `1.0.0+<commit>` no
+  longer counts as newer.
+
 ### Changed
 - **Documentation:** the README no longer calls the XAE Shell package a preview and names the XAE Shell in the
   requirements; installation and updates in the shell are described as in the package. README and user guide say that

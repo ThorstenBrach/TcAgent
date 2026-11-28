@@ -106,21 +106,16 @@ namespace TcAgentBridge
         static string Field(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) ? v as string : null;
 
         /// <summary>"0.56.0" -> 0.56.0 (a suffix such as "+abc" or "-dev" is ignored); null if it is not a version.</summary>
-        public static Version ParseVersion(string v)
-        {
-            var m = System.Text.RegularExpressions.Regex.Match(v ?? "", @"^\d+(\.\d+){1,3}");
-            return m.Success && Version.TryParse(m.Value, out var r) ? r : null;
-        }
+        public static Version ParseVersion(string v) => RegisteredVersion.Parse(v);
 
         /// <summary>The clients use a newer TcAgent than this extension (its TcAgent.exe still exists): an older extension -
-        /// e.g. in the XAE Shell next to an updated Visual Studio 2022 - leaves the registration alone (#419). The text says why.</summary>
+        /// e.g. in the XAE Shell next to an updated Visual Studio 2022 - leaves the registration alone (#419). The text says why.
+        /// A source build registered as "1.0.0+&lt;commit&gt;" (up to 0.57.0) is not newer (RegisteredVersion.cs).</summary>
         public static string NewerRegistration()
         {
             var srv = RegisteredServer();
-            var reg = ParseVersion(Field(srv, "version"));
-            var own = ParseVersion(BridgePackage.BridgeVersion);
             var exe = Field(srv, "exe");
-            if (reg == null || own == null || reg <= own || string.IsNullOrEmpty(exe) || !File.Exists(exe)) return null;
+            if (!RegisteredVersion.IsNewer(Field(srv, "version"), BridgePackage.BridgeVersion) || string.IsNullOrEmpty(exe) || !File.Exists(exe)) return null;
             var by = Field(srv, "registeredBy");
             var at = Field(srv, "registeredAt");
             return $"The AI clients use TcAgent {Field(srv, "version")}" + (by != null ? $" (registered by {by}{(at != null ? ", " + at : "")})" : "") +

@@ -85,6 +85,13 @@ namespace TcAgentBridge
                 versionLabel.Visibility = Visibility.Collapsed;
                 return;
             }
+            else if (RegisteredVersion.IsSourceBuildOf(srv, ext))
+            {
+                // a build from the source folder (bin\publish) of this release: no mismatch, a quiet note only
+                versionLabel.Text = "TcAgent " + ext + " (source build)";
+                versionLabel.ToolTip = "The AI clients and the chat start a build from the source folder (TcAgent " + srv + "), registered with setup-clients.ps1.";
+                versionLabel.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey); versionLabel.Opacity = 0.7;
+            }
             else
             {
                 versionLabel.Text = "TcAgent server " + srv + " \u2260 extension " + ext;

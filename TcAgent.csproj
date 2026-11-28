@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TcAgent</AssemblyName>
     <RootNamespace>TcAgent</RootNamespace>
+    <!-- the file version comes from ServerVersion in src\Program.cs (the one place of the release bump): a build from the
+         source folder reports e.g. 0.57.0+<commit>, which setup-clients.ps1 records - without it the SDK default 1.0.0 looked
+         newer than every extension -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)src\Program.cs')), '(?&lt;=ServerVersion = ")\d+(\.\d+){2,3}').Value)</Version>
     <PlatformTarget>x64</PlatformTarget>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- fixed package versions (licenses checked for exactly these, see THIRD-PARTY-NOTICES.md); packages.lock.json is
