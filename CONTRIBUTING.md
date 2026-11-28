@@ -44,6 +44,42 @@ descriptions need improvement.
 * Unit tests for the file logic (no TwinCAT needed): `dotnet test tests\TcAgent.Tests`. The test project links the
   sources it tests from `src/` (the server project itself needs the TwinCAT interop).
 
+## Ticket references
+
+Every change can be traced from the issue to the commit and to the version that ships it.
+
+* **Every commit names the issue(s) it resolves**, in the subject or the body: `Refs #123` (work on it),
+  `Fixes #123` / `Closes #123` (closes it when merged into `main`), `Refs owner/repo#123` for an issue of another
+  repository. Always write an issue of another repository with its `owner/repo` - a bare `#123` means an issue
+  here.
+* **Exceptions** need no reference: subjects starting with `Merge `, `Revert `, `fixup!`, `squash!`, `amend!`,
+  Dependabot updates (`Bump ...`, `build(deps...`), and commits by `dependabot[bot]` or `github-actions[bot]`. For the
+  rare commit that really has no issue (a typo in a branch nobody has seen yet), put `[no-ticket]` in the message.
+* **Commit hook:** enable it once per clone - it rejects a commit message without a reference and says what to add:
+
+  ```powershell
+  git config core.hooksPath .githooks
+  ```
+
+  The rule is in `tools/check-ticket-refs.sh`; the hook `.githooks/commit-msg` and the CI check
+  `.github/workflows/ticket-refs.yml` (every commit of a pull request and of a push to `main`) both run it. Test a
+  message by hand: `sh tools/check-ticket-refs.sh --file msg.txt`, or a range: `--range origin/main..HEAD`.
+* **Releases:** the public issues resolved in a release are listed in its release text, and every done issue gets a
+  comment with the commit hash(es) and the TcAgent version that contains them. `tools/release-tickets.ps1` does both
+  (needs the GitHub CLI `gh`); it changes nothing without `-Apply`:
+
+  ```powershell
+  .\tools\release-tickets.ps1 -Version 0.57.0                                  # dry run: section + planned comments
+  .\tools\release-tickets.ps1 -Version 0.57.0 -NotesFile bin\resolved.md -Apply  # append to the release, comment issues
+  ```
+
+  It reads the commits between the previous tag and `v<Version>` (or `HEAD` before tagging; `-Tag`, `-FromTag` to
+  choose), writes a "Resolved issues" section (issues closed by the release, then those only worked on), appends it to
+  an existing GitHub release once, and comments each issue once per version, so it can run again. Issues of a second
+  tracker are commented too when it is passed with `-PrivateRepo owner/repo` or the environment variable
+  `TCAGENT_PRIVATE_TRACKER`; their titles never appear in the output. References to any other repository are
+  ignored with a warning.
+
 ## Windows and dialogs
 
 Every window and dialog of the extension follows **[docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md)**: real tabs and a ⋯

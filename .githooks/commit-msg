@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rejects a commit whose message names no ticket. Enable once per clone:
+#     git config core.hooksPath .githooks
+# The rule lives in tools/check-ticket-refs.sh, which CI uses as well.
+# Git runs hooks from the top of the working tree, so the relative path works.
+if [ ! -f tools/check-ticket-refs.sh ]; then
+    echo "commit-msg: tools/check-ticket-refs.sh not found - ticket reference not checked." >&2
+    exit 0
+fi
+exec sh tools/check-ticket-refs.sh --file "$1"

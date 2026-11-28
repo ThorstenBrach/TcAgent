@@ -58,6 +58,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   and pipelines keep using `tc_plaintext` / `st` without dialogs.
 - **`TcAgent.exe st export|check|import --dry-run --json`** - one JSON line with the state of every object / the planned
   changes.
+- **Contributing: ticket references.** Every commit names the issue(s) it resolves (`Refs #123`, `Fixes #123`,
+  `owner/repo#123`); a commit-msg hook (`git config core.hooksPath .githooks`) and a CI check enforce it, and
+  `tools/release-tickets.ps1` lists the resolved issues in the release text and comments each done issue with commit
+  and version. See CONTRIBUTING.md, "Ticket references".
 
 ### Fixed
 - **Format on save: Save All formats every changed editor window.** Before, only the window with the focus was formatted;
