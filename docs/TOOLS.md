@@ -303,6 +303,10 @@ these in a pipeline.
   in Git makes a commit on a new branch for a pull request.
 - **Backups:** the tools that change knowledge (`tc_knowledge`, `tc_skills`, `tc_sources`, `tc_improve`, `tc_lessons`,
   `tc_coding_rules_add`, `tc_risk_rules`, `tc_docs_add`) back up the changed levels first (`TcAgent.exe knowledgebase`).
+- **Always English:** what `tc_lessons`, `tc_skills`, `tc_coding_rules_add`, `tc_risk_rules`, `tc_docs_add`, `tc_improve`
+  and `tc_feedback` save is written in English, whatever the answer language of the chat (their descriptions and the
+  server instructions say so). When a saved text does not look like English, the result ends with a note to rewrite it -
+  a hint, nothing is blocked.
 - `install`, `pull` and `promote` show what they do and ask the user (with `TCAGENT_CONFIRM=off` without a question).
 - **Overlay:** an own skill with `metadata.tcagent-extends: <skill>` shows the extended skill first and its own text as
   additions – TwinCAT parts for a general skill without changing the original.

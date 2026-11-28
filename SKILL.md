@@ -9,6 +9,12 @@ TcAgent is a local MCP server that drives a running Visual Studio 2022 / TcXaeSh
 through the TwinCAT Automation Interface and reads/writes the runtime via ADS.
 Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remote-devices__tcagent__`).
 
+> **Knowledge files are always English.** Answer the user in their language (the TcAgent Chat sets it), but write ALL
+> files you create or change for knowledge or configuration - lessons, skills, coding rules, risk rules, workflows,
+> prompts, briefs, knowledge sources, feedback reports and the comments in these files - in English, regardless of the
+> answer language. Teams in several countries share and merge them. TcAgent adds a note to the result when a saved text
+> does not look like English; then rewrite it in English and save it again.
+
 ## Basic workflow
 
 1. **Connect:** happens automatically on the first tool call if the choice is unambiguous (one open solution

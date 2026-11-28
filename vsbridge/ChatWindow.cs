@@ -150,14 +150,12 @@ namespace TcAgentBridge
 
         static string Title(CultureInfo c) => c.TextInfo.ToTitleCase(c.NativeName);
 
+        // the answers in the chosen language - files for knowledge or configuration always in English (KnowledgeLanguage.cs)
         string LanguageRule()
         {
-            if (answerLanguage == AnswerRequest) return "Answer in the language of the user's request.";
+            if (answerLanguage == AnswerRequest) return KnowledgeLanguage.AnswerRule(null);
             var c = (string.IsNullOrEmpty(answerLanguage) ? null : Neutral(answerLanguage)) ?? WindowsLanguage;
-            return $"Answer in {c.EnglishName}, also when the request or a prepared prompt is written in another language. " +
-                   "Code, identifiers and tool arguments stay as they are; comments in code follow the coding rules. " +
-                   $"Texts a person reads are written in {c.EnglishName} too, also when they are tool arguments: the questions of tc_ask_user, " +
-                   "the note of tc_workflow (a specification), the finding, proposal and order of tc_advisor.";
+            return KnowledgeLanguage.AnswerRule(c.EnglishName);
         }
 
         void SetAnswerLanguage(string value)

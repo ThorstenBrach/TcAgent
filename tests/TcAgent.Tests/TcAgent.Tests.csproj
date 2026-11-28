@@ -70,6 +70,7 @@
     <Compile Include="..\..\src\PackageIdentity.cs" Link="src\PackageIdentity.cs" />
     <Compile Include="..\..\src\AttachRules.cs" Link="src\AttachRules.cs" />
     <Compile Include="..\..\src\PackageMerge.cs" Link="src\PackageMerge.cs" />
+    <Compile Include="..\..\src\KnowledgeLanguage.cs" Link="src\KnowledgeLanguage.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

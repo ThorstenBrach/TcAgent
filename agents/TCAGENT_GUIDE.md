@@ -6,6 +6,12 @@ Tools are named `tc_*` and `ads_*`; depending on the client they carry the serve
 (e.g. `mcp__tcagent__tc_build` in Claude, `tcagent-tc_build` or `tcagent/tc_build` in Copilot, Gemini, Codex).
 Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
 
+> **Knowledge files are always English.** Answer the user in their language (the TcAgent Chat sets it), but write ALL
+> files you create or change for knowledge or configuration - lessons, skills, coding rules, risk rules, workflows,
+> prompts, briefs, knowledge sources, feedback reports and the comments in these files - in English, regardless of the
+> answer language. Teams in several countries share and merge them. TcAgent adds a note to the result when a saved text
+> does not look like English; then rewrite it in English and save it again.
+
 ## Basic workflow
 
 1. **Connect:** happens automatically on the first tool call if the choice is unambiguous (one open solution

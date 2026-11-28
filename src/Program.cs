@@ -95,7 +95,8 @@ public static class Program
                             ["instructions"] = "Controls TwinCAT 3 via the Automation Interface. Call tc_attach (running instance) or tc_open first. " +
                                                "Tree paths are TwinCAT paths with ^ as separator, e.g. 'TIPC^MyPlc^MyPlc Project^POUs^MAIN'. " +
                                                "Before writing code for the first time, call tc_coding_rules (the project's coding guidelines) and follow them. " +
-                                               "If a tool fails, behaves unexpectedly or is missing: call tc_feedback."
+                                               "If a tool fails, behaves unexpectedly or is missing: call tc_feedback. " +
+                                               KnowledgeLanguage.FileRule
                         };
                         break;
                     case "ping":

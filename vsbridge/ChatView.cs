@@ -283,7 +283,7 @@ namespace TcAgentBridge
                                 "Send the open object, cursor line and selection with each request", contextBox.IsChecked == true));
             menu.Items.Add(Item("Check after changes", () => buildBox.IsChecked = buildBox.IsChecked != true,
                                 "The agent checks for compiler errors (tc_check) once after its changes", buildBox.IsChecked == true));
-            var language = new MenuItem { Header = "Answer language", ToolTip = "The language the agent answers in - also for prepared prompts, which are English" };
+            var language = new MenuItem { Header = "Answer language", ToolTip = "The language the agent answers in - also for prepared prompts, which are English. Knowledge files the agent writes (lessons, skills, rules ...) are always English." };
             void Language(string header, string value, string tip = null)
             {
                 var chosen = string.Equals(answerLanguage ?? "", value ?? "", StringComparison.OrdinalIgnoreCase);
