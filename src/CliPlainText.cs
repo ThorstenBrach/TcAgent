@@ -6,6 +6,8 @@
 //   TcAgent.exe st import --solution <sln> [--plc <names>] [--from <folder>] [--dry-run] [--force]   .st files -> existing project
 //   TcAgent.exe st import --attach <pid> [--solution <sln>] ...                        through that running IDE (like tc_plaintext; not saved)
 //
+// --json (export, check, import --dry-run): one JSON line instead of the text - the state of every object / the planned changes,
+// for the "Export ST" / "Import ST" dialogs of the extension.
 // --only <folder or object>[,...] limits all three to a part of the PLC project (PlainText.Scope), e.g. --only POUs\Motors,GVL_Main
 // (the "Export ST ..." / "Import ST ..." context menu of the TcAgent extension uses it).
 //
@@ -30,6 +32,7 @@ public static partial class Cli
         if (o.Sub == "import" && o.Out != null) throw new Exception("st import reads the folder given with --from (--out is for export/check)");
         if (o.Clean && o.Sub != "export") throw new Exception("--clean is an option of st export");
         if (o.CheckLock) throw new Exception("--check is an option of lock - use TcAgent.exe st check");
+        if (o.Json && o.Sub == "import" && (!o.DryRun || o.Attach != null)) throw new Exception("--json is for st export, st check and st import --dry-run (without --attach)");
     }
 
     static List<string> OnlyList(Options o) =>
@@ -50,6 +53,7 @@ public static partial class Cli
         }
         catch (Exception ex) { return InfraError(o, "st", Msg(ex)); }
 
+        if (o.Json) return PlainTextJson(o, rep);
         foreach (var l in rep.Lines) Console.WriteLine("  " + l);
         foreach (var w in rep.Warnings) Console.WriteLine("WARNING: " + w);
         foreach (var d in rep.Differences) Console.WriteLine("  " + d);
@@ -99,6 +103,25 @@ public static partial class Cli
         catch (Exception ex) { return InfraError(o, "st", "Writing failed: " + Msg(ex)); }
         Say($"{tag} OK: {rep.Files.Count} file(s) written ({rep.Changes.Count} object(s) changed or new) - reload the solution in the IDE");
         return Ok;
+    }
+
+    /// <summary>--json: one line {"ok", "folder", "items":[{path, kind, status}], "changes":[{path, text}], "warnings", "errors"}.
+    /// Exit code as without --json (check: 1 when something differs).</summary>
+    static int PlainTextJson(Options o, PlainText.Report rep)
+    {
+        var j = new System.Text.Json.Nodes.JsonObject
+        {
+            ["ok"] = rep.Errors.Count == 0,
+            ["items"] = new System.Text.Json.Nodes.JsonArray(rep.Items.Select(i => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+                { ["path"] = i.Path, ["kind"] = i.Kind, ["status"] = i.Status }).ToArray()),
+            ["changes"] = new System.Text.Json.Nodes.JsonArray(rep.ChangeLines.Select(c => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+                { ["path"] = c.Path, ["text"] = c.Text }).ToArray()),
+            ["warnings"] = new System.Text.Json.Nodes.JsonArray(rep.Warnings.Select(w => (System.Text.Json.Nodes.JsonNode)w).ToArray()),
+            ["errors"] = new System.Text.Json.Nodes.JsonArray(rep.Errors.Select(e => (System.Text.Json.Nodes.JsonNode)e).ToArray()),
+        };
+        Console.WriteLine(j.ToJsonString());
+        if (rep.Errors.Count > 0) return o.Sub == "import" ? Failed : Infra;
+        return o.Sub == "check" && rep.Differences.Count > 0 ? Failed : Ok;
     }
 
     /// <summary>st import --attach &lt;pid&gt;: the same import as tc_plaintext action=import, written through that running IDE

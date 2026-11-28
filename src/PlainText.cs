@@ -1141,7 +1141,15 @@ public static class PlainText
         public readonly List<(string Path, byte[] Data)> Files = new();
         public readonly List<ObjectChange> Changes = new();
         public readonly List<PlcProj> Plcs = new();
+        /// <summary>Export/check: every object of the selection with its state (for the dialogs of the extension, st --json):
+        /// Path = PLC project\folder\name, Kind = POU/GVL/DUT/ITF ("" for a .st file without object), Status = check: same,
+        /// differs, missing (no .st file), new (.st file without object); export: written, unchanged.</summary>
+        public readonly List<(string Path, string Kind, string Status)> Items = new();
+        /// <summary>Import: one line per changed or new object (Path = the .st file relative to the text folder).</summary>
+        public readonly List<(string Path, string Text)> ChangeLines = new();
     }
+
+    static string KindOfExt(string ext) => ext.ToLowerInvariant() switch { ".tcpou" => "POU", ".tcgvl" => "GVL", ".tcdut" => "DUT", ".tcio" => "ITF", _ => "" };
 
     static List<PlcProj> SelectPlcs(string slnDir, IReadOnlyCollection<string> filters, Report rep)
     {
@@ -1399,14 +1407,16 @@ public static class PlainText
                 expected.Add(Path.GetFullPath(target));
                 var data = new UTF8Encoding(false).GetBytes(text.Replace("\n", "\r\n"));
                 var old = File.Exists(target) ? File.ReadAllBytes(target) : null;
+                var itemPath = rel[..^3];
                 if (check)
                 {
-                    if (old == null) rep.Differences.Add("missing: " + rel);
+                    if (old == null) { rep.Differences.Add("missing: " + rel); rep.Items.Add((itemPath, KindOfExt(o.Ext), "missing")); }
                     else
                     {
                         bool same;
                         try { same = N(StrictUtf8.GetString(old).TrimStart('\uFEFF')) == text; } catch (DecoderFallbackException) { same = false; }
                         if (!same) rep.Differences.Add("differs: " + rel);
+                        rep.Items.Add((itemPath, KindOfExt(o.Ext), same ? "same" : "differs"));
                     }
                 }
                 else if (old == null || !old.AsSpan().SequenceEqual(data))
@@ -1414,8 +1424,9 @@ public static class PlainText
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.WriteAllBytes(target, data);
                     rep.Written++;
+                    rep.Items.Add((itemPath, KindOfExt(o.Ext), "written"));
                 }
-                else rep.Unchanged++;
+                else { rep.Unchanged++; rep.Items.Add((itemPath, KindOfExt(o.Ext), "unchanged")); }
             }
             if (scope == null) ExportReferences(p, outDir, check, rep);
             foreach (var f in StFiles(root))
@@ -1423,7 +1434,7 @@ public static class PlainText
                 if (expected.Contains(Path.GetFullPath(f))) continue;
                 if (scope != null && !scope.Matches(RelDir(root, f), Path.GetFileNameWithoutExtension(f))) continue;
                 var rel = Path.GetRelativePath(outDir, f);
-                if (check) rep.Differences.Add("not in the project: " + rel);
+                if (check) { rep.Differences.Add("not in the project: " + rel); rep.Items.Add((rel[..^3], "", "new")); }
                 else if (clean) { File.Delete(f); rep.Removed++; }
                 else rep.Warnings.Add($"{rel}: no such object in the project (--clean removes it)");
             }
@@ -1565,6 +1576,7 @@ public static class PlainText
                             if (res.Changed.Count > 0) parts.Add("changed " + string.Join(", ", res.Changed));
                             if (res.Added.Count > 0) parts.Add("new " + string.Join(", ", res.Added));
                             rep.Lines.Add($"{rel}: " + string.Join("; ", parts));
+                            rep.ChangeLines.Add((rel, string.Join("; ", parts)));
                             rep.Changes.Add(new ObjectChange { Plc = p, Folder = o.Folder, Name = o.Name, Result = res });
                         }
                         foreach (var k in res.Kept) rep.Lines.Add($"{rel}: {k} kept (not in the text file)");
@@ -1592,6 +1604,7 @@ public static class PlainText
                         plcText = AddToPlcProj(plcText, include);
                         byName[name.ToLowerInvariant()] = new PlcObj { Include = include, Folder = relDir, Name = name, Ext = Extensions[kind], FullPath = full };
                         rep.Lines.Add($"{rel}: new {kind} {include}");
+                        rep.ChangeLines.Add((rel, $"new {KindText(kind)}"));
                         rep.Changes.Add(new ObjectChange { Plc = p, Folder = relDir, Name = name, NewKind = kind, File = full, Result = res });
                         rep.Objects++;
                     }

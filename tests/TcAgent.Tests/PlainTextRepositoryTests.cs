@@ -179,6 +179,25 @@ public sealed class PlainTextRepositoryTests : IDisposable
         Assert.DoesNotContain(imp.Changes, c => c.Name == "FB_Other");
     }
 
+    [Fact]
+    public void Check_lists_the_state_of_every_object_of_the_part()
+    {
+        PlainText.Export(Sln, new List<string>(), Out, check: false, clean: false, only: new[] { @"Library\Functions" });
+        var swap = Objects[2];
+        File.WriteAllText(StPath(swap), Crlf(swap.St + "\n").Replace("FUNCTION SwapIecTime : TOD", "FUNCTION SwapIecTime : TOD // changed"), new UTF8Encoding(false));
+        Directory.CreateDirectory(Path.Combine(Out, "MyLibrary", "Library", "Functions", "New"));
+        File.WriteAllText(Path.Combine(Out, "MyLibrary", "Library", "Functions", "New", "F_New.st"), "FUNCTION F_New : BOOL\r\nEND_FUNCTION\r\n", new UTF8Encoding(false));
+        var rep = PlainText.Export(Sln, new List<string>(), Out, check: true, clean: false, only: new[] { @"Library\Functions", "MyLibraryDefines" });
+        string P(params string[] parts) => Path.Combine(new[] { "MyLibrary" }.Concat(parts).ToArray());
+        Assert.Contains((P("Library", "Functions", "Swap", "SwapIecTime"), "POU", "differs"), rep.Items);
+        Assert.Contains((P("Library", "Constants", "MyLibraryDefines"), "GVL", "missing"), rep.Items);
+        Assert.Contains((P("Library", "Functions", "New", "F_New"), "", "new"), rep.Items);
+        Assert.Equal(3, rep.Items.Count);
+        var imp = PlainText.Import(Sln, new List<string>(), Out, only: new[] { @"Library\Functions" });
+        Assert.Contains(imp.ChangeLines, c => c.Path.EndsWith("SwapIecTime.st") && c.Text.StartsWith("changed"));
+        Assert.Contains(imp.ChangeLines, c => c.Path.EndsWith("F_New.st") && c.Text == "new POU");
+    }
+
     const string PlcProj = """
         <?xml version="1.0" encoding="utf-8"?>
         <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
