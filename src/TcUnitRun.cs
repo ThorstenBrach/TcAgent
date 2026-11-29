@@ -262,6 +262,7 @@ public sealed class TcUnitRun
                 "finished" => Done(failed == 0 ? "passed" : "failed", failed == 0 ? Cli.Ok : Cli.Failed, (failed == 0 ? "TESTS OK: " : "TESTS FAILED: ") + tail),
                 "cancelled" => Done("cancelled", Cli.Failed, "Cancelled: " + tail),
                 "aborted" => Done("aborted", Cli.Failed, "Aborted by the operator (Abort test run): " + tail),
+                "stopped" => Done("stopped", Cli.Failed, $"The PLC was stopped or reset during the run (state {StoppedState}) - run ended: " + tail),
                 _ => Done("timeout", Cli.Infra, $"Timeout after {timeout}: " + tail)
             };
         }
@@ -296,6 +297,7 @@ public sealed class TcUnitRun
         catch (UnauthorizedAccessException ex) { return Done("refused", Cli.Usage, ex.Message); }
         const string Printed = "GVL_TcUnit.TcUnitRunner.AdsTestResultLogger.PrintedFinalTestResults";
         const string CurrentSuite = "GVL_TcUnit.CurrentTestSuiteBeingCalled^.InstancePath";
+        bool followed = false;      // a plan was sent: every way out of this run sends its "done"
         while (!cancelled())
         {
             AdsVars ads = null;
@@ -344,17 +346,27 @@ public sealed class TcUnitRun
                     ["tests"] = new JsonArray(Results.Select(r => (JsonNode)r.Json()).ToArray()),
                     ["instances"] = new JsonArray(sel.Selected.Keys.Select(k => (JsonNode)k).ToArray())
                 });
+                followed = true;
                 Step("A run started outside this window (IDE, another client or a pipeline) - following it, read only.");
                 var outcome = Monitor(ads, project, sel, cfg.Progress, cfg.Timeout);
                 foreach (var r in Results.Where(r => r.Selected && r.Status is "running")) r.Status = "notrun";
                 int failed = Results.Count(r => r.Status == "failed"), passed = Results.Count(r => r.Status == "passed");
                 var tail = string.Create(CultureInfo.InvariantCulture, $"{passed} passed, {failed} failed, {Results.Count(r => r.Status == "skipped")} skipped, {Results.Count(r => r.Selected && r.Status == "notrun")} not run ({sw.Elapsed.TotalSeconds:0.0} s)");
+                followed = false;
                 if (outcome == "cancelled") break;
-                Done(outcome == "finished" ? (failed == 0 ? "passed" : "failed") : "timeout", outcome == "finished" ? (failed == 0 ? Cli.Ok : Cli.Failed) : Cli.Infra,
-                     outcome == "finished" ? (failed == 0 ? "TESTS OK: " : "TESTS FAILED: ") + tail + " - run started outside the window" : $"Timeout after {cfg.Timeout}: " + tail);
+                if (outcome == "stopped")
+                    Done("stopped", Cli.Failed, $"The PLC was stopped or reset during the run (state {StoppedState}) - run ended: " + tail + " - run started outside the window");
+                else
+                    Done(outcome == "finished" ? (failed == 0 ? "passed" : "failed") : "timeout", outcome == "finished" ? (failed == 0 ? Cli.Ok : Cli.Failed) : Cli.Infra,
+                         outcome == "finished" ? (failed == 0 ? "TESTS OK: " : "TESTS FAILED: ") + tail + " - run started outside the window" : $"Timeout after {cfg.Timeout}: " + tail);
             }
-            // runtime not reachable (stopped, config mode, no route): try again a little later
-            catch (Exception) { Thread.Sleep(5000); }
+            // runtime not reachable (stopped, config mode, no route): try again a little later - a run that was being
+            // followed is ended first, so the window does not stay in "Running"
+            catch (Exception ex)
+            {
+                if (followed) { followed = false; Done("error", Cli.Infra, "Following the run failed: " + Msg(ex)); }
+                Thread.Sleep(5000);
+            }
             finally { ads?.Dispose(); }
         }
         return Cli.Ok;
@@ -370,7 +382,11 @@ public sealed class TcUnitRun
         public bool Seen, Closed;
     }
 
-    /// <summary>Follows the run until TcUnit printed its final results. Returns finished, cancelled or timeout.</summary>
+    /// <summary>The PLC state that ended the last run with "stopped" (Stop, Reset, Config, not reachable).</summary>
+    string StoppedState;
+
+    /// <summary>Follows the run until TcUnit printed its final results. Returns finished, cancelled, aborted, stopped (the PLC
+    /// left Run: stopped, reset, runtime gone) or timeout.</summary>
     string Monitor(AdsVars ads, TcUnitDiscovery.Project project, TcUnitDiscovery.Selection sel, string progressPath, TimeSpan timeout, OilOperator oil = null)
     {
         var lives = sel.Selected.Keys.Select(k => new Live { Instance = k }).ToList();
@@ -381,6 +397,7 @@ public sealed class TcUnitRun
         int idle = 0;
         var tick = DateTime.Now;
         DateTime? abortAt = null;
+        DateTime? notRunSince = null;
         while (true)
         {
             if (cancelled()) return "cancelled";
@@ -397,6 +414,16 @@ public sealed class TcUnitRun
                 if (now - abortAt.Value > TimeSpan.FromSeconds(2)) { foreach (var l in lives) Poll(ads, l); return "aborted"; }
             }
             Thread.Sleep(300);
+            // the PLC was stopped or reset (in the IDE, by another client) or the runtime is gone: TcUnit cannot go on, and
+            // the variables read their initial values - the run is over (a short moment out of Run is not counted)
+            var plcState = ads.State();
+            if (plcState != AdsState.Run)
+            {
+                notRunSince ??= now;
+                if (now - notRunSince.Value > TimeSpan.FromSeconds(3)) { StoppedState = plcState?.ToString() ?? "not reachable"; return "stopped"; }
+                continue;
+            }
+            notRunSince = null;
             string current = ads.Str("GVL_TcUnit.CurrentTestSuiteBeingCalled^.InstancePath");
             var cur = current == null ? null : lives.FirstOrDefault(l => current.EndsWith("." + l.Instance, StringComparison.OrdinalIgnoreCase) || current.Equals(l.Instance, StringComparison.OrdinalIgnoreCase));
             // a short suite can start and end between two polls: every suite before the current one has run
@@ -603,6 +630,7 @@ public sealed class TcUnitRun
         if (outcome != "finished") suites.Add(JUnit.ErrorSuite("TcUnit", "run", outcome switch
         {
             "cancelled" => "The run was cancelled.", "aborted" => "The run was aborted by the operator (Abort test run in a manual step).",
+            "stopped" => $"The PLC was stopped or reset during the run (state {StoppedState}).",
             _ => "TcUnit did not finish in time."
         }));
         JUnit.Write(path, "TcAgent tcunit", suites);
