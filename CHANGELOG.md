@@ -7,6 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Fixed
+- **TcUnit Tests window no longer stays in "Running" when the PLC is reset or stopped during a run.** TcAgent did not
+  look at the PLC state while it followed a run: after a reset in the IDE it kept reading the reset variables until the
+  run's timeout, so the window showed "Running · 97 of 3743 …" and Run all / Run selected / Run failed stayed disabled.
+  A run now ends within a few seconds when the PLC leaves Run (stopped, reset, runtime not reachable) - for a run from
+  the window, from the chat (`tc_test_run`, status `stopped`) and one followed from outside; the window is ready again
+  and the tests that did not run stay "not run".
 - **No more "The AI clients use TcAgent 1.0.0+… newer than this extension" after a build from the source folder.**
   `TcAgent.exe` had no file version of its own, so `setup-clients.ps1` registered a source build (`bin\publish`) as
   `1.0.0+<commit>`, and the extension took that for a newer TcAgent: a warning in the chat and an orange
