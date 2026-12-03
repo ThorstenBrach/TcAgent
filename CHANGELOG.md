@@ -28,7 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **TcAgent Chat: a local model through OpenCode.** The backend **Local model** (`opencode acp`) runs a
   model served by Ollama, LM Studio or another OpenAI-compatible server, on this PC or another PC in the network;
   the chat offers it by itself once OpenCode is installed, with the local models first in the model list and OpenCode's
-  cloud models marked "(cloud)". Three new settings (page *General and mode*): the server address,
+  cloud models marked "(cloud)". The model menu shows in grey, right of each local model, what the server reports
+  (LM Studio: loaded with 16k context / up to 128k context; Ollama: size, loaded). Three new settings (page *General and mode*): the server address,
   the model and – for a server with a key – the name of the environment variable that holds it; the chat hands them to
   OpenCode (`OPENCODE_CONFIG`), the key itself is never stored. The new page docs/OFFLINE.md describes Ollama, LM Studio
   and a model server in the network, which model sizes are usable with TcAgent's tools, and what TcAgent itself sends over

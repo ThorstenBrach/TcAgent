@@ -30,7 +30,13 @@ namespace TcAgentBridge
 {
     public sealed partial class ChatControl
     {
-        internal sealed class PickOption { public string Value, Name, Description, Group; public override string ToString() => Name; }
+        internal sealed class PickOption
+        {
+            public string Value, Name, Description, Group;
+            public string Detail;       // right-aligned grey in the menu ("loaded · 16k context", "cloud") - only what the backend or server reports
+            public string Short;        // the text on the button, when it differs from the menu (null: Name)
+            public override string ToString() => Name;
+        }
 
         sealed class PickState
         {
@@ -109,6 +115,7 @@ namespace TcAgentBridge
         {
             var be = Current;
             List<PickOption> models = null, efforts = null; string model = null, effort = null;
+            modelBox.BeforeOpen = null;
             if (be != null && be.Format == "claude-stream" && IsPersistent(be) && !HasArg(be, "--model") && !HasArg(be, "--effort"))
             {
                 var (m, e) = SavedChoice(be);
@@ -119,6 +126,7 @@ namespace TcAgentBridge
             {
                 models = acpPick.ModelId != null || acpPick.LegacyModels ? acpPick.Models : null; model = acpPick.Model;
                 if (IsOpenCode(be)) models = LocalFirst(models);
+                modelBox.BeforeOpen = IsOpenCode(be) && models != null ? (Func<Task>)(() => LocalDetails(models)) : null;
                 efforts = acpPick.EffortId != null ? acpPick.Efforts : null; effort = acpPick.Effort;
             }
             pickFilling = true;
@@ -291,6 +299,9 @@ namespace TcAgentBridge
         string heading;
         public ChatControl.PickOption Selected { get; private set; }
         public event Action Changed;
+        /// <summary>Runs before the menu opens (at most 1.5 s), e.g. to read the details of the models from a local server.</summary>
+        public Func<Task> BeforeOpen;
+        bool opening;
 
         public ChatPicker(double maxWidth)
         {
@@ -316,13 +327,21 @@ namespace TcAgentBridge
             heading = menuHeading;
             if (options.Count < 2) { Visibility = Visibility.Collapsed; Selected = null; return; }
             Selected = options.FirstOrDefault(o => o.Value == (current ?? "")) ?? options[0];
-            label.Text = Selected.Name;
+            label.Text = Selected.Short ?? Selected.Name;
             ToolTip = tip;
             Visibility = Visibility.Visible;
         }
 
-        void Open()
+        async void Open()
         {
+            if (opening) return;
+            if (BeforeOpen != null)
+            {
+                opening = true;
+                try { var t = BeforeOpen(); await Task.WhenAny(t, Task.Delay(1500)); }
+                catch { }
+                finally { opening = false; }
+            }
             var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.Top };
             MenuItem Heading(string text) => new MenuItem { Header = text, IsEnabled = false, FontSize = 11 };
             if (heading != null) menu.Items.Add(Heading(heading));
@@ -335,13 +354,14 @@ namespace TcAgentBridge
                     group = o.Group;
                     if (group != null) menu.Items.Add(Heading(group));
                 }
-                var mi = new MenuItem { Header = o.Name, IsCheckable = true, IsChecked = o == Selected,
+                // the details right-aligned and grey, in the column of the shortcut keys
+                var mi = new MenuItem { Header = o.Name, IsCheckable = true, IsChecked = o == Selected, InputGestureText = o.Detail ?? "",
                                         ToolTip = string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? null : o.Description };
                 var pick = o;
                 mi.Click += (s, e) =>
                 {
                     if (pick == Selected) return;
-                    Selected = pick; label.Text = pick.Name;
+                    Selected = pick; label.Text = pick.Short ?? pick.Name;
                     Changed?.Invoke();
                 };
                 menu.Items.Add(mi);

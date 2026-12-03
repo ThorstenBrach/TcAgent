@@ -20,6 +20,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
 namespace TcAgentBridge
@@ -44,11 +45,97 @@ namespace TcAgentBridge
             return models.Where(Local).Select(o => new PickOption { Value = o.Value, Name = o.Name, Description = o.Description, Group = "Local models" })
                 .Concat(models.Where(o => !Local(o)).Select(o => new PickOption
                 {
-                    Value = o.Value, Name = o.Name + " (cloud)", Group = "Cloud models",
+                    Value = o.Value, Name = o.Name, Short = o.Name + " (cloud)", Group = "Cloud models", Detail = "cloud",
                     Description = "Not local: the questions go over the internet to " + o.Value.Split('/')[0]
                                   + (string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? "" : " - " + o.Description)
                 }))
                 .ToList();
+        }
+
+        // ------------------------------------------------------------------ details of local models for the menu
+        // Only what the server itself reports: LM Studio /api/v0/models (state, loaded and maximum context, quantization),
+        // Ollama /api/tags (size, quantization) and /api/ps (loaded, context). Read again at most every 20 s.
+        static readonly Dictionary<string, (DateTime At, Dictionary<string, (string Detail, string Tip)> Models)> serverInfo =
+            new Dictionary<string, (DateTime, Dictionary<string, (string, string)>)>();
+
+        static async Task LocalDetails(List<PickOption> models)
+        {
+            var local = TcSetting("TCAGENT_LOCAL_LLM_URL");
+            string localHost = null;
+            if (!string.IsNullOrWhiteSpace(local) && Uri.TryCreate(local.Contains("://") ? local : "http://" + local, UriKind.Absolute, out var lu))
+                localHost = lu.GetLeftPart(UriPartial.Authority);
+            var hosts = new List<(string Prefix, string Host)> { ("lmstudio/", "http://127.0.0.1:1234"), ("ollama/", "http://127.0.0.1:11434") };
+            if (localHost != null) hosts.Add((LocalProvider + "/", localHost));
+            foreach (var (prefix, host) in hosts)
+            {
+                var mine = models.Where(o => o.Value.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (mine.Count == 0) continue;
+                var info = await Task.Run(() => ServerInfo(host));
+                foreach (var o in mine)
+                {
+                    var id = o.Value.Substring(prefix.Length);
+                    if (info.TryGetValue(id, out var d) || info.TryGetValue(id + ":latest", out d))
+                    {
+                        o.Detail = d.Detail;
+                        if (!string.IsNullOrEmpty(d.Tip) && (o.Description == null || !o.Description.Contains(d.Tip)))
+                            o.Description = (string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? "" : o.Description + "\n") + d.Tip;
+                    }
+                }
+            }
+        }
+
+        static Dictionary<string, (string Detail, string Tip)> ServerInfo(string host)
+        {
+            lock (serverInfo)
+                if (serverInfo.TryGetValue(host, out var c) && (DateTime.UtcNow - c.At).TotalSeconds < 20) return c.Models;
+            var result = new Dictionary<string, (string, string)>(StringComparer.OrdinalIgnoreCase);
+            var ser = new JavaScriptSerializer();
+            string K(object n) { try { return Math.Round(Convert.ToDouble(n) / 1024) + "k"; } catch { return null; } }
+            string S(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : null;
+            // LM Studio
+            if (Get(host + "/api/v0/models") is string lm && ser.DeserializeObject(lm) is Dictionary<string, object> lj && lj.TryGetValue("data", out var data) && data is object[] arr)
+                foreach (var m in arr.OfType<Dictionary<string, object>>())
+                {
+                    var id = S(m, "id"); if (id == null || S(m, "type") == "embeddings") continue;
+                    var loaded = S(m, "state") == "loaded";
+                    var ctx = loaded && m.TryGetValue("loaded_context_length", out var lc) ? K(lc) : m.TryGetValue("max_context_length", out var mc) ? K(mc) : null;
+                    var detail = loaded ? "loaded" + (ctx != null ? " · " + ctx + " context" : "") : (ctx != null ? "up to " + ctx + " context" : "not loaded");
+                    var tip = "LM Studio: " + string.Join(", ", new[] { loaded ? "loaded" : "not loaded", S(m, "quantization"), S(m, "arch"),
+                                  m.TryGetValue("max_context_length", out var mx) ? "max. context " + K(mx) : null,
+                                  m.TryGetValue("capabilities", out var cap) && cap is object[] ca && ca.Contains("tool_use") ? "tool use" : null }.Where(x => x != null));
+                    result[id] = (detail, tip);
+                }
+            // Ollama
+            else if (Get(host + "/api/tags") is string ol && ser.DeserializeObject(ol) is Dictionary<string, object> oj && oj.TryGetValue("models", out var om) && om is object[] oa)
+            {
+                var running = new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
+                if (Get(host + "/api/ps") is string ps && ser.DeserializeObject(ps) is Dictionary<string, object> pj && pj.TryGetValue("models", out var pm) && pm is object[] pa)
+                    foreach (var r in pa.OfType<Dictionary<string, object>>()) if (S(r, "name") is string n) running[n] = r;
+                foreach (var m in oa.OfType<Dictionary<string, object>>())
+                {
+                    var id = S(m, "name"); if (id == null) continue;
+                    var det = m.TryGetValue("details", out var dd) ? dd as Dictionary<string, object> : null;
+                    var size = S(det, "parameter_size"); var quant = S(det, "quantization_level");
+                    running.TryGetValue(id, out var run);
+                    var ctx = run != null && run.TryGetValue("context_length", out var cl) ? K(cl) : null;
+                    var detail = run != null ? "loaded" + (ctx != null ? " · " + ctx + " context" : "") : size;
+                    result[id] = (detail, "Ollama: " + string.Join(", ", new[] { run != null ? "loaded" : "not loaded", size, quant, S(det, "family") }.Where(x => x != null)));
+                }
+            }
+            lock (serverInfo) serverInfo[host] = (DateTime.UtcNow, result);
+            return result;
+        }
+
+        static string Get(string url)
+        {
+            try
+            {
+                var rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+                rq.Timeout = 1200; rq.ReadWriteTimeout = 1200; rq.Proxy = null;
+                using (var rs = rq.GetResponse())
+                using (var sr = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) return sr.ReadToEnd();
+            }
+            catch { return null; }
         }
 
         static bool IsOpenCode(Backend be) =>

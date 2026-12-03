@@ -224,7 +224,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   it, **Balanced** is a preview of the coming token profile (lean / balanced / max quality): greyed out, without effect.
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
-  model. Its model drop-down lists the local models first; OpenCode's cloud models are marked **(cloud)**. The server and the model are TcAgent
+  model. Its model drop-down lists the local models first, with what the server reports in grey (loaded, context size);
+  OpenCode's cloud models are marked **(cloud)**. The server and the model are TcAgent
   settings (`TCAGENT_LOCAL_LLM_URL`, `TCAGENT_LOCAL_LLM_MODEL`); see [docs/OFFLINE.md](OFFLINE.md).
 - **Permission questions** (Claude and ACP backends) – if the agent needs something its rules do not allow, e.g. a file outside
   the solution folder, a card in the chat says **Goal** (what the agent wants), **Consequence** (reads only, changes a file,

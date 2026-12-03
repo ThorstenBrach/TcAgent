@@ -29,7 +29,10 @@ The chain is always the same: **TcAgent Chat → OpenCode → model server → m
 
 4. Enter the server in the TcAgent settings (below), choose **Local model** at the top left of the chat and ask. The
    model drop-down next to **Send** shows the models OpenCode offers: the local ones first, then OpenCode's cloud models
-   marked **(cloud)** – those send your questions over the internet. The choice is remembered.
+   marked **(cloud)** – those send your questions over the internet. The choice is remembered. Right of each local model
+   the menu shows in grey what the server reports: **loaded · 16k context** for a model LM Studio has loaded (with the
+   context it was loaded with), **up to 128k context** for one it has not, the size for Ollama; the tooltip adds
+   quantization and architecture. Nothing is shown when the server does not answer.
 
 ## Where the model runs
 
