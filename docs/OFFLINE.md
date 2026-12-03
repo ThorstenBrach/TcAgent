@@ -42,8 +42,10 @@ before `ollama serve`.
 ### LM Studio on this PC
 
 1. In LM Studio search and download a model (to start: **Qwen3 8B**, quantization **Q4_K_M**, about 5 GB).
-2. Tab **Developer**: load the model, set the context length to at least 16k (better 32k) and **Start server**. The
-   server listens on `http://127.0.0.1:1234`.
+2. Tab **Developer**: load the model, set the context length to **32768** and **Start server**. The server listens on
+   `http://127.0.0.1:1234`. Also set 32768 as the model's default context length (**My Models** > the gear of the model >
+   *Context Length*): LM Studio loads a model on demand ("just in time") with that default, otherwise with 4096 tokens –
+   too little for TcAgent.
 3. The model id is shown in LM Studio next to the loaded model (e.g. `qwen/qwen3-8b`) – that is the model setting.
    OpenCode also finds a running LM Studio by itself and lists its models as `lmstudio/<id>`; the setting makes one of
    them the default.
@@ -92,8 +94,11 @@ needs good tool calling and a context window of at least 32k tokens.
 - For a first test on a small PC: **Qwen3 8B** (Q4_K_M) calls tools reliably for its size; expect it to manage questions
   about the project and small changes, not long multi-step work.
 - Expect slower answers than a cloud model; the reasoning-effort drop-down only appears for models that offer it.
-  Tested: Qwen3 8B in LM Studio (16k context) answered a question that needed one TcAgent
+  Tested: Qwen3 8B in LM Studio (16k context; 32k recommended) answered a question that needed one TcAgent
   tool call in about two to three minutes.
+- **"n_keep … >= n_ctx: 4096"** or "context length" in the chat: the server loaded the model with too small a context.
+  TcAgent's tool descriptions and instructions alone are about 14k tokens. Load the model with 32768 (LM Studio: see
+  above, also as its default; Ollama: `OLLAMA_CONTEXT_LENGTH=32768`), then **New chat**. The chat shows this hint itself.
 - Reasoning models (Qwen3, DeepSeek-R1) write their thoughts between `<think>` and `</think>`; the chat leaves them out
   and shows only the answer.
 

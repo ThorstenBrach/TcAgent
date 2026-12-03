@@ -253,6 +253,19 @@ namespace TcAgentBridge
             }
         }
 
+        /// <summary>A local model server that loaded the model with too small a context (LM Studio "n_keep >= n_ctx", Ollama,
+        /// llama.cpp "context length"): a hint what to do - the first question alone needs about 14k tokens with TcAgent's tools.</summary>
+        static string ContextTooSmall(string error)
+        {
+            if (string.IsNullOrEmpty(error)) return "";
+            var m = System.Text.RegularExpressions.Regex.Match(error, @"n_ctx\s*[:=]\s*(\d+)");
+            if (!m.Success && !System.Text.RegularExpressions.Regex.IsMatch(error, @"context (length|window|size)|exceeds? the (maximum )?context|maximum context", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return "";
+            return "\n\nThe model was loaded with too small a context" + (m.Success ? $" ({m.Groups[1].Value} tokens)" : "") +
+                   ". TcAgent's tools and instructions alone need about 14k tokens: load the model with a context length of 32768 " +
+                   "(LM Studio: Developer > model settings > Context Length, then reload it - also set it as the model's default, " +
+                   "otherwise a model loaded on demand gets 4096; Ollama: OLLAMA_CONTEXT_LENGTH=32768). Then click New chat. See docs/OFFLINE.md.";
+        }
+
         // "tcagent-tc_status" / "tc_status (MCP: tcagent)" / a title with the arguments -> a short line
         static string ToolTitle(Dictionary<string, object> u)
         {
@@ -320,7 +333,7 @@ namespace TcAgentBridge
             {
                 string err; lock (s.Err) err = s.Err.ToString().Trim();
                 FlushAgent();
-                SystemLine($"{be.Name}: {ex.Message}" + (s.Exited && err.Length > 0 ? "\n" + Tail(err, 2500) : ""), true);
+                SystemLine($"{be.Name}: {ex.Message}" + (s.Exited && err.Length > 0 ? "\n" + Tail(err, 2500) : "") + ContextTooSmall(ex.Message), true);
                 doneText = s.Exited ? "Session ended - the next question starts a new one." : "Error - see the conversation.";
                 SetState(be, "error", ex.Message);
                 if (s.Exited && sess == s) sess = null;
