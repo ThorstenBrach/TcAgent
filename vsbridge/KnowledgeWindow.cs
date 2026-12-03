@@ -1030,12 +1030,15 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ load
-        bool loading;
+        bool loading, loadAgain;
 
         internal void Load()
         {
             if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(Load)); return; }
-            if (loading) return;
+            // a change while a reading runs (switch a plugin off and on again quickly): read once more afterwards,
+            // otherwise the lists keep the state of the first reading
+            if (loading) { loadAgain = true; return; }
+            loadAgain = false;
             var exe = TcUnitControl.TcAgentExe();
             if (exe == null) { status.Text = "TcAgent.exe not found - start the IDE once after installing TcAgent (VSIX in Visual Studio 2022, install-xaeshell.ps1 in the XAE Shell), or set TCAGENT_EXE."; return; }
             var sln = TcUnitControl.SolutionPath();
@@ -1050,6 +1053,7 @@ namespace TcAgentBridge
                 {
                     loading = false;
                     Busy(-1, null);
+                    if (loadAgain) { Load(); return; }
                     try
                     {
                         data = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(json ?? "");

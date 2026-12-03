@@ -37,7 +37,7 @@ namespace TcAgentBridge
         readonly StackPanel moduleDetail = new StackPanel { Margin = new Thickness(8, 6, 8, 6) };
         Dictionary<string, object> modData, plugData;
         FrameworkElement modulesPage;
-        bool modulesLoading;
+        bool modulesLoading, modulesAgain;
 
         // the window of a module (shown in its details)
         static readonly Dictionary<string, string> ModuleWindows = new Dictionary<string, string> { ["test"] = "TcUnit Tests (stays open with a hint when off)" };
@@ -101,8 +101,8 @@ namespace TcAgentBridge
 
         async void LoadModules()
         {
-            if (modulesLoading) return;
-            modulesLoading = true;
+            if (modulesLoading) { modulesAgain = true; return; }     // read once more when this reading is done
+            modulesLoading = true; modulesAgain = false;
             try
             {
                 var (okM, outM) = await Cli("modules --json", "Reading the modules");
@@ -115,7 +115,11 @@ namespace TcAgentBridge
                 status.Text = "Ready.";
             }
             catch (Exception ex) { Error("Modules: " + ex.Message); }
-            finally { modulesLoading = false; }
+            finally
+            {
+                modulesLoading = false;
+                if (modulesAgain) LoadModules();
+            }
         }
 
         // the JSON object in the output (the log lines of TcAgent.exe go to stderr, which Cli puts behind it)
