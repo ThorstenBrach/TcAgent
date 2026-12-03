@@ -391,8 +391,8 @@ namespace TcAgentBridge
             {
                 var img = new Image { Source = logo, Width = 96, Height = 96, Stretch = Stretch.Uniform };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                var tile = new Border { Width = 96, Height = 96, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 14, 0), Child = img,
-                                        Clip = new RectangleGeometry(new Rect(0, 0, 96, 96), 10, 10), ToolTip = "TcAgent" };
+                // the logo is cut out along its ring (transparent around it): it stands on light and dark themes alike
+                var tile = new Border { Width = 96, Height = 96, Margin = new Thickness(0, 0, 14, 0), Child = img, ToolTip = "TcAgent" };
                 DockPanel.SetDock(tile, Dock.Left); head.Children.Add(tile);
             }
             head.Children.Add(headText);
