@@ -165,14 +165,61 @@ namespace TcAgentBridge
             };
             input.GotKeyboardFocus += (s, e) => UpdateContextChip();
             attach.Click += (s, e) => ShowAttachMenu();
-            send.Content = "Send";
-            stop.Content = "Stop";
-            send.ToolTip = "Send (Enter)";
+            // the input row flat like the input of current IDE chats: text and symbols without frames, a frame only on hover
+            foreach (var b in new[] { promptsButton, attach, stop, send })
+            {
+                b.Template = TcUnitControl.FlatButton;
+                b.Focusable = false;
+                b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            }
+            Symbol(send, "\uE724", "Send (Enter)");
+            // Stop takes the place of Send while the agent works: a filled square
+            var square = new System.Windows.Shapes.Rectangle { Width = 10, Height = 10, RadiusX = 1.5, RadiusY = 1.5, VerticalAlignment = VerticalAlignment.Center };
+            square.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            stop.Content = square;
+            stop.Padding = new Thickness(8, 5, 8, 5); stop.Margin = new Thickness(2, 0, 0, 0);
             stop.ToolTip = "Stop the answer (Esc)";
+            stop.Visibility = Visibility.Collapsed;
             foreach (var t in new[] { infoText, contextChipText, placeholder }) t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             infoDetails.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             LoadInputHistory();
             return root;
+        }
+
+        /// <summary>The TcAgent figure as a flat symbol (hat with the red band, sunglasses, coat) in the text color of the theme,
+        /// faded like the symbols of other IDE chats - for the empty chat.</summary>
+        internal static FrameworkElement AgentIcon(double size)
+        {
+            var c = new Canvas { Width = 100, Height = 100 };
+            void Part(string data, bool fill, bool red = false)
+            {
+                var p = new System.Windows.Shapes.Path { Data = Geometry.Parse(data), Opacity = red ? 0.9 : 0.5 };
+                if (red) p.Fill = new SolidColorBrush(Color.FromRgb(0xE0, 0x31, 0x2B));
+                else if (fill) p.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                else
+                {
+                    p.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                    p.StrokeThickness = 3.5; p.StrokeLineJoin = PenLineJoin.Round;
+                }
+                c.Children.Add(p);
+            }
+            Part("M16,98 C18,86 26,79 36,75 L42,86 L50,81 L58,86 L64,75 C74,79 82,86 84,98 Z", true);                               // coat, collar up
+            Part("M35,44 L35,58 C35,69 42,76 50,76 C58,76 65,69 65,58 L65,44", false);                                                // face
+            Part("M33,48.5 L67,48.5 L67,51.5 L65,51.5 L65,55 C65,58 63.5,60 61,60 L56.5,60 C54,60 52.5,58 52.5,55 L52.5,52.5 L47.5,52.5 " +
+                 "L47.5,55 C47.5,58 46,60 43.5,60 L39,60 C36.5,60 35,58 35,55 L35,51.5 L33,51.5 Z", true);                              // sunglasses
+            Part("M30,37 C30,22 35,11 43,11 C46,11 48,14 50,15 C52,14 54,11 57,11 C65,11 70,22 70,37 Z", true);                       // crown
+            Part("M30,31 L70,31 L70,37 L30,37 Z", true, true);                                                                       // band
+            Part("M12,42 C12,37.5 28,36 50,36 C72,36 88,37.5 88,42 C88,44.5 84,45 78,44 C70,42.8 60,42.5 50,42.5 C40,42.5 30,42.8 22,44 " +
+                 "C16,45 12,44.5 12,42 Z", true);                                                                                       // brim
+            return new Viewbox { Width = size, Height = size, Child = c };
+        }
+
+        static void Symbol(Button b, string glyph, string tip)
+        {
+            b.Content = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 14, VerticalAlignment = VerticalAlignment.Center };
+            b.Padding = new Thickness(6, 3, 6, 3);
+            b.Margin = new Thickness(2, 0, 0, 0);
+            b.ToolTip = tip;
         }
 
         void BuildEmptyState()
@@ -181,6 +228,10 @@ namespace TcAgentBridge
             var sub = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(0, 0, 0, 10),
                                       Text = "The agent works directly in this solution through the TcAgent tools. Paste or drop manuals, data sheets and screenshots into the input to attach them." };
             foreach (var t in new[] { title, sub }) t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var icon = AgentIcon(56);
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            icon.Margin = new Thickness(0, 0, 0, 10);
+            emptyState.Children.Add(icon);
             emptyState.Children.Add(title); emptyState.Children.Add(sub);
             foreach (var s in Suggestions)
             {

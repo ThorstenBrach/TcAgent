@@ -22,12 +22,15 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Microsoft.VisualStudio.PlatformUI;
 
 namespace TcAgentBridge
 {
     public sealed partial class ChatControl
     {
-        sealed class PickOption { public string Value, Name, Description; public override string ToString() => Name; }
+        internal sealed class PickOption { public string Value, Name, Description, Group; public override string ToString() => Name; }
 
         sealed class PickState
         {
@@ -37,8 +40,8 @@ namespace TcAgentBridge
             public bool LegacyModels;                       // only "models" + session/set_model
         }
 
-        readonly ComboBox modelBox = new ComboBox { MinWidth = 90, MaxWidth = 200, Margin = new Thickness(0, 0, 4, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
-        readonly ComboBox effortBox = new ComboBox { MinWidth = 70, MaxWidth = 120, Margin = new Thickness(0, 0, 4, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        // flat text with a small arrow; a click opens a menu with the options, the current one ticked (ChatPicker below)
+        readonly ChatPicker modelBox = new ChatPicker(220), effortBox = new ChatPicker(120);
         bool pickFilling;
         PickState acpPick;                                  // the options of the open ACP session (null: not known yet)
 
@@ -62,8 +65,8 @@ namespace TcAgentBridge
 
         void InitPickers()
         {
-            modelBox.SelectionChanged += (s, e) => { if (!pickFilling) PickChanged(true); };
-            effortBox.SelectionChanged += (s, e) => { if (!pickFilling) PickChanged(false); };
+            modelBox.Changed += () => { if (!pickFilling) PickChanged(true); };
+            effortBox.Changed += () => { if (!pickFilling) PickChanged(false); };
             backendBox.SelectionChanged += (s, e) => { acpPick = sess != null && sess.Be == Current ? acpPick : null; FillPickers(); };
             FillPickers();
         }
@@ -121,26 +124,15 @@ namespace TcAgentBridge
             pickFilling = true;
             try
             {
-                Fill(modelBox, models, model, "Model for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --model)" : ""));
-                Fill(effortBox, efforts, effort, "Reasoning effort for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --effort)" : ""));
+                modelBox.Set(models, model, "Model for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --model)" : ""), null);
+                effortBox.Set(efforts, effort, "Reasoning effort for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --effort)" : ""), "Reasoning effort");
             }
             finally { pickFilling = false; }
         }
 
         static bool HasArg(Backend be, string arg) => (" " + (be.Args ?? "") + " ").Contains(" " + arg + " ");
 
-        static void Fill(ComboBox box, List<PickOption> options, string current, string tip)
-        {
-            box.Items.Clear();
-            if (options == null || options.Count < 2) { box.Visibility = Visibility.Collapsed; return; }
-            foreach (var o in options.GroupBy(o => o.Value).Select(g => g.First()))
-                box.Items.Add(new ComboBoxItem { Content = o.Name, Tag = o, ToolTip = string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? null : o.Description });
-            box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ((PickOption)i.Tag).Value == (current ?? "")) ?? box.Items[0];
-            box.ToolTip = tip;
-            box.Visibility = Visibility.Visible;
-        }
-
-        static string Picked(ComboBox box) => ((box.SelectedItem as ComboBoxItem)?.Tag as PickOption)?.Value;
+        static string Picked(ChatPicker box) => box.Selected?.Value;
 
         async void PickChanged(bool model)
         {
@@ -156,14 +148,14 @@ namespace TcAgentBridge
                     if (busy) { status.Text = "The new " + (model ? "model" : "effort") + " applies from the next question."; RestartAfterTurn = true; return; }
                     RestartForPick(be);
                 }
-                status.Text = (model ? "Model: " : "Effort: ") + ((model ? modelBox : effortBox).SelectedItem as ComboBoxItem)?.Content + " - from the next question.";
+                status.Text = (model ? "Model: " : "Effort: ") + (model ? modelBox : effortBox).Selected?.Name + " - from the next question.";
                 return;
             }
             if (!IsAcp(be) || acpPick == null) return;
             SaveChoice(be, acpPick.ModelId != null || acpPick.LegacyModels ? Picked(modelBox) : null, acpPick.EffortId != null ? Picked(effortBox) : null);
             var s = sess;
             if (s == null || s.Exited || s.Be != be || s.Acp?.SessionId == null) return;     // applied when the session opens
-            try { await AcpApplyPick(s, model, value); status.Text = (model ? "Model: " : "Effort: ") + ((model ? modelBox : effortBox).SelectedItem as ComboBoxItem)?.Content + " - from the next question."; }
+            try { await AcpApplyPick(s, model, value); status.Text = (model ? "Model: " : "Effort: ") + (model ? modelBox : effortBox).Selected?.Name + " - from the next question."; }
             catch (Exception ex) { status.Text = $"{ShortName(be.Name)} did not take the {(model ? "model" : "effort")}: {ex.Message}"; FillPickers(); }
         }
 
@@ -287,6 +279,74 @@ namespace TcAgentBridge
             var st = ParsePick(r, null);
             if (st == null) return;
             Dispatcher.BeginInvoke(new Action(() => { if (sess != s) return; acpPick = st; if (Current == s.Be) FillPickers(); }));
+        }
+    }
+
+    /// <summary>A choice in the input row of the chat, in the look of the input row of current IDE chats: the current value as
+    /// flat text with a small arrow; a click opens a menu with the options (group headings, the current one ticked).</summary>
+    sealed class ChatPicker : Button
+    {
+        readonly TextBlock label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        List<ChatControl.PickOption> options = new List<ChatControl.PickOption>();
+        string heading;
+        public ChatControl.PickOption Selected { get; private set; }
+        public event Action Changed;
+
+        public ChatPicker(double maxWidth)
+        {
+            Template = TcUnitControl.FlatButton;
+            Focusable = false;
+            Padding = new Thickness(5, 1, 3, 1);
+            Margin = new Thickness(0, 0, 2, 0);
+            VerticalAlignment = VerticalAlignment.Center;
+            Visibility = Visibility.Collapsed;
+            label.MaxWidth = maxWidth;
+            var arrow = new TextBlock { Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 8, Margin = new Thickness(4, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(label); sp.Children.Add(arrow);
+            Content = sp;
+            SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            Click += (s, e) => Open();
+        }
+
+        /// <summary>Shows the options (hidden with fewer than two); fires no Changed.</summary>
+        public void Set(List<ChatControl.PickOption> list, string current, string tip, string menuHeading)
+        {
+            options = (list ?? new List<ChatControl.PickOption>()).GroupBy(o => o.Value).Select(g => g.First()).ToList();
+            heading = menuHeading;
+            if (options.Count < 2) { Visibility = Visibility.Collapsed; Selected = null; return; }
+            Selected = options.FirstOrDefault(o => o.Value == (current ?? "")) ?? options[0];
+            label.Text = Selected.Name;
+            ToolTip = tip;
+            Visibility = Visibility.Visible;
+        }
+
+        void Open()
+        {
+            var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.Top };
+            MenuItem Heading(string text) => new MenuItem { Header = text, IsEnabled = false, FontSize = 11 };
+            if (heading != null) menu.Items.Add(Heading(heading));
+            string group = null;
+            foreach (var o in options)
+            {
+                if (o.Group != group)
+                {
+                    if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+                    group = o.Group;
+                    if (group != null) menu.Items.Add(Heading(group));
+                }
+                var mi = new MenuItem { Header = o.Name, IsCheckable = true, IsChecked = o == Selected,
+                                        ToolTip = string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? null : o.Description };
+                var pick = o;
+                mi.Click += (s, e) =>
+                {
+                    if (pick == Selected) return;
+                    Selected = pick; label.Text = pick.Name;
+                    Changed?.Invoke();
+                };
+                menu.Items.Add(mi);
+            }
+            menu.IsOpen = true;
         }
     }
 }

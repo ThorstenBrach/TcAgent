@@ -41,10 +41,10 @@ namespace TcAgentBridge
         {
             if (models == null) return null;
             bool Local(PickOption o) => LocalPrefixes.Any(p => o.Value.StartsWith(p, StringComparison.OrdinalIgnoreCase));
-            return models.Where(Local)
+            return models.Where(Local).Select(o => new PickOption { Value = o.Value, Name = o.Name, Description = o.Description, Group = "Local models" })
                 .Concat(models.Where(o => !Local(o)).Select(o => new PickOption
                 {
-                    Value = o.Value, Name = o.Name + " (cloud)",
+                    Value = o.Value, Name = o.Name + " (cloud)", Group = "Cloud models",
                     Description = "Not local: the questions go over the internet to " + o.Value.Split('/')[0]
                                   + (string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? "" : " - " + o.Description)
                 }))
