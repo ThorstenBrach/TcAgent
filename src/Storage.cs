@@ -10,6 +10,7 @@
 //   updates      downloaded and unpacked packages    14 days
 //   bak          *.bak-<time> of the config files    the newest 3 per file
 //   stale        busy.<pid>.txt, reload.<pid>.json   when that process no longer runs
+//   removed      removed\plugins\<id>-<version>-<time> 90 days (uninstalled plugins, backups of replaced ones; PluginPackages.cs)
 // Never touched: backups, the knowledge files of the user level, settings, the audit log, sources, plugins, workflow runs
 // (they keep themselves). Deleting goes to the recycle bin unless --permanent (a pipeline).
 //
@@ -42,6 +43,7 @@ public static class Storage
         new("updates", "Downloaded updates", "{days} days", true, 14, 0),
         new("bak", "Backups of config files (*.bak-*)", "the newest {keep} per file", true, 0, 3),
         new("stale", "Files of ended processes", "busy/reload files without their process", true, 0, 0),
+        new("removed", "Removed and replaced plugins", "{days} days", true, 90, 0),
     };
 
     // ------------------------------------------------------------------ settings.json "retention"
@@ -122,6 +124,7 @@ public static class Storage
                         list.Add(new Item(area, f, Size(f), Time(f), ""));
                 break;
             case "bak": if (Directory.Exists(Root)) foreach (var f in Directory.GetFiles(Root).Where(f => BakRx.IsMatch(Path.GetFileName(f)))) list.Add(new Item(area, f, Size(f), Time(f), "")); break;
+            case "removed": Dirs(P("removed", "plugins")); break;
             case "stale": if (Directory.Exists(Root)) foreach (var f in Directory.GetFiles(Root).Where(f => PidRx.IsMatch(Path.GetFileName(f)))) list.Add(new Item(area, f, Size(f), Time(f), "")); break;
         }
         return list;
@@ -197,7 +200,7 @@ public static class Storage
                 case "stale":
                     foreach (var i in c.Where(i => !Running(int.Parse(PidRx.Match(Path.GetFileName(i.Path)).Groups["pid"].Value)))) plan.Add(i with { Why = "its process has ended" });
                     break;
-                default:        // attachments, tcunit, caches, updates
+                default:        // attachments, tcunit, caches, updates, removed
                     foreach (var i in c.Where(i => i.Time < limit)) plan.Add(i with { Why = d.Key == "tcunit" ? $"no run for {d.Days} days" : $"older than {d.Days} days" });
                     break;
             }

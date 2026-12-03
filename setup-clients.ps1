@@ -237,7 +237,8 @@ if (-not (Test-Path $chatCfg)) {
     "claude":  { "name": "Claude (Claude Code)",  "exe": "claude",  "args": "-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --mcp-config {mcpClaude} --allowedTools mcp__tcagent WebSearch", "stdin": true, "format": "claude-stream" },
     "copilot": { "name": "GitHub Copilot (CLI)",  "exe": "copilot", "args": "--acp --no-ask-user --allow-tool tcagent", "format": "acp" },
     "gemini":  { "name": "Gemini (Gemini CLI)",   "exe": "gemini",  "args": "--allowed-mcp-server-names tcagent", "stdin": true },
-    "codex":   { "name": "ChatGPT (Codex CLI)",   "exe": "codex",   "args": "exec --skip-git-repo-check -", "stdin": true }
+    "codex":   { "name": "ChatGPT (Codex CLI)",   "exe": "codex",   "args": "exec --skip-git-repo-check -", "stdin": true },
+    "opencode": { "name": "Local model (OpenCode)", "exe": "opencode", "args": "acp", "format": "acp" }
   }
 }
 '@
@@ -256,6 +257,11 @@ else {
     $changed = @()
     if ($hit) { $t = $t.Replace($hit, $new); $changed += 'Claude backend switched to a persistent session with live progress' }
     if ($t -match $oldCopilot) { $t = [regex]::Replace($t, $oldCopilot, $newCopilot); $changed += 'Copilot backend switched to the Agent Client Protocol (ACP)' }
+    # OpenCode installed (a local model through Ollama or another OpenAI-compatible server, docs\OFFLINE.md): add it as a backend once
+    if ((Has-Cmd 'opencode') -and $t -notmatch '"opencode"\s*:' -and $t -match '"backends"\s*:\s*\{') {
+        $t = ([regex]'("backends"\s*:\s*\{)').Replace($t, '$1' + "`r`n    " + '"opencode": { "name": "Local model (OpenCode)", "exe": "opencode", "args": "acp", "format": "acp" },', 1)
+        $changed += 'backend "Local model (OpenCode)" added'
+    }
     if ($changed.Count -gt 0) {
         Save-Text $chatCfg $t
         $done.Add("Chat window: $chatCfg - " + ($changed -join '; '))

@@ -119,6 +119,7 @@ namespace TcAgentBridge
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
             var row = new DockPanel { Margin = new Thickness(4, 2, 4, 4) };
             var right = new StackPanel { Orientation = Orientation.Horizontal };
+            right.Children.Add(modelBox); right.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
             right.Children.Add(stop); right.Children.Add(send);
             DockPanel.SetDock(right, Dock.Right);
             DockPanel.SetDock(promptsButton, Dock.Left);

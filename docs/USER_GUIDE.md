@@ -212,6 +212,13 @@ work without the extension. The extension runs **inside** the IDE process and ad
   answer (the session stays open), and permission questions come as cards. Sign in once with `copilot login` in a terminal.
   Other ACP agents can be added in `chat-backends.json` with `"format": "acp"` (e.g. Gemini CLI with
   `--experimental-acp`).
+- **Model and reasoning effort** – next to **Send**, two drop-downs choose the model and the reasoning effort for the next
+  question, with exactly the values the backend offers: for an ACP backend the session's own options (Copilot: its model
+  list and low … max), for Claude Code its model aliases and `--effort` levels (Claude restarts the session with
+  `--resume`, so the conversation goes on). A backend that offers nothing (Gemini, Codex one-shot) shows no drop-down. The
+  choice is remembered per backend in `chat-backends.json` (`"modelChoice"`); "Default" leaves it to the CLI.
+- **Local model** – the backend **Local model (OpenCode)** runs a model on your own PC or network (Ollama or another
+  OpenAI-compatible server) without a cloud model; see [docs/OFFLINE.md](OFFLINE.md).
 - **Permission questions** (Claude and ACP backends) – if the agent needs something its rules do not allow, e.g. a file outside
   the solution folder, a card in the chat says **Goal** (what the agent wants), **Consequence** (reads only, changes a file,
   changes the project, acts on the PLC …) and **Gate** (why it asks) and offers **Allow once** (focused – Enter),
@@ -302,7 +309,10 @@ fits the selection. Double-click or Enter opens, Del deletes, Ctrl+F jumps to th
 symbol and a word (✓ applies, ↷ replaced, ⊘ switched off, ✎ changed locally, ↑ newer in the source, ⚠ not reachable)
 – never a color alone. TcAgent.exe works in the background (a thin bar under the tabs) – the IDE stays responsive.
 Successes and hints appear in the status line or in a yellow bar below the tabs; errors always as a message. The
-status line shows on the right what the tab holds.
+status line shows on the right what the tab holds. What does not take effect now – a file switched off or replaced,
+knowledge that needs a switched-off module or plugin, a plugin not approved or not allowed, a platform the project does
+not use – is shown **light grey** in every list; its tooltip says why. **Show inactive** (top right, on by default) hides
+those lines when unticked. This is display only: what the agent loads does not change.
 
 ### Overview
 
@@ -427,6 +437,12 @@ it (Enter and Esc cancel – an agent cannot approve a plugin). The details of t
 needs, its window and what the `modules.json` of every level says. A change applies when the AI client starts TcAgent
 again; the command line (`TcAgent.exe check`, `tcunit`, `ci` …) always keeps every tool. When the module Tests is off,
 the TcUnit Tests window stays and says so, with a link to switch it on.
+
+**Install plugin …** (or dropping a `.tcap` file on the tab) installs a plugin package for you or for this project: the
+dialog shows what the package runs and its tools, and only a mouse click on *Install* installs – that click approves
+exactly this content. A higher version replaces the installed one (the old one is kept in `removed\plugins`);
+**Uninstall** moves a plugin of your or the project level there; **Pack plugin …** writes a plugin as a `.tcap` file to pass
+on. Details: [docs/PLUGINS.md](PLUGINS.md#plugin-packages-tcap).
 
 <p><img src="img/knowledge/modules.png" width="900" alt="Modules: the tools the agent sees and the plugins"><br><em>Modules: the tools the agent sees and the plugins</em></p>
 

@@ -1,0 +1,291 @@
+// TcAgent Chat - model and reasoning-effort picker next to Send (internal#441).
+//
+// Only what the backend offers is shown; a backend without it hides the controls.
+//   ACP backends   the session's config options (agentclientprotocol.com, "session config options"): the select options of the
+//                  categories "model" and "thought_level" (reasoning effort). Changed with session/set_config_option; the agent
+//                  answers with all options (a new model can bring other effort levels). Agents that only have the older
+//                  "models" block (availableModels / currentModelId) get the model box and session/set_model.
+//                  Options of other categories (mode, permissions) are never offered here.
+//   Claude Code    (format claude-stream) the aliases of --model and the levels of --effort. A change restarts the session
+//                  with --resume, so the conversation goes on.
+// The choice applies from the next question and is remembered per backend as its default in chat-backends.json
+// ("modelChoice": {"<backend>": {"model": "...", "effort": "..."}}); "" or a missing value = the backend's own default.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace TcAgentBridge
+{
+    public sealed partial class ChatControl
+    {
+        sealed class PickOption { public string Value, Name, Description; public override string ToString() => Name; }
+
+        sealed class PickState
+        {
+            public string ModelId, EffortId;                // config option ids (ACP); null = not offered
+            public List<PickOption> Models = new List<PickOption>(), Efforts = new List<PickOption>();
+            public string Model, Effort;                    // current values
+            public bool LegacyModels;                       // only "models" + session/set_model
+        }
+
+        readonly ComboBox modelBox = new ComboBox { MinWidth = 90, MaxWidth = 200, Margin = new Thickness(0, 0, 4, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        readonly ComboBox effortBox = new ComboBox { MinWidth = 70, MaxWidth = 120, Margin = new Thickness(0, 0, 4, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        bool pickFilling;
+        PickState acpPick;                                  // the options of the open ACP session (null: not known yet)
+
+        static readonly PickOption[] ClaudeModels =
+        {
+            new PickOption { Value = "", Name = "Default model", Description = "The model Claude Code uses without --model (its own settings)" },
+            new PickOption { Value = "fable", Name = "Fable", Description = "--model fable" },
+            new PickOption { Value = "opus", Name = "Opus", Description = "--model opus" },
+            new PickOption { Value = "sonnet", Name = "Sonnet", Description = "--model sonnet" },
+            new PickOption { Value = "haiku", Name = "Haiku", Description = "--model haiku" },
+        };
+        static readonly PickOption[] ClaudeEfforts =
+        {
+            new PickOption { Value = "", Name = "Default effort", Description = "The effort Claude Code uses without --effort" },
+            new PickOption { Value = "low", Name = "Low", Description = "--effort low" },
+            new PickOption { Value = "medium", Name = "Medium", Description = "--effort medium" },
+            new PickOption { Value = "high", Name = "High", Description = "--effort high" },
+            new PickOption { Value = "xhigh", Name = "Extra high", Description = "--effort xhigh" },
+            new PickOption { Value = "max", Name = "Max", Description = "--effort max" },
+        };
+
+        void InitPickers()
+        {
+            modelBox.SelectionChanged += (s, e) => { if (!pickFilling) PickChanged(true); };
+            effortBox.SelectionChanged += (s, e) => { if (!pickFilling) PickChanged(false); };
+            backendBox.SelectionChanged += (s, e) => { acpPick = sess != null && sess.Be == Current ? acpPick : null; FillPickers(); };
+            FillPickers();
+        }
+
+        // ------------------------------------------------------------------ remembered choice (chat-backends.json "modelChoice")
+        (string Model, string Effort) SavedChoice(Backend be)
+        {
+            try
+            {
+                if (be == null || !File.Exists(SettingsFile)) return (null, null);
+                var js = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsFile));
+                if (js.TryGetValue("modelChoice", out var mc) && mc is Dictionary<string, object> all && all.TryGetValue(be.Key, out var c) && c is Dictionary<string, object> d)
+                    return (d.TryGetValue("model", out var m) ? m as string : null, d.TryGetValue("effort", out var e) ? e as string : null);
+            }
+            catch { }
+            return (null, null);
+        }
+
+        void SaveChoice(Backend be, string model, string effort)
+        {
+            try
+            {
+                if (be == null || !File.Exists(SettingsFile)) return;     // setup-clients.ps1 writes the full template later
+                var ser = new JavaScriptSerializer();
+                var js = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsFile));
+                var all = js.TryGetValue("modelChoice", out var mc) && mc is Dictionary<string, object> d ? d : new Dictionary<string, object>();
+                var entry = new Dictionary<string, object>();
+                if (!string.IsNullOrEmpty(model)) entry["model"] = model;
+                if (!string.IsNullOrEmpty(effort)) entry["effort"] = effort;
+                if (entry.Count == 0) all.Remove(be.Key); else all[be.Key] = entry;
+                if (all.Count == 0) js.Remove("modelChoice"); else js["modelChoice"] = all;
+                File.WriteAllText(SettingsFile, Indent(ser.Serialize(js)), new UTF8Encoding(false));
+                settingsStamp = File.GetLastWriteTimeUtc(SettingsFile);     // our own change - nothing to reload
+            }
+            catch (Exception ex) { status.Text = "Could not remember the model: " + ex.Message; }
+        }
+
+        // ------------------------------------------------------------------ the controls
+        void FillPickers()
+        {
+            var be = Current;
+            List<PickOption> models = null, efforts = null; string model = null, effort = null;
+            if (be != null && be.Format == "claude-stream" && IsPersistent(be) && !HasArg(be, "--model") && !HasArg(be, "--effort"))
+            {
+                var (m, e) = SavedChoice(be);
+                models = ClaudeModels.ToList(); efforts = ClaudeEfforts.ToList();
+                model = m ?? ""; effort = e ?? "";
+            }
+            else if (IsAcp(be) && acpPick != null)
+            {
+                models = acpPick.ModelId != null || acpPick.LegacyModels ? acpPick.Models : null; model = acpPick.Model;
+                efforts = acpPick.EffortId != null ? acpPick.Efforts : null; effort = acpPick.Effort;
+            }
+            pickFilling = true;
+            try
+            {
+                Fill(modelBox, models, model, "Model for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --model)" : ""));
+                Fill(effortBox, efforts, effort, "Reasoning effort for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --effort)" : ""));
+            }
+            finally { pickFilling = false; }
+        }
+
+        static bool HasArg(Backend be, string arg) => (" " + (be.Args ?? "") + " ").Contains(" " + arg + " ");
+
+        static void Fill(ComboBox box, List<PickOption> options, string current, string tip)
+        {
+            box.Items.Clear();
+            if (options == null || options.Count < 2) { box.Visibility = Visibility.Collapsed; return; }
+            foreach (var o in options.GroupBy(o => o.Value).Select(g => g.First()))
+                box.Items.Add(new ComboBoxItem { Content = o.Name, Tag = o, ToolTip = string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? null : o.Description });
+            box.SelectedItem = box.Items.OfType<ComboBoxItem>().FirstOrDefault(i => ((PickOption)i.Tag).Value == (current ?? "")) ?? box.Items[0];
+            box.ToolTip = tip;
+            box.Visibility = Visibility.Visible;
+        }
+
+        static string Picked(ComboBox box) => ((box.SelectedItem as ComboBoxItem)?.Tag as PickOption)?.Value;
+
+        async void PickChanged(bool model)
+        {
+            var be = Current;
+            if (be == null) return;
+            var value = Picked(model ? modelBox : effortBox);
+            if (be.Format == "claude-stream")
+            {
+                SaveChoice(be, Picked(modelBox), Picked(effortBox));
+                // the running session keeps its arguments: start it again with --resume, so the conversation goes on
+                if (sess != null && sess.Be == be && !sess.Exited)
+                {
+                    if (busy) { status.Text = "The new " + (model ? "model" : "effort") + " applies from the next question."; RestartAfterTurn = true; return; }
+                    RestartForPick(be);
+                }
+                status.Text = (model ? "Model: " : "Effort: ") + ((model ? modelBox : effortBox).SelectedItem as ComboBoxItem)?.Content + " - from the next question.";
+                return;
+            }
+            if (!IsAcp(be) || acpPick == null) return;
+            SaveChoice(be, acpPick.ModelId != null || acpPick.LegacyModels ? Picked(modelBox) : null, acpPick.EffortId != null ? Picked(effortBox) : null);
+            var s = sess;
+            if (s == null || s.Exited || s.Be != be || s.Acp?.SessionId == null) return;     // applied when the session opens
+            try { await AcpApplyPick(s, model, value); status.Text = (model ? "Model: " : "Effort: ") + ((model ? modelBox : effortBox).SelectedItem as ComboBoxItem)?.Content + " - from the next question."; }
+            catch (Exception ex) { status.Text = $"{ShortName(be.Name)} did not take the {(model ? "model" : "effort")}: {ex.Message}"; FillPickers(); }
+        }
+
+        bool RestartAfterTurn;
+
+        /// <summary>Claude Code: the session ends and starts again with --resume of its own session id and the new arguments.</summary>
+        void RestartForPick(Backend be)
+        {
+            string id;
+            lock (writesLock) id = agentSessionBackend == be.Key ? agentSession : null;
+            KillSession();
+            if (id != null) resumeSession = id;
+            if (IsVisible) WarmUp();
+        }
+
+        /// <summary>After a turn: a model/effort change made while it ran restarts the Claude session now.</summary>
+        void PickAfterTurn()
+        {
+            if (!RestartAfterTurn) return;
+            RestartAfterTurn = false;
+            var be = Current;
+            if (be != null && be.Format == "claude-stream" && sess != null && sess.Be == be) RestartForPick(be);
+        }
+
+        /// <summary>The --model / --effort arguments of the Claude backend from the remembered choice.</summary>
+        string PickArgs(Backend be)
+        {
+            if (be == null || be.Format != "claude-stream" || !IsPersistent(be) || HasArg(be, "--model") || HasArg(be, "--effort")) return "";
+            var (m, e) = SavedChoice(be);
+            var a = "";
+            if (!string.IsNullOrEmpty(m) && ClaudeModels.Any(x => x.Value == m)) a += " --model " + m;
+            if (!string.IsNullOrEmpty(e) && ClaudeEfforts.Any(x => x.Value == e)) a += " --effort " + e;
+            return a;
+        }
+
+        // ------------------------------------------------------------------ ACP
+        /// <summary>Reads configOptions (and the older "models" block) of a session/new, session/load or set_config_option result,
+        /// or of a config_option_update; null when the agent offers neither.</summary>
+        static PickState ParsePick(Dictionary<string, object> r, PickState old = null)
+        {
+            if (r == null) return old;
+            var st = new PickState();
+            if (r.TryGetValue("configOptions", out var co) && co is IEnumerable list)
+                foreach (var o in list.OfType<Dictionary<string, object>>())
+                {
+                    var cat = o.TryGetValue("category", out var c) ? c as string : null;
+                    var type = o.TryGetValue("type", out var t) ? t as string : null;
+                    if (type != "select" || (cat != "model" && cat != "thought_level")) continue;
+                    var id = o.TryGetValue("id", out var i) ? i as string : null;
+                    var cur = o.TryGetValue("currentValue", out var cv) ? cv as string : null;
+                    var opts = Options(o.TryGetValue("options", out var op) ? op as IEnumerable : null);
+                    if (id == null || opts.Count == 0) continue;
+                    if (cat == "model" && st.ModelId == null) { st.ModelId = id; st.Models = opts; st.Model = cur; }
+                    else if (cat == "thought_level" && st.EffortId == null) { st.EffortId = id; st.Efforts = opts; st.Effort = cur; }
+                }
+            if (st.ModelId == null && r.TryGetValue("models", out var mo) && mo is Dictionary<string, object> models && models.TryGetValue("availableModels", out var am) && am is IEnumerable al)
+            {
+                st.LegacyModels = true;
+                st.Models = al.OfType<Dictionary<string, object>>().Select(m => new PickOption
+                {
+                    Value = m.TryGetValue("modelId", out var v) ? v as string : null, Name = m.TryGetValue("name", out var n) ? n as string : null,
+                    Description = m.TryGetValue("description", out var d) ? d as string : null
+                }).Where(m => m.Value != null).ToList();
+                foreach (var m in st.Models) m.Name = m.Name ?? m.Value;
+                st.Model = models.TryGetValue("currentModelId", out var cm) ? cm as string : null;
+            }
+            if (st.ModelId == null && !st.LegacyModels && st.EffortId == null) return old;
+            return st;
+        }
+
+        // flat options or groups of options
+        static List<PickOption> Options(IEnumerable items)
+        {
+            var list = new List<PickOption>();
+            foreach (var o in (items ?? new object[0]).OfType<Dictionary<string, object>>())
+            {
+                if (o.ContainsKey("group") && o.TryGetValue("options", out var inner) && inner is IEnumerable ie) { list.AddRange(Options(ie)); continue; }
+                var v = o.TryGetValue("value", out var vv) ? vv as string : null;
+                if (v == null) continue;
+                list.Add(new PickOption { Value = v, Name = (o.TryGetValue("name", out var n) ? n as string : null) ?? v, Description = o.TryGetValue("description", out var d) ? d as string : null });
+            }
+            return list;
+        }
+
+        /// <summary>After session/new or session/load: show the options and apply the remembered choice if it differs.</summary>
+        async Task AcpPickOpened(Session s, Dictionary<string, object> result)
+        {
+            var st = ParsePick(result);
+            await Dispatcher.InvokeAsync(() => { if (sess == s || sess == null) { acpPick = st; if (Current == s.Be) FillPickers(); } });
+            if (st == null) return;
+            var (m, e) = SavedChoice(s.Be);
+            try
+            {
+                if (!string.IsNullOrEmpty(m) && m != st.Model && st.Models.Any(x => x.Value == m)) await AcpApplyPick(s, true, m);
+                var now = acpPick ?? st;
+                if (!string.IsNullOrEmpty(e) && now.EffortId != null && e != now.Effort && now.Efforts.Any(x => x.Value == e)) await AcpApplyPick(s, false, e);
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: remembered model/effort not taken - " + ex.Message); }
+        }
+
+        async Task AcpApplyPick(Session s, bool model, string value)
+        {
+            var st = acpPick;
+            if (st == null || value == null) return;
+            Dictionary<string, object> r;
+            if (model && st.ModelId == null && st.LegacyModels)
+            {
+                await AcpCall(s, "session/set_model", new Dictionary<string, object> { ["sessionId"] = s.Acp.SessionId, ["modelId"] = value });
+                st.Model = value;
+                return;
+            }
+            var id = model ? st.ModelId : st.EffortId;
+            if (id == null) return;
+            r = await AcpCall(s, "session/set_config_option", new Dictionary<string, object> { ["sessionId"] = s.Acp.SessionId, ["configId"] = id, ["value"] = value });
+            AcpPickUpdate(s, r);
+        }
+
+        /// <summary>A set_config_option answer or a config_option_update notification: all options with their current values.</summary>
+        void AcpPickUpdate(Session s, Dictionary<string, object> r)
+        {
+            var st = ParsePick(r, null);
+            if (st == null) return;
+            Dispatcher.BeginInvoke(new Action(() => { if (sess != s) return; acpPick = st; if (Current == s.Be) FillPickers(); }));
+        }
+    }
+}

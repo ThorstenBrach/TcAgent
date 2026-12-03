@@ -80,11 +80,12 @@ namespace TcAgentBridge
                 if (s.Acp.ResumeId != null && caps != null && caps.TryGetValue("loadSession", out var ls) && ls is bool canLoad && canLoad)
                     try
                     {
-                        await AcpCall(s, "session/load", new Dictionary<string, object> { ["sessionId"] = s.Acp.ResumeId, ["cwd"] = SolutionDir() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ["mcpServers"] = AcpMcpServers(s.Be) });
+                        var loaded = await AcpCall(s, "session/load", new Dictionary<string, object> { ["sessionId"] = s.Acp.ResumeId, ["cwd"] = SolutionDir() ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ["mcpServers"] = AcpMcpServers(s.Be) });
                         s.Acp.SessionId = s.Acp.ResumeId;
                         s.Greeted = true; s.Resumed = true;
                         _ = Dispatcher.BeginInvoke(new Action(() => { handover = null; SystemLine("↻ Continues the agent's session of the last conversation."); }));
                         NoteSession(s.Acp.SessionId, s.Be);
+                        _ = AcpPickOpened(s, loaded);       // model and effort of the session (ChatModels.cs)
                         return;
                     }
                     catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: session/load failed, new session - " + ex.Message); }
@@ -98,6 +99,7 @@ namespace TcAgentBridge
                 }
                 s.Acp.SessionId = sn.TryGetValue("sessionId", out var sid) ? sid as string : throw new Exception("session/new returned no sessionId");
                 NoteSession(s.Acp.SessionId, s.Be);
+                _ = AcpPickOpened(s, sn);           // model and effort of the session (ChatModels.cs)
             }
         }
 
@@ -152,6 +154,11 @@ namespace TcAgentBridge
                 if (method == "session/request_permission") Task.Run(() => AcpPermission(s, reqId, prms));
                 else _ = AcpWrite(s, new Dictionary<string, object> { ["jsonrpc"] = "2.0", ["id"] = reqId, ["error"] = new Dictionary<string, object> { ["code"] = -32601, ["message"] = "not supported by the TcAgent Chat: " + method } })
                          .ContinueWith(t => { _ = t.Exception; });
+                return;
+            }
+            if (method == "session/update" && prms?["update"] is Dictionary<string, object> cu && cu.TryGetValue("sessionUpdate", out var su) && su as string == "config_option_update")
+            {
+                AcpPickUpdate(s, cu);               // the agent changed model or effort itself (fallback, rate limit) - ChatModels.cs
                 return;
             }
             if (method == "session/update" && prms?["update"] is Dictionary<string, object> u && s.Turn != null) AcpUpdate(s, u);

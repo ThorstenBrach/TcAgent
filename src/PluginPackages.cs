@@ -1,0 +1,332 @@
+// Plugin packages (ADR 0021, internal#60): a plugin as one file to pass on - a ZIP with the extension .tcap (TcAgent Plugin)
+// with plugin.json and the plugin's files at its root (README.md, LICENSE recommended). No signature.
+//
+//   pack       a plugin folder -> <id>-<version>.tcap (without .git, __pycache__)
+//   inspect    what a package contains: id, name, version, command, tools with their class, sha256 of the content and what is
+//              installed with that id - the install dialog of the Knowledge window shows it
+//   install    into the user level (default) or the project level. Confirming the dialog is the approval of exactly this content
+//              (hash): a package for the project level is approved with it. A higher version replaces the installed one after
+//              a backup; the same or a lower version only with --force. Company rules (modules.json "plugins": none / listed)
+//              apply. A plugin of the same id on the company or team level wins - then the package is refused.
+//   uninstall  user and project level only: the folder moves to %LOCALAPPDATA%\TcAgent\removed\plugins\ (Storage.cs keeps
+//              it 90 days). Plugins of the company or team level (and those of a source) can only be switched off.
+// Nothing is ever installed without an explicit call: the window shows the dialog first, a double click on a .tcap opens no
+// installer, the command line needs --yes.
+//
+// SPDX-License-Identifier: MIT
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace TcAgent;
+
+public static class PluginPackages
+{
+    public const string Extension = ".tcap";
+    const int MaxFiles = 5000;
+    const long MaxBytes = 500L * 1024 * 1024;
+
+    // tests set a user root of their own: then no reload signal and no audit line on this PC
+    static bool Live => KnowledgeLayers.UserRootOverride == null;
+
+    public static string RemovedRoot => Path.Combine(KnowledgeLayers.UserRoot, "removed", "plugins");
+
+    static bool Skipped(string rel) => rel.Replace('\\', '/').Split('/').Any(s => s is ".git" or "__pycache__");
+
+    // ------------------------------------------------------------------ pack
+    /// <summary>Packs a plugin folder; returns the file written.</summary>
+    public static string Pack(string folder, string output = null)
+    {
+        folder = Path.GetFullPath(folder).TrimEnd('\\', '/');
+        var manifest = Path.Combine(folder, "plugin.json");
+        if (!File.Exists(manifest)) throw new Exception("no plugin.json in " + folder);
+        var p = new Plugins.Plugin { Folder = folder };
+        Plugins.ReadManifest(p, manifest);
+        output ??= Path.Combine(Directory.GetCurrentDirectory(), p.Id + (string.IsNullOrEmpty(p.Version) ? "" : "-" + p.Version) + Extension);
+        if (!output.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)) output += Extension;
+        output = Path.GetFullPath(output);
+        var files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                             .Where(f => !Skipped(Path.GetRelativePath(folder, f)) && !string.Equals(Path.GetFullPath(f), output, StringComparison.OrdinalIgnoreCase))
+                             .OrderBy(f => f, StringComparer.Ordinal).ToList();
+        if (files.Count > MaxFiles) throw new Exception($"more than {MaxFiles} files");
+        var tmp = output + ".part";
+        using (var zip = ZipFile.Open(tmp, ZipArchiveMode.Create))
+            foreach (var f in files) zip.CreateEntryFromFile(f, Path.GetRelativePath(folder, f).Replace('\\', '/'), CompressionLevel.Optimal);
+        File.Move(tmp, output, true);
+        return output;
+    }
+
+    // ------------------------------------------------------------------ inspect
+    public sealed class Package : IDisposable
+    {
+        public string File, Folder;             // Folder: the unpacked content (a temporary folder)
+        public Plugins.Plugin Plugin;
+        public Plugins.Plugin Installed;        // the plugin with that id that is found now (any level), or null
+        public void Dispose() { try { if (Directory.Exists(Folder)) Directory.Delete(Folder, true); } catch { } }
+    }
+
+    /// <summary>Unpacks a package into a temporary folder and reads it. Paths outside the folder (.., absolute), .git and a
+    /// plugin.json not at the root are refused.</summary>
+    public static Package Open(string file, string solutionDir)
+    {
+        file = Path.GetFullPath(file);
+        if (!File.Exists(file)) throw new Exception("file not found: " + file);
+        var tmp = Path.Combine(Path.GetTempPath(), "tcagent-plugin-" + Guid.NewGuid().ToString("N")[..12]);
+        var pkg = new Package { File = file, Folder = tmp };
+        try
+        {
+            Extract(file, tmp);
+            var manifest = Path.Combine(tmp, "plugin.json");
+            if (!File.Exists(manifest)) throw new Exception("plugin.json is not at the root of the package");
+            var p = new Plugins.Plugin { Folder = tmp, Level = "package" };
+            try { Plugins.ReadManifest(p, manifest); } catch (Exception ex) { throw new Exception("plugin.json: " + ex.Message); }
+            p.Hash = Plugins.HashOf(tmp);
+            pkg.Plugin = p;
+            pkg.Installed = Plugins.Found(solutionDir).FirstOrDefault(x => x.Id == p.Id && x.Status != "duplicate");
+            return pkg;
+        }
+        catch { pkg.Dispose(); throw; }
+    }
+
+    static void Extract(string file, string target)
+    {
+        ZipArchive zip;
+        try { zip = ZipFile.OpenRead(file); }
+        catch (InvalidDataException) { throw new Exception("not a plugin package (no ZIP file): " + Path.GetFileName(file)); }
+        using (zip)
+        {
+            if (zip.Entries.Count > MaxFiles) throw new Exception($"more than {MaxFiles} files");
+            long total = 0;
+            var root = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
+            Directory.CreateDirectory(target);
+            foreach (var e in zip.Entries)
+            {
+                var name = e.FullName.Replace('\\', '/');
+                if (name.Length == 0) continue;
+                if (name.StartsWith("/") || name.Contains(':') || name.Split('/').Any(s => s == ".."))
+                    throw new Exception($"refused: the path '{e.FullName}' points outside the plugin folder");
+                if (Skipped(name)) throw new Exception($"refused: '{e.FullName}' - a package contains no .git or __pycache__");
+                var dest = Path.GetFullPath(Path.Combine(target, name));
+                if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new Exception($"refused: the path '{e.FullName}' points outside the plugin folder");
+                if (name.EndsWith("/")) { Directory.CreateDirectory(dest); continue; }
+                total += e.Length;
+                if (total > MaxBytes) throw new Exception("more than 500 MB");
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                e.ExtractToFile(dest, false);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ install
+    public sealed record InstallResult(Plugins.Plugin Plugin, string Folder, string Level, string Replaced, string Backup, bool Approved);
+
+    /// <summary>Installs a package into the user or project level (see the header for the rules).</summary>
+    public static InstallResult Install(string file, string level, string solutionDir, bool force)
+    {
+        level = (level ?? "user").ToLowerInvariant();
+        if (level is not ("user" or "project")) throw new Exception("a package is installed for you (--level user) or for this project (--level project)");
+        var lv = Modules.Levels(solutionDir).FirstOrDefault(l => l.Name == level)
+                 ?? throw new Exception("the project level needs --solution <sln>");
+        using var pkg = Open(file, solutionDir);
+        var p = pkg.Plugin;
+        var allowed = Plugins.CompanyAllows(p.Hash, out var why);
+        if (!allowed) throw new Exception(why);
+        var target = Path.Combine(lv.Root, "plugins", p.Id);
+        var found = Plugins.Found(solutionDir).Where(x => x.Id == p.Id).ToList();
+        var higher = found.FirstOrDefault(x => x.Level is "company" or "team" && x.Status != "invalid");
+        if (higher != null) throw new Exception($"the {higher.Level} level already has the plugin '{p.Id}' ({higher.Folder}) - it wins; ask whoever looks after that level");
+        // the folder of the id on this level, whatever its folder name (plugins\<id> normally)
+        var same = found.FirstOrDefault(x => x.Level == level && !string.Equals(x.Folder, target, StringComparison.OrdinalIgnoreCase))?.Folder;
+        var existing = Directory.Exists(target) ? target : same;
+        string replaced = null, backup = null;
+        if (existing != null)
+        {
+            var old = found.FirstOrDefault(x => string.Equals(x.Folder, existing, StringComparison.OrdinalIgnoreCase));
+            replaced = old?.Version ?? "?";
+            var vNew = Updates.ParseVersion(p.Version ?? "");
+            var vOld = Updates.ParseVersion(old?.Version ?? "");
+            if (!force && (vNew == null || vOld != null && vNew <= vOld))
+                throw new Exception($"'{p.Id}' {old?.Version ?? "(no version)"} is installed - the package has {p.Version ?? "no version"}. " +
+                                    "Only a higher version replaces it; --force replaces it anyway (after a backup).");
+            backup = MoveAway(existing, p.Id, old?.Version);
+        }
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        CopyDir(pkg.Folder, target);
+        // confirming the install is the approval of exactly this content: needed on the project level
+        var approved = false;
+        if (level == "project")
+        {
+            if (Plugins.HashOf(target) != p.Hash) throw new Exception("the installed files differ from the package - not approved");
+            Plugins.Approve(p.Hash);
+            approved = true;
+        }
+        if (Live) try { Reload.Request(); } catch { }
+        Audit($"plugin install {p.Id} {p.Version} ({level}) sha256 {p.Hash}" + (replaced != null ? $", replaced {replaced}" : ""));
+        return new InstallResult(p, target, level, replaced, backup, approved);
+    }
+
+    // ------------------------------------------------------------------ uninstall
+    /// <summary>Moves the plugin of the user or project level to removed\plugins; returns where it went.</summary>
+    public static (Plugins.Plugin Plugin, string MovedTo) Uninstall(string id, string level, string solutionDir)
+    {
+        id = (id ?? "").Trim().ToLowerInvariant();
+        var all = Plugins.Found(solutionDir).Where(x => x.Id == id || string.Equals(Path.GetFileName(x.Folder), id, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (all.Count == 0) throw new Exception($"No plugin '{id}'" + (solutionDir == null ? " (plugins of a project: pass --solution)" : ""));
+        var mine = all.Where(x => x.Level is "user" or "project" && (level == null || x.Level == level)).ToList();
+        if (mine.Count == 0)
+        {
+            var other = all[0];
+            throw new Exception($"'{id}' is on the {other.Level} level - it can only be switched off here (modules disable plugin:{id})");
+        }
+        if (mine.Count > 1) throw new Exception($"'{id}' is on the user and the project level - name one with --level user|project");
+        var p = mine[0];
+        var to = MoveAway(p.Folder, p.Id, p.Version);
+        if (p.Hash != null) Plugins.Revoke(p.Hash);
+        if (Live) try { Reload.Request(); } catch { }
+        Audit($"plugin uninstall {p.Id} {p.Version} ({p.Level}) -> {to}");
+        return (p, to);
+    }
+
+    /// <summary>Moves a plugin folder to removed\plugins\<id>-<version>-<time> (the backup of an update, or an uninstall).</summary>
+    static string MoveAway(string folder, string id, string version)
+    {
+        Directory.CreateDirectory(RemovedRoot);
+        var name = $"{id}-{(string.IsNullOrEmpty(version) ? "0" : version)}-{DateTime.Now:yyyyMMdd-HHmmss}";
+        var dest = Path.Combine(RemovedRoot, name);
+        for (var n = 2; Directory.Exists(dest); n++) dest = Path.Combine(RemovedRoot, name + "-" + n);
+        try
+        {
+            if (string.Equals(Path.GetPathRoot(Path.GetFullPath(folder)), Path.GetPathRoot(Path.GetFullPath(dest)), StringComparison.OrdinalIgnoreCase))
+                Directory.Move(folder, dest);
+            else { CopyDir(folder, dest); Directory.Delete(folder, true); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new Exception($"{folder} is in use ({ex.Message}). Switch the plugin off, wait a few seconds until the TcAgent servers stopped it (or close the AI clients) and try again.");
+        }
+        return dest;
+    }
+
+    static void CopyDir(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (var d in Directory.GetDirectories(from, "*", SearchOption.AllDirectories)) Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, d)));
+        foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) File.Copy(f, Path.Combine(to, Path.GetRelativePath(from, f)), true);
+    }
+
+    // the audit log gets a line like a changing tool call (tool "plugins", class ProjectWrite)
+    static void Audit(string what)
+    {
+        try { Log.Info(what); } catch { }
+        if (!Live) return;
+        try
+        {
+            AuditLog.Append(AuditLog.DefaultPath(), new JsonObject
+            {
+                ["time"] = DateTime.Now.ToString("o"), ["tool"] = "plugins", ["class"] = ToolClass.ProjectWrite.ToString(), ["ok"] = true, ["ms"] = 0,
+                ["args"] = new JsonObject(), ["result"] = what, ["pid"] = Environment.ProcessId, ["client"] = "cli"
+            }.ToJsonString());
+        }
+        catch { }
+    }
+
+    // ------------------------------------------------------------------ JSON for the window
+    public static JsonObject Describe(Package pkg) => new()
+    {
+        ["file"] = pkg.File, ["id"] = pkg.Plugin.Id, ["name"] = pkg.Plugin.Name, ["description"] = pkg.Plugin.Description, ["version"] = pkg.Plugin.Version,
+        ["command"] = string.Join(" ", new[] { pkg.Plugin.Command }.Concat(pkg.Plugin.Args)), ["hash"] = pkg.Plugin.Hash,
+        ["files"] = Directory.EnumerateFiles(pkg.Folder, "*", SearchOption.AllDirectories).Count(),
+        ["readme"] = File.Exists(Path.Combine(pkg.Folder, "README.md")), ["license"] = File.Exists(Path.Combine(pkg.Folder, "LICENSE")) || File.Exists(Path.Combine(pkg.Folder, "LICENSE.md")) || File.Exists(Path.Combine(pkg.Folder, "LICENSE.txt")),
+        ["tools"] = new JsonObject(pkg.Plugin.Tools.Select(t => KeyValuePair.Create(pkg.Plugin.Prefix + t.Key, (JsonNode)Plugins.ClassName(t.Value)))),
+        ["allowed"] = Plugins.CompanyAllows(pkg.Plugin.Hash, out var why), ["notAllowed"] = why,
+        ["installed"] = pkg.Installed == null ? null : new JsonObject
+        {
+            ["level"] = pkg.Installed.Level, ["version"] = pkg.Installed.Version, ["folder"] = pkg.Installed.Folder, ["status"] = pkg.Installed.Status
+        }
+    };
+
+    // ------------------------------------------------------------------ command line
+    // TcAgent.exe plugins pack <folder> [--out <file.tcap>]
+    // TcAgent.exe plugins inspect <file.tcap> [--solution <sln>] [--json]
+    // TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force] --yes
+    // TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
+    public static int RunCli(string sub, string[] args)
+    {
+        string arg = null, sln = null, level = null, outFile = null; bool json = false, force = false, yes = false;
+        for (int i = 2; i < args.Length; i++)
+        {
+            var a = args[i];
+            string Val() => i + 1 < args.Length ? args[++i] : throw new Exception(a + " needs a value");
+            switch (a)
+            {
+                case "--solution" or "-s": sln = Val(); break;
+                case "--level": level = Val().ToLowerInvariant(); break;
+                case "--out" or "-o": outFile = Val(); break;
+                case "--json": json = true; break;
+                case "--force": force = true; break;
+                case "--yes" or "-y": yes = true; break;
+                default:
+                    if (a.StartsWith("--")) throw new Exception("unknown option " + a);
+                    if (arg != null) throw new Exception("too many arguments: " + a);
+                    arg = a; break;
+            }
+        }
+        if (arg == null) throw new Exception(sub == "uninstall" ? "which plugin? plugins uninstall <id>" : sub == "pack" ? "which folder? plugins pack <folder>" : $"which package? plugins {sub} <file{Extension}>");
+        if (sln != null && !File.Exists(sln)) throw new Exception("Solution not found: " + sln);
+        var dir = sln != null ? Path.GetDirectoryName(Path.GetFullPath(sln)) : null;
+        switch (sub)
+        {
+            case "pack":
+                var f = Pack(arg, outFile);
+                Console.WriteLine($"Packed: {f}");
+                return Cli.Ok;
+            case "inspect":
+            {
+                using var pkg = Open(arg, dir);
+                var d = Describe(pkg);
+                if (json) { Console.WriteLine(d.ToJsonString(new JsonSerializerOptions { WriteIndented = true })); return Cli.Ok; }
+                Console.WriteLine(Text(pkg));
+                return Cli.Ok;
+            }
+            case "install":
+            {
+                if (!yes)
+                {
+                    using (var pkg = Open(arg, dir)) Console.WriteLine(Text(pkg));
+                    Console.WriteLine("\nNothing installed. Check the content above, then run the same command with --yes - that approves exactly this content.");
+                    return Cli.Usage;
+                }
+                var r = Install(arg, level, dir, force);
+                Console.WriteLine($"Installed: {r.Plugin.Id} {r.Plugin.Version} ({r.Level}) in {r.Folder}" +
+                                  (r.Replaced != null ? $"\n  replaced {r.Replaced} - backup: {r.Backup}" : "") +
+                                  (r.Approved ? "\n  approved for exactly this content (sha256 " + r.Plugin.Hash + ")" : "") +
+                                  "\n  It runs the next time an AI client starts TcAgent (running servers read the plugins again).");
+                return Cli.Ok;
+            }
+            case "uninstall":
+            {
+                var (p, to) = Uninstall(arg, level, dir);
+                Console.WriteLine($"Uninstalled: {p.Id} {p.Version} ({p.Level}) - moved to {to}");
+                return Cli.Ok;
+            }
+        }
+        throw new Exception("unknown command plugins " + sub);
+    }
+
+    static string Text(Package pkg)
+    {
+        var p = pkg.Plugin;
+        var sb = new StringBuilder();
+        sb.AppendLine($"Package:  {pkg.File}");
+        sb.AppendLine($"Plugin:   {p.Name} ({p.Id}) {p.Version}");
+        if (!string.IsNullOrEmpty(p.Description)) sb.AppendLine($"          {p.Description}");
+        sb.AppendLine($"Runs:     {p.Command} {string.Join(" ", p.Args)}");
+        sb.AppendLine("Tools:    " + (p.Tools.Count == 0 ? "none declared - every tool counts as changing and is confirmed before each call"
+                                                           : string.Join(", ", p.Tools.Select(t => $"{p.Prefix}{t.Key} ({Plugins.ClassName(t.Value)})"))));
+        sb.AppendLine($"sha256:   {p.Hash}");
+        if (pkg.Installed != null) sb.AppendLine($"Installed: {pkg.Installed.Version ?? "(no version)"} on the {pkg.Installed.Level} level ({pkg.Installed.Folder})");
+        if (!Plugins.CompanyAllows(p.Hash, out var why)) sb.AppendLine("Not allowed: " + why);
+        return sb.ToString().TrimEnd();
+    }
+}

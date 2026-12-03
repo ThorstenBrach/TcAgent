@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+- **Plugin packages (`.tcap`): install, update, uninstall and pass on a plugin as one file.** A package is a ZIP with
+  `plugin.json` at its root (no `..`, no absolute paths, no `.git`). In the Knowledge window, tab **Modules**:
+  **Install plugin …** (or drop the file on the tab) shows name, version, command, tools with their class and the hash,
+  and only a mouse click on *Install* installs – for you or for this project; that click approves exactly this content.
+  A higher version replaces the installed one after a backup, **Uninstall** moves a plugin of the user or project level
+  to `%LOCALAPPDATA%\TcAgent\removed\plugins` (Storage keeps it 90 days), **Pack plugin …** writes one. Company rules
+  apply; plugins of the company or team level can only be switched off. Command line: `TcAgent.exe plugins
+  pack|inspect|install|uninstall`; install and uninstall go to the audit log. The example plugin is also a package
+  (`docs/plugins/todo-finder-1.0.0.tcap`). See docs/PLUGINS.md.
+- **Knowledge window: what does not take effect is greyed out.** Files switched off or replaced, knowledge that needs a
+  switched-off module or plugin, plugins switched off, not approved or not allowed, and platforms the project does not use
+  are shown light grey in every list, with the reason in the tooltip. **Show inactive** (top right, on by default) hides
+  them. Display only – what the agent loads does not change.
+- **TcAgent Chat: model and reasoning effort next to Send.** Two drop-downs with exactly the values the backend offers:
+  for ACP backends the session's config options (`session/set_config_option`; Copilot offers its model list and low …
+  max), for Claude Code its model aliases and `--effort` levels (the session restarts with `--resume`, the conversation
+  goes on). Backends without it show nothing. The choice is remembered per backend (`"modelChoice"` in
+  `chat-backends.json`).
+- **TcAgent Chat: a local model through OpenCode.** The backend preset **Local model (OpenCode)** (`opencode acp`) runs a
+  model served by Ollama or another OpenAI-compatible server; **Set up clients** adds it when OpenCode is installed. The
+  new page docs/OFFLINE.md describes the setup, which model sizes are usable with TcAgent's tools, and what TcAgent itself
+  sends over the network and how to switch it off. Not yet tested end to end with a local model.
+
 ### Fixed
 - **TcUnit Tests window no longer stays in "Running" when the PLC is reset or stopped during a run.** TcAgent did not
   look at the PLC state while it followed a run: after a reset in the IDE it kept reading the reset variables until the

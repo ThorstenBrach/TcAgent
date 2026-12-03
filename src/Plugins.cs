@@ -100,7 +100,7 @@ public static class Plugins
         return list;
     }
 
-    static void ReadManifest(Plugin p, string file)
+    internal static void ReadManifest(Plugin p, string file)
     {
         var o = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
         p.Id = o["id"]?.ToString()?.Trim() ?? throw new Exception("\"id\" is missing");
@@ -148,6 +148,17 @@ public static class Plugins
         return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
     }
 
+    public static string ClassName(ToolClass? c) => c switch { ToolClass.Read => "read", ToolClass.RuntimeWrite => "runtime", null => "undeclared", _ => "write" };
+
+    /// <summary>May a plugin with this content run by the company rules? why: the reason when not.</summary>
+    public static bool CompanyAllows(string hash, out string why)
+    {
+        var policy = CompanyPolicy(out var allowed);
+        why = policy == "none" ? "the company level allows no plugins"
+            : policy == "listed" && !allowed.Contains(hash ?? "") ? "not in the allowed plugins of the company level (sha256 " + hash + ")" : null;
+        return why == null;
+    }
+
     /// <summary>"all" (default), "none" or "listed" - from the company level's modules.json.</summary>
     static string CompanyPolicy(out HashSet<string> allowed)
     {
@@ -167,6 +178,9 @@ public static class Plugins
         try { return (JsonNode.Parse(File.ReadAllText(ApprovalsFile)) as JsonArray)?.Select(x => x?.ToString()).Where(x => x != null).ToHashSet(StringComparer.OrdinalIgnoreCase)! ?? new(); }
         catch { return new(StringComparer.OrdinalIgnoreCase); }
     }
+
+    public static void Approve(string hash) { var all = Approved(); if (all.Add(hash)) SaveApproved(all); }
+    public static void Revoke(string hash) { var all = Approved(); if (all.Remove(hash)) SaveApproved(all); }
 
     static void SaveApproved(HashSet<string> all)
     {
@@ -366,11 +380,13 @@ public static class Plugins
     // ------------------------------------------------------------------ command line
     // TcAgent.exe plugins [list] [--solution <sln>] [--json]
     // TcAgent.exe plugins approve|revoke <id> [--solution <sln>]
+    // TcAgent.exe plugins pack|inspect|install|uninstall ... (PluginPackages.cs)
     public static int RunCli(string[] args)
     {
         string sub = "list", id = null, sln = null; bool json = false;
         try
         {
+            if (args.Length > 1 && args[1].ToLowerInvariant() is "pack" or "inspect" or "install" or "uninstall") return PluginPackages.RunCli(args[1].ToLowerInvariant(), args);
             for (int i = 1; i < args.Length; i++)
             {
                 var a = args[i];

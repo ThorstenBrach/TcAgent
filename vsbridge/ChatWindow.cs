@@ -257,6 +257,7 @@ namespace TcAgentBridge
             FillBackends(null);
 
             Content = BuildView();
+            InitPickers();      // model and effort next to Send (ChatModels.cs)
 
             // Adopt the VS color theme (light/dark)
             SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
@@ -394,6 +395,8 @@ namespace TcAgentBridge
                 new Backend { Key = "copilot", Name = "GitHub Copilot (CLI)", Exe = "copilot", Args = "--acp --no-ask-user --allow-tool tcagent", Format = "acp" },
                 new Backend { Key = "gemini", Name = "Gemini (Gemini CLI)", Exe = "gemini", Args = "--allowed-mcp-server-names tcagent", Stdin = true },
                 new Backend { Key = "codex", Name = "ChatGPT (Codex CLI)", Exe = "codex", Args = "exec --skip-git-repo-check -", Stdin = true },
+                // a local model (Ollama or another OpenAI-compatible server) through OpenCode's ACP mode - docs/OFFLINE.md
+                new Backend { Key = "opencode", Name = "Local model (OpenCode)", Exe = "opencode", Args = "acp", Format = "acp" },
             };
             string def = null;
             try
@@ -499,6 +502,7 @@ namespace TcAgentBridge
                 if (IsPersistent(be) && !a.Contains("--permission-prompt-tool")) a += " --permission-prompt-tool stdio";
             }
             a += SharedArgs(be, workDir);
+            a += PickArgs(be);          // the chosen model and effort of Claude Code (ChatModels.cs)
             var (f, prefix) = Resolve(be.Exe);
             return (f, (prefix + " " + a).Trim());
         }
@@ -840,7 +844,7 @@ namespace TcAgentBridge
                 turnClock.Stop();
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
-                FlushAgent(); cur = null; busy = false; send.IsEnabled = true; stop.IsEnabled = false;
+                FlushAgent(); cur = null; busy = false; send.IsEnabled = true; stop.IsEnabled = false; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);
                 status.Text = doneText ?? status.Text;

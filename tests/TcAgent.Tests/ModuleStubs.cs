@@ -13,4 +13,4 @@ public static class Log
 
 public static partial class Cli { public const int Ok = 0, Failed = 1, Usage = 2, Infra = 3; }
 
-public static class Program { public const string ServerVersion = "test"; }
+public static class Program { public const string ServerVersion = "test"; public static string ClientName = "test"; }

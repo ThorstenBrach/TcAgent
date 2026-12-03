@@ -120,6 +120,42 @@ TcAgent.exe plugins approve <id> --solution <sln>    approves a project plugin (
 TcAgent.exe plugins revoke <id> --solution <sln>
 ```
 
+### Plugin packages (.tcap)
+
+A plugin goes from one PC to another as **one file**: a ZIP with the extension `.tcap` (TcAgent Plugin) with
+`plugin.json` and the plugin's files at its root, a `README.md` and preferably a `LICENSE`. There is no signature; the
+package can still be opened with any ZIP tool. A package with paths outside its folder (`..`, absolute paths), `.git` or
+`__pycache__`, or without `plugin.json` at the root, is refused.
+
+In the Knowledge window, tab **Modules**:
+
+- **Install plugin …** (or drop the `.tcap` file on the tab) shows name, version, origin, the command it runs, the tools
+  with their class, the files and the SHA-256 – and what is installed with that id already. You choose **for me** (user
+  level) or **for this project** (`<solution>\.tcagent\plugins`, in Git for the team). Only a mouse click on **Install**
+  installs (like **Approve**: no Enter, no keyboard, no UI automation – an agent cannot install a plugin there). That click
+  is the approval of exactly this content, so a project package runs without a separate approval.
+- A **higher version** replaces the installed one; the old folder is kept in `%LOCALAPPDATA%\TcAgent\removed\plugins\`.
+  The same or an older version only with the box **Replace anyway**.
+- **Uninstall** moves a plugin of the user or project level to `%LOCALAPPDATA%\TcAgent\removed\plugins\` (the Storage tab
+  removes it there after 90 days). Plugins of the company or team level, or from a source, can only be switched off.
+- **Pack plugin …** writes the selected plugin (or a folder you pick) as `<id>-<version>.tcap`.
+- The company rules (`"plugins": "none"` or `"listed"`) apply to packages too; a plugin of the same id on the company or
+  team level wins, so the package is refused.
+- A double click on a `.tcap` file in Windows installs nothing – TcAgent registers no file type.
+
+```
+TcAgent.exe plugins pack <folder> [--out <file.tcap>]
+TcAgent.exe plugins inspect <file.tcap> [--solution <sln>] [--json]       what the package contains, installs nothing
+TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force] --yes
+TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
+```
+
+`install` without `--yes` only shows the content; `--yes` installs and approves exactly this content. Running TcAgent
+servers read the plugins again within seconds (like `TcAgent.exe reload`). If an uninstall or an update reports the folder
+"in use", switch the plugin off first and wait a few seconds until the servers have stopped it. Every install and
+uninstall is written to the audit log. The example plugin is in [plugins/todo-finder](plugins/todo-finder) and as a
+package in [plugins/todo-finder-1.0.0.tcap](plugins/todo-finder-1.0.0.tcap).
+
 ### Knowledge that needs a plugin
 
 A skill, workflow, prompt, rule or lesson names the plugin it cannot work without in its metadata, with the versions that fit

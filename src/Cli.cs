@@ -1019,8 +1019,15 @@ public static partial class Cli
 
   TcAgent.exe plugins [list] [--solution <sln>]
   TcAgent.exe plugins approve|revoke <id> [--solution <sln>]
+  TcAgent.exe plugins pack <folder> [--out <file.tcap>]
+  TcAgent.exe plugins inspect <file.tcap> [--solution <sln>] [--json]
+  TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force] --yes
+  TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
       Own tools as MCP programs in <level>\plugins\<id>\plugin.json (docs\PLUGINS.md). Plugins of the project and team
       levels run only after approve (for exactly this content); the company level may allow none or listed ones only.
+      A package (.tcap) is a ZIP with plugin.json at its root. install without --yes only shows the content; with --yes it
+      installs and approves exactly this content. A higher version replaces the installed one after a backup (--force: any
+      version). uninstall (user and project level only) moves the folder to %LOCALAPPDATA%\TcAgent\removed\plugins.
 
   TcAgent.exe tcunit watch --solution <sln> [--plc <name>] [--target <netid|local>]
       Follows TcUnit runs started elsewhere (IDE, another client, a pipeline) and writes the same JSON events as tcunit

@@ -4,7 +4,7 @@
 //   Modules  a check box per module switches it on or off - for me (user level, the default) or for this project
 //            (<solution>\.tcagent\modules.json, in Git for the team); grey when it cannot be changed here (core, locked by
 //            company or team, needs another module) - the tooltip says why. Company and team files are only shown.
-//   Plugins  the plugins of every level with their state; a plugin of the project or team level runs only after it was
+//   Plugins  the plugins of every level with their state; Install plugin … / Uninstall / Pack plugin … (KnowledgePackages.cs); a plugin of the project or team level runs only after it was
 //            approved for exactly its content. Approve … shows what runs; only a mouse click on Approve approves (like the
 //            gate card in the chat: no Enter, no keyboard, no UI automation - an agent cannot approve a plugin here).
 //
@@ -58,6 +58,10 @@ namespace TcAgentBridge
                 A("Approve plugin …", "Shows what the selected plugin runs - only a mouse click on Approve approves it (for exactly its content)", ApprovePlugin, NeedsApproval),
                 A("Revoke approval", "The selected plugin of the project or team level no longer runs until it is approved again", RevokePlugin, Approved),
                 Sep,
+                A("Install plugin …", "Install a plugin package (.tcap) for you or this project - also by dropping the file on this tab", PickPackage),
+                A("Uninstall", "Uninstall the selected plugin of your user or the project level (company and team plugins can only be switched off)", UninstallPlugin, () => Uninstallable(SelectedPlugin)),
+                A("Pack plugin …", "Pack the selected plugin (or a plugin folder you pick) as a .tcap file to pass on", PackPlugin),
+                Sep,
                 A("Open folder", "The folder of the selected plugin, otherwise the plugin folder of your user level", OpenModuleFolder),
                 A("Open modules.json", "The modules.json of the level the ticks change (me or this project)", OpenModulesJson, () => File.Exists(ModulesJson(ModuleLevel) ?? "")),
                 Sep,
@@ -85,12 +89,14 @@ namespace TcAgentBridge
                 };
             }
             var modules = WithEmpty(moduleList, "Reading the modules …");
-            var plugins = WithEmpty(pluginList, "No plugins - a plugin is a folder with a plugin.json in %LOCALAPPDATA%\\TcAgent\\plugins (or in the company, team or project " +
-                                                "folder); see docs/PLUGINS.md and the example docs/plugins/todo-finder.");
+            var plugins = WithEmpty(pluginList, "No plugins - install a package (.tcap) with \"Install plugin …\" or by dropping it here, or put a folder with a plugin.json in " +
+                                                "%LOCALAPPDATA%\\TcAgent\\plugins (or the company, team or project folder); see docs/PLUGINS.md and the example docs/plugins/todo-finder.");
             var detail = new ScrollViewer { Content = moduleDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             LoadModules();
-            return modulesPage = Rows((h, AutoH, 0), (bar, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 120), (pluginsHeading, AutoH, 0), (plugins, Star(1.2), 60),
-                                      (Splitter(), AutoH, 0), (detail, Star(1.6), 60));
+            modulesPage = Rows((h, AutoH, 0), (bar, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 120), (pluginsHeading, AutoH, 0), (plugins, Star(1.2), 60),
+                               (Splitter(), AutoH, 0), (detail, Star(1.6), 60));
+            AllowPackageDrop(modulesPage);      // a .tcap dropped on the tab: the install dialog (KnowledgePackages.cs)
+            return modulesPage;
         }
 
         async void LoadModules()
@@ -172,6 +178,10 @@ namespace TcAgentBridge
                 C2 = p != null ? (p.TryGetValue("tools", out var t) && t is Dictionary<string, object> td ? td.Count : 0).ToString(CultureInfo.InvariantCulture) : S(m, "tools"),
                 C3 = p != null ? S(p, "level") : by == null ? "–" : by == "user" ? "me" : by + (B(m, "locked") ? " 🔒" : ""),
                 C4 = state, Mark = mark, On = on, Can = can,
+                // greyed out when it does not take effect (internal#475): switched off, not approved, not allowed
+                InactiveWhy = p != null && m == null ? $"plugin {S(p, "name") ?? S(p, "id")}: {S(p, "status")}" + (S(p, "reason") is string pr ? " - " + pr : "")
+                            : m != null && !on && !B(m, "core") ? $"{(p != null ? "plugin" : "module")} {(p != null ? S(p, "name") ?? S(p, "id") : S(m, "name"))} switched off" + (S(m, "reason") is string mr ? " - " + mr : "")
+                            : null,
                 Tip = why ?? (can ? $"Tick: switch on or off for {(ModuleLevel == "user" ? "me" : "this project")}" + (Lists(me, "on", id) || Lists(me, "off", id) ? $" (set in {ModulesJson(ModuleLevel)})" : "") : null)
             };
         }

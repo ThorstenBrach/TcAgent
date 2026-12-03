@@ -87,8 +87,28 @@ namespace TcAgentBridge
             public Brush Mark { get; set; }
             public bool On { get; set; }   // ticked in a list with check boxes
             public bool Can { get; set; } = true;   // the check box can be changed (grey otherwise - the tooltip of the line says why)
-            public string Tip { get; set; }
+            string tip;
+            public string Tip { get => Inactive ? "Not in effect: " + InactiveWhy + (string.IsNullOrEmpty(tip) || tip == InactiveWhy ? "" : "\n" + tip) : tip; set => tip = value; }
+
+            // inactive (internal#475): the item does not take effect now - shown light grey, hidden with "Show inactive" off.
+            // Display only; the server decides what the agent loads. Set by the lists that know more (modules, platforms),
+            // otherwise from the state the server gave the entry.
+            string inactiveWhy; bool whySet;
+            public string InactiveWhy { get => whySet ? inactiveWhy : AutoInactive(D); set { inactiveWhy = value; whySet = true; } }
+            public bool Inactive => InactiveWhy != null;
+
+            static string AutoInactive(Dictionary<string, object> d)
+            {
+                var st = S(d, "status");
+                if (!(st is "disabled" or "replaced" or "refused" or "needs plugin" or "needs module" or "needs TcAgent")) return null;
+                var why = S(d, "reason");
+                return string.IsNullOrEmpty(why) ? (st == "disabled" ? "switched off" : st) : why;
+            }
         }
+
+        // "Show inactive" (default on): off hides the inactive lines in every list of the window
+        public static readonly DependencyProperty ShowInactiveProperty = DependencyProperty.Register(nameof(ShowInactive), typeof(bool), typeof(KnowledgeControl), new PropertyMetadata(true));
+        public bool ShowInactive { get => (bool)GetValue(ShowInactiveProperty); set => SetValue(ShowInactiveProperty, value); }
 
         // ------------------------------------------------------------------ view
         static readonly Brush Green = TcUnitControl.Frozen(Color.FromRgb(0x2E, 0xA0, 0x43)), Red = TcUnitControl.Frozen(Color.FromRgb(0xD1, 0x34, 0x38)),
@@ -242,6 +262,15 @@ namespace TcAgentBridge
             item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
             item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Line.Tip))));
             TcUnitControl.ThemedSelection(item, true);
+            // an inactive item (internal#475): light grey; hidden while "Show inactive" is off
+            var grey = new DataTrigger { Binding = new Binding(nameof(Line.Inactive)), Value = true };
+            grey.Setters.Add(new Setter(OpacityProperty, 0.45));
+            item.Triggers.Add(grey);
+            var hide = new MultiDataTrigger();
+            hide.Conditions.Add(new Condition(new Binding(nameof(Line.Inactive)), true));
+            hide.Conditions.Add(new Condition(new Binding(nameof(ShowInactive)) { RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(KnowledgeControl), 1) }, false));
+            hide.Setters.Add(new Setter(VisibilityProperty, Visibility.Collapsed));
+            item.Triggers.Add(hide);
             l.ItemContainerStyle = item;
             return l;
         }
@@ -528,7 +557,12 @@ namespace TcAgentBridge
                                   A("Reset TcAgent …", "Back to a fresh installation, to choose levels, platforms, sources and plugins again - nothing is deleted", ResetTcAgent));
             moreMenu.PlacementTarget = more; moreMenu.Placement = PlacementMode.Bottom;
             more.Click += (s, e) => moreMenu.IsOpen = true;
-            foreach (var e in new UIElement[] { platform, refresh, more }) right.Children.Add(e);
+            var showInactive = new CheckBox { Content = "Show inactive", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0),
+                                              ToolTip = "Items that do not take effect now (switched-off module or plugin, a plugin not approved, a platform this project " +
+                                                        "does not use, a file switched off or replaced) are shown light grey - untick to hide them" };
+            showInactive.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            showInactive.Click += (s, e) => ShowInactive = showInactive.IsChecked == true;
+            foreach (var e in new UIElement[] { showInactive, platform, refresh, more }) right.Children.Add(e);
             DockPanel.SetDock(right, Dock.Right); top.Children.Add(right);
             var tabs = new WrapPanel();
             foreach (var t in AllTabs) { tabs.Children.Add(t); t.Click += (s, e) => Show((ToggleButton)s); }
@@ -2635,7 +2669,8 @@ namespace TcAgentBridge
             platformList.ItemsSource = Arr(data["platforms"]).Select(p => new Line
             {
                 D = p, C1 = S(p, "name"), C2 = B(p, "active") ? "✓ applies" : "–", C3 = J(p, "libraries"), C4 = J(p, "terms"), C5 = MiddlePath(UserPath(S(p, "file") ?? J(p, "roots")), 60),
-                Mark = B(p, "active") ? Green : Gray, Tip = S(p, "description") + "\n" + (S(p, "file") ?? J(p, "roots"))
+                Mark = B(p, "active") ? Green : Gray, Tip = S(p, "description") + "\n" + (S(p, "file") ?? J(p, "roots")),
+                InactiveWhy = B(p, "active") ? null : $"platform {S(p, "name")} not active for this project"
             }).ToList();
         }
 
