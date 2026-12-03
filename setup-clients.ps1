@@ -238,7 +238,7 @@ if (-not (Test-Path $chatCfg)) {
     "copilot": { "name": "GitHub Copilot (CLI)",  "exe": "copilot", "args": "--acp --no-ask-user --allow-tool tcagent", "format": "acp" },
     "gemini":  { "name": "Gemini (Gemini CLI)",   "exe": "gemini",  "args": "--allowed-mcp-server-names tcagent", "stdin": true },
     "codex":   { "name": "ChatGPT (Codex CLI)",   "exe": "codex",   "args": "exec --skip-git-repo-check -", "stdin": true },
-    "opencode": { "name": "Local model (OpenCode)", "exe": "opencode", "args": "acp", "format": "acp" }
+    "opencode": { "name": "Local model", "exe": "opencode", "args": "acp", "format": "acp" }
   }
 }
 '@
@@ -259,8 +259,8 @@ else {
     if ($t -match $oldCopilot) { $t = [regex]::Replace($t, $oldCopilot, $newCopilot); $changed += 'Copilot backend switched to the Agent Client Protocol (ACP)' }
     # OpenCode installed (a local model through Ollama or another OpenAI-compatible server, docs\OFFLINE.md): add it as a backend once
     if ((Has-Cmd 'opencode') -and $t -notmatch '"opencode"\s*:' -and $t -match '"backends"\s*:\s*\{') {
-        $t = ([regex]'("backends"\s*:\s*\{)').Replace($t, '$1' + "`r`n    " + '"opencode": { "name": "Local model (OpenCode)", "exe": "opencode", "args": "acp", "format": "acp" },', 1)
-        $changed += 'backend "Local model (OpenCode)" added'
+        $t = ([regex]'("backends"\s*:\s*\{)').Replace($t, '$1' + "`r`n    " + '"opencode": { "name": "Local model", "exe": "opencode", "args": "acp", "format": "acp" },', 1)
+        $changed += 'backend "Local model" added'
     }
     if ($changed.Count -gt 0) {
         Save-Text $chatCfg $t

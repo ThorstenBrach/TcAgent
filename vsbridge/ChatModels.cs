@@ -115,6 +115,7 @@ namespace TcAgentBridge
             else if (IsAcp(be) && acpPick != null)
             {
                 models = acpPick.ModelId != null || acpPick.LegacyModels ? acpPick.Models : null; model = acpPick.Model;
+                if (IsOpenCode(be)) models = LocalFirst(models);
                 efforts = acpPick.EffortId != null ? acpPick.Efforts : null; effort = acpPick.Effort;
             }
             pickFilling = true;

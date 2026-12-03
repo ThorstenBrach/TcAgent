@@ -25,9 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   max), for Claude Code its model aliases and `--effort` levels (the session restarts with `--resume`, the conversation
   goes on). Backends without it show nothing. The choice is remembered per backend (`"modelChoice"` in
   `chat-backends.json`).
-- **TcAgent Chat: a local model through OpenCode.** The backend preset **Local model (OpenCode)** (`opencode acp`) runs a
+- **TcAgent Chat: a local model through OpenCode.** The backend **Local model** (`opencode acp`) runs a
   model served by Ollama, LM Studio or another OpenAI-compatible server, on this PC or another PC in the network;
-  **Set up clients** adds it when OpenCode is installed. Three new settings (page *General and mode*): the server address,
+  the chat offers it by itself once OpenCode is installed, with the local models first in the model list and OpenCode's
+  cloud models marked "(cloud)". Three new settings (page *General and mode*): the server address,
   the model and – for a server with a key – the name of the environment variable that holds it; the chat hands them to
   OpenCode (`OPENCODE_CONFIG`), the key itself is never stored. The new page docs/OFFLINE.md describes Ollama, LM Studio
   and a model server in the network, which model sizes are usable with TcAgent's tools, and what TcAgent itself sends over

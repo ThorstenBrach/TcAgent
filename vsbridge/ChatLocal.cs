@@ -17,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -27,6 +28,28 @@ namespace TcAgentBridge
     {
         const string LocalProvider = "tcagent-local";
         static int? openCodeMajor;
+
+        static bool OpenCodeInstalled()
+        {
+            try { Resolve("opencode"); return true; } catch { return false; }
+        }
+
+        // OpenCode's model list mixes local servers with its own and other cloud providers: local ones first, the others marked
+        static readonly string[] LocalPrefixes = { LocalProvider + "/", "lmstudio/", "ollama/" };
+
+        static List<PickOption> LocalFirst(List<PickOption> models)
+        {
+            if (models == null) return null;
+            bool Local(PickOption o) => LocalPrefixes.Any(p => o.Value.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+            return models.Where(Local)
+                .Concat(models.Where(o => !Local(o)).Select(o => new PickOption
+                {
+                    Value = o.Value, Name = o.Name + " (cloud)",
+                    Description = "Not local: the questions go over the internet to " + o.Value.Split('/')[0]
+                                  + (string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? "" : " - " + o.Description)
+                }))
+                .ToList();
+        }
 
         static bool IsOpenCode(Backend be) =>
             be != null && (be.Key == "opencode" || Regex.IsMatch(Path.GetFileNameWithoutExtension(be.Exe ?? ""), @"^opencode$", RegexOptions.IgnoreCase));

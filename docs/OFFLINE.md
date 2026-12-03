@@ -19,15 +19,17 @@ The chain is always the same: **TcAgent Chat → OpenCode → model server → m
 1. Install OpenCode: `npm install -g @opencode/cli` (version 2, the current one; `opencode-ai` is the older version 1 line
    of the same project – both work), or the Windows zip from its download page.
 2. Start a model server (one of the variants below) and load a model that can call tools.
-3. In the TcAgent Chat click **⋯ > Set up clients**: when `opencode` is found, the backend **Local model (OpenCode)** is
-   added to `%LOCALAPPDATA%\TcAgent\chat-backends.json`. By hand:
+3. Restart the IDE (or open a new TcAgent Chat window): once `opencode` is found, the backend list at the top left of
+   the chat offers **Local model**. Nothing to set up; the entry in `%LOCALAPPDATA%\TcAgent\chat-backends.json` is only
+   needed to change it:
 
    ```json
-   "opencode": { "name": "Local model (OpenCode)", "exe": "opencode", "args": "acp", "format": "acp" }
+   "opencode": { "name": "Local model", "exe": "opencode", "args": "acp", "format": "acp" }
    ```
 
-4. Enter the server in the TcAgent settings (below), choose **Local model (OpenCode)** in the chat and ask. The model
-   drop-down next to **Send** shows the models OpenCode offers; the choice is remembered.
+4. Enter the server in the TcAgent settings (below), choose **Local model** at the top left of the chat and ask. The
+   model drop-down next to **Send** shows the models OpenCode offers: the local ones first, then OpenCode's cloud models
+   marked **(cloud)** – those send your questions over the internet. The choice is remembered.
 
 ## Where the model runs
 

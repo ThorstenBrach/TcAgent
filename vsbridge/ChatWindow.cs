@@ -396,7 +396,7 @@ namespace TcAgentBridge
                 new Backend { Key = "gemini", Name = "Gemini (Gemini CLI)", Exe = "gemini", Args = "--allowed-mcp-server-names tcagent", Stdin = true },
                 new Backend { Key = "codex", Name = "ChatGPT (Codex CLI)", Exe = "codex", Args = "exec --skip-git-repo-check -", Stdin = true },
                 // a local model (Ollama or another OpenAI-compatible server) through OpenCode's ACP mode - docs/OFFLINE.md
-                new Backend { Key = "opencode", Name = "Local model (OpenCode)", Exe = "opencode", Args = "acp", Format = "acp" },
+                new Backend { Key = "opencode", Name = "Local model", Exe = "opencode", Args = "acp", Format = "acp" },
             };
             string def = null;
             try
@@ -424,6 +424,8 @@ namespace TcAgentBridge
             }
             catch (Exception ex) { status.Text = "chat-backends.json is invalid: " + ex.Message; }
             if (backends.Count == 0) backends.AddRange(defaults);
+            // the local model comes along by itself once OpenCode is installed - also when chat-backends.json was written before
+            else if (!backends.Any(IsOpenCode) && OpenCodeInstalled()) backends.Add(defaults.First(x => x.Key == "opencode"));
             preferred = Math.Max(0, backends.FindIndex(x => x.Key == def));
         }
 

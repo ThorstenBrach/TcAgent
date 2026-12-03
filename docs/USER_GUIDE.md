@@ -217,8 +217,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   list and low … max), for Claude Code its model aliases and `--effort` levels (Claude restarts the session with
   `--resume`, so the conversation goes on). A backend that offers nothing (Gemini, Codex one-shot) shows no drop-down. The
   choice is remembered per backend in `chat-backends.json` (`"modelChoice"`); "Default" leaves it to the CLI.
-- **Local model** – the backend **Local model (OpenCode)** runs a model on your own PC or another PC in the network
-  (Ollama, LM Studio or another OpenAI-compatible server) without a cloud model. The server and the model are TcAgent
+- **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
+  on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
+  model. Its model drop-down lists the local models first; OpenCode's cloud models are marked **(cloud)**. The server and the model are TcAgent
   settings (`TCAGENT_LOCAL_LLM_URL`, `TCAGENT_LOCAL_LLM_MODEL`); see [docs/OFFLINE.md](OFFLINE.md).
 - **Permission questions** (Claude and ACP backends) – if the agent needs something its rules do not allow, e.g. a file outside
   the solution folder, a card in the chat says **Goal** (what the agent wants), **Consequence** (reads only, changes a file,
@@ -2304,7 +2305,7 @@ client.
 | `TCAGENT_BUILTIN` | – | `package`: always the built-in knowledge of the package, never a newer version taken over (pipelines do this anyway) |
 | `TCAGENT_KNOWLEDGE` | – | Additional knowledge sources (URLs/folders, `;`-separated) |
 | `TCAGENT_SEARCH` | – | Search service for `tc_docs`: `searxng:<url>` or `google:<API key>:<search engine ID>` |
-| `TCAGENT_LOCAL_LLM_URL` | – | Server of the chat backend *Local model (OpenCode)*: Ollama `http://127.0.0.1:11434/v1`, LM Studio `http://127.0.0.1:1234/v1`, another PC `http://<name>:1234/v1` ([docs/OFFLINE.md](OFFLINE.md)) |
+| `TCAGENT_LOCAL_LLM_URL` | – | Server of the chat backend *Local model*: Ollama `http://127.0.0.1:11434/v1`, LM Studio `http://127.0.0.1:1234/v1`, another PC `http://<name>:1234/v1` ([docs/OFFLINE.md](OFFLINE.md)) |
 | `TCAGENT_LOCAL_LLM_MODEL` | – | Model id on that server (e.g. `qwen3-8b`), the default in the chat's model drop-down |
 | `TCAGENT_LOCAL_LLM_KEY_VAR` | – | Only for a server with a key: name of the Windows environment variable that holds it (TcAgent never stores the key) |
 | `TCAGENT_TEAM` | – | Team level(s) of the knowledge: shared folder or Git repository per team, `;`-separated – between your user level and the platform |

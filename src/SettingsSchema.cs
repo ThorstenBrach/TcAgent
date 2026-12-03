@@ -148,8 +148,8 @@ public static class SettingsSchema
         // ---------------------------------------------------------------- local model of the TcAgent Chat (vsbridge/ChatLocal.cs, docs/OFFLINE.md)
         new("TCAGENT_LOCAL_LLM_URL", "general", "text", "", null,
             "Local model: server address", "Lokales Modell: Serveradresse",
-            "OpenAI-compatible server for the chat backend 'Local model (OpenCode)': Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, another PC http://<name>:1234/v1. Empty: OpenCode's own configuration.",
-            "OpenAI-kompatibler Server für das Chat-Backend „Local model (OpenCode)“: Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, anderer PC http://<Name>:1234/v1. Leer: die eigene Konfiguration von OpenCode.")
+            "OpenAI-compatible server for the chat backend 'Local model': Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, another PC http://<name>:1234/v1. Empty: OpenCode's own configuration.",
+            "OpenAI-kompatibler Server für das Chat-Backend „Local model“: Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, anderer PC http://<Name>:1234/v1. Leer: die eigene Konfiguration von OpenCode.")
         { UserOnly = true },
         new("TCAGENT_LOCAL_LLM_MODEL", "general", "text", "", null,
             "Local model: model", "Lokales Modell: Modell",
