@@ -1,0 +1,311 @@
+// TcAgent Chat - token usage and context window fill (internal#468), and the token profile as a preview (internal#467).
+//
+// The input row shows a small ring with the context fill in percent; its tooltip has the tokens of the last question and of
+// the conversation, a click opens the details (per question, the tools with the largest results, cost).
+// Sources - only what the backend reports, nothing is estimated:
+//   Claude Code    stream-json: "usage" of each assistant message (context = input + cache read + cache write of the last
+//                  model call), the "result" message per question (usage, total_cost_usd, modelUsage.<model>.contextWindow)
+//   ACP            usage_update {used, size} (context), the session/prompt answer "usage" {inputTokens, outputTokens, ...}
+//   others         "not reported"
+// Tool results: their size in characters as TcAgent's chat receives them (about 4 characters per token).
+// The token profile (lean / balanced / max quality) is only a preview here: shown, greyed out, without any effect.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using Microsoft.VisualStudio.PlatformUI;
+
+namespace TcAgentBridge
+{
+    public sealed partial class ChatControl
+    {
+        sealed class TokenTurn
+        {
+            public int Number; public string Question;
+            public long? In, Out, CacheRead, CacheWrite;         // null: not reported
+            public double? Cost;
+            public readonly List<KeyValuePair<string, int>> Tools = new List<KeyValuePair<string, int>>();   // tool, result characters
+        }
+
+        readonly object tokenLock = new object();
+        readonly List<TokenTurn> tokenTurns = new List<TokenTurn>();
+        long? contextUsed, contextSize;                          // the last known fill of the context window
+        bool tokensReported;                                     // the backend reported anything at all in this conversation
+        double claudeCostSeen;                                   // the last total_cost_usd of the Claude session
+
+        readonly Button tokenButton = new Button { Visibility = Visibility.Collapsed };
+        readonly Path tokenArc = new Path { StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
+        readonly TextBlock tokenText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
+        readonly ChatPicker profileBox = new ChatPicker(110);
+
+        static readonly Brush WarnFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E))), FullFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x31, 0x2B)));
+
+        /// <summary>The ring with the percentage and the greyed-out token profile, for the input row (ChatView.cs).</summary>
+        void InitTokens()
+        {
+            tokenButton.Template = TcUnitControl.FlatButton;
+            tokenButton.Focusable = false;
+            tokenButton.Padding = new Thickness(5, 2, 5, 2);
+            tokenButton.Margin = new Thickness(0, 0, 2, 0);
+            tokenButton.VerticalAlignment = VerticalAlignment.Center;
+            var track = new Ellipse { Width = 14, Height = 14, StrokeThickness = 2.2, Opacity = 0.25 };
+            track.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            tokenArc.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var ring = new Grid { Width = 14, Height = 14 };
+            ring.Children.Add(track); ring.Children.Add(tokenArc);
+            tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(ring); sp.Children.Add(tokenText);
+            tokenButton.Content = sp;
+            tokenButton.Click += (s, e) => ShowTokens();
+
+            // token profile: a preview of a coming setting - visible, greyed out, without any effect
+            profileBox.Set(new List<PickOption>
+            {
+                new PickOption { Value = "lean", Name = "Lean" }, new PickOption { Value = "balanced", Name = "Balanced" }, new PickOption { Value = "max-quality", Name = "Max quality" },
+            }, "balanced", "Token profile (preview - not active yet): lean, balanced or max quality. It has no effect in this version.", "Token profile");
+            profileBox.IsEnabled = false;
+            ToolTipService.SetShowOnDisabled(profileBox, true);
+            UpdateTokens();
+        }
+
+        // ------------------------------------------------------------------ collecting (reader threads)
+        void TokensTurnStart(string question)
+        {
+            lock (tokenLock) tokenTurns.Add(new TokenTurn { Number = tokenTurns.Count + 1, Question = question });
+        }
+
+        TokenTurn CurrentTokens() => tokenTurns.Count > 0 ? tokenTurns[tokenTurns.Count - 1] : null;
+
+        void TokensClear()
+        {
+            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; }
+            Dispatcher.BeginInvoke(new Action(UpdateTokens));
+        }
+
+        static long? L(Dictionary<string, object> d, string key)
+        {
+            if (d == null || !d.TryGetValue(key, out var v) || v == null) return null;
+            try { return Convert.ToInt64(v, CultureInfo.InvariantCulture); } catch { return null; }
+        }
+
+        /// <summary>Claude Code: an assistant message - its usage is the context of this model call.</summary>
+        void TokensClaudeAssistant(Dictionary<string, object> message)
+        {
+            if (!(message.TryGetValue("usage", out var u) && u is Dictionary<string, object> us)) return;
+            var ctx = (L(us, "input_tokens") ?? 0) + (L(us, "cache_read_input_tokens") ?? 0) + (L(us, "cache_creation_input_tokens") ?? 0);
+            if (ctx <= 0) return;
+            lock (tokenLock) { contextUsed = ctx; tokensReported = true; }
+            Dispatcher.BeginInvoke(new Action(UpdateTokens));
+        }
+
+        /// <summary>Claude Code: the result of a question - the totals as the CLI reports them, the cost and the window size.</summary>
+        void TokensClaudeResult(Dictionary<string, object> e)
+        {
+            var us = e.TryGetValue("usage", out var u) ? u as Dictionary<string, object> : null;
+            lock (tokenLock)
+            {
+                var t = CurrentTokens();
+                if (t != null && us != null)
+                {
+                    t.In = L(us, "input_tokens"); t.Out = L(us, "output_tokens");
+                    t.CacheRead = L(us, "cache_read_input_tokens"); t.CacheWrite = L(us, "cache_creation_input_tokens");
+                    tokensReported = true;
+                }
+                // total_cost_usd counts up over the CLI session: the question's share is the difference (a new session starts at 0)
+                if (t != null && e.TryGetValue("total_cost_usd", out var c) && c != null)
+                    try
+                    {
+                        var total = Convert.ToDouble(c, CultureInfo.InvariantCulture);
+                        t.Cost = (t.Cost ?? 0) + (total >= claudeCostSeen ? total - claudeCostSeen : total);
+                        claudeCostSeen = total;
+                    }
+                    catch { }
+                if (e.TryGetValue("modelUsage", out var mu) && mu is Dictionary<string, object> models)
+                    foreach (var m in models.Values.OfType<Dictionary<string, object>>())
+                        if (L(m, "contextWindow") is long w && w > 0) contextSize = Math.Max(contextSize ?? 0, w);
+            }
+            Dispatcher.BeginInvoke(new Action(UpdateTokens));
+        }
+
+        /// <summary>ACP: usage_update {used, size}.</summary>
+        void TokensAcpContext(long used, long size)
+        {
+            lock (tokenLock) { contextUsed = used; if (size > 0) contextSize = size; tokensReported = true; }
+            Dispatcher.BeginInvoke(new Action(UpdateTokens));
+        }
+
+        /// <summary>ACP: the answer of session/prompt - usage {inputTokens, outputTokens, cachedReadTokens, cachedWriteTokens}.</summary>
+        void TokensAcpResult(Dictionary<string, object> r)
+        {
+            if (!(r != null && r.TryGetValue("usage", out var u) && u is Dictionary<string, object> us)) return;
+            lock (tokenLock)
+            {
+                var t = CurrentTokens();
+                if (t == null) return;
+                t.In = L(us, "inputTokens"); t.Out = L(us, "outputTokens");
+                t.CacheRead = L(us, "cachedReadTokens"); t.CacheWrite = L(us, "cachedWriteTokens");
+                tokensReported = true;
+            }
+            Dispatcher.BeginInvoke(new Action(UpdateTokens));
+        }
+
+        /// <summary>A tool result arrived (ChatView.cs ToolEnd): its size for the details.</summary>
+        void TokensTool(string name, string result)
+        {
+            lock (tokenLock) CurrentTokens()?.Tools.Add(new KeyValuePair<string, int>(name ?? "tool", (result ?? "").Length));
+        }
+
+        // ------------------------------------------------------------------ showing
+        static string K(long? n) => n == null ? "–" : n.Value >= 10000 ? (n.Value / 1000.0).ToString("0", CultureInfo.InvariantCulture) + "k"
+                                                     : n.Value >= 1000 ? (n.Value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "k" : n.Value.ToString(CultureInfo.InvariantCulture);
+
+        static long? Sum(IEnumerable<long?> values) { var l = values.Where(v => v != null).ToList(); return l.Count == 0 ? (long?)null : l.Sum(v => v.Value); }
+
+        void UpdateTokens()
+        {
+            long? used, size; bool any; TokenTurn last; long? sIn, sOut, sRead; double? cost;
+            lock (tokenLock)
+            {
+                used = contextUsed; size = contextSize; any = tokensReported; last = tokenTurns.LastOrDefault(t => t.In != null || t.Out != null);
+                sIn = Sum(tokenTurns.Select(t => t.In)); sOut = Sum(tokenTurns.Select(t => t.Out)); sRead = Sum(tokenTurns.Select(t => t.CacheRead));
+                var costs = tokenTurns.Where(t => t.Cost != null).ToList(); cost = costs.Count == 0 ? (double?)null : costs.Sum(t => t.Cost.Value);
+            }
+            if (!any) { tokenButton.Visibility = Visibility.Collapsed; return; }
+            var pct = used != null && size > 0 ? Math.Min(1.0, (double)used.Value / size.Value) : (double?)null;
+            tokenText.Text = pct != null ? (pct.Value * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : K(used ?? last?.In);
+            tokenArc.Data = Arc(pct ?? 0, 7, 1.1);
+            if (pct >= 0.9) tokenArc.Stroke = FullFill; else if (pct >= 0.7) tokenArc.Stroke = WarnFill; else tokenArc.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var tip = new List<string>();
+            tip.Add(pct != null ? $"Context window: {pct.Value * 100:0}% full ({K(used)} of {K(size)} tokens)" : used != null ? $"Context: {K(used)} tokens (window size not reported)" : "Context window: not reported");
+            if (last != null) tip.Add($"Last question: {K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
+            tip.Add($"This conversation: {K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read" + (cost != null ? $" · ${cost.Value.ToString("0.00", CultureInfo.InvariantCulture)}" : ""));
+            tip.Add("Click: details");
+            tokenButton.ToolTip = string.Join("\n", tip);
+            tokenButton.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>The arc of a ring of radius r (centre r, r) from the top, clockwise, for the share p.</summary>
+        static Geometry Arc(double p, double r, double inset)
+        {
+            if (p <= 0.001) return Geometry.Empty;
+            var rr = r - inset;
+            if (p >= 0.999) return new EllipseGeometry(new Point(r, r), rr, rr);
+            var a = p * 2 * Math.PI;
+            var end = new Point(r + rr * Math.Sin(a), r - rr * Math.Cos(a));
+            var fig = new PathFigure { StartPoint = new Point(r, r - rr), IsClosed = false };
+            fig.Segments.Add(new ArcSegment(end, new Size(rr, rr), 0, p > 0.5, SweepDirection.Clockwise, true));
+            var g = new PathGeometry(); g.Figures.Add(fig); return g;
+        }
+
+        // ------------------------------------------------------------------ details
+        void ShowTokens()
+        {
+            List<TokenTurn> turns; long? used, size;
+            lock (tokenLock)
+            {
+                turns = tokenTurns.Select(t => { var c = new TokenTurn { Number = t.Number, Question = t.Question, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost }; c.Tools.AddRange(t.Tools); return c; }).ToList();
+                used = contextUsed; size = contextSize;
+            }
+            var w = Dialog("Tokens of this conversation", 560, 560);
+            var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
+            TextBlock Line(string text, double size2 = 0, bool bold = false, double opacity = 1)
+            {
+                var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = opacity, Margin = new Thickness(0, 1, 0, 1) };
+                if (size2 > 0) t.FontSize = size2; if (bold) t.FontWeight = FontWeights.SemiBold;
+                body.Children.Add(t); return t;
+            }
+            void Head(string text) { var h = Line(text, 11, false, 0.7); h.Margin = new Thickness(0, 12, 0, 3); }
+
+            Line("Backend: " + ShortName(Current?.Name), 0, true);
+            Line(used != null && size > 0 ? $"Context window: {100.0 * used.Value / size.Value:0}% full - {K(used)} of {K(size)} tokens"
+                 : used != null ? $"Context: {K(used)} tokens (the backend does not report the window size)" : "Context window: not reported by this backend");
+
+            Head("PER QUESTION");
+            if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);
+            else
+            {
+                var g = new Grid();
+                string[] head = { "#", "Question", "In", "Out", "Cache read", "Cache write", "Cost" };
+                for (int c = 0; c < head.Length; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = c == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+                void Cell(int row, int col, string text, bool bold = false)
+                {
+                    var t = new TextBlock { Text = text, Margin = new Thickness(0, 1, 10, 1), TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
+                                            HorizontalAlignment = col >= 2 ? HorizontalAlignment.Right : HorizontalAlignment.Left };
+                    Grid.SetRow(t, row); Grid.SetColumn(t, col); g.Children.Add(t);
+                }
+                g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (int c = 0; c < head.Length; c++) Cell(0, c, head[c], true);
+                var r = 1;
+                foreach (var t in turns)
+                {
+                    g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    Cell(r, 0, t.Number.ToString(CultureInfo.InvariantCulture)); Cell(r, 1, Short(t.Question, 60));
+                    Cell(r, 2, K(t.In)); Cell(r, 3, K(t.Out)); Cell(r, 4, K(t.CacheRead)); Cell(r, 5, K(t.CacheWrite));
+                    Cell(r, 6, t.Cost != null ? "$" + t.Cost.Value.ToString("0.000", CultureInfo.InvariantCulture) : "–");
+                    r++;
+                }
+                g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Cell(r, 1, "Total", true);
+                Cell(r, 2, K(Sum(turns.Select(t => t.In))), true); Cell(r, 3, K(Sum(turns.Select(t => t.Out))), true);
+                Cell(r, 4, K(Sum(turns.Select(t => t.CacheRead))), true); Cell(r, 5, K(Sum(turns.Select(t => t.CacheWrite))), true);
+                var costs = turns.Where(t => t.Cost != null).ToList();
+                Cell(r, 6, costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–", true);
+                body.Children.Add(g);
+
+                // a small chart: input + output per question
+                var max = turns.Max(t => (t.In ?? 0) + (t.Out ?? 0) + (t.CacheRead ?? 0));
+                if (max > 0)
+                {
+                    var chart = new StackPanel { Orientation = Orientation.Horizontal, Height = 48, Margin = new Thickness(0, 8, 0, 0) };
+                    foreach (var t in turns)
+                    {
+                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0),
+                                                   ToolTip = $"#{t.Number}: {K(t.In)} in, {K(t.CacheRead)} cache read, {K(t.Out)} out" };
+                        double H(long? v) => Math.Max(0, 46.0 * (v ?? 0) / max);
+                        col.Children.Add(new Rectangle { Width = 12, Height = H(t.Out), Fill = FullFill });
+                        col.Children.Add(new Rectangle { Width = 12, Height = H(t.In), Fill = AccentBrush });
+                        var cache = new Rectangle { Width = 12, Height = H(t.CacheRead), Opacity = 0.35 };
+                        cache.SetResourceReference(Shape.FillProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                        col.Children.Add(cache);
+                        chart.Children.Add(col);
+                    }
+                    body.Children.Add(chart);
+                    Line("bars per question: grey cache read · blue input · red output", 11, false, 0.6);
+                }
+            }
+
+            Head("TOOLS WITH THE LARGEST RESULTS");
+            var tools = turns.SelectMany(t => t.Tools).GroupBy(t => t.Key).Select(gr => new { Name = gr.Key, Calls = gr.Count(), Chars = gr.Sum(x => (long)x.Value) })
+                             .OrderByDescending(x => x.Chars).Take(10).ToList();
+            if (tools.Count == 0) Line("No tool calls yet.", 0, false, 0.7);
+            foreach (var t in tools) Line($"{t.Name}  ·  {t.Calls} call{(t.Calls == 1 ? "" : "s")}  ·  {t.Chars:N0} characters  (≈ {K(t.Chars / 4)} tokens)");
+
+            Head("TOKEN PROFILE - PREVIEW");
+            var preview = new StackPanel { IsEnabled = false, Opacity = 0.55, ToolTip = "Not active yet: a coming setting. It changes nothing in this version." };
+            ToolTipService.SetShowOnDisabled(preview, true);
+            foreach (var (name, text) in new[] { ("Lean", "fewer tokens: shorter results and history, fewer details up front"),
+                                                 ("Balanced", "the default"),
+                                                 ("Max quality", "more context and self-checks, for the best result") })
+                preview.Children.Add(new RadioButton { Content = $"{name} - {text}", IsChecked = name == "Balanced", GroupName = "tcagent-token-profile-preview", Margin = new Thickness(0, 2, 0, 2) });
+            body.Children.Add(preview);
+            Line("Preview: the profile is not active yet and changes nothing.", 11, false, 0.6);
+
+            var bottom = new DockPanel { Margin = new Thickness(14, 6, 14, 12) };
+            var ok = OkButton(w); DockPanel.SetDock(ok, Dock.Right); bottom.Children.Add(ok);
+            bottom.Children.Add(new TextBlock { Text = "Only what the backend reports; tool results as characters received.", Opacity = 0.6, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            var root = new DockPanel();
+            DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
+            root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            w.Content = root;
+            w.ShowDialog();
+        }
+    }
+}

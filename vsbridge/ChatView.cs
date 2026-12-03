@@ -119,6 +119,7 @@ namespace TcAgentBridge
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
             var row = new DockPanel { Margin = new Thickness(4, 2, 4, 4) };
             var right = new StackPanel { Orientation = Orientation.Horizontal };
+            right.Children.Add(tokenButton); right.Children.Add(profileBox); // context fill, token profile preview (ChatTokens.cs)
             right.Children.Add(modelBox); right.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
             right.Children.Add(stop); right.Children.Add(send);
             DockPanel.SetDock(right, Dock.Right);
@@ -600,6 +601,7 @@ namespace TcAgentBridge
             call.Short = Short(first, 90);
             call.Full = Tail((result ?? "").Trim(), 3000);
             RecordTool(call.Name, ok, call.Short);
+            TokensTool(call.Name, result);
             ToolChanged();
         }
 

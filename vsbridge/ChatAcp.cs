@@ -245,7 +245,10 @@ namespace TcAgentBridge
                     break;
                 case "usage_update":
                     if (u.TryGetValue("used", out var used) && u.TryGetValue("size", out var size))
+                    {
                         s.Acp.Usage = $"context {Convert.ToInt64(used) / 1000}k of {Convert.ToInt64(size) / 1000}k";
+                        TokensAcpContext(Convert.ToInt64(used), Convert.ToInt64(size));       // ChatTokens.cs
+                    }
                     break;
             }
         }
@@ -309,6 +312,7 @@ namespace TcAgentBridge
                     ["prompt"] = new object[] { new Dictionary<string, object> { ["type"] = "text", ["text"] = prompt } }
                 });
                 stop = r.TryGetValue("stopReason", out var sr) ? sr as string : "end_turn";
+                TokensAcpResult(r);                                                         // ChatTokens.cs
                 if (!s.Acp.InThink && s.Acp.Hold.Length > 0) { s.Answer.Append(s.Acp.Hold); AgentAppend(s.Acp.Hold); }    // "<" at the very end
                 s.Acp.Hold = "";
             }

@@ -212,11 +212,16 @@ work without the extension. The extension runs **inside** the IDE process and ad
   answer (the session stays open), and permission questions come as cards. Sign in once with `copilot login` in a terminal.
   Other ACP agents can be added in `chat-backends.json` with `"format": "acp"` (e.g. Gemini CLI with
   `--experimental-acp`).
-- **Model and reasoning effort** – next to **Send**, two drop-downs choose the model and the reasoning effort for the next
-  question, with exactly the values the backend offers: for an ACP backend the session's own options (Copilot: its model
+- **Model and reasoning effort** – next to **Send**, two choices (flat text with a small arrow, a click opens the menu)
+  set the model and the reasoning effort for the next question, with exactly the values the backend offers: for an ACP backend the session's own options (Copilot: its model
   list and low … max), for Claude Code its model aliases and `--effort` levels (Claude restarts the session with
   `--resume`, so the conversation goes on). A backend that offers nothing (Gemini, Codex one-shot) shows no drop-down. The
   choice is remembered per backend in `chat-backends.json` (`"modelChoice"`); "Default" leaves it to the CLI.
+- **Tokens and context** – a small ring left of the model shows how full the context window is (orange from 70 %, red
+  from 90 %); its tooltip has the tokens of the last question and of the conversation (input, output, cache read, the cost
+  where the backend reports it). A click opens the details: per question, a chart, and the tools with the largest results.
+  Only what the backend reports is shown (Claude Code: all of it; ACP agents: what they send; others: nothing). Next to
+  it, **Balanced** is a preview of the coming token profile (lean / balanced / max quality): greyed out, without effect.
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
   model. Its model drop-down lists the local models first; OpenCode's cloud models are marked **(cloud)**. The server and the model are TcAgent

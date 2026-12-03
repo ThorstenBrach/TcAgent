@@ -258,6 +258,7 @@ namespace TcAgentBridge
 
             Content = BuildView();
             InitPickers();      // model and effort next to Send (ChatModels.cs)
+            InitTokens();       // context fill and tokens, the token profile preview (ChatTokens.cs)
 
             // Adopt the VS color theme (light/dark)
             SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
@@ -285,7 +286,7 @@ namespace TcAgentBridge
             };
             clear.Click += (s, e) =>
             {
-                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false;
+                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear();
                 ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
                 KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); UpdateContextChip(); status.Text = "New conversation."; WarmUp();
             };
@@ -820,6 +821,7 @@ namespace TcAgentBridge
             var att = external == null ? TakeAttachments() : new List<Attachment>();
             AddUserBubble(text, ctx, att, external != null);
             RecordQuestion(text, ctx, att);
+            TokensTurnStart(text);
             var answered = history.Count;
             if (external == null) { RememberPrompt(text); input.Clear(); }
             var docs = AttachmentPrompt(att);
@@ -976,6 +978,7 @@ namespace TcAgentBridge
             if (type == "assistant" && e.TryGetValue("message", out var mo) && mo is Dictionary<string, object> m
                 && m.TryGetValue("content", out var co) && co is IEnumerable items)
             {
+                TokensClaudeAssistant(m);       // the context of this model call (ChatTokens.cs)
                 var show = new StringBuilder(); var final = new StringBuilder(); string stat = null;
                 foreach (var it in items)
                 {
@@ -1009,6 +1012,7 @@ namespace TcAgentBridge
             }
             if (type == "result")
             {
+                TokensClaudeResult(e);          // the totals of the question as the CLI reports them (ChatTokens.cs)
                 string sum = null;
                 try
                 {
