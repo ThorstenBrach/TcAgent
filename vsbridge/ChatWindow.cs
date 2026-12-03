@@ -523,6 +523,7 @@ namespace TcAgentBridge
             psi.EnvironmentVariables.Remove("TCAGENT_SOLUTION");
             // Otherwise Claude Code loads MCP tools lazily via ToolSearch (one extra round each); TcAgent has few tools
             if (!psi.EnvironmentVariables.ContainsKey("ENABLE_TOOL_SEARCH")) psi.EnvironmentVariables["ENABLE_TOOL_SEARCH"] = "false";
+            LocalModelEnv(psi, be);     // OpenCode with the local model of the TcAgent settings (ChatLocal.cs)
             return psi;
         }
 

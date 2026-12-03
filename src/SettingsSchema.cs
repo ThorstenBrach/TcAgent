@@ -145,6 +145,23 @@ public static class SettingsSchema
             "Where tc_feedback stores reports: a .jsonl file or a (shared) folder. Empty: the TcAgent folder.",
             "Wo tc_feedback Berichte ablegt: eine .jsonl-Datei oder ein (gemeinsamer) Ordner. Leer: der TcAgent-Ordner."),
 
+        // ---------------------------------------------------------------- local model of the TcAgent Chat (vsbridge/ChatLocal.cs, docs/OFFLINE.md)
+        new("TCAGENT_LOCAL_LLM_URL", "general", "text", "", null,
+            "Local model: server address", "Lokales Modell: Serveradresse",
+            "OpenAI-compatible server for the chat backend 'Local model (OpenCode)': Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, another PC http://<name>:1234/v1. Empty: OpenCode's own configuration.",
+            "OpenAI-kompatibler Server für das Chat-Backend „Local model (OpenCode)“: Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, anderer PC http://<Name>:1234/v1. Leer: die eigene Konfiguration von OpenCode.")
+        { UserOnly = true },
+        new("TCAGENT_LOCAL_LLM_MODEL", "general", "text", "", null,
+            "Local model: model", "Lokales Modell: Modell",
+            "The model id as the server names it (e.g. qwen3-8b in LM Studio, qwen3:8b in Ollama). It becomes the default in the chat's model drop-down.",
+            "Die Modell-ID, wie der Server sie nennt (z. B. qwen3-8b in LM Studio, qwen3:8b in Ollama). Sie wird die Vorgabe im Modell-Auswahlfeld des Chats.")
+        { UserOnly = true },
+        new("TCAGENT_LOCAL_LLM_KEY_VAR", "general", "text", "", null,
+            "Local model: key variable", "Lokales Modell: Schlüssel-Variable",
+            "Only for a server that needs a key: the name of a Windows environment variable that holds it. The key itself is never stored by TcAgent.",
+            "Nur für einen Server mit Schlüssel: der Name einer Windows-Umgebungsvariablen, die ihn enthält. Den Schlüssel selbst speichert TcAgent nie.")
+        { UserOnly = true },
+
         // ---------------------------------------------------------------- advanced
         new("TCAGENT_PLUGINS", "advanced", "onoff", "1", OnOff,
             "Load plugins", "Plugins laden",

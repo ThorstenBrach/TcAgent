@@ -4,19 +4,21 @@ TcAgent itself runs on your PC and needs no internet: it talks to TwinCAT throug
 needs a cloud model is the AI agent in front of it. This page shows how to run the TcAgent Chat with a **local model**
 instead, and what TcAgent still sends over the network when you let it.
 
-> Status: the backend preset and the model picker are built; a setup with Ollama has not been tested end to end yet.
+> Status: the backend preset, the model picker and the settings are built; no setup has been tested end to end yet.
 > Report what works and what does not with `tc_feedback` or an issue.
 
 ## The local backend: OpenCode over ACP
 
-[OpenCode](https://opencode.ai) is an open-source agent CLI that speaks the Agent Client Protocol (`opencode acp`) and can
-use a model served by [Ollama](https://ollama.com) or any OpenAI-compatible server (LM Studio, vLLM, a server of your
-company). The TcAgent Chat runs it like the Copilot backend: a persistent session, the `tcagent` MCP server handed over
-with the session, tool calls live, permission cards.
+[OpenCode](https://opencode.ai) is an open-source agent CLI that speaks the Agent Client Protocol (`opencode acp`). It can
+use any server that offers the OpenAI interface (`/v1`): [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai),
+vLLM or a server of your company – on this PC or on another PC in your network. The TcAgent Chat runs it like the Copilot
+backend: a persistent session, the `tcagent` MCP server handed over with the session, tool calls live, permission cards.
 
-1. Install Ollama and pull a model that can call tools, for example `ollama pull qwen3-coder:30b` (see below for sizes).
-   Start it with `ollama serve` (it listens on `http://127.0.0.1:11434`).
-2. Install OpenCode: `npm install -g @opencode/cli` (or the Windows zip from its download page).
+The chain is always the same: **TcAgent Chat → OpenCode → model server → model**. Only the address of the server changes.
+
+1. Install OpenCode: `npm install -g @opencode/cli` (version 2, the current one; `opencode-ai` is the older version 1 line
+   of the same project – both work), or the Windows zip from its download page.
+2. Start a model server (one of the variants below) and load a model that can call tools.
 3. In the TcAgent Chat click **⋯ > Set up clients**: when `opencode` is found, the backend **Local model (OpenCode)** is
    added to `%LOCALAPPDATA%\TcAgent\chat-backends.json`. By hand:
 
@@ -24,27 +26,54 @@ with the session, tool calls live, permission cards.
    "opencode": { "name": "Local model (OpenCode)", "exe": "opencode", "args": "acp", "format": "acp" }
    ```
 
-4. Choose **Local model (OpenCode)** in the chat. The model drop-down next to **Send** shows the models OpenCode offers
-   (with Ollama running, the pulled models appear as `ollama/<model>`); the choice is remembered.
+4. Enter the server in the TcAgent settings (below), choose **Local model (OpenCode)** in the chat and ask. The model
+   drop-down next to **Send** shows the models OpenCode offers; the choice is remembered.
 
-### Endpoint and model
+## Where the model runs
 
-OpenCode finds a local Ollama on `127.0.0.1:11434` by itself. For another server, set it in OpenCode's own configuration
-`%USERPROFILE%\.config\opencode\opencode.json` (not in the solution folder – OpenCode also reads an `opencode.json` of the
-working folder, which is the solution):
+### Ollama on this PC
 
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "model": "ollama/qwen3-coder:30b",
-  "providers": {
-    "ollama": { "settings": { "baseURL": "http://gpu-server.example.local:11434/v1" } }
-  }
-}
-```
+`ollama pull qwen3:8b`, then `ollama serve` – it listens on `http://127.0.0.1:11434`. OpenCode finds a local Ollama by
+itself; the setting is only needed to make one model the default. Give it a larger context: set `OLLAMA_CONTEXT_LENGTH=32768`
+before `ollama serve`.
 
-A server that needs a key: write `"apiKey": "{env:LOCAL_LLM_KEY}"` and set the variable for your Windows user – never
-the key itself into a file in Git. TcAgent stores no key for this backend.
+### LM Studio on this PC
+
+1. In LM Studio search and download a model (to start: **Qwen3 8B**, quantization **Q4_K_M**, about 5 GB).
+2. Tab **Developer**: load the model, set the context length to at least 16k (better 32k) and **Start server**. The
+   server listens on `http://127.0.0.1:1234`.
+3. The model id is shown in LM Studio next to the loaded model (e.g. `qwen3-8b`) – that is the model setting.
+
+### A model server on another PC in the network
+
+A PC with a strong graphics card serves the model, your PC runs the IDE, TcAgent and OpenCode.
+
+- **LM Studio** on that PC: tab **Developer** > server settings > **Serve on local network**.
+- **Ollama** on that PC: set the environment variable `OLLAMA_HOST=0.0.0.0` (Windows: for the user, then restart Ollama).
+- Allow the port (1234 for LM Studio, 11434 for Ollama) in the Windows firewall of that PC, for the private network only.
+- The address is then `http://<name or IP of the PC>:1234/v1` (or `:11434/v1`). Test it in a browser:
+  `http://<pc>:1234/v1/models` lists the models.
+
+The requests go over your network unencrypted (http): use it in the company network or behind a VPN, not over the
+internet.
+
+### The TcAgent settings
+
+TcAgent settings (Knowledge window **⋯ > TcAgent settings …**, page *General and mode*):
+
+| Setting | Example | Meaning |
+|---|---|---|
+| Local model: server address (`TCAGENT_LOCAL_LLM_URL`) | `http://127.0.0.1:1234/v1` | the server; `/v1` is added when the address has no path |
+| Local model: model (`TCAGENT_LOCAL_LLM_MODEL`) | `qwen3-8b` | the model id as the server names it; the default in the drop-down |
+| Local model: key variable (`TCAGENT_LOCAL_LLM_KEY_VAR`) | `LOCAL_LLM_KEY` | only for a server with a key: the *name* of a Windows environment variable that holds it |
+
+With an address set, the chat writes `%LOCALAPPDATA%\TcAgent\opencode-local.json` (a provider `tcagent-local` with that
+address and model) and starts OpenCode with `OPENCODE_CONFIG` pointing to it; OpenCode adds it to its own configuration.
+The model appears as `tcagent-local/<model>`. A change applies with **New chat**. Without an address nothing is written
+and OpenCode uses its own configuration (`%USERPROFILE%\.config\opencode\opencode.json`) – set servers there if you
+prefer; never in an `opencode.json` of the solution folder, which OpenCode would read too and which goes into Git.
+
+TcAgent never stores a key: it only writes `{env:<variable>}` into the file, OpenCode reads the variable.
 
 ### Which models work
 
@@ -55,7 +84,9 @@ needs good tool calling and a context window of at least 32k tokens.
   every module off makes the tool list shorter.
 - Prefer coding models with tool calling (Qwen3-Coder, Devstral, GPT-OSS and the like) of 20–30 billion parameters or
   more; 7–8 B models answer questions about the project but often fail at multi-step changes.
-- Give Ollama a larger context: `OLLAMA_CONTEXT_LENGTH=32768` (or more) before `ollama serve`.
+- Give the server a larger context (Ollama `OLLAMA_CONTEXT_LENGTH`, LM Studio the context length when loading).
+- For a first test on a small PC: **Qwen3 8B** (Q4_K_M) calls tools reliably for its size; expect it to manage questions
+  about the project and small changes, not long multi-step work.
 - Expect slower answers than a cloud model; the reasoning-effort drop-down only appears for models that offer it.
 
 ### TwinCAT CoAgent as an offline path
