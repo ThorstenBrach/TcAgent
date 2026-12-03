@@ -262,12 +262,26 @@ namespace TcAgentBridge
                 lock (writesLock) { if (string.Equals(convFile, c.File, StringComparison.OrdinalIgnoreCase)) { writes.Wait(2000); convFile = null; } }
                 try { System.IO.File.Delete(c.File); convs.Remove(c); Fill(); } catch (Exception ex) { status.Text = "Could not delete: " + ex.Message; }
             };
+            var folder = CardButton("Open folder");
+            folder.ToolTip = "Opens the folder with the saved conversations in the Explorer, the selected one marked";
+            folder.Click += (s, e) =>
+            {
+                try
+                {
+                    var f = Sel()?.File ?? files.FirstOrDefault();
+                    if (f != null && System.IO.File.Exists(f))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + f + "\"") { UseShellExecute = false });
+                    else if (f != null && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(f)))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(f) + "\"") { UseShellExecute = false });
+                }
+                catch (Exception ex) { status.Text = "Could not open the folder: " + ex.Message; }
+            };
             list.MouseDoubleClick += (s, e) => read.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             var close = CardButton("Close");
             close.IsCancel = true;
             close.Click += (s, e) => w.Close();
             var bar = new DockPanel { Margin = new Thickness(12, 4, 12, 10), LastChildFill = false };
-            foreach (var x in new[] { go, read, del }) { DockPanel.SetDock(x, Dock.Left); x.Margin = new Thickness(0, 0, 6, 0); bar.Children.Add(x); }
+            foreach (var x in new[] { go, read, del, folder }) { DockPanel.SetDock(x, Dock.Left); x.Margin = new Thickness(0, 0, 6, 0); bar.Children.Add(x); }
             DockPanel.SetDock(close, Dock.Right); bar.Children.Add(close);
             var hint = new TextBlock { Text = $"{convs.Count} saved conversation{(convs.Count == 1 ? "" : "s")} of this solution, newest first - kept {ChatHistory.KeepDays} days, at most {ChatHistory.KeepPerProject}.", Opacity = 0.7, Margin = new Thickness(12, 0, 12, 2), TextWrapping = TextWrapping.Wrap };
             var root = new DockPanel();

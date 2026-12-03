@@ -43,6 +43,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   largest results. Only what the backend reports (Claude Code: usage, cost and window size of its result messages; ACP:
   usage_update and the usage of the answer). The token profile (lean / balanced / max quality) appears next to it as a
   greyed-out preview without any effect.
+- **Earlier conversations: Open folder.** Opens the folder of the saved conversations in the Explorer with the selected
+  one marked.
 
 ### Fixed
 - **TcUnit Tests window no longer stays in "Running" when the PLC is reset or stopped during a run.** TcAgent did not
