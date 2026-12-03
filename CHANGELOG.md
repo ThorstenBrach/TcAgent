@@ -31,7 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   the model and – for a server with a key – the name of the environment variable that holds it; the chat hands them to
   OpenCode (`OPENCODE_CONFIG`), the key itself is never stored. The new page docs/OFFLINE.md describes Ollama, LM Studio
   and a model server in the network, which model sizes are usable with TcAgent's tools, and what TcAgent itself sends over
-  the network and how to switch it off. Not yet tested end to end with a local model.
+  the network and how to switch it off. Tested with LM Studio and Qwen3 8B: answers and TcAgent tool calls work. The
+  thoughts of reasoning models (`<think>` … `</think>` in the answer text) are left out of the chat.
 
 ### Fixed
 - **TcUnit Tests window no longer stays in "Running" when the PLC is reset or stopped during a run.** TcAgent did not

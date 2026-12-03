@@ -42,7 +42,9 @@ before `ollama serve`.
 1. In LM Studio search and download a model (to start: **Qwen3 8B**, quantization **Q4_K_M**, about 5 GB).
 2. Tab **Developer**: load the model, set the context length to at least 16k (better 32k) and **Start server**. The
    server listens on `http://127.0.0.1:1234`.
-3. The model id is shown in LM Studio next to the loaded model (e.g. `qwen3-8b`) – that is the model setting.
+3. The model id is shown in LM Studio next to the loaded model (e.g. `qwen/qwen3-8b`) – that is the model setting.
+   OpenCode also finds a running LM Studio by itself and lists its models as `lmstudio/<id>`; the setting makes one of
+   them the default.
 
 ### A model server on another PC in the network
 
@@ -64,7 +66,7 @@ TcAgent settings (Knowledge window **⋯ > TcAgent settings …**, page *General
 | Setting | Example | Meaning |
 |---|---|---|
 | Local model: server address (`TCAGENT_LOCAL_LLM_URL`) | `http://127.0.0.1:1234/v1` | the server; `/v1` is added when the address has no path |
-| Local model: model (`TCAGENT_LOCAL_LLM_MODEL`) | `qwen3-8b` | the model id as the server names it; the default in the drop-down |
+| Local model: model (`TCAGENT_LOCAL_LLM_MODEL`) | `qwen/qwen3-8b` | the model id as the server names it; the default in the drop-down |
 | Local model: key variable (`TCAGENT_LOCAL_LLM_KEY_VAR`) | `LOCAL_LLM_KEY` | only for a server with a key: the *name* of a Windows environment variable that holds it |
 
 With an address set, the chat writes `%LOCALAPPDATA%\TcAgent\opencode-local.json` (a provider `tcagent-local` with that
@@ -88,6 +90,10 @@ needs good tool calling and a context window of at least 32k tokens.
 - For a first test on a small PC: **Qwen3 8B** (Q4_K_M) calls tools reliably for its size; expect it to manage questions
   about the project and small changes, not long multi-step work.
 - Expect slower answers than a cloud model; the reasoning-effort drop-down only appears for models that offer it.
+  Tested: Qwen3 8B in LM Studio (16k context) answered a question that needed one TcAgent
+  tool call in about two to three minutes.
+- Reasoning models (Qwen3, DeepSeek-R1) write their thoughts between `<think>` and `</think>`; the chat leaves them out
+  and shows only the answer.
 
 ### TwinCAT CoAgent as an offline path
 

@@ -40,6 +40,46 @@ namespace TcAgentBridge
             public bool LastNewline = true;
             public readonly Dictionary<string, string> ToolTitles = new Dictionary<string, string>();
             public string Usage;
+            public bool InThink, SkipNl;            // inside <think>..</think> of a local model; skip the newlines after it (StripThink)
+            public string Hold = "";                // the end of a chunk that may be the start of a tag
+        }
+
+        // Local reasoning models (Qwen3, DeepSeek-R1 over LM Studio or Ollama) send their thoughts as <think>..</think>
+        // inside the answer text. The chat shows only the answer; a tag may be split across chunks.
+        static string StripThink(AcpState a, string text)
+        {
+            var t = a.Hold + text; a.Hold = "";
+            var sb = new StringBuilder();
+            var i = 0;
+            if (a.SkipNl)
+            {
+                while (i < t.Length && (t[i] == '\n' || t[i] == '\r')) i++;
+                if (i < t.Length) a.SkipNl = false;
+            }
+            while (i < t.Length)
+            {
+                var tag = a.InThink ? "</think>" : "<think>";
+                var at = t.IndexOf(tag, i, StringComparison.Ordinal);
+                if (at < 0)
+                {
+                    // keep a possible beginning of the tag for the next chunk
+                    var keep = 0;
+                    for (var n = Math.Min(tag.Length - 1, t.Length - i); n > 0; n--)
+                        if (string.CompareOrdinal(t, t.Length - n, tag, 0, n) == 0) { keep = n; break; }
+                    if (!a.InThink) sb.Append(t, i, t.Length - i - keep);
+                    a.Hold = t.Substring(t.Length - keep);
+                    break;
+                }
+                if (!a.InThink) sb.Append(t, i, at - i);
+                i = at + tag.Length;
+                a.InThink = !a.InThink;
+                if (!a.InThink)
+                {
+                    while (i < t.Length && (t[i] == '\n' || t[i] == '\r')) i++;         // the blank lines after </think>
+                    a.SkipNl = i >= t.Length;                                           // ... maybe in the next chunk
+                }
+            }
+            return sb.ToString();
         }
 
         static JavaScriptSerializer Js() => new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -171,7 +211,8 @@ namespace TcAgentBridge
             switch (kind)
             {
                 case "agent_message_chunk":
-                    if (u.TryGetValue("content", out var co) && co is Dictionary<string, object> c && c.TryGetValue("text", out var tx) && tx is string text && text.Length > 0)
+                    if (u.TryGetValue("content", out var co) && co is Dictionary<string, object> c && c.TryGetValue("text", out var tx) && tx is string raw
+                        && StripThink(s.Acp, raw) is string text && text.Length > 0)
                     {
                         s.Answer.Append(text);
                         AgentAppend(text);
@@ -253,7 +294,7 @@ namespace TcAgentBridge
             if (!warm) status.Text = $"{be.Name} is starting ...";
             var s = await EnsureSession(be);
             await AcpOpen(s);
-            s.Answer.Clear(); s.Summary = null; s.Acp.LastNewline = true; s.Acp.Usage = null;
+            s.Answer.Clear(); s.Summary = null; s.Acp.LastNewline = true; s.Acp.Usage = null; s.Acp.InThink = s.Acp.SkipNl = false; s.Acp.Hold = "";
             s.TurnSw = Stopwatch.StartNew();
             s.Turn = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var prompt = BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
@@ -268,6 +309,8 @@ namespace TcAgentBridge
                     ["prompt"] = new object[] { new Dictionary<string, object> { ["type"] = "text", ["text"] = prompt } }
                 });
                 stop = r.TryGetValue("stopReason", out var sr) ? sr as string : "end_turn";
+                if (!s.Acp.InThink && s.Acp.Hold.Length > 0) { s.Answer.Append(s.Acp.Hold); AgentAppend(s.Acp.Hold); }    // "<" at the very end
+                s.Acp.Hold = "";
             }
             catch (Exception ex)
             {
