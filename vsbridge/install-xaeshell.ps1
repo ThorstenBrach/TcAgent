@@ -169,7 +169,7 @@ elseif (-not $Uninstall) {
     $built = $false
     for ($i = 1; $i -le 25; $i++) {
         $a = @('/nologo', '/target:library', '/platform:anycpu', '/optimize+', '/langversion:latest', '/define:XAESHELL',
-               '/nowarn:1701,1702,CS1998,CS0618', "/out:$out\TcAgentBridge.dll") + $menuRes + ($refs | ForEach-Object { "/r:$_" }) +
+               '/nowarn:1701,1702,CS1998,CS0618', "/out:$out\TcAgentBridge.dll") + $menuRes + @("/resource:$here\..\docs\img\logo.png,TcAgent.logo.png") + ($refs | ForEach-Object { "/r:$_" }) +
              (Get-ChildItem "$here\*.cs" | ForEach-Object { $_.FullName }) +
              "$here\..\src\ChatHistory.cs" + "$here\..\src\OilProtocol.cs" + "$here\..\src\KnowledgeLanguage.cs" + "$here\..\src\RegisteredVersion.cs"     # shared with the TcAgent server (also in build.ps1 and TcAgentBridge.csproj)
         $output = & $csc @a 2>&1 | Out-String

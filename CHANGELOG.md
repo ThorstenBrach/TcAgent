@@ -34,6 +34,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   and a model server in the network, which model sizes are usable with TcAgent's tools, and what TcAgent itself sends over
   the network and how to switch it off. Tested with LM Studio and Qwen3 8B: answers and TcAgent tool calls work. The
   thoughts of reasoning models (`<think>` … `</think>` in the answer text) are left out of the chat.
+- **TcAgent Chat: a calmer input row and the TcAgent figure.** Model and effort are flat text with a small arrow; a click
+  opens a menu with headings and the current choice ticked. Prompts, Attach and Send are flat, Send is a symbol and Stop
+  takes its place while the agent works. The empty chat shows the TcAgent figure as a faded symbol in the colors of the
+  theme; **About TcAgent** shows the logo.
 
 ### Fixed
 - **TcUnit Tests window no longer stays in "Running" when the PLC is reset or stopped during a run.** TcAgent did not

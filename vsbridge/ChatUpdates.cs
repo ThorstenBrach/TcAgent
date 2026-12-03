@@ -363,18 +363,48 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ About
+        /// <summary>The TcAgent logo (docs/img/logo.png, embedded in the DLL as TcAgent.logo.png); null if missing.</summary>
+        static ImageSource Logo()
+        {
+            try
+            {
+                using (var s = typeof(ChatControl).Assembly.GetManifestResourceStream("TcAgent.logo.png"))
+                {
+                    if (s == null) return null;
+                    var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                    bmp.BeginInit(); bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bmp.StreamSource = s; bmp.EndInit();
+                    bmp.Freeze();
+                    return bmp;
+                }
+            }
+            catch { return null; }
+        }
+
         async void ShowAbout()
         {
-            var w = Dialog("About TcAgent", 500, 560);
+            var w = Dialog("About TcAgent", 520, 610);
             var body = new StackPanel { Margin = new Thickness(12, 10, 12, 6) };
-            body.Children.Add(new TextBlock { Text = "TcAgent " + BridgePackage.BridgeVersion, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            body.Children.Add(new TextBlock { Text = "Agent access to TwinCAT 3: code, build, load and test", TextWrapping = TextWrapping.Wrap });
+            // the logo left of the name; the text beside it
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+            var headText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            if (Logo() is ImageSource logo)
+            {
+                var img = new Image { Source = logo, Width = 96, Height = 96, Stretch = Stretch.Uniform };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                var tile = new Border { Width = 96, Height = 96, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 14, 0), Child = img,
+                                        Clip = new RectangleGeometry(new Rect(0, 0, 96, 96), 10, 10), ToolTip = "TcAgent" };
+                DockPanel.SetDock(tile, Dock.Left); head.Children.Add(tile);
+            }
+            head.Children.Add(headText);
+            body.Children.Add(head);
+            headText.Children.Add(new TextBlock { Text = "TcAgent " + BridgePackage.BridgeVersion, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            headText.Children.Add(new TextBlock { Text = "Agent access to TwinCAT 3: code, build, load and test", TextWrapping = TextWrapping.Wrap });
             var who = new TextBlock { Opacity = 0.85, TextWrapping = TextWrapping.Wrap };
             who.Inlines.Add(new Run("Author: Thorsten Brach · MIT License · "));
             var link = new Hyperlink(new Run("github.com/ThorstenBrach/TcAgent")) { Foreground = AccentBrush };
             link.Click += (s, e) => Open(RepoUrl, t => status.Text = t);
             who.Inlines.Add(link);
-            body.Children.Add(who);
+            headText.Children.Add(who);
             TextBlock Head(string t) { var b = new TextBlock { Text = t, FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 10, 0, 2) }; body.Children.Add(b); return b; }
             var install = new Grid(); var comps = new Grid();
             void Rows(Grid g, IEnumerable<string[]> rows)
