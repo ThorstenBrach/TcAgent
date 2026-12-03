@@ -9,6 +9,8 @@
 //   others         "not reported"
 // Tool results: their size in characters as TcAgent's chat receives them (about 4 characters per token).
 // The token profile (lean / balanced / max quality) is only a preview here: shown, greyed out, without any effect.
+// Saved with the conversation: after each question a line "tokens" (in, out, cache, cost, context, tool sizes) goes into its
+// .jsonl (ChatRecord.cs); a conversation shown again brings its statistics back, the ring the last known fill.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -163,6 +165,52 @@ namespace TcAgentBridge
             lock (tokenLock) CurrentTokens()?.Tools.Add(new KeyValuePair<string, int>(name ?? "tool", (result ?? "").Length));
         }
 
+        // ------------------------------------------------------------------ saved with the conversation
+        /// <summary>At the end of a question: its numbers as a line "tokens" of the conversation (nothing if none were reported).</summary>
+        void RecordTokens()
+        {
+            Dictionary<string, object> d;
+            lock (tokenLock)
+            {
+                var t = CurrentTokens();
+                if (t == null || !tokensReported) return;
+                d = new Dictionary<string, object> { ["n"] = t.Number };
+                void Put(string k, long? v) { if (v != null) d[k] = v.Value; }
+                Put("in", t.In); Put("out", t.Out); Put("cacheRead", t.CacheRead); Put("cacheWrite", t.CacheWrite);
+                if (t.Cost != null) d["cost"] = Math.Round(t.Cost.Value, 6);
+                Put("context", contextUsed); Put("window", contextSize);
+                if (t.Tools.Count > 0)
+                    d["tools"] = t.Tools.Select(x => (object)new Dictionary<string, object> { ["name"] = x.Key, ["chars"] = x.Value }).ToList();
+            }
+            Record("tokens", d);
+        }
+
+        /// <summary>A saved conversation is shown again: its token lines become the statistics, the last one the context fill.</summary>
+        void TokensRestore(TcAgent.ChatHistory.Conversation c)
+        {
+            lock (tokenLock)
+            {
+                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0;
+                string question = null;
+                foreach (var e in c.Entries)
+                {
+                    if (e.Type == "question") { question = e.S("text"); continue; }
+                    if (e.Type != "tokens" || e.Data == null) continue;
+                    var t = new TokenTurn { Number = tokenTurns.Count + 1, Question = question,
+                                            In = L(e.Data, "in"), Out = L(e.Data, "out"), CacheRead = L(e.Data, "cacheRead"), CacheWrite = L(e.Data, "cacheWrite") };
+                    if (e.Data.TryGetValue("cost", out var co) && co != null) try { t.Cost = Convert.ToDouble(co, CultureInfo.InvariantCulture); } catch { }
+                    if (e.Data.TryGetValue("tools", out var tl) && tl is IEnumerable items && !(tl is string))
+                        foreach (var x in items.OfType<IDictionary<string, object>>())
+                            t.Tools.Add(new KeyValuePair<string, int>(x.TryGetValue("name", out var n) ? Convert.ToString(n) : "tool", (int)(L(new Dictionary<string, object>(x), "chars") ?? 0)));
+                    tokenTurns.Add(t);
+                    contextUsed = L(e.Data, "context") ?? contextUsed; contextSize = L(e.Data, "window") ?? contextSize;
+                    tokensReported = true;
+                    question = null;
+                }
+            }
+            UpdateTokens();
+        }
+
         // ------------------------------------------------------------------ showing
         static string K(long? n) => n == null ? "–" : n.Value >= 10000 ? (n.Value / 1000.0).ToString("0", CultureInfo.InvariantCulture) + "k"
                                                      : n.Value >= 1000 ? (n.Value / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "k" : n.Value.ToString(CultureInfo.InvariantCulture);
@@ -182,7 +230,14 @@ namespace TcAgentBridge
             var pct = used != null && size > 0 ? Math.Min(1.0, (double)used.Value / size.Value) : (double?)null;
             tokenText.Text = pct != null ? (pct.Value * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : K(used ?? last?.In);
             tokenArc.Data = Arc(pct ?? 0, 7, 1.1);
-            if (pct >= 0.9) tokenArc.Stroke = FullFill; else if (pct >= 0.7) tokenArc.Stroke = WarnFill; else tokenArc.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            // the ring and the number: theme colour below 70 %, orange from 70 %, red from 90 %
+            if (pct >= 0.9) { tokenArc.Stroke = FullFill; tokenText.Foreground = FullFill; }
+            else if (pct >= 0.7) { tokenArc.Stroke = WarnFill; tokenText.Foreground = WarnFill; }
+            else
+            {
+                tokenArc.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            }
             var tip = new List<string>();
             tip.Add(pct != null ? $"Context window: {pct.Value * 100:0}% full ({K(used)} of {K(size)} tokens)" : used != null ? $"Context: {K(used)} tokens (window size not reported)" : "Context window: not reported");
             if (last != null) tip.Add($"Last question: {K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");

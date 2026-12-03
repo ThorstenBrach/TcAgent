@@ -209,6 +209,7 @@ namespace TcAgentBridge
             }
             resumeSession = native ? se.S("id") : null;
             handover = c;
+            TokensRestore(c);           // the token statistics of that conversation (ChatTokens.cs)
             var open = c.Plan().Count(i => i.Open);
             SystemLine($"{what}: {c.Started:dd.MM. HH:mm}, {c.Questions.Count} question{(c.Questions.Count == 1 ? "" : "s")}" +
                        (pairs.Count > shown.Count ? $" (the last {shown.Count} shown)" : "") +

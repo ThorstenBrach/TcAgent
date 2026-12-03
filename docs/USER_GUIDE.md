@@ -217,10 +217,12 @@ work without the extension. The extension runs **inside** the IDE process and ad
   list and low … max), for Claude Code its model aliases and `--effort` levels (Claude restarts the session with
   `--resume`, so the conversation goes on). A backend that offers nothing (Gemini, Codex one-shot) shows no drop-down. The
   choice is remembered per backend in `chat-backends.json` (`"modelChoice"`); "Default" leaves it to the CLI.
-- **Tokens and context** – a small ring left of the model shows how full the context window is (orange from 70 %, red
-  from 90 %); its tooltip has the tokens of the last question and of the conversation (input, output, cache read, the cost
+- **Tokens and context** – a small ring left of the model shows how full the context window is (ring and number orange
+  from 70 %, red from 90 %); its tooltip has the tokens of the last question and of the conversation (input, output, cache read, the cost
   where the backend reports it). A click opens the details: per question, a chart, and the tools with the largest results.
-  Only what the backend reports is shown (Claude Code: all of it; ACP agents: what they send; others: nothing). Next to
+  Only what the backend reports is shown (Claude Code: all of it; ACP agents: what they send; others: nothing). The
+  numbers are saved with the conversation: a conversation shown again (the last one, or **Earlier conversations** >
+  **Continue**) brings its statistics back; conversations saved before this version have none. Next to
   it, **Balanced** is a preview of the coming token profile (lean / balanced / max quality): greyed out, without effect.
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
