@@ -226,7 +226,16 @@ namespace TcAgentBridge
                 sIn = Sum(tokenTurns.Select(t => t.In)); sOut = Sum(tokenTurns.Select(t => t.Out)); sRead = Sum(tokenTurns.Select(t => t.CacheRead));
                 var costs = tokenTurns.Where(t => t.Cost != null).ToList(); cost = costs.Count == 0 ? (double?)null : costs.Sum(t => t.Cost.Value);
             }
-            if (!any) { tokenButton.Visibility = Visibility.Collapsed; return; }
+            if (!any)
+            {
+                // always there: before the first answer "–", the details open with "no data yet" and the profile preview
+                tokenText.Text = "–";
+                tokenArc.Data = Geometry.Empty;
+                tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                tokenButton.ToolTip = "Context window and tokens: no data yet - they come with the first answer\n(if the backend reports them)\nClick: details";
+                tokenButton.Visibility = Visibility.Visible;
+                return;
+            }
             var pct = used != null && size > 0 ? Math.Min(1.0, (double)used.Value / size.Value) : (double?)null;
             tokenText.Text = pct != null ? (pct.Value * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : K(used ?? last?.In);
             tokenArc.Data = Arc(pct ?? 0, 7, 1.1);
@@ -280,8 +289,11 @@ namespace TcAgentBridge
             void Head(string text) { var h = Line(text, 11, false, 0.7); h.Margin = new Thickness(0, 12, 0, 3); }
 
             Line("Backend: " + ShortName(Current?.Name), 0, true);
+            bool anyData; lock (tokenLock) anyData = tokensReported;
             Line(used != null && size > 0 ? $"Context window: {100.0 * used.Value / size.Value:0}% full - {K(used)} of {K(size)} tokens"
-                 : used != null ? $"Context: {K(used)} tokens (the backend does not report the window size)" : "Context window: not reported by this backend");
+                 : used != null ? $"Context: {K(used)} tokens (the backend does not report the window size)"
+                 : !anyData ? "No data yet - the numbers come with the first answer, if the backend reports them."
+                 : "Context window: not reported by this backend");
 
             Head("PER QUESTION");
             if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);
