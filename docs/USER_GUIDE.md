@@ -165,8 +165,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/share-question.png" width="400" alt="The question when sharing: only this chat, or kept in the knowledge">
 
 - **New versions** – once a day, after the IDE has loaded, a line above the conversation says when a newer TcAgent is out, and ⋯ gets a
-  blue dot. **What's new …** shows the release notes down to your version: **Download** fetches the package and checks it against
-  `SHA256SUMS.txt` (the `.vsix` in Visual Studio, `TcAgent-XaeShell-<version>.zip` in the XAE Shell), **Install …** then asks
+  blue dot. **What's new …** shows the release notes down to your version: **Download and install …** fetches the package, checks it against
+  `SHA256SUMS.txt` (the `.vsix` in Visual Studio, `TcAgent-XaeShell-<version>.zip` in the XAE Shell) and then asks
   once and does the rest: the IDE closes (it asks to save open changes), the package is installed (VSIX installer; in the XAE
   Shell `install-xaeshell.ps1`, which asks for administrator rights and shows its result) and the IDE starts again with the same
   solution. Yes, a restart is needed - the extension is loaded by the running IDE; restart the AI clients you use as well, so
@@ -175,7 +175,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **Test builds** – with `TCAGENT_UPDATE_FOLDER` set to a folder with built packages (e.g. `bin\` of the TcAgent source after
   `build-vsix.ps1`, or a share of your team) the chat also offers a package there when it is newer or the **same version built
   again** (its `TcAgentBridge.dll` differs from the one that runs): "Test build 0.55.0 of 13.11. 18:50 - the same version built
-  again" with **Install …** (as above) and **Skip this build**. **⋯ > Check for updates** looks there too. A second line says when installed items have newer versions in their sources and leads
+  again" with **Install …** (as above) and **Skip this build**. **⋯ > Check for updates** looks there too and offers **Install test build …** in its answer. A second line says when installed items have newer versions in their sources and leads
   to the tab Sources; updating them stays your decision there. The source `tcagent-knowledge` is predefined there: it offers newer
   skills, prompts and rules between two versions of TcAgent (needs Git). An item you install from it replaces the built-in one of
   the same name for you and then follows the source. **⋯ > About** switches the source off.

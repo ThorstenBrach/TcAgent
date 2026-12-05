@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Install straight from Check for updates.** *What's new …* has *Download and install …*: one click downloads the
+  release, checks it against SHA256SUMS.txt and goes on to the install question (close, install, restart). When GitHub
+  has nothing newer but a test build is offered, the answer of *Check for updates* has *Install test build …*.
 - **Icon size for the Knowledge window.** The Overview has *Icon size* (Small, Medium, Large): one size for the
   icons in the lists of every tab and in the Install plugin and Browse and install dialogs (16, 32, 64 px; Medium for a new
   user). The rows follow the size; it is kept per user.

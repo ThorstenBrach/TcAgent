@@ -191,7 +191,11 @@ namespace TcAgentBridge
             await CheckLocalBuild(true);
             if (S(r, "error") is string e) Message("TcAgent update", "Could not check for updates:\n" + e);
             else if (B(r, "available")) ShowWhatsNew();
-            else Message("TcAgent update", $"TcAgent {BridgePackage.BridgeVersion} is up to date." + (localStrip != null ? " A test build is offered above the conversation." : ""));
+            else if (localBuild != null)
+                Message("TcAgent update", $"TcAgent {BridgePackage.BridgeVersion} is up to date on GitHub. " + "\n" + $"{S(localBuild, "label")}" +
+                        (B(localBuild, "rebuilt") ? " is the same version built again." : " is newer.") + " Install it now, or later with Install … above the conversation.",
+                        "Install test build …", InstallLocalBuild);
+            else Message("TcAgent update", $"TcAgent {BridgePackage.BridgeVersion} is up to date.");
         }
 
         // above the dialog that is open (About), otherwise above the IDE
@@ -216,17 +220,32 @@ namespace TcAgentBridge
         }
 
         // a short answer with OK
-        static void Message(string title, string text)
+        // action: a button before OK (e.g. "Install …") that closes the dialog and then runs act
+        static void Message(string title, string text, string action = null, Action act = null)
         {
-            var w = Dialog(title, 380, 160);
+            var w = Dialog(title, action == null ? 380 : 440, 160);
             w.MinHeight = 0; w.SizeToContent = SizeToContent.Height; w.ResizeMode = ResizeMode.NoResize;
             var sp = new StackPanel { Margin = new Thickness(14, 12, 14, 10) };
             sp.Children.Add(new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap });
-            var ok = OkButton(w);
-            ok.HorizontalAlignment = HorizontalAlignment.Right; ok.Margin = new Thickness(0, 14, 0, 0);
-            sp.Children.Add(ok);
+            var run = false;
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            Button ok;
+            if (action != null && act != null)
+            {
+                var go = CardButton(action, true);
+                go.Margin = new Thickness(0, 0, 6, 0); go.MinWidth = 0; go.IsDefault = true;
+                go.Click += (s, e) => { run = true; w.Close(); };
+                bar.Children.Add(go);
+                ok = CardButton("Close");
+                ok.IsCancel = true; ok.Margin = new Thickness(0); ok.MinWidth = 76;
+                ok.Click += (s, e) => w.Close();
+            }
+            else ok = OkButton(w);
+            bar.Children.Add(ok);
+            sp.Children.Add(bar);
             w.Content = sp;
             w.ShowDialog();
+            if (run) act();
         }
 
         // a long text to read and copy, with OK
@@ -286,7 +305,7 @@ namespace TcAgentBridge
             string file = null;
             // Visual Studio: the .vsix; the XAE Shell: the package ZIP (install-xaeshell.ps1) - both installed after the IDE has
             // closed and started again (ChatInstall.cs)
-            var install = CardButton("Download", true);
+            var install = CardButton("Download and install …", true);
             hint.Text = InXaeShell ? "Installing closes the XAE Shell, asks for administrator rights and starts it again. Save your work first."
                                    : "Installing closes Visual Studio and starts it again. Save your work first.";
             install.Click += async (s, e) =>
@@ -306,6 +325,9 @@ namespace TcAgentBridge
                 state.Foreground = OkBrush;
                 state.Text = $"✓ {System.IO.Path.GetFileName(file)} downloaded, checksum matches SHA256SUMS.txt";
                 install.Content = "Install …";
+                w.Close();
+                // straight on to the installation: it asks before it closes the IDE (cancelled: What's new … downloads again)
+                InstallPackage(file, "TcAgent " + S(latest, "version"));
             };
             DockPanel.SetDock(install, Dock.Left); bar.Children.Add(install);
             DockPanel.SetDock(github, Dock.Left); bar.Children.Add(github);

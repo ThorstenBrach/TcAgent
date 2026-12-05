@@ -23,6 +23,7 @@ namespace TcAgentBridge
     public sealed partial class ChatControl
     {
         Border localStrip;
+        Dictionary<string, object> localBuild;      // the test build offered above the conversation (file, sha, label), else null
 
         /// <summary>The package this IDE installs: vsix (Visual Studio 2022), xaeshell-vs15 (32-bit shell), xaeshell-vs17 (64-bit).</summary>
         static string PackageKind
@@ -49,6 +50,7 @@ namespace TcAgentBridge
             var r = await Ask($"update local --json --kind {PackageKind} --bridge \"{bridge}\" --current {BridgePackage.BridgeVersion}");
             if (r == null) return;
             if (localStrip != null) { notices.Children.Remove(localStrip); localStrip = null; }
+            localBuild = null;
             if (!(asked ? B(r, "available") : B(r, "notify"))) return;
             var when = DateTime.TryParse(S(r, "built"), out var t) ? t.ToString("dd.MM. HH:mm") : "";
             var what = B(r, "rebuilt") ? $"Test build {S(r, "version")} of {when}" : $"Test build {S(r, "version")} ({when})";
@@ -57,6 +59,15 @@ namespace TcAgentBridge
                                "Install …", true, () => InstallPackage(S(r, "file"), what, S(r, "sha")),
                                () => { notices.Children.Remove(localStrip); localStrip = null; });
             notices.Children.Insert(0, localStrip);
+            r["label"] = what;
+            localBuild = r;
+        }
+
+        /// <summary>Installs the test build that is offered (the same as "Install …" on its line above the conversation).</summary>
+        void InstallLocalBuild()
+        {
+            var r = localBuild;
+            if (r != null) InstallPackage(S(r, "file"), S(r, "label"), S(r, "sha"));
         }
 
         // ------------------------------------------------------------------ install
@@ -95,6 +106,7 @@ namespace TcAgentBridge
             {
                 await Ask("update local skip " + skipSha);
                 if (localStrip != null) { notices.Children.Remove(localStrip); localStrip = null; }
+                localBuild = null;
                 w.Close();
             };
             cancel.Click += (s, e) => w.Close();
