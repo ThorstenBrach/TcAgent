@@ -20,6 +20,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   Files, Sources and Reference get a search that works like the one of Modules (Ctrl+F, several words must all match,
   Esc clears). The tile is always in the first column of a list (in Advisor the column Kind comes first).
   (TcAgent-internal#496)
+- **Tools > TcAgent logs: open the logs from the IDE.** A submenu in Visual Studio and the XAE Shell opens today's
+  TcAgent log, the bridge log of the extension, the IDE exits (`ide-exits.jsonl`) or the log folder – no more searching
+  in Explorer. A file opens as a read-only snapshot with the cursor at the end, so the editor does not keep asking to
+  reload while TcAgent writes on; choose the entry again to refresh. A missing file gives a short message and opens the
+  folder; a newer log written by a packaged client (Store app) into its own copy of the folder is named. The user guide
+  has a new section on where each log is and what it contains. (TcAgent-internal#497)
 - **Knowledge window, Modules: search.** A search box at the top of the tab (Ctrl+F) filters the module and the plugin
   list while you type – by id, name, description and tool names, case-insensitive, several words must all match.
   ✕ or Esc clears it, a list without hits says so, and the filter stays when the lists are read again. It only hides
@@ -93,6 +99,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   lists these libraries greyed as "Not counted" with the project, a platform shows why it was not detected, and
   `tc_knowledge action=platforms` says the same. Enabling the project again counts it on the next refresh
   (TcAgent-internal#498).
+- **`bridge.log` names the IDE of each line.** Several IDEs write the same `bridge.log`; every line now carries the
+  process id of its IDE (`HH:mm:ss.fff [pid] message`), and lines are appended with shared access and retries, so a line
+  is no longer lost when two IDEs write at the same moment. (TcAgent-internal#497)
 - **Crash diagnostics for the IDE.** When Visual Studio or the XAE Shell closed while an agent worked, the log only
   said "Connection to the IDE lost". TcAgent now follows the attached IDE process: when it ends, the log has an
   `IDE EXIT` block with the exit code and its meaning (`0xC0000005` = access violation = crash), the TcAgent call running
