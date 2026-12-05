@@ -79,14 +79,16 @@ namespace TcAgentBridge
         static bool B(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is bool b && b;
 
         /// <summary>One line of a list - the columns bind to the dictionary of the JSON entry.</summary>
-        public sealed class Line
+        public sealed class Line : System.ComponentModel.INotifyPropertyChanged
         {
+            public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
             public Dictionary<string, object> D;
             public string this[string k] => S(D, k);
             public string C1 { get; set; } public string C2 { get; set; } public string C3 { get; set; }
             public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; }
             public Brush Mark { get; set; }
-            public bool On { get; set; }   // ticked in a list with check boxes
+            bool on;
+            public bool On { get => on; set { if (on == value) return; on = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(On))); } }   // ticked in a list with check boxes (the box in the head of a kind group follows it)
             public bool Can { get; set; } = true;   // the check box can be changed (grey otherwise - the tooltip of the line says why)
             public object Icon { get; set; }        // the icon left of the name (KnowledgeIcons.cs): an ImageMoniker or an ImageSource
             public bool IconGrey { get; set; }      // the icon greyed out (switched off, locked, not ready)
@@ -512,28 +514,39 @@ namespace TcAgentBridge
         // every row keeps its minimum, so no area can disappear. A double-click on a splitter goes back to the default split.
         static string SplitsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "bridge", "knowledge-window.json");
 
-        static Dictionary<string, object> ReadSplits()
+        /// <summary>The whole layout file: "splits" (the split of the pages), "columns" (the column widths of a list, KnowledgeItemList.cs).</summary>
+        static Dictionary<string, object> ReadLayout()
         {
             try
             {
-                if (File.Exists(SplitsFile) && new JavaScriptSerializer().DeserializeObject(File.ReadAllText(SplitsFile)) is Dictionary<string, object> d
-                    && d.TryGetValue("splits", out var s) && s is Dictionary<string, object> splits) return splits;
+                if (File.Exists(SplitsFile) && new JavaScriptSerializer().DeserializeObject(File.ReadAllText(SplitsFile)) is Dictionary<string, object> d) return d;
             }
             catch { }
             return new Dictionary<string, object>();
         }
 
-        static void WriteSplit(string tab, IList<double> heights)
+        /// <summary>Sets one part of the layout file (null removes it) and keeps the other parts.</summary>
+        static void WriteLayout(string part, Dictionary<string, object> value)
         {
             try
             {
-                var splits = ReadSplits();
-                if (heights == null) splits.Remove(tab);
-                else splits[tab] = heights.Select(h => Math.Round(h, 1)).ToArray();
+                var d = ReadLayout();
+                if (value == null) d.Remove(part); else d[part] = value;
                 Directory.CreateDirectory(Path.GetDirectoryName(SplitsFile));
-                File.WriteAllText(SplitsFile, new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["splits"] = splits }) + "\n", Encoding.UTF8);
+                File.WriteAllText(SplitsFile, new JavaScriptSerializer().Serialize(d) + "\n", Encoding.UTF8);
             }
             catch { }
+        }
+
+        static Dictionary<string, object> ReadSplits() =>
+            ReadLayout().TryGetValue("splits", out var s) && s is Dictionary<string, object> splits ? splits : new Dictionary<string, object>();
+
+        static void WriteSplit(string tab, IList<double> heights)
+        {
+            var splits = ReadSplits();
+            if (heights == null) splits.Remove(tab);
+            else splits[tab] = heights.Select(h => Math.Round(h, 1)).ToArray();
+            WriteLayout("splits", splits);
         }
 
         /// <summary>Keeps the split of a page (its star rows) per tab - restored now, stored after each drag of one of its splitters.</summary>
@@ -2335,6 +2348,7 @@ namespace TcAgentBridge
                     C5 = S(i, "license") + (cls == "accepted" ? "" : " (" + cls + ")"), C6 = scripts.Count > 0 ? "⚠ scripts" : "", C7 = S(i, "description"),
                     Sub = sourceName == null ? "from " + S(i, "source") : " ",     // the description has its own column
                     Mark = refused || upd.Count > 0 || con.Count > 0 ? Orange : at.Length > 0 ? Green : Gray,
+                    Can = !refused,     // not installable: no tick (the tooltip of the line says why)
                     Tip = S(i, "refusal") ?? (tip.Count > 0 ? string.Join("\n", tip) : S(i, "path"))
                 };
             }).ToList();
@@ -2355,9 +2369,10 @@ namespace TcAgentBridge
             var warnCol = grid.Columns[cols.FindIndex(c => c.Header == "Warning")];
             warnCol.DisplayMemberBinding = null;
             warnCol.CellTemplate = new DataTemplate { VisualTree = warn };
-            // the description takes the width the other columns leave
-            var descCol = grid.Columns[grid.Columns.Count - 1];
-            list.SizeChanged += (s, e) => descCol.Width = Math.Max(160, list.ActualWidth - grid.Columns.Take(grid.Columns.Count - 1).Sum(c => c.ActualWidth) - 34);
+            // every column can be dragged wider or narrower (with a minimum); the description takes the width the others leave
+            // until it is dragged itself; the widths are kept per user (KnowledgeItemList.cs)
+            ResizableColumns(list, grid.Columns[grid.Columns.Count - 1], "browse-and-install", 34,
+                             ("", 30), ("Name", 120), ("Kind", 70), ("Source", 70), ("State", 90), ("License", 70), ("Warning", 60), ("Description", 120));
             var query = new TextBox();
             var kinds = new[] { "All kinds" }.Concat(lines.Select(l => l.C2).Distinct()).ToArray();
             var kind = new ComboBox { ItemsSource = kinds, SelectedIndex = 0, MinWidth = 110, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -2372,7 +2387,7 @@ namespace TcAgentBridge
                 list.ItemsSource = lines.Where(l => (kind.SelectedIndex <= 0 || l.C2 == (string)kind.SelectedItem) && (notYet.IsChecked != true || l.C4.StartsWith("○")) &&
                                                     (onlyUpd.IsChecked != true || l.C4.StartsWith("↑") || l.C4.StartsWith("✎")) &&
                                                     (q.Length == 0 || $"{l.C1} {l.C2} {l.C3} {l.C5} {l.C7}".ToLowerInvariant().Contains(q))).ToList();
-                GroupByKind(list, grouped.IsChecked == true);
+                GroupByKind(list, grouped.IsChecked == true, ticks: true);     // a kind folds with its arrow, its box ticks its shown items
             }
             grouped.Click += (s, e) => Filter();
             query.TextChanged += (s, e) => Filter();
@@ -2383,7 +2398,7 @@ namespace TcAgentBridge
             foreach (var l in lines.Where(l => l.C4.StartsWith("↑"))) l.On = true;
             Filter();
             // tick: the shown items, none (the ticks stay when the filter changes)
-            var tickAll = Text("Select all", "Tick every item the filter shows");
+            var tickAll = Text("Select all", "Tick every item the filter shows (the box in the head of a kind: only that kind)");
             var tickNone = Text("Select none", "Remove every tick");
             var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
             foreach (var e in new UIElement[] { SearchBox(query, "Search name, license, description", 280), kind, notYet, onlyUpd, grouped, TcUnitControl.Separator(), tickAll, tickNone }) top.Children.Add(e);
@@ -2411,10 +2426,10 @@ namespace TcAgentBridge
                 say.Text = c.Count == 0 ? "Tick the items to install (Space ticks the selected line)." : $"{c.Count} ticked" + (c.Count > ok.Count ? $", {c.Count - ok.Count} of them not installable" : "") + ".";
             }
             list.AddHandler(ToggleButton.ClickEvent, new RoutedEventHandler((s, e) => Ticked()));
-            list.KeyDown += (s, e) => { if (e.Key == Key.Space && list.SelectedItem is Line l) { l.On = !l.On; Filter(); list.SelectedItem = l; Ticked(); e.Handled = true; } };
-            list.MouseDoubleClick += (s, e) => { if (list.SelectedItem is Line l) { l.On = !l.On; Filter(); list.SelectedItem = l; Ticked(); } };
-            tickAll.Click += (s, e) => { foreach (var l in list.Items.OfType<Line>()) l.On = true; Filter(); Ticked(); };
-            tickNone.Click += (s, e) => { foreach (var l in lines) l.On = false; Filter(); Ticked(); };
+            list.KeyDown += (s, e) => { if (e.Key == Key.Space && list.SelectedItem is Line l) { if (l.Can) l.On = !l.On; Ticked(); e.Handled = true; } };
+            list.MouseDoubleClick += (s, e) => { if (list.SelectedItem is Line l && l.Can && !InGroupHead(e.OriginalSource as DependencyObject)) { l.On = !l.On; Ticked(); } };
+            tickAll.Click += (s, e) => { foreach (var l in list.Items.OfType<Line>().Where(l => l.Can)) l.On = true; Ticked(); };
+            tickNone.Click += (s, e) => { foreach (var l in lines) l.On = false; Ticked(); };
             // the details: the line the cursor is on
             void Selected()
             {

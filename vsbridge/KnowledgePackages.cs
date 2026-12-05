@@ -84,7 +84,7 @@ namespace TcAgentBridge
 
         /// <summary>The install dialog; null = cancelled. Only a mouse click on Install confirms.
         /// Layout (UI_GUIDELINES.md): the plugin as a head (tile, name, version, description, package), then in a scrolled area
-        /// the sections Tools (a tile and a class badge per tool) and Knowledge (the kinds of every platform as expanders with
+        /// the sections Tools (a group per class - read, write, runtime - with its tile, below it the tools) and Knowledge (the kinds of every platform as expanders with
         /// their names, the box "Install knowledge" in the section head), Details collapsed; at the bottom the level, the
         /// security note and the buttons. Colours: the theme of the dialog and the tiles of the icon catalog.</summary>
         (string Level, bool Force, bool Knowledge, bool ReplaceKnowledge, bool KnowledgeGit)? InstallDialog(Dictionary<string, object> d)
@@ -205,38 +205,30 @@ namespace TcAgentBridge
                 p.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
                 return p;
             }
-            // a badge: the class of a tool, white on the colour of its tile (outline in High Contrast)
-            FrameworkElement ClassBadge(TcAgent.KnowledgeIconCatalog.Category c, string text)
-            {
-                var col = (Color)ColorConverter.ConvertFromString(c.Color);
-                var bd = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                                      Child = new TextBlock { Text = text, FontSize = 10.5 } };
-                if (hc) { bd.BorderThickness = new Thickness(1); bd.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelTextBrushKey); }
-                else { bd.Background = new SolidColorBrush(col); ((TextBlock)bd.Child).Foreground = Brushes.White; }
-                return bd;
-            }
-
-            // Tools: grouped by class (read first), two columns
+            // Tools: a group per class (read, write, runtime, not declared) that folds like the kinds of the knowledge - the
+            // class tile, its name and count in the head, below it one tool per row with the tile of its class
             var order = new[] { "read", "write", "runtime" };
             var toolList = tools.Select(x => (Name: x.Key, Cls: (x.Value?.ToString() ?? "").ToLowerInvariant()))
                                 .OrderBy(x => Array.IndexOf(order, x.Cls) is int i && i >= 0 ? i : 9).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var counts = string.Join(" · ", toolList.GroupBy(x => x.Cls).Select(g => $"{g.Count()} {(g.Key is "read" or "write" or "runtime" ? g.Key : "undeclared")}"));
-            // a section that folds like the kinds of the knowledge (open by default), one tool per row
-            var toolRows = new StackPanel { Margin = new Thickness(26, 2, 0, 4), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left };     // the badges in one column beside the names
+            // a section that folds like the kinds of the knowledge (open by default), in it a group per class (open by default)
+            var toolRows = new StackPanel { Margin = new Thickness(22, 0, 0, 4) };
             var toolHead = (Panel)SectionHead($"Tools ({toolList.Count})", toolList.Count > 0 ? counts : null);
             toolHead.Margin = new Thickness(0);
             body.Children.Add(new Expander { Header = toolHead, Content = toolRows, IsExpanded = true, Margin = new Thickness(0, 8, 0, 2) });
             if (toolList.Count == 0)
                 toolRows.Children.Add(TileText(TcAgent.KnowledgeIconCatalog.Tool(null), "None declared - every tool counts as changing and is confirmed before each call"));
             else
-            {
-                var grid = toolRows;
-                foreach (var (tn, cls) in toolList)
+                foreach (var g in toolList.GroupBy(x => x.Cls is "read" or "write" or "runtime" ? x.Cls : "undeclared"))
                 {
-                    var c = TcAgent.KnowledgeIconCatalog.Tool(cls);
-                    grid.Children.Add(TileText(c, tn, 18, c.Description, ClassBadge(c, cls is "read" or "write" or "runtime" ? cls : "undeclared")));
+                    var c = TcAgent.KnowledgeIconCatalog.Tool(g.Key);
+                    var label = g.Key switch { "read" => "Read", "write" => "Write", "runtime" => "Runtime", _ => "Not declared" };
+                    var names = new StackPanel { Margin = new Thickness(26, 1, 0, 4) };
+                    foreach (var (tn, _) in g) names.Children.Add(TileText(c, tn, 16, c.Description));
+                    var classHead = KindHeader(c, label, g.Count());
+                    classHead.ToolTip = c.Description;
+                    toolRows.Children.Add(new Expander { Header = classHead, Content = names, IsExpanded = true, Margin = new Thickness(0, 1, 0, 1) });
                 }
-            }
 
             // Knowledge: per platform the kinds it brings, the box in the section head
             var platforms = (d.TryGetValue("platforms", out var po) ? po as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().ToList()

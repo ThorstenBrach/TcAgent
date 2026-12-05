@@ -2,7 +2,10 @@
 //
 //   Install plugin           (KnowledgePackages.cs) the kinds a platform brings as expanders: KindHeader + KindNames.
 //   Browse and install       (KnowledgeWindow.cs, InstallDialog of a source) the offered items in a list: KindLines gives
-//                            every line the tile of its kind, GroupByKind shows a KindHeader per kind above its lines.
+//                            every line the tile of its kind, GroupByKind shows a KindHeader per kind above its lines -
+//                            the arrow folds a kind (the state stays while the list is filtered), the box ticks the shown
+//                            items of the kind that can be ticked (half filled: some of them); ResizableColumns lets the
+//                            columns be dragged wider and narrower and keeps the widths per user.
 //
 // One look for both: the tile of the kind from TcAgent.KnowledgeIconCatalog (glyph and colour, an outline in High Contrast),
 // the name of the kind, the count quieter beside it. The tiles follow the theme (Tile in KnowledgeIcons.cs).
@@ -13,8 +16,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
 
 namespace TcAgentBridge
@@ -55,14 +61,29 @@ namespace TcAgentBridge
             return l.OrderBy(x => KindRank(S(x.D, "kind"))).ThenBy(x => x.C1, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        /// <summary>Groups the lines of a list by their kind, a KindHeader above each group; off = one plain list.
-        /// Call it again after a new ItemsSource (the grouping belongs to the view of the items).</summary>
-        static void GroupByKind(ListView l, bool on)
+        /// <summary>The options of the kind groups of a list: the kinds folded by the user, a tick box in each head.</summary>
+        sealed class KindGroups { public readonly HashSet<string> Folded = new HashSet<string>(); public bool Ticks; }
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListView, KindGroups> kindGroups = new System.Runtime.CompilerServices.ConditionalWeakTable<ListView, KindGroups>();
+
+        /// <summary>Groups the lines of a list by their kind, a KindGroupHead above each group (the arrow folds the group; ticks:
+        /// a box that ticks the shown lines of the kind); off = one plain list. Call it again after a new ItemsSource (the grouping
+        /// belongs to the view of the items) - a folded kind stays folded.</summary>
+        static void GroupByKind(ListView l, bool on, bool ticks = false)
         {
+            kindGroups.GetValue(l, _ => new KindGroups()).Ticks = ticks;
             if (l.GroupStyle.Count == 0)
             {
-                var head = new FrameworkElementFactory(typeof(KindGroupHead));
-                l.GroupStyle.Add(new GroupStyle { HeaderTemplate = new DataTemplate { VisualTree = head } });
+                // the group: its head, below it the lines - hidden while the head is folded
+                var panel = new FrameworkElementFactory(typeof(DockPanel));
+                var head = new FrameworkElementFactory(typeof(KindGroupHead), "head");
+                head.SetValue(DockPanel.DockProperty, Dock.Top);
+                panel.AppendChild(head);
+                var items = new FrameworkElementFactory(typeof(ItemsPresenter));
+                items.SetBinding(UIElement.VisibilityProperty, new Binding(nameof(KindGroupHead.Expanded)) { ElementName = "head", Converter = new BooleanToVisibilityConverter() });
+                panel.AppendChild(items);
+                var container = new Style(typeof(GroupItem));
+                container.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(GroupItem)) { VisualTree = panel }));
+                l.GroupStyle.Add(new GroupStyle { ContainerStyle = container });
             }
             if (l.ItemsSource == null) return;
             var view = CollectionViewSource.GetDefaultView(l.ItemsSource);
@@ -71,6 +92,78 @@ namespace TcAgentBridge
                 view.GroupDescriptions.Clear();
                 if (on) view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Line.C2)));
             }
+        }
+
+        static T Ancestor<T>(DependencyObject o) where T : DependencyObject
+        {
+            while (o != null && !(o is T)) o = o is Visual || o is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o);
+            return o as T;
+        }
+
+        /// <summary>A click in the head of a kind group (not on a line).</summary>
+        static bool InGroupHead(DependencyObject o) => Ancestor<KindGroupHead>(o) != null;
+
+        /// <summary>Columns the user drags wider and narrower at the separators of the header. Every column keeps its minimum
+        /// (mins: header and width; others 40); fill takes the width the other columns leave (reserve: the scroll bar) until it
+        /// is dragged itself - a double-click on its separator lets it fill again. key: the widths are kept per user in
+        /// knowledge-window.json ("columns") and come back the next time.</summary>
+        static void ResizableColumns(ListView l, GridViewColumn fill, string key, double reserve, params (string Header, double Min)[] mins)
+        {
+            if (!(l.View is GridView g)) return;
+            string Id(GridViewColumn c) => sortable.TryGetValue(c, out var i) ? i.Header : c.Header as string ?? "";
+            double Min(GridViewColumn c) { foreach (var m in mins) if (m.Header == Id(c)) return m.Min; return 40; }
+            var fillFixed = false; var busy = true;
+            var saved = key != null && ReadLayout().TryGetValue("columns", out var co) && co is Dictionary<string, object> all
+                        && all.TryGetValue(key, out var ko) && ko is Dictionary<string, object> k ? k : new Dictionary<string, object>();
+            foreach (var c in g.Columns)
+            {
+                var id = Id(c);
+                if (id.Length == 0 || !saved.TryGetValue(id, out var v)) continue;
+                double w;
+                try { w = Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture); } catch { continue; }
+                if (w > 0 && !double.IsNaN(w) && !double.IsInfinity(w)) { c.Width = Math.Max(Min(c), w); if (c == fill) fillFixed = true; }
+            }
+            void Fit()
+            {
+                if (fillFixed || l.ActualWidth <= 0) return;
+                var was = busy; busy = true;
+                try { fill.Width = Math.Max(Min(fill), l.ActualWidth - g.Columns.Where(c => c != fill).Sum(c => c.ActualWidth) - reserve); }
+                finally { busy = was; }
+            }
+            // the widths go to the file shortly after the last change (a drag changes the width at every step)
+            var store = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            store.Tick += (s, e) =>
+            {
+                store.Stop();
+                if (key == null) return;
+                var widths = new Dictionary<string, object>();
+                foreach (var c in g.Columns)
+                    if (Id(c).Length > 0 && (c != fill || fillFixed)) widths[Id(c)] = Math.Round(c.ActualWidth, 1);
+                var cols = ReadLayout().TryGetValue("columns", out var o) && o is Dictionary<string, object> d ? d : new Dictionary<string, object>();
+                cols[key] = widths;
+                WriteLayout("columns", cols);
+            };
+            foreach (var c in g.Columns)
+            {
+                var col = c;
+                ((System.ComponentModel.INotifyPropertyChanged)col).PropertyChanged += (s, e) =>
+                {
+                    if (e.PropertyName != nameof(GridViewColumn.Width) && e.PropertyName != nameof(GridViewColumn.ActualWidth)) return;
+                    if (!double.IsNaN(col.Width) && col.Width < Min(col)) { col.Width = Min(col); return; }     // not narrower than its minimum
+                    if (busy) return;
+                    if (col == fill)
+                    {
+                        if (e.PropertyName != nameof(GridViewColumn.Width)) return;
+                        fillFixed = !double.IsNaN(col.Width);     // dragged: keeps its width; double-click (auto width): fills again
+                        if (!fillFixed) l.Dispatcher.BeginInvoke(new Action(Fit), System.Windows.Threading.DispatcherPriority.Background);
+                    }
+                    else Fit();
+                    store.Stop(); store.Start();
+                };
+            }
+            l.SizeChanged += (s, e) => Fit();
+            l.Loaded += (s, e) => { busy = false; Fit(); };
+            if (l.IsLoaded) { busy = false; Fit(); }
         }
 
         /// <summary>The details of an offered item (Browse and install): its tile and name, kind · state · license, the
@@ -112,20 +205,90 @@ namespace TcAgentBridge
             return p;
         }
 
-        /// <summary>The head of a group of GroupByKind: the kind of its first line, the number of its lines.</summary>
+        /// <summary>The head of a group of GroupByKind: an arrow that folds the group (a click on the head does the same), the
+        /// box that ticks the shown lines of the kind that can be ticked (half filled: some of them; it follows every tick of a
+        /// line), the tile and the name of the kind, the number of its lines.</summary>
         public sealed class KindGroupHead : ContentControl
         {
+            public static readonly DependencyProperty ExpandedProperty =
+                DependencyProperty.Register(nameof(Expanded), typeof(bool), typeof(KindGroupHead), new PropertyMetadata(true));
+            public bool Expanded { get => (bool)GetValue(ExpandedProperty); set => SetValue(ExpandedProperty, value); }
+
+            readonly TextBlock arrow = new TextBlock { FontFamily = GlyphFont, FontSize = 10, Width = 16, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 };
+            readonly CheckBox box = new CheckBox { Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0), Visibility = Visibility.Collapsed };
+            readonly ContentControl kind = new ContentControl { Focusable = false };
+            CollectionViewGroup group; ListView list; KindGroups options;
+            readonly List<Line> watched = new List<Line>();
+
             public KindGroupHead()
             {
                 Focusable = false;
                 Margin = new Thickness(2, 8, 0, 3);
+                Background = Brushes.Transparent;     // the whole head takes the click
+                Cursor = Cursors.Hand;
                 SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                DataContextChanged += (s, e) =>
+                var row = new StackPanel { Orientation = Orientation.Horizontal };
+                row.Children.Add(arrow); row.Children.Add(box); row.Children.Add(kind);
+                Content = row;
+                box.Cursor = Cursors.Arrow;
+                box.Click += (s, e) =>
                 {
-                    if (!(DataContext is CollectionViewGroup g)) { Content = null; return; }
-                    var first = g.Items.OfType<Line>().FirstOrDefault();
-                    Content = KindHeader(TcAgent.KnowledgeIconCatalog.Kind(S(first?.D, "kind")), g.Name?.ToString() ?? "", g.ItemCount, 18);
+                    var lines = Tickable();
+                    var on = !lines.All(x => x.On);     // all ticked: untick them, otherwise tick all
+                    foreach (var x in lines) x.On = on;
+                    Refresh();     // the click goes on to the list: it counts the ticks again
                 };
+                MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject o && Ancestor<CheckBox>(o) == box) return; Toggle(); e.Handled = true; };
+                DataContextChanged += (s, e) => Bind();
+                Loaded += (s, e) => Bind();
+                Unloaded += (s, e) => Unwatch();
+            }
+
+            List<Line> Tickable() => group?.Items.OfType<Line>().Where(x => x.Can).ToList() ?? new List<Line>();
+
+            void Toggle()
+            {
+                Expanded = !Expanded;
+                if (options != null && group?.Name != null) { if (Expanded) options.Folded.Remove(group.Name.ToString()); else options.Folded.Add(group.Name.ToString()); }
+                ShowArrow();
+            }
+
+            void ShowArrow()
+            {
+                arrow.Text = Expanded ? "\uE70D" : "\uE76C";     // chevron down / right
+                ToolTip = (Expanded ? "Fold" : "Unfold") + " this kind";
+                System.Windows.Automation.AutomationProperties.SetName(this, (group?.Name?.ToString() ?? "") + (Expanded ? ", expanded" : ", collapsed"));
+            }
+
+            void Bind()
+            {
+                Unwatch();
+                group = DataContext as CollectionViewGroup;
+                list = Ancestor<ListView>(this);
+                options = list != null && kindGroups.TryGetValue(list, out var o) ? o : null;
+                if (group == null) { kind.Content = null; return; }
+                var first = group.Items.OfType<Line>().FirstOrDefault();
+                kind.Content = KindHeader(TcAgent.KnowledgeIconCatalog.Kind(S(first?.D, "kind")), group.Name?.ToString() ?? "", group.ItemCount, 18);
+                Expanded = options == null || !options.Folded.Contains(group.Name?.ToString() ?? "");
+                ShowArrow();
+                box.Visibility = options?.Ticks == true ? Visibility.Visible : Visibility.Collapsed;
+                foreach (var x in group.Items.OfType<Line>()) { x.PropertyChanged += Changed; watched.Add(x); }
+                Refresh();
+            }
+
+            void Unwatch() { foreach (var x in watched) x.PropertyChanged -= Changed; watched.Clear(); }
+
+            void Changed(object sender, System.ComponentModel.PropertyChangedEventArgs e) { if (e.PropertyName == nameof(Line.On)) Refresh(); }
+
+            void Refresh()
+            {
+                var lines = Tickable();
+                var n = lines.Count(x => x.On);
+                box.IsEnabled = lines.Count > 0;
+                box.IsChecked = n == 0 ? false : n == lines.Count ? true : (bool?)null;
+                box.ToolTip = lines.Count == 0 ? "Nothing of this kind can be installed"
+                            : n == lines.Count ? $"Untick the {lines.Count} shown item(s) of this kind" : $"Tick the {lines.Count} shown item(s) of this kind ({n} ticked)";
+                ToolTipService.SetShowOnDisabled(box, true);
             }
         }
     }

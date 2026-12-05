@@ -8,12 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 - **Install plugin and Browse and install with icons.** The plugin install dialog shows sections: the plugin head (icon,
-  version, description, package), *Tools* (a tile and a read/write/runtime badge per tool), *Knowledge* (the kinds of each
-  platform as expanders with counts and names, the target and a conflict, *Replace existing platform* only on a conflict),
-  *Details* collapsed. *Browse and install* gives every item the tile of its kind, groups by kind (*Group by kind*), a
-  warning column with its reason as tooltip and a details pane in the same style. Both share one component
-  (sbridge/KnowledgeItemList.cs); plugins inspect --json lists the items of a platform (items), sources search$(
-)  the requirements of an item.
+  version, description, package), *Tools* (a foldable group per class - Read, Write, Runtime - with its tile and count,
+  the tools below it), *Knowledge* (the kinds of each platform as expanders with counts and names, the target and a
+  conflict, *Replace existing platform* only on a conflict), *Details* collapsed. *Browse and install* gives every item
+  the tile of its kind and groups by kind (*Group by kind*): the arrow in the head of a kind folds it (kept while
+  filtering), the box in the head ticks or unticks the shown items of the kind (half filled when only some are ticked;
+  items that cannot be installed are not ticked). Its columns can be dragged wider and narrower (each with a minimum);
+  the description takes the rest until it is dragged itself, the widths are kept per user. A warning column with its
+  reason as tooltip and a details pane in the same style. Both share one component (vsbridge/KnowledgeItemList.cs);
+  plugins inspect --json lists the items of a platform (items), sources search the requirements of an item.
 - **Plugin packages (.tcap) bring platform knowledge.** A package may contain `platforms/<id>/` in the standard platform
   layout (`platform.md` required, knowledge, coding and risk rules, lessons, skills, workflows, prompts). The install
   copies it into the platform folder of the same level – `%LOCALAPPDATA%\TcAgent\platforms\<id>` or
