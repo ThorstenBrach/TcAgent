@@ -65,8 +65,7 @@ public static class Knowledge
             o.Add(new(f.Path.StartsWith(@"\\") ? "share" : "folder", f.Path, f.Path, "user", "user", null, "shared in the TcAgent Chat (⋯ > Shared folders)"));
         foreach (var l in KnowledgeLayers.Layers(solutionDir, KnowledgeLayers.Platforms(solutionDir).Active).Where(l => l.Level != "built-in"))
         {
-            var levelName = l.Platform != null ? (l.Level == "company" ? "company-platform:" : "platform:") + l.Platform
-                          : l.Team != null ? "team:" + l.Team : l.Level;
+            var levelName = KnowledgeLayers.LevelName(l);
             // documents dropped into knowledge\ (same name as knowledge.md); docs\ is the former folder name and still read.
             // The user and project folder are listed even before they exist - that is where documents go.
             foreach (var d in new[] { "knowledge", "docs" })

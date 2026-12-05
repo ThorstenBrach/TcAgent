@@ -3,10 +3,13 @@
 //
 //   levels      built-in · company (TCAGENT_COMPANY) · user (%LOCALAPPDATA%\TcAgent) · team (TCAGENT_TEAM, ";"-separated:
 //               a shared folder or Git repository per team) · project (<solution>\.tcagent)
-//   platforms   an automation framework a project is built on: <company>\platforms\<name>\, <user>\platforms\<name>\ and the
-//               roots in TCAGENT_PLATFORMS (a repository of its own). Which platform: .tcagent\config.json {"platforms": [...]},
-//               otherwise detected from the referenced libraries / terms listed in platform.md; ambiguous = ask the user.
-//   order       built-in → company → user → team → company·platform → user·platform → project (the later one wins)
+//   platforms   an automation framework a project is built on: <company>\platforms\<name>\, <user>\platforms\<name>\, the
+//               roots in TCAGENT_PLATFORMS (a repository of its own) and <solution>\.tcagent\platforms\<name>\ (a platform a
+//               plugin package brought for this project, PluginPackages.cs). Which platform: .tcagent\config.json
+//               {"platforms": [...]}, otherwise detected from the referenced libraries / terms listed in platform.md; ambiguous =
+//               ask the user.
+//   order       built-in → company → user → team → company·platform → user·platform → project·platform → project (the later
+//               one wins)
 //   files       one topic / lesson per file: <root>\<kind>\<name>.md; the former single file <root>\<kind>.md is read too
 //   front matter (Agent Skills format): name, description at the top, TcAgent's own fields under metadata:
 //               tcagent-locked (later levels may not replace or disable the file), tcagent-force (a user file stays against
@@ -202,7 +205,9 @@ public static class KnowledgeLayers
         public readonly Dictionary<string, string> NotCounted = new(StringComparer.OrdinalIgnoreCase);
     }
 
-    public static List<PlatformDef> KnownPlatforms()
+    /// <summary>The platforms defined on this PC (company, TCAGENT_PLATFORMS, user) and - with a solution - those in
+    /// &lt;solution&gt;\.tcagent\platforms.</summary>
+    public static List<PlatformDef> KnownPlatforms(string solutionDir = null)
     {
         var defs = new List<PlatformDef>();
         void AddDir(string dir)
@@ -230,17 +235,21 @@ public static class KnowledgeLayers
         AddPlatformsOf(CompanyRoot);
         foreach (var r in ExpandList(Environment.GetEnvironmentVariable("TCAGENT_PLATFORMS")))
             if (File.Exists(Path.Combine(r, "platform.md"))) AddDir(r); else AddPlatformsOf(r);
-        // user platform folders: they count as a platform even without a company definition
-        foreach (var d in Directory.Exists(Path.Combine(UserRoot, "platforms")) ? Directory.GetDirectories(Path.Combine(UserRoot, "platforms")) : Array.Empty<string>())
+        // user platform folders: they count as a platform even without a company definition; the same for the platform
+        // folders of the project (a plugin package installed for the project brings them) - those need a platform.md
+        void AddOwn(string platformsDir, bool needsDefinition)
         {
-            var name = Path.GetFileName(d);
-            if (!defs.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            foreach (var d in Directory.Exists(platformsDir) ? Directory.GetDirectories(platformsDir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray() : Array.Empty<string>())
             {
+                var name = Path.GetFileName(d);
+                if (defs.Any(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) continue;
                 var file = Path.Combine(d, "platform.md");
                 if (File.Exists(file)) { AddDir(d); defs.Last().Roots.Remove(d); }
-                else defs.Add(new PlatformDef { Name = name });
+                else if (!needsDefinition) defs.Add(new PlatformDef { Name = name });
             }
         }
+        AddOwn(Path.Combine(UserRoot, "platforms"), false);
+        if (ProjectRoot(solutionDir) is { } pr) AddOwn(Path.Combine(pr, "platforms"), true);
         return defs;
     }
 
@@ -254,7 +263,7 @@ public static class KnowledgeLayers
     public static PlatformInfo Platforms(string solutionDir)
     {
         var pi = new PlatformInfo();
-        pi.Known.AddRange(KnownPlatforms());
+        pi.Known.AddRange(KnownPlatforms(solutionDir));
         var cfg = ReadConfig(solutionDir);
         if (cfg?["platforms"] is JsonArray arr)
         {
@@ -394,7 +403,17 @@ public static class KnowledgeLayers
 
     // ------------------------------------------------------------------ layers
     // fixed ranks: the order of the levels (later wins); platforms between user and project
-    const int RankBuiltIn = 0, RankCompany = 10, RankUser = 20, RankTeam = 25, RankPlatform = 30, RankProject = 1000;
+    const int RankBuiltIn = 0, RankCompany = 10, RankUser = 20, RankTeam = 25, RankPlatform = 30, RankProjectPlatform = 900, RankProject = 1000;
+
+    /// <summary>The name of a layer for the window and the commands: user, project, team:&lt;folder&gt;, platform:&lt;name&gt; (the
+    /// user's), company-platform:&lt;name&gt;, project-platform:&lt;name&gt; ...</summary>
+    public static string LevelName(Layer l) =>
+        l.Platform != null ? (l.Level == "company" ? (UnderCompany(l.Root) ? "company-platform:" : "repo-platform:") : l.Level == "project" ? "project-platform:" : "platform:") + l.Platform
+        : l.Team != null ? "team:" + l.Team : l.Level;
+
+    /// <summary>A platform root on the company level (otherwise it comes from TCAGENT_PLATFORMS: repo-platform:&lt;name&gt;).</summary>
+    static bool UnderCompany(string root) =>
+        CompanyRoot is { } c && Path.GetFullPath(root).StartsWith(Path.GetFullPath(c).TrimEnd('\\', '/') + "\\", StringComparison.OrdinalIgnoreCase);
 
     public static List<Layer> Layers(string solutionDir, IEnumerable<string> platforms)
     {
@@ -406,13 +425,16 @@ public static class KnowledgeLayers
         var teams = TeamRoots;
         for (int t = 0; t < teams.Count; t++)
             list.Add(new Layer("team", null, teams[t], RankTeam + t) { Team = teams.Count > 1 ? Path.GetFileName(teams[t].TrimEnd('\\', '/')) : null });
-        var known = KnownPlatforms();
+        var known = KnownPlatforms(solutionDir);
         int i = 0;
         foreach (var p in platforms ?? Enumerable.Empty<string>())
         {
             var def = known.FirstOrDefault(d => d.Name.Equals(p, StringComparison.OrdinalIgnoreCase));
             foreach (var r in def?.Roots ?? new List<string>()) Add("company", p, r, RankPlatform + 2 * i);
             Add("user", p, Path.Combine(UserRoot, "platforms", def?.Name ?? p), RankPlatform + 2 * i + 1);
+            // a platform installed for the project (plugin package): only when its folder is there
+            if (ProjectRoot(solutionDir) is { } pr && Path.Combine(pr, "platforms", def?.Name ?? p) is var pp && Directory.Exists(pp))
+                Add("project", p, pp, RankProjectPlatform + i);
             i++;
         }
         Add("project", null, ProjectRoot(solutionDir), RankProject);
@@ -480,7 +502,7 @@ public static class KnowledgeLayers
         {
             AddPath(layer, Path.Combine(layer.Root, kind + ".md"));
             AddPath(layer, Path.Combine(layer.Root, kind));
-            if (layer.Level == "project") foreach (var p in extraProject ?? Enumerable.Empty<string>()) AddPath(layer, p);
+            if (layer.Level == "project" && layer.Platform == null) foreach (var p in extraProject ?? Enumerable.Empty<string>()) AddPath(layer, p);
         }
         all = all.OrderBy(e => e.Layer.Rank).ToList();     // stable: the order within a level stays
         return ApplyRules(all, solutionDir, replaceByName);

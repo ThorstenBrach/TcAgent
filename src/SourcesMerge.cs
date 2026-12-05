@@ -304,7 +304,7 @@ public static class SourcesMerge
     }
 
     /// <summary>GitHub: the page that opens a pull request of the branch (from a fork: owner:branch).</summary>
-    static string CompareUrl(string url, string baseRef, string branch, string fork)
+    internal static string CompareUrl(string url, string baseRef, string branch, string fork)
     {
         var m = Regex.Match(url ?? "", @"github\.com[/:]([^/]+)/([^/]+?)(\.git)?/?$", RegexOptions.IgnoreCase);
         if (!m.Success) return null;

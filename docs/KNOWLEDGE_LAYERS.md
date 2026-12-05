@@ -43,8 +43,19 @@ company          \\server\twincat\          \\server\twincat\platforms\         
 user             %LOCALAPPDATA%\TcAgent\    %LOCALAPPDATA%\TcAgent\platforms\   …
                                             framework-a\
 team             \\server\teams\controls\   (platforms come from company or TCAGENT_PLATFORMS)
-project          <solution>\.tcagent\   – belongs to 0…n platforms, has no platform folders of its own
+project          <solution>\.tcagent\   – belongs to 0…n platforms; <solution>\.tcagent\platforms\<name>\ only when a
+                 plugin package installed for the project brought the platform (docs\PLUGINS.md)
 ```
+
+- A platform folder that is a **repository of its own** – a clone installed from a plugin package, or a repository in
+  `TCAGENT_PLATFORMS` – has a Git line of its own in the Files tab (level `platform:<name>` on the user level,
+  `repo-platform:<name>` for `TCAGENT_PLATFORMS`): Fetch, Pull, **Pull & Merge** (conflicts in the merge window), Commit,
+  and Push – to a new branch for a pull request when the remote is on GitHub, Azure DevOps or GitLab. A `platform.md`
+  names its repository with `metadata: tcagent-repository: <url>` and `tcagent-ref: <branch or tag>`. The address may
+  also be a **file share** or a local path – a bare repository at `\\server\share\x.git`, `D:\Repos\x.git` or
+  `file:///…`; there are no pull requests there, so Push goes directly to the branch (fast-forward; when it is rejected,
+  Pull & Merge first). Git refuses a repository on a share that belongs to another user ("dubious ownership"); the
+  message names the command that trusts it: `git config --global --add safe.directory "<path>"`.
 
 - The company root is `TCAGENT_COMPANY` (a network share or a Git repository).
 - The **team** level (since 0.37) sits between the user and the platform: `TCAGENT_TEAM`, a shared folder or a Git

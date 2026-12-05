@@ -57,7 +57,7 @@ public static class KnowledgeBackup
         var list = new List<Level>();
         foreach (var l in layers)
         {
-            var name = l.Platform != null ? (l.Level == "company" ? "company-platform:" : "platform:") + l.Platform : l.Team != null ? "team:" + l.Team : l.Level;
+            var name = KnowledgeLayers.LevelName(l);
             var root = Path.GetFullPath(l.Root).TrimEnd('\\', '/');
             if (l.Platform != null && layers.Any(o => o.Platform == null && root.StartsWith(Path.GetFullPath(o.Root).TrimEnd('\\', '/') + "\\", StringComparison.OrdinalIgnoreCase)))
                 continue;

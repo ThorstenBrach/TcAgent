@@ -365,8 +365,10 @@ workflow for its runs over time.
 
 Coding rules, risk rules, skills, workflows, lessons and templates of every level with their state
 (✓ applies, ↷ replaced by a later level, ⊘ switched off, locked, forced, and for an item from a source ✎ changed
-locally / ↑ newer in the source) and why; filters in their own row – kind, level, search (Ctrl+F: name, description,
-kind, level, state and why; several words must all match, Esc clears), "Only what applies". Toolbar and context menu: **New …** (a new file from a template, opened in the editor), **Add existing …** (an existing file
+locally / ↑ newer in the source) and why; filters in their own row – kind, level, **platform** (all files of one platform on every level – user, company or
+`TCAGENT_PLATFORMS`, project – together with its Git line; "(no platform)" shows the rest), search (Ctrl+F: name,
+description, kind, level, state and why; several words must all match, Esc clears), "Only what applies". The filters
+combine. Only active platforms of the project have files here. Toolbar and context menu: **New …** (a new file from a template, opened in the editor), **Add existing …** (an existing file
 or skill/workflow folder taken over to a level), **Open**, **Open folder**, **Rename …** (the name in the header
 follows), **Move to level …** (moving up checks the text for project and machine names; company and a team in Git as
 a commit on a new branch for a pull request), **Switch off ▾** for this project or for you, **Switch on**
@@ -377,8 +379,17 @@ description, level and path, why, source and license, the actions that fit (e.g.
 merge … · Propose upstream …* for your changes) and the file itself, folded.
 
 For every level kept in Git a line shows local changes, commits to push and new commits in the repository (as of
-the last **Fetch**), with **Pull**, **Commit …** and **Push** – the push of a company or team level goes to a new
-branch for a pull request; the column **Git** marks changed and new files.
+the last **Fetch**), with **Pull** (fast-forward), **Pull & Merge**, **Commit …** and **Push** – the push of a company
+or team level goes to a new branch for a pull request; the column **Git** marks changed and new files.
+
+A platform folder that is a repository of its own gets a line too: a platform a plugin package installed as a clone
+(**Set up as Git repository** in the install dialog), and a platform repository in `TCAGENT_PLATFORMS`. With a remote
+on GitHub, Azure DevOps or GitLab its **Push** goes to a new branch and shows the link for the pull request; with a
+repository on a file share (`\\server\share\x.git`) it goes directly to the branch – no pull requests there. **Pull & Merge** merges the new commits with
+yours; conflicts open in the merge window of Visual Studio (and stay marked with `<<<<<<<` in the file) – resolve them,
+then **Commit …** finishes the merge. A platform the package installed as a copy, whose `platform.md` names its
+repository, shows **Connect to repository …**: it replaces the copy by a clone (the copy is kept in
+`removed\platforms`).
 
 ### Sources
 

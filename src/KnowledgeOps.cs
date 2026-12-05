@@ -37,12 +37,54 @@ public static class KnowledgeOps
         // the company definition of a platform: <company>\platforms\<name> (shared like the company level)
         if (l.StartsWith("company-platform:", StringComparison.OrdinalIgnoreCase))
             return Path.Combine(KnowledgeLayers.CompanyRoot ?? throw new ArgumentException("no company level (TCAGENT_COMPANY) - set it with Levels …"), "platforms", l[17..].Trim());
+        // a platform installed for the project by a plugin package: <solution>\.tcagent\platforms\<name>
+        if (l.StartsWith("project-platform:", StringComparison.OrdinalIgnoreCase))
+            return Path.Combine(KnowledgeLayers.ProjectRoot(solutionDir) ?? throw new ArgumentException("no solution open"), "platforms", l[17..].Trim());
+        // a platform that is a repository of its own outside the company level (TCAGENT_PLATFORMS)
+        if (l.StartsWith("repo-platform:", StringComparison.OrdinalIgnoreCase))
+        {
+            var name = l[14..].Trim();
+            return KnowledgeLayers.KnownPlatforms(solutionDir).FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Roots
+                       .FirstOrDefault(r => !IsUnder(r, KnowledgeLayers.CompanyRoot))
+                   ?? throw new ArgumentException($"no platform repository '{name}' (TCAGENT_PLATFORMS)");
+        }
         throw new ArgumentException("level: user, project, team, platform:<name> or company");
     }
 
-    /// <summary>Shared levels change by pull request only: company, and a team kept in Git.</summary>
+    /// <summary>Shared levels change by pull request only: company, a team kept in Git, and a platform that is a repository
+    /// of its own with a hosted remote (GitHub, Azure DevOps, GitLab) - a clone installed from a plugin package, or a
+    /// repository in TCAGENT_PLATFORMS. On a file share there are no pull requests: Push goes to the branch.</summary>
     public static bool ViaPullRequest(string level, string root) =>
-        level.Equals("company", StringComparison.OrdinalIgnoreCase) || level.StartsWith("company-platform:", StringComparison.OrdinalIgnoreCase) || level.StartsWith("team", StringComparison.OrdinalIgnoreCase) && KnowledgeLayers.IsGitRepo(RepoOf(root) ?? root);
+        level.Equals("company", StringComparison.OrdinalIgnoreCase) || level.StartsWith("company-platform:", StringComparison.OrdinalIgnoreCase) || level.StartsWith("team", StringComparison.OrdinalIgnoreCase) && KnowledgeLayers.IsGitRepo(RepoOf(root) ?? root)
+        || IsPlatformLevel(level) && IsRepoRoot(root) && IsHostedRemote(RemoteUrl(root));
+
+    /// <summary>A remote with pull requests: GitHub, Azure DevOps, GitLab. A file share (file://, UNC, drive path) or any
+    /// other server has none - a platform repository there is pushed directly to its branch.</summary>
+    public static bool IsHostedRemote(string url) =>
+        !string.IsNullOrWhiteSpace(url) && Regex.IsMatch(url, @"^(https?://|ssh://|git@)[^/]*(github\.com|dev\.azure\.com|visualstudio\.com|gitlab)", RegexOptions.IgnoreCase);
+
+    static string RemoteUrl(string root)
+    {
+        try { return Sources.Git(root, "remote get-url origin", 15_000); } catch { return null; }
+    }
+
+    static bool IsPlatformLevel(string level) =>
+        level.StartsWith("platform:", StringComparison.OrdinalIgnoreCase) || level.StartsWith("repo-platform:", StringComparison.OrdinalIgnoreCase) || level.StartsWith("project-platform:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The folder is the root of a working tree of its own (not a folder inside another repository).</summary>
+    public static bool IsRepoRoot(string root) => KnowledgeLayers.IsGitRepo(root);
+
+    static bool HasRemote(string root)
+    {
+        try { return Sources.Git(root, "remote", 15_000).Length > 0; } catch { return false; }
+    }
+
+    /// <summary>The level name the Files tab offers Git actions for: the general levels, the user's platform folder and a
+    /// platform folder that is a repository of its own (null: no Git actions there).</summary>
+    public static string GitLevelName(KnowledgeLayers.Layer l) =>
+        l.Platform == null ? (l.Team != null ? "team:" + l.Team : l.Level)
+        : l.Level == "user" ? "platform:" + l.Platform
+        : IsRepoRoot(l.Root) ? KnowledgeLayers.LevelName(l) : null;
 
     /// <summary>The level of a file: the layer whose root contains it (the most specific one).</summary>
     public static KnowledgeLayers.Layer LayerOf(string solutionDir, string path, IEnumerable<string> platforms) =>
@@ -323,10 +365,22 @@ public static class KnowledgeOps
         {
             case "fetch": Sources.Git(repo, "fetch -q"); return "Fetched " + repo;
             case "pull": return Sources.Git(repo, "pull --ff-only -q") is var o && o.Length > 0 ? o : "Pulled " + repo;
+            case "merge": return PullAndMerge(repo);
             case "commit":
                 if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("message is required");
+                // finishing a merge (Pull & Merge with conflicts): a file still with conflict markers is refused; the merge
+                // commit takes everything (a path limit is not allowed there)
+                var merging = File.Exists(Path.Combine(repo, ".git", "MERGE_HEAD"));
+                if (merging)
+                {
+                    var open = Sources.Git(repo, "-c core.quotepath=false diff --name-only --diff-filter=U").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                                      .Select(x => x.Trim()).Where(rel => File.Exists(Path.Combine(repo, rel)) &&
+                                              File.ReadLines(Path.Combine(repo, rel)).Any(line => line.StartsWith("<<<<<<<") || line.StartsWith(">>>>>>>"))).ToList();
+                    if (open.Count > 0) throw new ArgumentException("conflicts not resolved yet (<<<<<<< in the file): " + string.Join(", ", open));
+                }
                 Sources.Git(repo, $"add -A -- \"{scope}\"");
-                Sources.Git(repo, $"commit -q -m \"{message.Replace("\"", "'")}\" -- \"{scope}\"");
+                if (merging) Sources.Git(repo, $"commit -q -m \"{message.Replace("\"", "'")}\"");
+                else Sources.Git(repo, $"commit -q -m \"{message.Replace("\"", "'")}\" -- \"{scope}\"");
                 return "Committed in " + repo;
             case "push":
                 var branch = Sources.Git(repo, "rev-parse --abbrev-ref HEAD");
@@ -335,11 +389,57 @@ public static class KnowledgeOps
                 {
                     var b = $"tcagent/{Environment.UserName.ToLowerInvariant()}-{DateTime.Now:yyyyMMdd-HHmm}";
                     Sources.Git(repo, $"push -q -u origin HEAD:refs/heads/{b}");
-                    return $"Pushed to the new branch {b} - open a pull request in the repository of the {level} level.";
+                    string url = null;
+                    try { url = SourcesMerge.CompareUrl(Sources.Git(repo, "remote get-url origin", 15_000), branch, b, null); } catch { }
+                    return $"Pushed to the new branch {b} - open a pull request in the repository of the {level} level" + (url != null ? ": " + url : ".");
                 }
-                Sources.Git(repo, "push -q");
-                return $"Pushed {branch} of {repo}";
-            default: throw new ArgumentException("git action: fetch, pull, commit or push");
+                // a platform repository on a file share (or a server without pull requests): straight to its branch,
+                // fast-forward only - a rejected push means newer commits there
+                var share = IsPlatformLevel(level) && IsRepoRoot(root) && RemoteUrl(root) is { } remote && !IsHostedRemote(remote);
+                try { Sources.Git(repo, "push -q"); }
+                catch (InvalidOperationException ex) when (ex.Message.Contains("rejected") || ex.Message.Contains("non-fast-forward") || ex.Message.Contains("fetch first"))
+                {
+                    throw new InvalidOperationException($"Push of {branch} was rejected: the repository has newer commits - Pull & Merge first, then Push again.");
+                }
+                return $"Pushed {branch} of {repo}" + (share ? " - directly to the branch (no pull requests for a file share)" : "");
+            default: throw new ArgumentException("git action: fetch, pull, merge, commit or push");
+        }
+    }
+
+    /// <summary>Pull &amp; Merge: git pull --no-rebase. Conflicts stay in the files (conflict markers); the three versions of
+    /// each file go to a temporary folder and a line "CONFLICT-FILES [...]" lists them for the merge window (like
+    /// sources merge). Finish with Commit, or git merge --abort.</summary>
+    public static string PullAndMerge(string repo)
+    {
+        if (File.Exists(Path.Combine(repo, ".git", "MERGE_HEAD"))) throw new ArgumentException("a merge is not finished yet - resolve the conflicts and Commit (or git merge --abort)");
+        try
+        {
+            var o = Sources.Git(repo, "-c core.quotepath=false pull --no-rebase --no-edit -q");
+            return o.Length > 0 ? o : "Pulled and merged " + repo;
+        }
+        catch (InvalidOperationException ex)
+        {
+            var open = Sources.Git(repo, "-c core.quotepath=false diff --name-only --diff-filter=U").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).ToList();
+            if (open.Count == 0) throw new InvalidOperationException(ex.Message);
+            var tmp = Path.Combine(Path.GetTempPath(), "tcagent-merge-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(tmp);
+            var files = new JsonArray();
+            foreach (var rel in open)
+            {
+                string Stage(int n, string tag)
+                {
+                    var f = Path.Combine(tmp, tag + "-" + rel.Replace('/', '_'));
+                    try { File.WriteAllText(f, Sources.Git(repo, $"show :{n}:\"{rel}\"", 15_000)); } catch { File.WriteAllText(f, ""); }
+                    return f;
+                }
+                files.Add(new JsonObject
+                {
+                    ["rel"] = rel, ["base"] = Stage(1, "base"), ["yours"] = Stage(2, "yours"), ["theirs"] = Stage(3, "theirs"),
+                    ["result"] = Path.Combine(repo, rel.Replace('/', '\\'))
+                });
+            }
+            return $"Conflicts in {open.Count} file(s): {string.Join(", ", open)} - marked with <<<<<<< in the file. Resolve them " +
+                   "(the merge window, or edit the file), then Commit …; or undo with git merge --abort.\nCONFLICT-FILES " + files.ToJsonString();
         }
     }
 }

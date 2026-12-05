@@ -48,7 +48,7 @@ public static class Lessons
     //   platform:<name> → %LOCALAPPDATA%\TcAgent\platforms\<name>\lessons\     team → TCAGENT_LESSONS or TCAGENT_TEAM\lessons\
     // Company and company platform levels are shared: lessons go there by promoting them (pull request), not directly.
     static string ScopeOf(KnowledgeLayers.Layer l) =>
-        l.Platform != null ? "platform:" + l.Platform + (l.Level == "user" ? "" : " (company)") : l.Level == "user" ? "personal" : l.Level;
+        l.Platform != null ? "platform:" + l.Platform + (l.Level == "user" ? "" : $" ({l.Level})") : l.Level == "user" ? "personal" : l.Level;
 
     /// <summary>The folder (one file per lesson) or - for a team file - the file a new lesson of this scope goes to.</summary>
     public static string FileFor(string solutionDir, string scope)
