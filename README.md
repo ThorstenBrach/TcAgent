@@ -231,7 +231,7 @@ newer version, propose a change upstream: all from the window, with the same men
 with Shift or Ctrl and the action applies to all of them. The tab **Storage** shows what TcAgent keeps on your PC and
 cleans it up (recycle bin, once a day automatically for the safe areas).
 
-<p><img src="docs/img/knowledge/files.png" width="900" alt="The knowledge window, tab Files: every knowledge file of every level with its status; a skill from a Git source shows that it was changed locally"></p>
+<p><img src="docs/img/knowledge-tab-files.png" width="900" alt="The knowledge window, tab Files: every knowledge file of every level with its tile, kind, level and state"></p>
 
 Every tab with screenshots: [User guide – The knowledge window](docs/USER_GUIDE.md#the-knowledge-window).
 

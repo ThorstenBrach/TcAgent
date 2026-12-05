@@ -105,7 +105,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
 - **TcAgent Chat** – a tool window with backend selection (Claude Code, GitHub Copilot, Gemini CLI, Codex CLI), each with a
   dot for its state: ● ready (green), ◐ starting or working, ● error (red, the reason in the tooltip and the status line).
-  An empty chat shows suggestions to click (they go into the input, edit them and press Enter). Your prompts on the right,
+  An empty chat shows suggestions to click (they go into the input, edit them and press Enter).
+
+  <img src="img/chat/start.png" width="420" alt="The TcAgent Chat with its starter prompts">
+
+  Your prompts on the right,
   as speech bubbles from your picture (the Windows account picture, else your initials), the agent's answers and cards on
   the left as speech bubbles from the TcAgent figure, which pulses with a blue ring while the agent works; answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
   the first line of its result and the time; **details** shows its parameters and result, and a call that writes code
@@ -118,7 +122,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
   afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**,
-  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (TcUnit Tests, Knowledge), *Setup and help* (Set up clients, Copy diagnostics,
+  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (TcUnit Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
   Open user guide, Check for updates, About TcAgent) and the version. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
 - **Answer language** – **⋯ > Answer language**: the language of Windows (the default), the language of the question, or one
@@ -347,11 +351,9 @@ workflow runs against the 10 before, with a sparkline; with fewer than 5 runs th
 need 20 runs. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
 workflow for its runs over time.
 
-<p><img src="img/knowledge/overview.png" width="900" alt="Overview: what the agent gets in this project, what needs attention and the workflow runs"><br><em>Overview: what the agent gets, what needs attention and the workflow runs</em></p>
-
 ### Files
 
-<p><img src="img/knowledge-tab-files.png" width="900" alt="The Files tab: every file of every level with its state and where it comes from"></p>
+<p><img src="img/knowledge-tab-files.png" width="900" alt="The Files tab: every file of every level with its tile, state and where it comes from, the filters and the search"></p>
 
 Coding rules, risk rules, skills, workflows, lessons and templates of every level with their state
 (✓ applies, ↷ replaced by a later level, ⊘ switched off, locked, forced, and for an item from a source ✎ changed
@@ -369,8 +371,6 @@ merge … · Propose upstream …* for your changes) and the file itself, folded
 For every level kept in Git a line shows local changes, commits to push and new commits in the repository (as of
 the last **Fetch**), with **Pull**, **Commit …** and **Push** – the push of a company or team level goes to a new
 branch for a pull request; the column **Git** marks changed and new files.
-
-<p><img src="img/knowledge/files.png" width="900" alt="Files: every knowledge file of every level with its kind, level and state"><br><em>Files: every knowledge file of every level with its kind, level and state</em></p>
 
 ### Sources
 
@@ -456,7 +456,7 @@ window at once; **⋯ > Set up clients** in the chat passes them on to the AI cl
 
 ### Modules
 
-<p><img src="img/knowledge-tab-modules.png" width="900" alt="The Modules tab: the tool modules and plugins the agent sees"></p>
+<p><img src="img/knowledge-tab-modules.png" width="900" alt="The Modules tab: the tool modules and plugins the agent sees, each with its tile, and the search box"></p>
 
 Which groups of tools the AI agent sees and which plugins it gets ([docs/PLUGINS.md](PLUGINS.md)). A check box per
 module switches it on or off – for **me** (your user level, the default) or for **this project**
@@ -480,7 +480,7 @@ exactly this content. A higher version replaces the installed one (the old one i
 **Uninstall** moves a plugin of your or the project level there; **Pack plugin …** writes a plugin as a `.tcap` file to pass
 on. Details: [docs/PLUGINS.md](PLUGINS.md#plugin-packages-tcap).
 
-<p><img src="img/knowledge/modules.png" width="900" alt="Modules: the tools the agent sees and the plugins"><br><em>Modules: the tools the agent sees and the plugins</em></p>
+<p><img src="img/knowledge/plugin-install.png" width="750" alt="Install plugin: name, version, origin, the command it starts, tools and SHA-256"></p>
 
 ### Reference
 
@@ -496,8 +496,6 @@ or folder …** (one line in the `knowledge.md` of the level you choose), **Add 
 selected source shows its tile, type, level and state below the list. **Search like the agent**
 right in the tab (type, Enter) – the hits are listed below (a PDF on the page of the hit with Acrobat/Reader, Foxit, SumatraPDF or a browser)
 and open with a double-click (documents with their program, pages in the browser); the same in the context menu.
-
-<p><img src="img/knowledge/reference.png" width="900" alt="Reference: the sources of tc_docs and a search like the agent"><br><em>Reference: what the agent looks things up in, and a search like the agent</em></p>
 
 ### Feedback
 
