@@ -1021,13 +1021,21 @@ public static partial class Cli
   TcAgent.exe plugins approve|revoke <id> [--solution <sln>]
   TcAgent.exe plugins pack <folder> [--out <file.tcap>]
   TcAgent.exe plugins inspect <file.tcap> [--solution <sln>] [--json]
-  TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force] --yes
+  TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force]
+                              [--knowledge|--no-knowledge] [--replace-knowledge] [--knowledge-git] --yes
+  TcAgent.exe plugins connect <platform-id> [--repository <url>] [--ref <branch|tag>]
   TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
       Own tools as MCP programs in <level>\plugins\<id>\plugin.json (docs\PLUGINS.md). Plugins of the project and team
       levels run only after approve (for exactly this content); the company level may allow none or listed ones only.
       A package (.tcap) is a ZIP with plugin.json at its root. install without --yes only shows the content; with --yes it
       installs and approves exactly this content. A higher version replaces the installed one after a backup (--force: any
       version). uninstall (user and project level only) moves the folder to %LOCALAPPDATA%\TcAgent\removed\plugins.
+      Platform knowledge in the package (platforms\<id>\ with platform.md) goes into <level>\platforms\<id> (default
+      --knowledge; --no-knowledge: the plugin only). A platform folder that is not this plugin's, or a platform of the same
+      name elsewhere, is kept unless --replace-knowledge. uninstall moves the plugin's platforms to removed\platforms.
+      --knowledge-git (user level): a platform whose platform.md names its repository (metadata tcagent-repository,
+      tcagent-ref) is cloned instead of copied - Git in the Files tab (Pull & Merge, Commit, Push as a pull request).
+      connect turns a copied platform into such a clone later (the copy goes to removed\platforms).
 
   TcAgent.exe tcunit watch --solution <sln> [--plc <name>] [--target <netid|local>]
       Follows TcUnit runs started elsewhere (IDE, another client, a pipeline) and writes the same JSON events as tcunit

@@ -88,7 +88,7 @@ public static partial class Cli
                             });
                         var levels = new JsonArray();
                         foreach (var l in KnowledgeLayers.Layers(dir, KnowledgeLayers.Platforms(dir).Active).Where(l => l.Level != "built-in"))
-                            levels.Add(l.Platform != null ? (l.Level == "company" ? "company-platform:" : "platform:") + l.Platform : l.Team != null ? "team:" + l.Team : l.Level);
+                            levels.Add(KnowledgeLayers.LevelName(l));
                         Console.WriteLine(new JsonObject { ["sources"] = arr, ["levels"] = levels }.ToJsonString());
                         return Ok;
                     }
@@ -218,11 +218,24 @@ public static partial class Cli
         {
             var git = l.Level == "built-in" ? null : KnowledgeOps.GitState(l.Root);
             if (git?["changes"] is JsonObject ch) foreach (var kv in ch) changes[kv.Key] = kv.Value!.ToString();
-            var levelName = l.Platform != null ? (l.Level == "user" ? "platform:" + l.Platform : null) : l.Team != null ? "team:" + l.Team : l.Level;
+            // a platform folder that is a repository of its own (a clone from a plugin package, TCAGENT_PLATFORMS) gets its own
+            // Git bar: platform:<id>, repo-platform:<id>, project-platform:<id>
+            var levelName = KnowledgeOps.GitLevelName(l);
+            // a platform folder of the user level that is a copy but names its repository: the window offers "Connect"
+            string connectTo = null;
+            if (l.Platform != null && l.Level == "user" && !KnowledgeLayers.IsGitRepo(l.Root))
+            {
+                var md = Path.Combine(l.Root, "platform.md");
+                connectTo = PluginPackages.ReadMarker(l.Root)?.Repository
+                            ?? (File.Exists(md) ? KnowledgeLayers.ParseFrontMatter(File.ReadAllText(md)).Get("repository") : null);
+            }
             layers.Add(new JsonObject
             {
+                ["platform"] = l.Platform, ["connectTo"] = connectTo,
+                // a platform repository whose remote has no pull requests (a file share): Push goes straight to the branch
+                ["noPullRequests"] = levelName != null && l.Platform != null && KnowledgeOps.IsRepoRoot(l.Root) && !KnowledgeOps.ViaPullRequest(levelName, l.Root),
                 ["label"] = l.Label, ["level"] = levelName, ["root"] = l.Root, ["deletable"] = KnowledgeOps.Deletable(l),
-                ["viaPullRequest"] = levelName != null && l.Level is "company" or "team" && KnowledgeOps.ViaPullRequest(levelName, l.Root),
+                ["viaPullRequest"] = levelName != null && (l.Level is "company" or "team" || l.Platform != null) && KnowledgeOps.ViaPullRequest(levelName, l.Root),
                 ["git"] = git != null && seenRepos.Add((string)git["repo"]!) ? git : git != null ? new JsonObject { ["repo"] = (string)git["repo"]!, ["same"] = true } : null
             });
         }

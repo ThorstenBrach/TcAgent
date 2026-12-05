@@ -64,10 +64,22 @@ public static class Sources
     /// <summary>The daily check (Updates.cs) runs without the user: no sign-in window may appear for it.</summary>
     public static bool NoSignInDialog;
 
-    public static string Git(string dir, string args, int timeoutMs = 300_000)
+    public static string Git(string dir, string args, int timeoutMs = 300_000) =>
+        RunGit(dir, new ProcessStartInfo("git", args), args, timeoutMs);
+
+    /// <summary>git with every argument passed on its own (paths with spaces, UNC paths: no quoting in a command line).</summary>
+    public static string GitArgv(string dir, int timeoutMs, params string[] args)
+    {
+        var psi = new ProcessStartInfo("git");
+        foreach (var a in args) psi.ArgumentList.Add(a);
+        return RunGit(dir, psi, string.Join(" ", args), timeoutMs);
+    }
+
+    static string RunGit(string dir, ProcessStartInfo psi, string shown, int timeoutMs)
     {
         // own stdin, closed at once: under MCP the inherited stdin is the client's pipe - git (or a credential helper) would wait on it
-        var psi = new ProcessStartInfo("git", args) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        psi.RedirectStandardInput = psi.RedirectStandardOutput = psi.RedirectStandardError = true;
+        psi.UseShellExecute = false; psi.CreateNoWindow = true;
         if (dir != null) psi.WorkingDirectory = dir;
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";     // never wait for credentials in the background
         if (NoSignInDialog) psi.Environment["GCM_INTERACTIVE"] = "never";   // nor a window of the credential manager
@@ -75,9 +87,20 @@ public static class Sources
         p.StandardInput.Close();
         var err = p.StandardError.ReadToEndAsync();
         var o = p.StandardOutput.ReadToEnd();
-        if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } throw new TimeoutException($"git {args}: no answer"); }
-        if (p.ExitCode != 0) throw new InvalidOperationException($"git {args}: {(err.Result + o).Trim()}");
+        if (!p.WaitForExit(timeoutMs)) { try { p.Kill(true); } catch { } throw new TimeoutException($"git {shown}: no answer"); }
+        if (p.ExitCode != 0) throw new InvalidOperationException($"git {shown}: {(err.Result + o).Trim()}" + (SafeDirectoryHint(err.Result + o) is { } hint ? "\n" + hint : ""));
         return o.Trim();
+    }
+
+    /// <summary>git refuses a repository owned by another user (a bare repository on a file share): what to do - TcAgent
+    /// never changes the global Git configuration itself.</summary>
+    public static string SafeDirectoryHint(string gitOutput)
+    {
+        if (gitOutput == null || !gitOutput.Contains("dubious ownership", StringComparison.OrdinalIgnoreCase)) return null;
+        var m = Regex.Match(gitOutput, @"repository at '([^']+)'");
+        var path = m.Success ? m.Groups[1].Value : "<path of the repository>";
+        return $"The repository belongs to another user (a file share) and Git does not trust it yet. If you trust it, run once:\n" +
+               $"  git config --global --add safe.directory \"{path}\"\nthen try again.";
     }
 
     // ------------------------------------------------------------------ sources.json

@@ -154,6 +154,8 @@ namespace TcAgentBridge
         readonly TextBox filter = new TextBox { VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Name, description, kind, level, state or reason; several words must all match (Ctrl+F, Esc clears)" };
         readonly ListView entries = NewList();
         readonly ComboBox levelBox = new ComboBox { MinWidth = 120, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter by level" };
+        readonly ComboBox platformBox = new ComboBox { MinWidth = 120, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
+                                                       ToolTip = "Filter by platform: its files on every level and its Git line" };
         readonly StackPanel gitPanel = new StackPanel { Margin = new Thickness(6, 0, 6, 2) };
         readonly TextBlock detailTitle = new TextBlock { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2) };
         readonly TextBlock detailSub = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
@@ -685,6 +687,7 @@ namespace TcAgentBridge
             entries.SelectionChanged += (s, e) => ShowEntry();
             entries.MouseDoubleClick += (s, e) => OpenSelected();
             levelBox.SelectionChanged += (s, e) => FillEntries();
+            platformBox.SelectionChanged += (s, e) => { if (data == null) return; FillEntries(); FillGit(); };
             entries.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete) { DeleteItem(); e.Handled = true; } else if (e.Key == Key.Enter) { OpenSelected(); e.Handled = true; } };
             workflows.MouseDoubleClick += (s, e) => { if (workflows.SelectedItem is Line l) { wfBox.SelectedItem = l.C1; Show(tHistory); } };
             wfBox.SelectionChanged += (s, e) => FillHistory();
@@ -895,7 +898,7 @@ namespace TcAgentBridge
             var tools = Bar(acts);
             entries.ContextMenu = MenuOf(acts);
             var filters = new WrapPanel { Margin = new Thickness(6, 0, 6, 4) };
-            foreach (var e in new UIElement[] { kindBox, levelBox, SearchBox(filter, "Search name, description, level, state (Ctrl+F)", 300), onlyApplied }) filters.Children.Add(e);
+            foreach (var e in new UIElement[] { kindBox, levelBox, platformBox, SearchBox(filter, "Search name, description, level, state (Ctrl+F)", 300), onlyApplied }) filters.Children.Add(e);
             // the selected file: its tile 64x64 with the name, state and description, the facts with their actions, the file folded
             var kvCol = new ColumnDefinition { Width = new GridLength(110) };
             detailKv.ColumnDefinitions.Add(kvCol);
@@ -912,7 +915,7 @@ namespace TcAgentBridge
             head.Children.Add(headText);
             dp.Children.Add(head); dp.Children.Add(detailKv); dp.Children.Add(exp);
             var detailView = new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels.");
+            var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels / All platforms.");
             effectivePage = Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files");
             ShowEntry();
             return effectivePage;
@@ -1203,6 +1206,14 @@ namespace TcAgentBridge
             labels.AddRange(Arr(data["entries"]).Select(e => S(e, "label")).Where(x => x != null).Distinct());
             levelBox.ItemsSource = labels;
             levelBox.SelectedItem = keepLevel != null && labels.Contains(keepLevel) ? keepLevel : "All levels";
+            // the platforms of the files and of the Git lines; the filter is kept while it is still there
+            var keepPlatform = platformBox.SelectedItem as string;
+            var platforms = new List<string> { AllPlatforms };
+            platforms.AddRange(Arr(data["entries"]).Concat(Arr(data["layers"])).Select(e => S(e, "platform")).Where(x => x != null)
+                                                   .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+            platforms.Add(NoPlatform);
+            platformBox.ItemsSource = platforms;
+            platformBox.SelectedItem = keepPlatform != null && platforms.Contains(keepPlatform) ? keepPlatform : AllPlatforms;
             FillEntries();
             FillGit();
             FillSources();
@@ -1320,6 +1331,7 @@ namespace TcAgentBridge
         {
             kindBox.SelectedIndex = Array.IndexOf(KindIds, kind) + 1;
             levelBox.SelectedIndex = 0;
+            platformBox.SelectedIndex = 0;
             filter.Text = "";
             onlyApplied.IsChecked = true;
             FillEntries();
@@ -1383,6 +1395,16 @@ namespace TcAgentBridge
         // ------------------------------------------------------------------ files
         string KindFilter => kindBox.SelectedIndex > 0 ? KindIds[kindBox.SelectedIndex - 1] : null;
 
+        // the platform filter of the Files tab: files and Git lines of one platform (on every level), or of none
+        const string AllPlatforms = "All platforms", NoPlatform = "(no platform)";
+        bool PlatformShown(Dictionary<string, object> d)
+        {
+            var sel = platformBox.SelectedItem as string;
+            if (sel == null || sel == AllPlatforms) return true;
+            var p = S(d, "platform");
+            return sel == NoPlatform ? p == null : string.Equals(p, sel, StringComparison.OrdinalIgnoreCase);
+        }
+
         void FillEntries()
         {
             if (data == null) return;
@@ -1395,6 +1417,7 @@ namespace TcAgentBridge
             {
                 if (kind != null && S(e, "kind") != kind) continue;
                 if (level != null && S(e, "label") != level) continue;
+                if (!PlatformShown(e)) continue;
                 if (onlyApplied.IsChecked == true && !B(e, "active")) continue;
                 var (state, mark) = EntryState(e);
                 var src = S(e, "source") is string so ? so + (S(e, "license") is string li ? " · " + li : "") : S(e, "detached") is string dt ? "own version (from " + dt + ")" : "–";
@@ -1647,7 +1670,28 @@ namespace TcAgentBridge
         void FillGit()
         {
             gitPanel.Children.Clear();
-            foreach (var l in Arr(data["layers"]))
+            // a platform installed as a copy that names its repository: one click makes it a clone (then the Git bar below)
+            foreach (var l in Arr(data["layers"]).Where(x => S(x, "connectTo") != null && PlatformShown(x)))
+            {
+                var row = new WrapPanel { Margin = new Thickness(0, 1, 0, 1) };
+                var t = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0),
+                                        Text = $"Git · {S(l, "label")}: a copy - its repository is {S(l, "connectTo")}" };
+                t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                row.Children.Add(t);
+                var b = Text("Connect to repository …", "Replace the copy by a clone of the repository (the copy is kept in removed\\platforms) - then Fetch, Pull & Merge, Commit and Push work here");
+                var id = S(l, "platform");
+                b.Click += async (s, e) =>
+                {
+                    if (!Confirm("Connect to repository", $"Replace the platform folder {id} by a clone of {S(l, "connectTo")}?",
+                                 "The copy moves to %LOCALAPPDATA%\\TcAgent\\removed\\platforms; files you added to it are carried over.", "Connect", false)) return;
+                    var (ok, output) = await Cli($"plugins connect {Quote(id)} --level user", "Cloning " + id);
+                    Report(ok, output, "Connect to repository");
+                    Load();
+                };
+                row.Children.Add(b);
+                gitPanel.Children.Add(row);
+            }
+            foreach (var l in Arr(data["layers"]).Where(PlatformShown))
             {
                 if (!(l.TryGetValue("git", out var go) && go is Dictionary<string, object> g) || B(g, "same") || S(l, "level") == null) continue;
                 var ch = (g.TryGetValue("changes", out var c) ? c as Dictionary<string, object> : null)?.Count ?? 0;
@@ -1667,12 +1711,15 @@ namespace TcAgentBridge
                 row.Children.Add(t);
                 var level = S(l, "level"); bool pr = B(l, "viaPullRequest");
                 foreach (var (label, action, tip) in new[] { ("Fetch", "fetch", "Look for new commits in the repository"), ("Pull", "pull", "Take over the new commits (fast-forward)"),
+                                                            ("Pull & Merge", "merge", "Take over the new commits and merge them with yours - conflicts open in the merge window"),
                                                             ("Commit …", "commit", "Commit the local changes of this level"),
-                                                            ("Push", "push", pr ? "Push to a new branch - then open a pull request (shared level)" : "Push the current branch") })
+                                                            ("Push", "push", pr ? "Push to a new branch - then open a pull request (shared level)"
+                                                                             : B(l, "noPullRequests") ? "Push the current branch directly - no pull requests for a file share (rejected: Pull & Merge first)"
+                                                                             : "Push the current branch") })
                 {
                     var b = Text(label, tip);
                     b.Click += (s, e) => GitAction(level, action);
-                    b.IsEnabled = action switch { "pull" => B(g, "upstream"), "commit" => ch > 0, "push" => ahead > 0, _ => true };
+                    b.IsEnabled = action switch { "pull" or "merge" => B(g, "upstream"), "commit" => ch > 0, "push" => ahead > 0, _ => true };
                     row.Children.Add(b);
                 }
                 gitPanel.Children.Add(row);
@@ -1690,7 +1737,20 @@ namespace TcAgentBridge
             }
             var args = $"knowledge git --action {action} --level {Quote(level)}" + (message != null ? " --message " + Quote(message) : "");
             var (ok, output) = await Cli(args, $"git {action} ({level})");
-            Report(ok, output, "Git " + action);
+            // Pull & Merge with conflicts: the three versions of each file open in the merge window (like sources merge)
+            var lines = (output ?? "").Split('\n').ToList();
+            var cf = lines.FirstOrDefault(x => x.StartsWith("CONFLICT-FILES "));
+            if (cf != null)
+            {
+                output = string.Join("\n", lines.Where(x => !x.StartsWith("CONFLICT-FILES ")));
+                try
+                {
+                    foreach (var c in Arr(new JavaScriptSerializer().DeserializeObject(cf.Substring("CONFLICT-FILES ".Length))))
+                        OpenMergeTool(S(c, "theirs"), S(c, "yours"), S(c, "base"), S(c, "result"), S(c, "rel"));
+                }
+                catch (Exception ex) { Error("Merge window: " + ex.Message); }
+            }
+            Report(ok && cf == null, output, "Git " + action);
             Load();
         }
 

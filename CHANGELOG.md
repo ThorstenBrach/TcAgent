@@ -7,6 +7,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Plugin packages (.tcap) bring platform knowledge.** A package may contain `platforms/<id>/` in the standard platform
+  layout (`platform.md` required, knowledge, coding and risk rules, lessons, skills, workflows, prompts). The install
+  copies it into the platform folder of the same level – `%LOCALAPPDATA%\TcAgent\platforms\<id>` or
+  `<solution>\.tcagent\platforms\<id>` (new: a project·platform layer between the user's platform folder and the
+  project) – so detection and `config.json` load it like any platform. A marker `.tcagent-plugin.json` names the plugin:
+  its own folder is replaced on an update (files the user added there stay), a folder without marker or of another
+  plugin and a platform of the same name elsewhere (company, `TCAGENT_PLATFORMS`, the other level) are kept unless
+  `--replace-knowledge`. `plugins install` gets `--knowledge` (default) / `--no-knowledge` / `--replace-knowledge`;
+  `inspect` lists the platforms with their content and conflicts per level; `uninstall` moves the plugin's platforms to
+  `removed\platforms` (Storage removes them after 90 days). The install dialog of the Knowledge window has the box
+  "Install knowledge (platform …)" and, only on a conflict, "Replace existing platform" – still mouse click only. The
+  plugin folder keeps its copy of `platforms/`, so the installed folder's hash stays the package hash (approval, allow
+  list). Every platform install and removal is in the audit log. See docs/PLUGINS.md, "Platform knowledge in a package".
+- **Platform knowledge as a Git repository.** A `platform.md` names its repository (`metadata: tcagent-repository`,
+  `tcagent-ref`). The install of a package can clone it into the platform folder of the user level instead of copying
+  the packaged files (`--knowledge-git`, the box "Set up as Git repository" – shown only when Git is there and the
+  repository answers); otherwise, and on the project level, the copy. `plugins connect <platform-id>` and "Connect to
+  repository …" in the Files tab turn a copy into a clone later. An update moves a clean clone forward (fast-forward) and
+  keeps a changed one; uninstall warns about unpushed commits. The Files tab has a Git line for such a clone and for
+  platform repositories in `TCAGENT_PLATFORMS` (`repo-platform:<id>`); with a remote on GitHub, Azure DevOps or GitLab,
+  Push goes to a new branch with the link for the pull request. A **file share** works as well: the repository address
+  may be a UNC path, a drive path (also with spaces) or `file:///`; there Push goes directly to the branch
+  (fast-forward, "Pull & Merge first" when rejected), and Git's "dubious ownership" error names the `safe.directory`
+  command. Git arguments are passed one by one, not as a command line. New for every Git line: **Pull & Merge**
+  (`git pull --no-rebase`) – conflicts open in the merge window, Commit finishes the merge once no conflict marker is
+  left.
+- **Knowledge window, Files tab: platform filter.** A drop-down next to kind and level shows the files of one platform
+  on every level (user, company / `TCAGENT_PLATFORMS`, project) and only its Git line (with Connect, Fetch, Pull & Merge,
+  Commit, Push); "(no platform)" shows the rest. It combines with the other filters and the search.
 - **Knowledge window: app tiles in every tab.** The tiles of the Modules tab now mark every line of the window: the
   kind of a file (Files, the Overview, items installed from a source, the changes of Workflow runs), the type of a source
   (Git repository, folder, network share) and of a reference (online help, link, folder, share, documents), the level

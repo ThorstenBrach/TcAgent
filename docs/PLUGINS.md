@@ -194,7 +194,9 @@ In the Knowledge window, tab **Modules**:
 ```
 TcAgent.exe plugins pack <folder> [--out <file.tcap>]
 TcAgent.exe plugins inspect <file.tcap> [--solution <sln>] [--json]       what the package contains, installs nothing
-TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force] --yes
+TcAgent.exe plugins install <file.tcap> [--level user|project] [--solution <sln>] [--force]
+                            [--knowledge|--no-knowledge] [--replace-knowledge] [--knowledge-git] --yes
+TcAgent.exe plugins connect <platform-id> [--repository <url>] [--ref <branch|tag>]
 TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
 ```
 
@@ -203,6 +205,89 @@ servers read the plugins again within seconds (like `TcAgent.exe reload`). If an
 "in use", switch the plugin off first and wait a few seconds until the servers have stopped it. Every install and
 uninstall is written to the audit log. The example plugin is in [plugins/todo-finder](plugins/todo-finder) and as a
 package in [plugins/todo-finder-1.0.0.tcap](plugins/todo-finder-1.0.0.tcap).
+
+#### Platform knowledge in a package
+
+A package may bring the knowledge of the platform its tools are made for: one folder per platform under `platforms/` at
+the root of the package, in the standard platform layout ([KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md)):
+
+```
+nexeed-0.2.0.tcap
+├── plugin.json, README.md, LICENSE, bin\...
+└── platforms/
+    └── nexeed-controlplus/           the platform id: lower-case letters, digits and '-'
+        ├── platform.md               required (name, if given, = the folder name; detect-libraries / detect-terms)
+        ├── knowledge/  coding-rules/  risk-rules/  lessons/  prompts/
+        └── skills/<name>/SKILL.md    workflows/<name>/WORKFLOW.md
+```
+
+The install copies each platform into the **standard platform folder of the same level** – for me:
+`%LOCALAPPDATA%\TcAgent\platforms\<id>`, for this project: `<solution>\.tcagent\platforms\<id>` (a project level of
+its own between the user's platform folder and the project) – so the normal platform mechanism loads it: detection by
+`platform.md`, `.tcagent\config.json`, the platform question of the agent. A marker `.tcagent-plugin.json` (plugin,
+version, hash, time, the files of the package) in the platform folder says which plugin put it there.
+
+| what is there | what install does |
+|---|---|
+| nothing | installs the platform |
+| the folder of the **same plugin** (marker) | replaces it (update): the old folder goes to `%LOCALAPPDATA%\TcAgent\removed\platforms\`; files you added there (not in the marker's list) are carried over |
+| a folder without marker or of **another plugin**, or a platform of the same name on the company level, in `TCAGENT_PLATFORMS` or on the other level | **keeps it**; replaced only with `--replace-knowledge` (the box **Replace existing platform**) – the old folder goes to `removed\platforms` |
+
+- `--knowledge` is the default; `--no-knowledge` installs the plugin only. In the window: the box **Install knowledge
+  (platform &lt;id&gt;)**, on by default; **Replace existing platform** shows only when there is a conflict on the chosen
+  level. Install still needs the mouse click.
+- `inspect` (and the dialog) lists the platforms with their skills, rule files, workflows, knowledge files and prompts,
+  and per level where they would go and what is in the way (folder, which plugin installed it, the platform elsewhere).
+- **Uninstall** moves the platforms whose marker names the plugin to `removed\platforms` (files you added move with
+  them – they are kept there 90 days like the plugin). An **update** replaces them together with the plugin and moves
+  away the platforms the new version no longer brings.
+- Every platform install, replacement and removal is written to the audit log; running servers pick the platform up with
+  the same reload as the plugin.
+- **The plugin folder keeps its copy of `platforms/`.** The installed plugin folder is exactly the package content, so
+  its SHA-256 is the package hash: the approval of a project package (the click) and the company allow list
+  (`"listed"`) stay valid for the installed plugin, and the next update has the old content to compare with. The copy in
+  the plugin folder is not read as knowledge – only the platform folder is.
+- **As a Git repository** (pull, merge and pull requests in the Files tab): the `platform.md` names the repository of
+  the platform –
+  ```
+  ---
+  name: nexeed-controlplus
+  metadata:
+    tcagent-repository: https://git.example.com/automation/nexeed-controlplus.git
+    tcagent-ref: main
+  ---
+  ```
+  On the user level the install can then **clone** the repository at that ref into the platform folder instead of
+  copying the packaged files: the box **Set up as Git repository** in the dialog (shown only when Git is installed and
+  the repository answers – `git ls-remote`), `--knowledge-git` on the command line. The default stays the copy. When
+  the clone is not possible (no Git, not reachable, the clone fails) the copy is installed and the result says why. The
+  marker gets `git: true`, the repository and the ref, and is excluded from Git (`.git\info\exclude`). The project level
+  always gets the copy – it is versioned in the project's own repository.
+  - The **Files tab** shows a Git line for the clone (level `platform:<id>`; a platform repository in `TCAGENT_PLATFORMS`
+    as `repo-platform:<id>`): **Fetch**, **Pull** (fast-forward), **Pull & Merge** (`git pull --no-rebase`; conflicts
+    open in the merge window of Visual Studio like *Update and merge* of a source, and stay marked in the file – resolve
+    them, then **Commit …** finishes the merge), **Commit …** and **Push**. With a remote on GitHub, Azure DevOps or
+    GitLab the push goes to a new branch `tcagent/<user>-<time>` and names the link for the pull request (GitHub), never
+    directly to the main branch.
+  - **A file share is enough** – no Git server needed. `tcagent-repository` also takes a UNC path
+    (`\\server\share\nexeed-controlplus.git`), a drive path (`D:\Repos\x.git`, also with `/`), a path with spaces and
+    `file:///…`. Put a bare repository there (`git init --bare \\server\share\nexeed-controlplus.git`, then push the
+    platform into it). A file share has no pull requests: **Push** goes directly to the tracked branch (fast-forward);
+    when it is rejected because someone else pushed first, **Pull & Merge**, then Push again. The Files tab says so in
+    the Push tooltip. When Git refuses the share because it belongs to another user ("dubious ownership"), the message
+    names the command to run once: `git config --global --add safe.directory "<path>"` – TcAgent does not change the
+    Git configuration itself. Addresses starting with `-` or containing quotes or control characters are refused.
+  - **Connect to repository …** (Files tab) or `TcAgent.exe plugins connect <platform-id> [--repository <url>] [--ref
+    <branch>]` turns a copy into a clone later: clone first, then the copy moves to `removed\platforms`; files you added
+    to it are carried over (not committed).
+  - An **update** of the plugin never replaces a clone: without local changes and unpushed commits it fetches and moves
+    to the ref (fast-forward); otherwise it keeps the folder and says so (Commit, Push, Pull & Merge first).
+  - **Uninstall** moves the clone to `removed\platforms` as it is (`.git` included) and warns about uncommitted changes and
+    commits that are on no remote.
+  - The plugin folder and its hash do not change: the approval and the allow list are the same as with the copy.
+- `pack` and `inspect` refuse a platform without `platform.md`, an id that is not lower-case letters, digits and `-`, a
+  `platform.md` that names another platform, loose files directly in `platforms/` and a marker file in the package; the
+  path rules of the package (no `..`, no absolute paths, no `.git`) apply to `platforms/` too.
 
 ### Knowledge that needs a plugin
 

@@ -13,6 +13,7 @@ public sealed class PluginPackagesTests : IDisposable
     readonly string dir = Path.Combine(Path.GetTempPath(), "tcagent-pkg-" + Guid.NewGuid().ToString("N"));
     readonly string oldCompany = Environment.GetEnvironmentVariable("TCAGENT_COMPANY");
     readonly string oldTeam = Environment.GetEnvironmentVariable("TCAGENT_TEAM");
+    readonly string oldPlatforms = Environment.GetEnvironmentVariable("TCAGENT_PLATFORMS");
     string Sln => Path.Combine(dir, "MachineX");
     string User => Path.Combine(dir, "user");
 
@@ -21,6 +22,7 @@ public sealed class PluginPackagesTests : IDisposable
         Directory.CreateDirectory(Sln);
         Environment.SetEnvironmentVariable("TCAGENT_COMPANY", Path.Combine(dir, "company"));
         Environment.SetEnvironmentVariable("TCAGENT_TEAM", null);
+        Environment.SetEnvironmentVariable("TCAGENT_PLATFORMS", null);
         KnowledgeLayers.UserRootOverride = User;
         KnowledgeLayers.BuiltInRootOverride = Path.Combine(dir, "builtin");
     }
@@ -29,6 +31,7 @@ public sealed class PluginPackagesTests : IDisposable
     {
         Environment.SetEnvironmentVariable("TCAGENT_COMPANY", oldCompany);
         Environment.SetEnvironmentVariable("TCAGENT_TEAM", oldTeam);
+        Environment.SetEnvironmentVariable("TCAGENT_PLATFORMS", oldPlatforms);
         KnowledgeLayers.UserRootOverride = KnowledgeLayers.BuiltInRootOverride = null;
         try { Directory.Delete(dir, true); } catch { }
     }
@@ -160,5 +163,193 @@ public sealed class PluginPackagesTests : IDisposable
         Assert.True(File.Exists(Path.Combine(to, "plugin.json")));
         Assert.Empty(Plugins.Found(null));
         Assert.Contains(Storage.Contents("removed"), i => i.Path == to);
+    }
+
+    // ------------------------------------------------------------------ platform knowledge (platforms/<id>/)
+    /// <summary>A plugin source with the platform fw-a (platform.md, a coding rule, a skill, a knowledge file).</summary>
+    string SourceWithPlatform(string id, string version, string platformText = "", string platform = "fw-a")
+    {
+        var d = Source(id, version);
+        var p = Path.Combine(d, "platforms", platform);
+        Directory.CreateDirectory(Path.Combine(p, "coding-rules"));
+        Directory.CreateDirectory(Path.Combine(p, "skills", "fw-step"));
+        Directory.CreateDirectory(Path.Combine(p, "knowledge"));
+        File.WriteAllText(Path.Combine(p, "platform.md"), $"---\nname: {platform}\ndescription: Framework A\ndetect-libraries: [FwA_*]\n---\n# Framework A\n{platformText}");
+        File.WriteAllText(Path.Combine(p, "coding-rules", "fw-naming.md"), "# Naming\nfw rule " + version);
+        File.WriteAllText(Path.Combine(p, "skills", "fw-step", "SKILL.md"), "---\nname: fw-step\ndescription: a step\n---\nbody");
+        File.WriteAllText(Path.Combine(p, "knowledge", "api.md"), "# API");
+        return d;
+    }
+
+    string PackWithPlatform(string id, string version, string platformText = "", string platform = "fw-a") =>
+        PluginPackages.Pack(SourceWithPlatform(id, version, platformText, platform), Path.Combine(dir, $"{id}-{version}-{platform}.tcap"));
+
+    string UserPlatform => Path.Combine(User, "platforms", "fw-a");
+
+    [Fact]
+    public void Pack_and_inspect_list_the_platforms_of_the_package()
+    {
+        var f = PackWithPlatform("line-check", "1.0.0");
+        using (var z = ZipFile.OpenRead(f))
+            Assert.Contains(z.Entries, e => e.FullName == "platforms/fw-a/platform.md");
+        using var p = PluginPackages.Open(f, Sln);
+        var pl = Assert.Single(p.Platforms);
+        Assert.Equal("fw-a", pl.Id);
+        Assert.Equal((1, 1, 1, 0, 0), (pl.Skills, pl.Rules, pl.Knowledge, pl.Workflows, pl.Prompts));
+        var d = PluginPackages.Describe(p);
+        var j = d["platforms"]![0]!;
+        Assert.Equal("fw-a", (string)j["id"]!);
+        Assert.Equal("new", (string)j["targets"]!["user"]!["state"]!);
+        Assert.Equal(UserPlatform, (string)j["targets"]!["user"]!["folder"]!);
+        Assert.Equal(Path.Combine(Sln, ".tcagent", "platforms", "fw-a"), (string)j["targets"]!["project"]!["folder"]!);
+    }
+
+    [Fact]
+    public void Install_puts_the_platform_into_the_platform_folder_of_the_level_with_a_marker()
+    {
+        var r = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
+        var pr = Assert.Single(r.Platforms);
+        Assert.Equal(("fw-a", "installed"), (pr.Id, pr.Action));
+        Assert.True(File.Exists(Path.Combine(UserPlatform, "platform.md")));
+        Assert.True(File.Exists(Path.Combine(UserPlatform, "coding-rules", "fw-naming.md")));
+        var m = PluginPackages.ReadMarker(UserPlatform);
+        Assert.Equal(("line-check", "1.0.0", r.Plugin.Hash), (m!.Plugin, m.Version, m.Hash));
+        Assert.Contains("skills/fw-step/SKILL.md", m.Files);
+        // the standard mechanism knows it, and the plugin folder keeps its copy: its hash is still the package hash
+        Assert.Contains(KnowledgeLayers.KnownPlatforms(), x => x.Name == "fw-a" && x.Libraries.Contains("FwA_*"));
+        var installed = Plugins.Found(null).Single();
+        Assert.Equal(r.Plugin.Hash, installed.Hash);
+        Assert.True(Directory.Exists(Path.Combine(r.Folder, "platforms", "fw-a")));
+    }
+
+    [Fact]
+    public void Install_project_level_platform_is_a_layer_of_the_project_and_the_approval_holds()
+    {
+        var r = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "project", Sln, false);
+        var target = Path.Combine(Sln, ".tcagent", "platforms", "fw-a");
+        Assert.Equal(target, r.Platforms.Single().Folder);
+        Assert.Equal("ready", Plugins.Found(Sln).Single().Status);           // approved for exactly the package content
+        Assert.Contains(KnowledgeLayers.KnownPlatforms(Sln), x => x.Name == "fw-a");
+        Assert.DoesNotContain(KnowledgeLayers.KnownPlatforms(null), x => x.Name == "fw-a");
+        var layer = Assert.Single(KnowledgeLayers.Layers(Sln, new[] { "fw-a" }), l => l.Root == target);
+        Assert.Equal(("project", "fw-a"), (layer.Level, layer.Platform));
+        Assert.Equal("project-platform:fw-a", KnowledgeLayers.LevelName(layer));
+        var rules = KnowledgeLayers.Resolve("coding-rules", Sln, new[] { "fw-a" }, true);
+        Assert.Contains(rules, e => e.Name == "fw-naming" && e.Active && e.Layer.Root == target);
+    }
+
+    [Fact]
+    public void A_platform_folder_not_of_this_plugin_is_kept_unless_replace_knowledge()
+    {
+        Directory.CreateDirectory(UserPlatform);
+        File.WriteAllText(Path.Combine(UserPlatform, "platform.md"), "# mine");
+        using (var p = PluginPackages.Open(PackWithPlatform("line-check", "1.0.0"), null))
+            Assert.Equal("conflict", PluginPackages.Plan(p, "user").Single().State);
+
+        var r = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
+        Assert.Equal("kept", r.Platforms.Single().Action);
+        Assert.Contains("not from a plugin", r.Platforms.Single().Reason);
+        Assert.Equal("# mine", File.ReadAllText(Path.Combine(UserPlatform, "platform.md")));
+        Assert.Null(PluginPackages.ReadMarker(UserPlatform));
+
+        var r2 = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, true, replaceKnowledge: true);
+        var pr = r2.Platforms.Single();
+        Assert.Equal("replaced", pr.Action);
+        Assert.StartsWith(Path.Combine(User, "removed", "platforms"), pr.Backup);
+        Assert.Equal("# mine", File.ReadAllText(Path.Combine(pr.Backup, "platform.md")));
+        Assert.Equal("line-check", PluginPackages.ReadMarker(UserPlatform)!.Plugin);
+        Assert.Contains(Storage.Contents("removed"), i => i.Path == pr.Backup);
+    }
+
+    [Fact]
+    public void A_platform_of_the_same_name_from_TCAGENT_PLATFORMS_is_kept_by_default()
+    {
+        var ext = Path.Combine(dir, "ext-platforms", "fw-a");
+        Directory.CreateDirectory(ext);
+        File.WriteAllText(Path.Combine(ext, "platform.md"), "---\nname: fw-a\n---\n# from the repository");
+        Environment.SetEnvironmentVariable("TCAGENT_PLATFORMS", ext);
+        var r = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
+        Assert.Equal("kept", r.Platforms.Single().Action);
+        Assert.Contains("TCAGENT_PLATFORMS", r.Platforms.Single().Reason);
+        Assert.False(Directory.Exists(UserPlatform));
+
+        var r2 = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, true, replaceKnowledge: true);
+        Assert.Equal("installed", r2.Platforms.Single().Action);
+        Assert.True(File.Exists(Path.Combine(UserPlatform, PluginPackages.MarkerFile)));
+    }
+
+    [Fact]
+    public void No_knowledge_installs_the_plugin_only()
+    {
+        var r = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false, knowledge: false);
+        Assert.Equal("skipped", r.Platforms.Single().Action);
+        Assert.False(Directory.Exists(UserPlatform));
+        Assert.Equal("ready", Plugins.Found(null).Single().Status);
+    }
+
+    [Fact]
+    public void An_update_replaces_its_own_platform_keeps_added_files_and_drops_platforms_it_no_longer_brings()
+    {
+        PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
+        var lesson = Path.Combine(UserPlatform, "lessons", "my-lesson.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(lesson)!);
+        File.WriteAllText(lesson, "# learned");
+        // 1.1.0 brings fw-a again (changed) and fw-b
+        var src = SourceWithPlatform("line-check", "1.1.0");
+        var b = Path.Combine(src, "platforms", "fw-b");
+        Directory.CreateDirectory(b);
+        File.WriteAllText(Path.Combine(b, "platform.md"), "# B");
+        var up = PluginPackages.Install(PluginPackages.Pack(src, Path.Combine(dir, "up.tcap")), "user", null, false);
+        Assert.Equal("updated", up.Platforms.Single(x => x.Id == "fw-a").Action);
+        Assert.Equal("installed", up.Platforms.Single(x => x.Id == "fw-b").Action);
+        Assert.Contains("fw rule 1.1.0", File.ReadAllText(Path.Combine(UserPlatform, "coding-rules", "fw-naming.md")));
+        Assert.True(File.Exists(lesson));                                        // what the user added stays
+        Assert.Equal("1.1.0", PluginPackages.ReadMarker(UserPlatform)!.Version);
+        // 1.2.0 without fw-b: it goes to removed\platforms
+        var down = PluginPackages.Install(PackWithPlatform("line-check", "1.2.0"), "user", null, false);
+        Assert.Equal("removed", down.Platforms.Single(x => x.Id == "fw-b").Action);
+        Assert.False(Directory.Exists(Path.Combine(User, "platforms", "fw-b")));
+    }
+
+    [Fact]
+    public void Uninstall_moves_the_platforms_of_the_plugin_to_removed_platforms()
+    {
+        PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
+        var other = Path.Combine(User, "platforms", "own-one");
+        Directory.CreateDirectory(other);
+        File.WriteAllText(Path.Combine(other, "platform.md"), "# not from a plugin");
+        File.WriteAllText(Path.Combine(UserPlatform, "knowledge", "added.md"), "x");
+        var u = PluginPackages.UninstallAll("line-check", null, null);
+        var pr = Assert.Single(u.Platforms);
+        Assert.Equal("fw-a", pr.Id);
+        Assert.False(Directory.Exists(UserPlatform));
+        Assert.True(File.Exists(Path.Combine(pr.Backup, "platform.md")));
+        Assert.StartsWith(Path.Combine(User, "removed", "platforms"), pr.Backup);
+        Assert.Contains("1 file(s) you added", pr.Reason);
+        Assert.True(Directory.Exists(other));                                    // not this plugin's: stays
+    }
+
+    [Theory]
+    [InlineData("platforms/../../evil.txt", "refused")]
+    [InlineData("platforms/fw-a/../../../evil.txt", "refused")]
+    [InlineData("platforms/Fw_A/platform.md", "platform id")]
+    [InlineData("platforms/fw-a/knowledge/api.md", "no platform.md")]
+    [InlineData("platforms/readme.md", "only contain platform folders")]
+    [InlineData("platforms/fw-a/.tcagent-plugin.json", "the install writes it")]
+    public void Open_refuses_bad_platforms(string entry, string why)
+    {
+        var f = Path.Combine(dir, "badplatform.tcap");
+        Directory.CreateDirectory(dir);
+        using (var z = ZipFile.Open(f, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(z.CreateEntry("plugin.json").Open())) w.Write("{\"id\":\"bad-one\",\"command\":\"x.exe\"}");
+            if (entry.EndsWith(".tcagent-plugin.json"))
+                using (var w = new StreamWriter(z.CreateEntry("platforms/fw-a/platform.md").Open())) w.Write("# A");
+            using (var w = new StreamWriter(z.CreateEntry(entry).Open())) w.Write("x");
+        }
+        var ex = Assert.Throws<Exception>(() => PluginPackages.Open(f, null));
+        Assert.Contains(why, ex.Message);
+        Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), "evil.txt")));
+        Assert.False(Directory.Exists(UserPlatform));
     }
 }

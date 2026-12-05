@@ -101,7 +101,8 @@ Buttons can be reached with Tab.
   keeps the selection. "Select all like this" where the state matters.
 - **Check boxes only where the choice takes effort over a filter** (tests to run, items to install in Browse and
   install): the ticks stay when the filter or search changes. "Select all" / "Select none" where it helps.
-- Filters: kind, level, search box with a hint inside and ✕ to clear.
+- Filters: kind, level, platform (where items belong to one), search box with a hint inside and ✕ to clear. All
+  filters combine (and); a filter that also concerns a bar of the tab (the Git lines of the Files tab) filters it too.
 
 ## 8. Safety-relevant information is visible
 

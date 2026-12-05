@@ -484,7 +484,7 @@ public static class Plugins
         string sub = "list", id = null, sln = null; bool json = false;
         try
         {
-            if (args.Length > 1 && args[1].ToLowerInvariant() is "pack" or "inspect" or "install" or "uninstall") return PluginPackages.RunCli(args[1].ToLowerInvariant(), args);
+            if (args.Length > 1 && args[1].ToLowerInvariant() is "pack" or "inspect" or "install" or "uninstall" or "connect") return PluginPackages.RunCli(args[1].ToLowerInvariant(), args);
             for (int i = 1; i < args.Length; i++)
             {
                 var a = args[i];
