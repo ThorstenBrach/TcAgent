@@ -226,7 +226,7 @@ left empty without a default is put in as a request to ask the user; a required 
 
 `updates.json` on the company or team level decides about the checks of the VS extension for everybody, e.g.
 `{ "check": false, "sources": false, "knowledgeSource": false }`: `check` for new TcAgent versions, `sources` for newer versions in the
-repo sources, `knowledgeSource` for the predefined source `tcagent-knowledge`, `builtinUpdates` for newer built-in knowledge (below). A value there locks the switch in **⋯ > About TcAgent**; without one each user decides, and both are on by default.
+repo sources, `knowledgeSource` for the predefined source `tcagent-knowledge`, `builtinUpdates` for newer built-in knowledge (below). A value there locks the switch in **⋯ > About**; without one each user decides, and both are on by default.
 
 ## Updating the built-in level
 
@@ -240,7 +240,7 @@ offers a newer version of that repository without a new program (`src/BuiltInKno
 - **Once a day** the TcAgent Chat asks (`TcAgent.exe update builtin`, a fetch of the tags into
   `%LOCALAPPDATA%\TcAgent\builtin\repo`). Nothing changes by itself: skills are instructions to the agent. The notice shows
   what changed; **Use x.y.z** takes it over (`update builtin apply x.y.z`: the files of the tag into
-  `%LOCALAPPDATA%\TcAgent\builtin\<version>\`), **Skip this version** ends the notice. **⋯ > About TcAgent** goes back to the
+  `%LOCALAPPDATA%\TcAgent\builtin\<version>\`), **Skip this version** ends the notice. **⋯ > About** goes back to the
   version before (`update builtin back`) and switches the daily look off.
 - **The package stays the fallback:** without a choice, when the chosen version is gone or needs a newer TcAgent, and when the
   package is as new or newer (a newer TcAgent brought it along). Only the version in use and the one before it stay in the cache.

@@ -178,7 +178,7 @@ The ChatGPT desktop app only connects to MCP servers by URL. TcAgent deliberatel
 changes PLC code and starts and stops controllers does not belong on the network.
 
 The VS extension looks for new versions once a day (an anonymous request to GitHub, nothing about your solution). It can be
-switched off in **⋯ > About TcAgent**, or for everybody on the company level: [SECURITY.md](SECURITY.md).
+switched off in **⋯ > About**, or for everybody on the company level: [SECURITY.md](SECURITY.md).
 
 ## How it works
 

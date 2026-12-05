@@ -114,7 +114,7 @@ own agent can work alongside, and TcAgent's command line (`TcAgent.exe check`, `
 
 | What | When | Switch |
 |---|---|---|
-| Update check (anonymous GET of the release list on GitHub) | at most once a day, from the extension | chat **⋯ > About TcAgent**, section Updates: "Look for new TcAgent versions once a day"; `updates.json` `{"check": false}` of the company or team level locks it |
+| Update check (anonymous GET of the release list on GitHub) | at most once a day, from the extension | chat **⋯ > About**, section Updates: "Look for new TcAgent versions once a day"; `updates.json` `{"check": false}` of the company or team level locks it |
 | Built-in knowledge and the TcAgent knowledge repository | the daily look for new built-in knowledge; browsing the repository in the Sources tab | the same section: "Look for new built-in knowledge …", "Offer the TcAgent knowledge repository …" (`{"knowledgeSource": false}`) |
 | Knowledge and skill sources (Git fetch) | when you refresh or update a source, and the daily look at the sources | "Look for newer versions in the repo sources once a day" (`{"sources": false}`); a source on a folder or share needs no internet |
 | Reference documents (`knowledge.md` links, InfoSys) | only when the agent calls `tc_docs` / `tc_knowledge` for a web link | do not list web links; use folders and shares |

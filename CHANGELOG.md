@@ -94,7 +94,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   the others), the other TcAgent entries images of the Visual Studio image catalog: TcUnit Tests, Knowledge, Format ST
   code, the settings, the two condition commands, the log entries and Export/Import ST. The TcAgent windows (Chat,
   Knowledge, TcUnit Tests) have a group of their own at the top of View > Other Windows. The ⋯ menu of the chat has icons
-  too (the switches keep their check mark).
+  too (the switches keep their check mark), and its entries lose the TcAgent in their names: Settings …, Tests,
+  About …
 - **TcAgent Chat: a taller input.** A splitter between the conversation and the input: drag it to make the input taller
   (it fills the height, the button row stays visible) or lower again; the input keeps about three lines and the
   conversation stays usable. The height is kept (`inputHeight` in chat-backends.json); a double-click on the splitter

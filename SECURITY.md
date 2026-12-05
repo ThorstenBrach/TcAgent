@@ -33,7 +33,7 @@ activate configurations, start and stop the PLC, write variables. Use it accordi
   has loaded: an anonymous GET, with the TcAgent version in the User-Agent and nothing about the solution or the user. It also
   fetches the Git repositories of the sources in use once a day (`git fetch`, no pull, no sign-in window), and the tags of the
   knowledge repository TcAgent_Knowledge for a newer built-in knowledge (`git fetch` of the tags; taken over only on a click,
-  never in a pipeline). Pipelines, the command line and the agent do not check. The switches are in **⋯ > About TcAgent**;
+  never in a pipeline). Pipelines, the command line and the agent do not check. The switches are in **⋯ > About**;
   `updates.json` on the company or team level locks them, e.g. `{ "check": false, "sources": false, "knowledgeSource": false,
   "builtinUpdates": false }`.
 * **Predefined source:** the tab Sources offers the repository TcAgent_Knowledge. Nothing is read from it until somebody browses it, and an

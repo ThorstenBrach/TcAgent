@@ -347,7 +347,7 @@ namespace TcAgentBridge
             language.Items.Add(new Separator());
             foreach (var c in InstalledLanguages()) Language(Title(c), c.Name);
             menu.Items.Add(language);
-            menu.Items.Add(Item("TcAgent settings …", () => { try { BridgePackage.Instance?.ShowSettings(); } catch { } },
+            menu.Items.Add(Item("Settings …", () => { try { BridgePackage.Instance?.ShowSettings(); } catch { } },
                                 "Every setting of TcAgent and the target systems the agent may write to - saved settings take effect at once; Reload there reads changed files again", icon: 2767));
             menu.Items.Add(Item("Shared folders …", ShowSharedFolders, "Folders the agent may read without asking", icon: 2162));
             menu.Items.Add(Item("New chat", () => clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), clear.ToolTip as string, icon: 47));
@@ -358,7 +358,7 @@ namespace TcAgentBridge
                                 "The conversations of this solution are kept on this PC (%LOCALAPPDATA%\\TcAgent\\chats) - the agent reads them with tc_chat_history", icon: 482));
             menu.Items.Add(new Separator());
             menu.Items.Add(Group("Windows"));
-            menu.Items.Add(Item("TcUnit Tests", () => tests.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), tests.ToolTip as string, icon: 3100));
+            menu.Items.Add(Item("Tests", () => tests.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), tests.ToolTip as string, icon: 3100));
             menu.Items.Add(Item("Knowledge", () => { try { BridgePackage.Instance?.ShowKnowledge(true); } catch { } },
                                 "TcAgent Knowledge window: what the agent gets (rules, skills, workflows, lessons) and how the workflows develop", icon: 1697));
             menu.Items.Add(Item("Formatter settings …", () => { try { BridgePackage.Instance?.ShowFormatSettings(); } catch { } },
@@ -377,7 +377,7 @@ namespace TcAgentBridge
                 menu.Items.Add(mi);
             }
             menu.Items.Add(Item("Check for updates", () => _ = CheckNow(), "Ask GitHub for a new version of TcAgent now", icon: 2527));
-            menu.Items.Add(Item("About TcAgent …", ShowAbout, "Author, versions, components and licenses", icon: 1));
+            menu.Items.Add(Item("About …", ShowAbout, "Author, versions, components and licenses", icon: 1));
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = versionLabel.Text?.Length > 0 && versionLabel.Visibility == Visibility.Visible ? versionLabel.Text
                                                     : $"TcAgent {BridgePackage.BridgeVersion}" + (Installer.RegisteredServerVersion() is string srv && srv != BridgePackage.BridgeVersion ? $" (server {srv})" : ""),
