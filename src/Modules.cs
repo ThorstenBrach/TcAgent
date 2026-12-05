@@ -20,24 +20,29 @@ namespace TcAgent;
 
 public static class Modules
 {
-    public sealed record Def(string Id, string Name, string Description, bool Core = false, string DependsOn = null, string Requires = null);
+    // Icon: the key of the module's icon - the VS bridge maps it to a Visual Studio image (KnowledgeIcons.cs); a module without
+    // a key gets the default module icon there.
+    public sealed record Def(string Id, string Name, string Description, bool Core = false, string DependsOn = null, string Requires = null, string Icon = null);
+
+    /// <summary>The icon key of a module without one; plugins without an "icon" in their plugin.json get <see cref="PluginIcon"/>.</summary>
+    public const string DefaultIcon = "module", PluginIcon = "plugin";
 
     /// <summary>The built-in modules in the order they are shown.</summary>
     public static readonly IReadOnlyList<Def> All = new[]
     {
-        new Def("core", "Core", "Connection to the IDE, project tree, reading and writing PLC code, build, coding rules, policy, feedback", Core: true),
-        new Def("plc-code", "PLC code", "Plain-text ST, refactoring, editor navigation, SFC, PLCopen export/import, library signatures"),
-        new Def("test", "Tests", "TcUnit runs and results, test skeletons, static analysis", DependsOn: "runtime"),
-        new Def("runtime", "Runtime and ADS", "Activate, PLC login/start/stop, ADS read/write, runtime backup, run mode, boot project"),
-        new Def("io", "I/O", "I/O devices, scan, variable links, mapping export/import"),
-        new Def("motion", "Motion", "NC axes and their links", Requires: "TF5000 NC PTP for a run"),
-        new Def("hmi", "HMI", "TwinCAT HMI pages, controls and symbols", Requires: "TE2000 HMI engineering"),
-        new Def("scope", "Scope", "Scope View configurations and recordings", Requires: "TE1300 Scope View"),
-        new Def("safety", "TwinSAFE (read only)", "Reads the TwinSAFE configuration - never changes it"),
-        new Def("docs", "Documentation and risks", "Project documentation, user manual, static risk analysis and its rules"),
-        new Def("knowledge", "Knowledge", "Documents, knowledge levels, skills, workflows, lessons learned, improvement proposals, sources"),
-        new Def("packages", "Packages and libraries", "TwinCAT packages, libraries, library lock file and SBOM"),
-        new Def("system", "System and project", "New solutions and PLC projects, tasks, licenses, real time, CoE, routes, TcCOM, variants, archive"),
+        new Def("core", "Core", "Connection to the IDE, project tree, reading and writing PLC code, build, coding rules, policy, feedback", Core: true, Icon: "core"),
+        new Def("plc-code", "PLC code", "Plain-text ST, refactoring, editor navigation, SFC, PLCopen export/import, library signatures", Icon: "code"),
+        new Def("test", "Tests", "TcUnit runs and results, test skeletons, static analysis", DependsOn: "runtime", Icon: "test"),
+        new Def("runtime", "Runtime and ADS", "Activate, PLC login/start/stop, ADS read/write, runtime backup, run mode, boot project", Icon: "runtime"),
+        new Def("io", "I/O", "I/O devices, scan, variable links, mapping export/import", Icon: "io"),
+        new Def("motion", "Motion", "NC axes and their links", Requires: "TF5000 NC PTP for a run", Icon: "motion"),
+        new Def("hmi", "HMI", "TwinCAT HMI pages, controls and symbols", Requires: "TE2000 HMI engineering", Icon: "hmi"),
+        new Def("scope", "Scope", "Scope View configurations and recordings", Requires: "TE1300 Scope View", Icon: "scope"),
+        new Def("safety", "TwinSAFE (read only)", "Reads the TwinSAFE configuration - never changes it", Icon: "safety"),
+        new Def("docs", "Documentation and risks", "Project documentation, user manual, static risk analysis and its rules", Icon: "docs"),
+        new Def("knowledge", "Knowledge", "Documents, knowledge levels, skills, workflows, lessons learned, improvement proposals, sources", Icon: "knowledge"),
+        new Def("packages", "Packages and libraries", "TwinCAT packages, libraries, library lock file and SBOM", Icon: "packages"),
+        new Def("system", "System and project", "New solutions and PLC projects, tasks, licenses, real time, CoE, routes, TcCOM, variants, archive", Icon: "system"),
     };
 
     /// <summary>Tool → module. Every tool of ToolRegistry is in here (ModulesTests checks it).</summary>
@@ -79,7 +84,7 @@ public static class Modules
     // ------------------------------------------------------------------ state
     public sealed class State
     {
-        public string Id, Name, Description, Requires, DependsOn, By, Reason;
+        public string Id, Name, Description, Requires, DependsOn, By, Reason, Icon;
         public bool Core, On = true, Locked, Plugin;
         public int Tools;
     }
@@ -114,10 +119,11 @@ public static class Modules
     {
         var states = All.Select(d => new State
         {
-            Id = d.Id, Name = d.Name, Description = d.Description, Requires = d.Requires, DependsOn = d.DependsOn, Core = d.Core, Tools = ToolsOf(d.Id).Count()
+            Id = d.Id, Name = d.Name, Description = d.Description, Requires = d.Requires, DependsOn = d.DependsOn, Core = d.Core, Tools = ToolsOf(d.Id).Count(),
+            Icon = d.Icon ?? DefaultIcon
         }).ToList();
         foreach (var p in plugins ?? Enumerable.Empty<(string, string, string, int)>())
-            states.Add(new State { Id = "plugin:" + p.Id, Name = p.Name, Description = p.Description, Plugin = true, Tools = p.Tools });
+            states.Add(new State { Id = "plugin:" + p.Id, Name = p.Name, Description = p.Description, Plugin = true, Tools = p.Tools, Icon = PluginIcon });
         var byId = states.ToDictionary(s => s.Id, StringComparer.OrdinalIgnoreCase);
         var lockedBy = new Dictionary<string, Level>(StringComparer.OrdinalIgnoreCase);
         foreach (var l in Levels(solutionDir))
@@ -220,7 +226,11 @@ public static class Modules
                                   ". Running AI clients see it after a restart of TcAgent.");
                 return Cli.Ok;
             }
-            var states = Effective(dir, Plugins.Found(dir).Where(p => p.Ready).Select(p => (p.Id, p.Name, p.Description, p.Tools.Count)));
+            var found = Plugins.Found(dir);
+            var states = Effective(dir, found.Where(p => p.Ready).Select(p => (p.Id, p.Name, p.Description, p.Tools.Count)));
+            // a plugin with a valid "icon": the full path of its file (the key "plugin" otherwise)
+            foreach (var ps in states.Where(x => x.Plugin))
+                if (found.FirstOrDefault(p => p.Ready && "plugin:" + p.Id == ps.Id)?.Icon is string file) ps.Icon = file;
             if (json)
             {
                 Console.WriteLine(new JsonObject
@@ -228,7 +238,7 @@ public static class Modules
                     ["modules"] = new JsonArray(states.Select(s => (JsonNode)new JsonObject
                     {
                         ["id"] = s.Id, ["name"] = s.Name, ["description"] = s.Description, ["on"] = s.On, ["core"] = s.Core, ["locked"] = s.Locked,
-                        ["plugin"] = s.Plugin, ["tools"] = s.Tools, ["by"] = s.By, ["reason"] = s.Reason, ["requires"] = s.Requires, ["dependsOn"] = s.DependsOn,
+                        ["plugin"] = s.Plugin, ["icon"] = s.Icon, ["tools"] = s.Tools, ["by"] = s.By, ["reason"] = s.Reason, ["requires"] = s.Requires, ["dependsOn"] = s.DependsOn,
                         ["toolNames"] = new JsonArray(ToolsOf(s.Id).Order().Select(t => (JsonNode)t).ToArray())
                     }).ToArray()),
                     // every level with what its modules.json says (the window shows it per module)

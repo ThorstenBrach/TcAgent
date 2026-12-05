@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Knowledge window: icons for modules and plugins.** The tab **Modules** shows an icon left of every module and
+  plugin. Built-in modules use Visual Studio images that follow the theme and the display scale; a plugin declares its
+  own with the new optional `plugin.json` fields `icon` and `iconDark` (a relative SVG or PNG file in the plugin folder,
+  at most 64 KB), otherwise it gets a puzzle piece. Without `iconDark` the icon is themed like Visual Studio's own
+  images on dark themes. Switched-off, locked or not ready entries show the icon greyed out. An invalid icon never
+  blocks a plugin: the default icon is shown and the reason logged (also in `plugins`, `plugins inspect` and the
+  plugin's details). `TcAgent.exe modules --json` and `plugins --json` give the icon. See docs/PLUGINS.md.
 - **Plugin packages (`.tcap`): install, update, uninstall and pass on a plugin as one file.** A package is a ZIP with
   `plugin.json` at its root (no `..`, no absolute paths, no `.git`). In the Knowledge window, tab **Modules**:
   **Install plugin …** (or drop the file on the tab) shows name, version, command, tools with their class and the hash,

@@ -232,6 +232,8 @@ public static class PluginPackages
     }
 
     // ------------------------------------------------------------------ JSON for the window
+    static string Rel(Package pkg, string file) => file == null ? null : Path.GetRelativePath(pkg.Folder, file).Replace('\\', '/');
+
     public static JsonObject Describe(Package pkg) => new()
     {
         ["file"] = pkg.File, ["id"] = pkg.Plugin.Id, ["name"] = pkg.Plugin.Name, ["description"] = pkg.Plugin.Description, ["version"] = pkg.Plugin.Version,
@@ -240,6 +242,8 @@ public static class PluginPackages
         ["readme"] = File.Exists(Path.Combine(pkg.Folder, "README.md")), ["license"] = File.Exists(Path.Combine(pkg.Folder, "LICENSE")) || File.Exists(Path.Combine(pkg.Folder, "LICENSE.md")) || File.Exists(Path.Combine(pkg.Folder, "LICENSE.txt")),
         ["tools"] = new JsonObject(pkg.Plugin.Tools.Select(t => KeyValuePair.Create(pkg.Plugin.Prefix + t.Key, (JsonNode)Plugins.ClassName(t.Value)))),
         ["allowed"] = Plugins.CompanyAllows(pkg.Plugin.Hash, out var why), ["notAllowed"] = why,
+        // the icon as a path in the package (the unpacked folder is temporary) and why it is not used
+        ["icon"] = Rel(pkg, pkg.Plugin.Icon), ["iconDark"] = Rel(pkg, pkg.Plugin.IconDark), ["iconWarning"] = pkg.Plugin.IconWarning,
         ["installed"] = pkg.Installed == null ? null : new JsonObject
         {
             ["level"] = pkg.Installed.Level, ["version"] = pkg.Installed.Version, ["folder"] = pkg.Installed.Folder, ["status"] = pkg.Installed.Status
@@ -324,6 +328,8 @@ public static class PluginPackages
         sb.AppendLine($"Runs:     {p.Command} {string.Join(" ", p.Args)}");
         sb.AppendLine("Tools:    " + (p.Tools.Count == 0 ? "none declared - every tool counts as changing and is confirmed before each call"
                                                            : string.Join(", ", p.Tools.Select(t => $"{p.Prefix}{t.Key} ({Plugins.ClassName(t.Value)})"))));
+        sb.AppendLine("Icon:     " + (p.Icon != null ? Rel(pkg, p.Icon) + (p.IconDark != null ? ", dark theme " + Rel(pkg, p.IconDark) : "") : "the default plugin icon") +
+                      (p.IconWarning != null ? " - " + p.IconWarning : ""));
         sb.AppendLine($"sha256:   {p.Hash}");
         if (pkg.Installed != null) sb.AppendLine($"Installed: {pkg.Installed.Version ?? "(no version)"} on the {pkg.Installed.Level} level ({pkg.Installed.Folder})");
         if (!Plugins.CompanyAllows(p.Hash, out var why)) sb.AppendLine("Not allowed: " + why);

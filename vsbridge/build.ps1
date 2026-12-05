@@ -35,7 +35,8 @@ Write-Host "Index: $($index.Count) Assemblies"
 $refs = New-Object System.Collections.Generic.List[string]
 foreach ($n in 'Microsoft.VisualStudio.Shell.15.0', 'Microsoft.VisualStudio.Shell.Framework', 'Microsoft.VisualStudio.Interop',
                'Microsoft.VisualStudio.Shell.Interop', 'Microsoft.VisualStudio.OLE.Interop', 'Microsoft.VisualStudio.Threading',
-               'Microsoft.VisualStudio.Validation', 'PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml',
+               'Microsoft.VisualStudio.Validation', 'Microsoft.VisualStudio.Imaging', 'Microsoft.VisualStudio.ImageCatalog',
+               'Microsoft.VisualStudio.Imaging.Interop.14.0.DesignTime', 'System.Xml', 'PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml',
                'System.Web.Extensions', 'System.Windows.Forms', 'System.Drawing', 'System.Core',
                'System.IO.Compression', 'System.IO.Compression.FileSystem', 'System') {
     if ($index.ContainsKey($n)) { $refs.Add($index[$n]) } else { Write-Host "  (not found: $n)" -ForegroundColor Yellow }

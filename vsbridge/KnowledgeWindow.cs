@@ -87,6 +87,8 @@ namespace TcAgentBridge
             public Brush Mark { get; set; }
             public bool On { get; set; }   // ticked in a list with check boxes
             public bool Can { get; set; } = true;   // the check box can be changed (grey otherwise - the tooltip of the line says why)
+            public object Icon { get; set; }        // the icon left of the name (KnowledgeIcons.cs): an ImageMoniker or an ImageSource
+            public bool IconGrey { get; set; }      // the icon greyed out (switched off, locked, not ready)
             string tip;
             public string Tip { get => Inactive ? "Not in effect: " + InactiveWhy + (string.IsNullOrEmpty(tip) || tip == InactiveWhy ? "" : "\n" + tip) : tip; set => tip = value; }
 
