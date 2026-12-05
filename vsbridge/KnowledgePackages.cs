@@ -211,11 +211,11 @@ namespace TcAgentBridge
             var toolList = tools.Select(x => (Name: x.Key, Cls: (x.Value?.ToString() ?? "").ToLowerInvariant()))
                                 .OrderBy(x => Array.IndexOf(order, x.Cls) is int i && i >= 0 ? i : 9).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var counts = string.Join(" · ", toolList.GroupBy(x => x.Cls).Select(g => $"{g.Count()} {(g.Key is "read" or "write" or "runtime" ? g.Key : "undeclared")}"));
-            // a section that folds like the kinds of the knowledge (open by default), in it a group per class (open by default)
+            // a section that folds like the kinds of the knowledge, in it a group per class - all folded at first (a compact overview; the user opens what to look at)
             var toolRows = new StackPanel { Margin = new Thickness(22, 0, 0, 4) };
             var toolHead = (Panel)SectionHead($"Tools ({toolList.Count})", toolList.Count > 0 ? counts : null);
             toolHead.Margin = new Thickness(0);
-            body.Children.Add(new Expander { Header = toolHead, Content = toolRows, IsExpanded = true, Margin = new Thickness(0, 8, 0, 2) });
+            body.Children.Add(new Expander { Header = toolHead, Content = toolRows, IsExpanded = false, Margin = new Thickness(0, 8, 0, 2) });
             if (toolList.Count == 0)
                 toolRows.Children.Add(TileText(TcAgent.KnowledgeIconCatalog.Tool(null), "None declared - every tool counts as changing and is confirmed before each call"));
             else
@@ -227,7 +227,7 @@ namespace TcAgentBridge
                     foreach (var (tn, _) in g) names.Children.Add(TileText(c, tn, 16, c.Description));
                     var classHead = KindHeader(c, label, g.Count());
                     classHead.ToolTip = c.Description;
-                    toolRows.Children.Add(new Expander { Header = classHead, Content = names, IsExpanded = true, Margin = new Thickness(0, 1, 0, 1) });
+                    toolRows.Children.Add(new Expander { Header = classHead, Content = names, IsExpanded = false, Margin = new Thickness(0, 1, 0, 1) });
                 }
 
             // Knowledge: per platform the kinds it brings, the box in the section head

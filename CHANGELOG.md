@@ -8,16 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 - **Icon size for the Knowledge window.** The Overview has *Icon size* (Default, Small, Medium, Large): one size for the
-  icons in the lists of every tab and in the Install plugin and Browse and install dialogs (18, 24, 32 px; Default keeps
+  icons in the lists of every tab and in the Install plugin and Browse and install dialogs (16, 32, 64 px; Default keeps
   large icons in the window and small ones in the dialogs). The rows follow the size; it is kept per user.
 - **Install plugin and Browse and install with icons.** The plugin install dialog shows sections: the plugin head (icon,
   version, description, package), *Tools* (a foldable group per class - Read, Write, Runtime - with its tile and count,
   the tools below it), *Knowledge* (the kinds of each platform as expanders with counts and names, the target and a
-  conflict, *Replace existing platform* only on a conflict), *Details* collapsed. *Browse and install* gives every item
+  conflict, *Replace existing platform* only on a conflict), *Details*; every section and group starts folded (a compact overview with the counts). *Browse and install* gives every item
   the tile of its kind and groups by kind (*Group by kind*): the arrow in the head of a kind folds it (kept while
   filtering), the box in the head ticks or unticks the shown items of the kind (half filled when only some are ticked;
-  items that cannot be installed are not ticked). Its columns can be dragged wider and narrower (each with a minimum);
-  the description takes the rest until it is dragged itself, the widths are kept per user. A warning column with its
+  items that cannot be installed are not ticked). Its columns can be dragged wider and narrower (each with a minimum)
+  and to another place by their header; the description takes the rest until it is dragged itself, a horizontal scroll
+  bar appears when the columns are wider than the list; widths and order are kept per user. A warning column with its
   reason as tooltip and a details pane in the same style. Both share one component (vsbridge/KnowledgeItemList.cs);
   plugins inspect --json lists the items of a platform (items), sources search the requirements of an item.
 - **Plugin packages (.tcap) bring platform knowledge.** A package may contain `platforms/<id>/` in the standard platform

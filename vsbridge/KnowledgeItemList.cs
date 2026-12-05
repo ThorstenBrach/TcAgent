@@ -5,7 +5,8 @@
 //                            every line the tile of its kind, GroupByKind shows a KindHeader per kind above its lines -
 //                            the arrow folds a kind (the state stays while the list is filtered), the box ticks the shown
 //                            items of the kind that can be ticked (half filled: some of them); ResizableColumns lets the
-//                            columns be dragged wider and narrower and keeps the widths per user.
+//                            columns be dragged wider and narrower and to another place (a horizontal scroll bar when
+//                            they are wider than the list) and keeps widths and order per user.
 //
 // One look for both: the tile of the kind from TcAgent.KnowledgeIconCatalog (glyph and colour, an outline in High Contrast),
 // the name of the kind, the count quieter beside it. The tiles follow the theme (Tile in KnowledgeIcons.cs).
@@ -32,13 +33,13 @@ namespace TcAgentBridge
 
         /// <summary>The icon size the user chose on the Overview (Icon size) for every list of the window and the Install plugin
         /// and Browse and install dialogs: null = Default (each list its own size: large in the window, small in the dialogs),
-        /// small / medium / large = 18 / 24 / 32 px everywhere. Kept per user in knowledge-window.json ("iconSize").</summary>
+        /// small / medium / large = 16 / 32 / 64 px everywhere. Kept per user in knowledge-window.json ("iconSize").</summary>
         static string iconSize = ReadIconSize();
 
         static string ReadIconSize() => ReadLayout().TryGetValue("iconSize", out var v) && v is string s && (s == "small" || s == "medium" || s == "large") ? s : null;
 
         /// <summary>The size of an icon whose own size (the default look) is standard.</summary>
-        static double IconPx(double standard) => iconSize == "small" ? 18 : iconSize == "medium" ? 24 : iconSize == "large" ? 32 : standard;
+        static double IconPx(double standard) => iconSize == "small" ? 16 : iconSize == "medium" ? 32 : iconSize == "large" ? 64 : standard;
 
         /// <summary>Sets the icon size (null = Default), keeps it, and builds the icons shown under root again (the others when they
         /// are shown next - IconCell checks the size when it is loaded).</summary>
@@ -129,18 +130,34 @@ namespace TcAgentBridge
         /// <summary>A click in the head of a kind group (not on a line).</summary>
         static bool InGroupHead(DependencyObject o) => Ancestor<KindGroupHead>(o) != null;
 
-        /// <summary>Columns the user drags wider and narrower at the separators of the header. Every column keeps its minimum
+        /// <summary>Columns the user drags wider and narrower at the separators of the header, and to another place by their header
+        /// (the tick box column without a header stays first); wider than the list: a horizontal scroll bar. Every column keeps its minimum
         /// (mins: header and width; others 40); fill takes the width the other columns leave (reserve: the scroll bar) until it
         /// is dragged itself - a double-click on its separator lets it fill again. key: the widths are kept per user in
-        /// knowledge-window.json ("columns") and come back the next time.</summary>
+        /// knowledge-window.json ("columns": widths and order) and come back the next time.</summary>
         static void ResizableColumns(ListView l, GridViewColumn fill, string key, double reserve, params (string Header, double Min)[] mins)
         {
             if (!(l.View is GridView g)) return;
             string Id(GridViewColumn c) => sortable.TryGetValue(c, out var i) ? i.Header : c.Header as string ?? "";
             double Min(GridViewColumn c) { foreach (var m in mins) if (m.Header == Id(c)) return m.Min; return 40; }
             var fillFixed = false; var busy = true;
-            var saved = key != null && ReadLayout().TryGetValue("columns", out var co) && co is Dictionary<string, object> all
-                        && all.TryGetValue(key, out var ko) && ko is Dictionary<string, object> k ? k : new Dictionary<string, object>();
+            g.AllowsColumnReorder = true;
+            ScrollViewer.SetHorizontalScrollBarVisibility(l, ScrollBarVisibility.Auto);
+            var stored = key != null && ReadLayout().TryGetValue("columns", out var co) && co is Dictionary<string, object> all
+                         && all.TryGetValue(key, out var ko) && ko is Dictionary<string, object> k ? k : new Dictionary<string, object>();
+            // { "widths": {header: width}, "order": [header, ...] }; an older file has the widths alone
+            var saved = stored.TryGetValue("widths", out var wo) && wo is Dictionary<string, object> wd ? wd : stored.ContainsKey("order") ? new Dictionary<string, object>() : stored;
+            var pinned = g.Columns.FirstOrDefault(c => Id(c).Length == 0);     // the tick box column stays first
+            if (stored.TryGetValue("order", out var oo) && oo is System.Collections.IEnumerable order && !(oo is string))
+            {
+                var at = pinned != null && g.Columns.IndexOf(pinned) == 0 ? 1 : 0;
+                foreach (var id in order.Cast<object>().Select(x => x?.ToString()))
+                {
+                    var c = g.Columns.FirstOrDefault(x => Id(x) == id && x != pinned);
+                    if (c == null) continue;
+                    g.Columns.Move(g.Columns.IndexOf(c), at++);
+                }
+            }
             foreach (var c in g.Columns)
             {
                 var id = Id(c);
@@ -166,7 +183,7 @@ namespace TcAgentBridge
                 foreach (var c in g.Columns)
                     if (Id(c).Length > 0 && (c != fill || fillFixed)) widths[Id(c)] = Math.Round(c.ActualWidth, 1);
                 var cols = ReadLayout().TryGetValue("columns", out var o) && o is Dictionary<string, object> d ? d : new Dictionary<string, object>();
-                cols[key] = widths;
+                cols[key] = new Dictionary<string, object> { ["widths"] = widths, ["order"] = g.Columns.Select(Id).Where(x => x.Length > 0).ToArray() };
                 WriteLayout("columns", cols);
             };
             foreach (var c in g.Columns)
@@ -187,6 +204,14 @@ namespace TcAgentBridge
                     store.Stop(); store.Start();
                 };
             }
+            // a column dragged to another place: the tick box column goes back to the front, the order is kept
+            g.Columns.CollectionChanged += (s, e) =>
+            {
+                if (e.Action != System.Collections.Specialized.NotifyCollectionChangedAction.Move) return;
+                if (pinned != null && g.Columns.IndexOf(pinned) != 0)
+                    l.Dispatcher.BeginInvoke(new Action(() => { var i = g.Columns.IndexOf(pinned); if (i > 0) g.Columns.Move(i, 0); }));
+                if (!busy) { store.Stop(); store.Start(); }
+            };
             l.SizeChanged += (s, e) => Fit();
             l.Loaded += (s, e) => { busy = false; Fit(); };
             if (l.IsLoaded) { busy = false; Fit(); }
