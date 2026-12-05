@@ -53,6 +53,7 @@ namespace TcAgentBridge
         public KnowledgePane() : base(null)
         {
             Caption = "TcAgent Knowledge";
+            ChatPane.SetIcon(this, ChatPane.CatalogImages, 1697);     // KnownImageIds.Library, as in the menu
             Content = new KnowledgeControl();
         }
 

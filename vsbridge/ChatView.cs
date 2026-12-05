@@ -117,16 +117,12 @@ namespace TcAgentBridge
             area.Children.Add(scroller); area.Children.Add(emptyState); area.Children.Add(BuildPromptPanel());
 
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
-            var row = new DockPanel { Margin = new Thickness(4, 2, 4, 4) };
-            var right = new StackPanel { Orientation = Orientation.Horizontal };
-            right.Children.Add(tokenButton); right.Children.Add(profileBox); // context fill, token profile preview (ChatTokens.cs)
-            right.Children.Add(modelBox); right.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
-            right.Children.Add(stop); right.Children.Add(send);
-            DockPanel.SetDock(right, Dock.Right);
-            DockPanel.SetDock(promptsButton, Dock.Left);
-            DockPanel.SetDock(attach, Dock.Left);
-            row.Children.Add(right); row.Children.Add(promptsButton); row.Children.Add(attach);
-            row.Children.Add(new FrameworkElement());
+            // the row wraps when the window is narrow; Send stays at the right end (FlowRow, ChatLayout.cs)
+            var row = new FlowRow { Margin = new Thickness(4, 2, 4, 4), RightFrom = 2 };
+            row.Children.Add(promptsButton); row.Children.Add(attach);
+            row.Children.Add(tokenButton); row.Children.Add(profileBox); // context fill, token profile preview (ChatTokens.cs)
+            row.Children.Add(modelBox); row.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
+            row.Children.Add(stop); row.Children.Add(send);
             chips.Children.Add(contextChip);
             BuildContextChip();
             var field = new Grid();
@@ -151,8 +147,9 @@ namespace TcAgentBridge
             bottom.Children.Add(frame);
 
             var root = new DockPanel();
-            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
-            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(bottom); root.Children.Add(area);
+            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
+            // the conversation and the input with a splitter between them (ChatLayout.cs)
+            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
 
             input.BorderThickness = new Thickness(0);
             input.Padding = new Thickness(4);
@@ -323,10 +320,13 @@ namespace TcAgentBridge
         void ShowMenu(FrameworkElement at)
         {
             var menu = new ContextMenu { PlacementTarget = at, Placement = PlacementMode.Bottom };
-            MenuItem Item(string header, Action click, string tip = null, bool? check = null)
+            // icons of the VS image catalog (KnownImageIds), themed for the colour of the menu (ChatLayout.cs)
+            menu.Opened += (s, e) => ThemeIcons(menu);
+            MenuItem Item(string header, Action click, string tip = null, bool? check = null, int icon = 0)
             {
                 var mi = new MenuItem { Header = header, ToolTip = tip };
                 if (check != null) { mi.IsCheckable = true; mi.IsChecked = check.Value; }
+                else if (icon > 0) mi.Icon = CatalogIcon(icon);
                 mi.Click += (s, e) => click();
                 return mi;
             }
@@ -336,7 +336,7 @@ namespace TcAgentBridge
                                 "Send the open object, cursor line and selection with each request", contextBox.IsChecked == true));
             menu.Items.Add(Item("Check after changes", () => buildBox.IsChecked = buildBox.IsChecked != true,
                                 "The agent checks for compiler errors (tc_check) once after its changes", buildBox.IsChecked == true));
-            var language = new MenuItem { Header = "Answer language", ToolTip = "The language the agent answers in - also for prepared prompts, which are English. Knowledge files the agent writes (lessons, skills, rules ...) are always English." };
+            var language = new MenuItem { Header = "Answer language", Icon = CatalogIcon(3195), ToolTip = "The language the agent answers in - also for prepared prompts, which are English. Knowledge files the agent writes (lessons, skills, rules ...) are always English." };
             void Language(string header, string value, string tip = null)
             {
                 var chosen = string.Equals(answerLanguage ?? "", value ?? "", StringComparison.OrdinalIgnoreCase);
@@ -347,37 +347,37 @@ namespace TcAgentBridge
             language.Items.Add(new Separator());
             foreach (var c in InstalledLanguages()) Language(Title(c), c.Name);
             menu.Items.Add(language);
-            menu.Items.Add(Item("TcAgent settings …", () => { try { BridgePackage.Instance?.ShowSettings(); } catch { } },
-                                "Every setting of TcAgent and the target systems the agent may write to - saved settings take effect at once; Reload there reads changed files again"));
-            menu.Items.Add(Item("Shared folders …", ShowSharedFolders, "Folders the agent may read without asking"));
-            menu.Items.Add(Item("New chat", () => clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), clear.ToolTip as string));
-            menu.Items.Add(Item("Copy conversation", CopyConversation, "The questions and answers of this chat as text"));
+            menu.Items.Add(Item("Settings …", () => { try { BridgePackage.Instance?.ShowSettings(); } catch { } },
+                                "Every setting of TcAgent and the target systems the agent may write to - saved settings take effect at once; Reload there reads changed files again", icon: 2767));
+            menu.Items.Add(Item("Shared folders …", ShowSharedFolders, "Folders the agent may read without asking", icon: 2162));
+            menu.Items.Add(Item("New chat", () => clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), clear.ToolTip as string, icon: 47));
+            menu.Items.Add(Item("Copy conversation", CopyConversation, "The questions and answers of this chat as text", icon: 645));
             menu.Items.Add(Item("Earlier conversations …", ShowEarlierConversations,
-                                "The saved conversations of this solution: read one, continue one (with the agent's own session if it is still there), delete one"));
+                                "The saved conversations of this solution: read one, continue one (with the agent's own session if it is still there), delete one", icon: 1499));
             menu.Items.Add(Item("Delete chat history of this solution …", DeleteProjectHistory,
-                                "The conversations of this solution are kept on this PC (%LOCALAPPDATA%\\TcAgent\\chats) - the agent reads them with tc_chat_history"));
+                                "The conversations of this solution are kept on this PC (%LOCALAPPDATA%\\TcAgent\\chats) - the agent reads them with tc_chat_history", icon: 482));
             menu.Items.Add(new Separator());
             menu.Items.Add(Group("Windows"));
-            menu.Items.Add(Item("TcUnit Tests", () => tests.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), tests.ToolTip as string));
+            menu.Items.Add(Item("Tests", () => tests.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), tests.ToolTip as string, icon: 3100));
             menu.Items.Add(Item("Knowledge", () => { try { BridgePackage.Instance?.ShowKnowledge(true); } catch { } },
-                                "TcAgent Knowledge window: what the agent gets (rules, skills, workflows, lessons) and how the workflows develop"));
+                                "TcAgent Knowledge window: what the agent gets (rules, skills, workflows, lessons) and how the workflows develop", icon: 1697));
             menu.Items.Add(Item("Formatter settings …", () => { try { BridgePackage.Instance?.ShowFormatSettings(); } catch { } },
-                                "The rules of the ST formatter (Ctrl+Alt+F) with a preview"));
+                                "The rules of the ST formatter (Ctrl+Alt+F) with a preview", icon: 2768));
             menu.Items.Add(new Separator());
             menu.Items.Add(Group("Setup and help"));
-            if (Installer.IsVsixInstall) menu.Items.Add(Item("Set up clients", () => setup.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), setup.ToolTip as string));
+            if (Installer.IsVsixInstall) menu.Items.Add(Item("Set up clients", () => setup.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), setup.ToolTip as string, icon: 52));
             menu.Items.Add(Item("Copy diagnostics", () => KnowledgeControl.CopyDiagnostics(s => status.Text = s),
-                                "Versions of TcAgent, the extension, TwinCAT and the IDEs for the Diagnostics field of an issue"));
+                                "Versions of TcAgent, the extension, TwinCAT and the IDEs for the Diagnostics field of an issue", icon: 647));
             menu.Items.Add(Item("Open user guide", () => { try { System.Diagnostics.Process.Start(UserGuideUrl); } catch (Exception ex) { status.Text = "Could not open the user guide: " + ex.Message; } },
-                                "The user guide of TcAgent in the browser"));
+                                "The user guide of TcAgent in the browser", icon: 1478));
             if (B(update, "available"))
             {
-                var mi = Item($"Update to {S(update, "latest")} …", ShowWhatsNew, "The release notes, download and installation");
+                var mi = Item($"Update to {S(update, "latest")} …", ShowWhatsNew, "The release notes, download and installation", icon: 1025);
                 mi.Foreground = AccentBrush; mi.FontWeight = FontWeights.SemiBold;
                 menu.Items.Add(mi);
             }
-            menu.Items.Add(Item("Check for updates", () => _ = CheckNow(), "Ask GitHub for a new version of TcAgent now"));
-            menu.Items.Add(Item("About TcAgent …", ShowAbout, "Author, versions, components and licenses"));
+            menu.Items.Add(Item("Check for updates", () => _ = CheckNow(), "Ask GitHub for a new version of TcAgent now", icon: 2527));
+            menu.Items.Add(Item("About …", ShowAbout, "Author, versions, components and licenses", icon: 1));
             menu.Items.Add(new Separator());
             menu.Items.Add(new MenuItem { Header = versionLabel.Text?.Length > 0 && versionLabel.Visibility == Visibility.Visible ? versionLabel.Text
                                                     : $"TcAgent {BridgePackage.BridgeVersion}" + (Installer.RegisteredServerVersion() is string srv && srv != BridgePackage.BridgeVersion ? $" (server {srv})" : ""),
@@ -587,7 +587,8 @@ namespace TcAgentBridge
             if (CodeWriters.Contains(name) && input != null) try { Snapshot(call); } catch { }
             lock (toolCalls) toolCalls[call.Id] = call;
             System.Threading.Interlocked.Increment(ref turnTools);
-            lastTool = name;
+            lastTool = name; runningCall = call;
+            NoteWorkflow(name, input);
             return ToolMark + "#" + call.Id + "\n";
         }
 
@@ -598,6 +599,7 @@ namespace TcAgentBridge
             lock (toolCalls) toolCalls.TryGetValue(id ?? "", out call);
             if (call == null) return;
             call.End = t; call.Ok = ok;
+            if (!ok) System.Threading.Interlocked.Increment(ref turnFails);
             var first = (result ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != "{" && l != "[") ?? "";
             call.Short = Short(first, 90);
             call.Full = Tail((result ?? "").Trim(), 3000);

@@ -113,6 +113,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   with three dots (they stand still if Windows has the animations switched off). Your messages come from your picture on the
   right: the Windows account picture, or your initials in a coloured circle if there is none (the grey placeholder of
   Windows counts as none). Visual Studio offers no way for an extension to read its account picture.
+  Resting the mouse on the thinking figure opens a thought cloud with the details of the running turn: what the agent
+  does now (the running tool and its target), the time, the tool calls and how many failed, backend, model and effort,
+  the context fill if the backend reports it, and the workflow and its steps done if one runs. On the figure of a
+  finished answer the same cloud shows the statistics of that question: time, tool calls and failures, backend, model
+  and effort, tokens in and out, cache, cost, the context fill at the end and the tools with the largest results - also
+  in a conversation shown again from the history (the answer line now keeps model, effort and failed tool calls).
+- **Icons in the menus and on the window tabs.** The TcAgent Chat shows the TcAgent figure (its own image, themed like
+  the others), the other TcAgent entries images of the Visual Studio image catalog: TcUnit Tests, Knowledge, Format ST
+  code, the settings, the two condition commands, the log entries and Export/Import ST. The TcAgent windows (Chat,
+  Knowledge, TcUnit Tests) have a group of their own at the top of View > Other Windows. The ⋯ menu of the chat has icons
+  too (the switches keep their check mark), and its entries lose the TcAgent in their names: Settings …, Tests,
+  About …
+- **TcAgent Chat: a taller input.** A splitter between the conversation and the input: drag it to make the input taller
+  (it fills the height, the button row stays visible) or lower again; the input keeps about three lines and the
+  conversation stays usable. The height is kept (`inputHeight` in chat-backends.json); a double-click on the splitter
+  gives the input its own height back (it grows with the text).
+
 - **TcAgent Chat: tokens and context fill.** A ring in the input row shows how full the context window is; its tooltip the
   tokens of the last question and of the conversation, a click the details per question, a chart and the tools with the
   largest results. Only what the backend reports (Claude Code: usage, cost and window size of its result messages; ACP:
@@ -123,6 +140,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   one marked.
 
 ### Fixed
+- **TcAgent Chat: the row under the input wraps in a narrow window** instead of cutting off the pickers and Send:
+  Prompts and Attach stay on the left, the rest moves to a new line at the right end, Send is always last.
 - **Disabled PLC projects no longer count for the platform.** The libraries and terms of a PLC project that is
   disabled in TwinCAT (`Disabled="true"` in the .tsproj or its .xti) are not used to detect the platform any more, so a
   platform that only a disabled project references does not apply and brings no skills or rules. The Platforms tab

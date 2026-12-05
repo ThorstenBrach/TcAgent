@@ -111,9 +111,14 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   Your prompts on the right,
   as speech bubbles from your picture (the Windows account picture, else your initials), the agent's answers and cards on
-  the left as speech bubbles from the TcAgent figure, from whose hat small thought bubbles rise while the agent works; answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
+  the left as speech bubbles from the TcAgent figure, from whose hat small thought bubbles rise while the agent works (rest the mouse on that figure: a thought cloud shows
+  what it does now, the time, the tool calls and failures, backend, model and effort, the context fill and a running
+  workflow; on the figure of a finished answer it shows the statistics of that question - time, tool calls, model,
+  tokens, cache, cost, context fill and the largest tool results); answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
   the first line of its result and the time; **details** shows its parameters and result, and a call that writes code
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
+  Drag the splitter above the input to make the input taller or lower (the height is kept; a double-click gives the
+  input its own height back); in a narrow window the row under the input wraps onto a second line.
   The input shows "Ask … about this solution", above it a chip with the editor context that goes with the question
   (📄 MAIN · line 12 – **×** sends the next question without it) and the attachments; below it the keys: Enter sends,
   Shift+Enter makes a new line, ↑/↓ brings back earlier prompts (kept across sessions), Esc stops the answer while the
@@ -121,9 +126,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   *Chat history* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
-  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**,
-  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (TcUnit Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
-  Open user guide, Check for updates, About TcAgent) and the version. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
+  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, Settings, Shared folders,
+  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
+  Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
 - **Answer language** – **⋯ > Answer language**: the language of Windows (the default), the language of the question, or one
   of the languages of your Windows user. It also holds for the prepared prompts, which are written in English. Code and
@@ -173,21 +178,21 @@ work without the extension. The extension runs **inside** the IDE process and ad
   again" with **Install …** (as above) and **Skip this build**. **⋯ > Check for updates** looks there too. A second line says when installed items have newer versions in their sources and leads
   to the tab Sources; updating them stays your decision there. The source `tcagent-knowledge` is predefined there: it offers newer
   skills, prompts and rules between two versions of TcAgent (needs Git). An item you install from it replaces the built-in one of
-  the same name for you and then follows the source. **⋯ > About TcAgent** switches the source off.
+  the same name for you and then follows the source. **⋯ > About** switches the source off.
   A third line offers a newer **built-in knowledge** (skills, workflows, prompts, risk rules of TcAgent) without a new TcAgent:
   **What's new …** shows the changes, **Use x.y.z** takes it over, **Skip this version** ends the notice. Only a version this
-  TcAgent can use is offered; pipelines always keep the knowledge of the package. **⋯ > About TcAgent** shows which version is in
+  TcAgent can use is offered; pipelines always keep the knowledge of the package. **⋯ > About** shows which version is in
   use and goes **Back** to the one before. Your own copies of built-in files stay; the Knowledge window marks them
   **↑ original changed** when the original changed. Details: [KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md#updating-the-built-in-level).
 
   <img src="img/chat/up-to-date.png" width="340" alt="Check for updates answers in a dialog">
 
-- **About TcAgent** – **⋯ > About TcAgent**: author, license, the versions of extension, server, IDE and TwinCAT, the components with
+- **About TcAgent** – **⋯ > About**: author, license, the versions of extension, server, IDE and TwinCAT, the components with
   their licenses, the switches for the daily checks and the version of the built-in knowledge (with **What's new …** and **Back**). What they send: [SECURITY.md](../SECURITY.md).
 
   <img src="img/chat/about.png" width="420" alt="About TcAgent: author, license, versions, components and the switches of the daily checks">
 
-- **The ⋯ menu** of the chat: what to send, the answer language, **TcAgent settings …** (every setting and the target
+- **The ⋯ menu** of the chat: what to send, the answer language, **Settings …** (every setting and the target
   systems, see [The TcAgent settings window](#the-tcagent-settings-window)), shared folders, a new chat, the other windows,
   setup and help.
 
@@ -1243,7 +1248,7 @@ call `apply` again for the same changes.
 
 ### TcUnit Tests window
 
-**View > Other Windows > TcUnit Tests** (or **⋯ > TcUnit Tests** in the TcAgent Chat) – like the Visual Studio Test
+**View > Other Windows > TcUnit Tests** (or **⋯ > Tests** in the TcAgent Chat) – like the Visual Studio Test
 Explorer, also in the XAE Shell: tree of PLC project, suite instances and tests read from the code with the columns
 Test, Description, Result and Time; a tool bar with words (**Run all / Run selected / Run failed / Stop / Report / ⋯**),
 the counters as filters (**All / Passed / Failed / Off**) with a search (Ctrl+F), check boxes to choose the tests (a click
@@ -2236,7 +2241,7 @@ The agent may **read** every target system. **Writing** - activation, PLC online
 TcUnit runs on a target, restoring a backup - only to targets you released. **Never release targets with real machines
 without agreement.** The agent cannot widen the list - only you can.
 
-**In the IDE:** Tools > **TcAgent settings …** (or ⋯ > TcAgent settings … in the TcAgent Chat) > **Target systems**.
+**In the IDE:** Tools > **TcAgent settings …** (or ⋯ > Settings … in the TcAgent Chat) > **Target systems**.
 
 <p><img src="img/settings/targets.png" width="820" alt="Target systems: this PC, a test rig taken over from the ADS routes and the user mode runtime, each released for writing"></p>
 

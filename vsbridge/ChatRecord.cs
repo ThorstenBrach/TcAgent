@@ -133,7 +133,10 @@ namespace TcAgentBridge
 
         void RecordAnswer(string text, double seconds)
         {
-            Record("answer", new Dictionary<string, object> { ["text"] = text, ["seconds"] = Math.Round(seconds), ["tools"] = turnTools });
+            // model, effort and failed tool calls for the statistics of the answer (ChatLayout.cs)
+            Record("answer", new Dictionary<string, object> { ["text"] = text, ["seconds"] = Math.Round(seconds), ["tools"] = turnTools, ["fails"] = turnFails,
+                                                              ["model"] = modelBox.Visibility == Visibility.Visible ? modelBox.Selected?.Name : null,
+                                                              ["effort"] = effortBox.Visibility == Visibility.Visible ? effortBox.Selected?.Name : null });
             if (stoppedByUser) Record("stopped");
         }
 
@@ -188,15 +191,19 @@ namespace TcAgentBridge
         void ShowConversation(ChatHistory.Conversation c, string dir, bool goesOn, string what)
         {
             var pairs = c.Pairs();
-            var shown = pairs.Skip(Math.Max(0, pairs.Count - 10)).ToList();
-            foreach (var p in shown)
+            var skip = Math.Max(0, pairs.Count - 10);
+            var shown = pairs.Skip(skip).ToList();
+            var stats = SavedStats(c);          // the statistics of each answer, on its figure (ChatLayout.cs)
+            for (int i = 0; i < shown.Count; i++)
             {
+                var p = shown[i];
                 AddUserBubble(p.Key, null, null, false);
                 if (string.IsNullOrEmpty(p.Value)) continue;
                 StartAgent(c.Backend ?? "Agent");
                 cur.Raw.Append(p.Value);
                 Render(cur);
                 cur = null;
+                if (skip + i < stats.Count) SetFinishedFigure(LastFigure(), stats[skip + i]);
             }
             // the agent's own session of that conversation, continued natively with the next start if the backend is the same
             var se = c.Entries.LastOrDefault(e => e.Type == "session");
@@ -248,7 +255,7 @@ namespace TcAgentBridge
             {
                 if (!(Sel() is ChatHistory.Conversation c)) return;
                 if (busy) { status.Text = "Wait until the agent has answered, or stop it first."; return; }
-                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); TokensClear();
+                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); TokensClear(); ResetWorkflow();
                 ForgetConversation();
                 KillSession();
                 ShowConversation(c, dir, true, "Continued conversation");
@@ -297,7 +304,7 @@ namespace TcAgentBridge
         void SolutionChanged(bool opened)
         {
             if (busy) Stop();
-            history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear();
+            history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
             ForgetConversation();
             KillSession();
             ShowEmptyState(); UpdateContextChip();

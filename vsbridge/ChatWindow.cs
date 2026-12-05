@@ -31,9 +31,28 @@ namespace TcAgentBridge
     [Guid("e5e9685c-14eb-4e4d-b470-61f48dba2b20")]
     public sealed class ChatPane : ToolWindowPane
     {
+        internal static readonly Guid FigureImages = new Guid("5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10"), CatalogImages = new Guid("ae27a6b0-e345-4288-96df-5eaf394ee369");
+
+        /// <summary>The image on the tab of a TcAgent window: the TcAgent figure (TcAgentBridge.imagemanifest) or an image of the
+        /// VS image catalog (KnownImageIds). Set by reflection: the XAE Shell build has no reference to the ImageMoniker type.</summary>
+        internal static void SetIcon(ToolWindowPane pane, Guid images, int id)
+        {
+            try
+            {
+                var p = typeof(ToolWindowPane).GetProperty("BitmapImageMoniker");
+                if (p == null) return;
+                var m = Activator.CreateInstance(p.PropertyType);
+                p.PropertyType.GetField("Guid").SetValue(m, images);
+                p.PropertyType.GetField("Id").SetValue(m, id);
+                p.SetValue(pane, m);
+            }
+            catch { }
+        }
+
         public ChatPane() : base(null)
         {
             Caption = "TcAgent Chat";
+            SetIcon(this, FigureImages, 1);              // the TcAgent figure on the tab (TcAgentBridge.imagemanifest)
             Content = new ChatControl();
         }
     }
@@ -286,7 +305,7 @@ namespace TcAgentBridge
             };
             clear.Click += (s, e) =>
             {
-                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear();
+                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
                 ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
                 KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); UpdateContextChip(); status.Text = "New conversation."; WarmUp();
             };
@@ -411,6 +430,7 @@ namespace TcAgentBridge
                     answerLanguage = js.TryGetValue("answerLanguage", out var al) ? al as string : null;
                     if (js.TryGetValue("buildAfterChange", out var ba) && ba is bool b1) buildBox.IsChecked = b1;
                     if (js.TryGetValue("saveHistory", out var sh) && sh is bool b2) saveHistory = b2;
+                    ReadInputHeight(js);         // the height of the input (ChatLayout.cs)
                     if (js.TryGetValue("backends", out var bo) && bo is Dictionary<string, object> bs)
                         foreach (var kv in bs)
                             if (kv.Value is Dictionary<string, object> v)
@@ -784,6 +804,7 @@ namespace TcAgentBridge
             if (status.Text.StartsWith("Waiting for your answer")) return;   // an open card says what is needed
             var n = turnTools;
             status.Text = $"◐ {workingName} is working · {n} tool call{(n == 1 ? "" : "s")} · {(DateTime.Now - turnStart).TotalSeconds:0} s" + (lastTool != null ? " · " + lastTool : "");
+            UpdateThinkingInfo();
         }
 
         string Done(double sec) => $"✓ Done in {sec:0} s · {turnTools} tool call{(turnTools == 1 ? "" : "s")}";
@@ -827,7 +848,7 @@ namespace TcAgentBridge
             var docs = AttachmentPrompt(att);
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
             busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
-            turnTools = 0; lastTool = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
+            turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
             SetState(be, "working");
             turnClock.Start();
             bool failed = false;
@@ -850,7 +871,9 @@ namespace TcAgentBridge
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
-                FlushAgent(); cur = null; busy = false; SetWorking(null); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
+                var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
+                FlushAgent(); cur = null; busy = false; SetWorking(null);
+                SetFinishedFigure(figure, CurrentStats((DateTime.Now - turnStart).TotalSeconds)); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);
                 status.Text = doneText ?? status.Text;

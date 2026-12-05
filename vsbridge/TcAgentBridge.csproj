@@ -41,6 +41,10 @@
     <!-- copied into this folder by build-vsix.ps1 (linked files lose their target name in the VSIX) -->
     <Content Include="LICENSE.txt" IncludeInVSIX="true" />
     <Content Include="icon.png" IncludeInVSIX="true" />
+    <!-- the TcAgent figure for the image service (menu entry and tab of the chat), next to the dll -->
+    <Content Include="TcAgentBridge.imagemanifest" IncludeInVSIX="true" />
+    <Resource Include="TcAgentFigure.16.png" />
+    <Resource Include="TcAgentFigure.32.png" />
     <!-- TcAgent itself (self-contained), staged by build-vsix.ps1 -->
     <Content Include="tcagent\**\*" IncludeInVSIX="true" />
   </ItemGroup>

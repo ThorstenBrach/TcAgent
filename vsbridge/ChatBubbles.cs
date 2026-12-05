@@ -56,6 +56,7 @@ namespace TcAgentBridge
             if (kind == "agent")
             {
                 var thoughts = Thoughts();
+                thoughts.Tag = avatar;          // hovering the thinking figure shows the thought cloud (ChatLayout.cs)
                 Grid.SetColumnSpan(thoughts, 2);
                 row.Children.Add(thoughts);
                 if (busy) SetWorking(thoughts);
@@ -120,9 +121,9 @@ namespace TcAgentBridge
         /// <summary>Thought bubbles on the figure of the running answer; null: the turn is over, they go.</summary>
         void SetWorking(FrameworkElement thoughts)
         {
-            if (workingThoughts != null) Animate(workingThoughts, false);
+            if (workingThoughts != null) { Animate(workingThoughts, false); SetThinkingFigure(workingThoughts, false); }
             workingThoughts = thoughts;
-            if (thoughts != null) Animate(thoughts, true);
+            if (thoughts != null) { Animate(thoughts, true); SetThinkingFigure(thoughts, true); }
         }
 
         // on: shown and moving (still, if Windows has the animations in windows switched off); the row is tall enough for

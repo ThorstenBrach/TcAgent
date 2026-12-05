@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Images of TcAgentBridge for the VS image service: the TcAgent figure (menu entry and tab of the TcAgent Chat).
+     The PNGs are WPF resources of TcAgentBridge.dll (TcAgentBridge.g.resources: the csproj as <Resource>, build.ps1 and
+     install-xaeshell.ps1 write it themselves); VS themes them (light grey on the dark theme, the red band stays).
+     The guid and id are the same in TcAgentBridge.vsct (guidTcAgentImages) and ChatWindow.cs (FigureImages).
+     SPDX-License-Identifier: MIT -->
+<ImageManifest xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://schemas.microsoft.com/VisualStudio/ImageManifestSchema/2014">
+  <Symbols>
+    <String Name="Resources" Value="/TcAgentBridge;Component" />
+    <Guid Name="TcAgentImages" Value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}" />
+    <ID Name="TcAgentFigure" Value="1" />
+  </Symbols>
+  <Images>
+    <Image Guid="$(TcAgentImages)" ID="$(TcAgentFigure)">
+      <Source Uri="$(Resources)/TcAgentFigure.16.png">
+        <Size Value="16" />
+      </Source>
+      <Source Uri="$(Resources)/TcAgentFigure.32.png">
+        <Size Value="32" />
+      </Source>
+    </Image>
+  </Images>
+  <ImageLists />
+</ImageManifest>

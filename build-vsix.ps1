@@ -81,6 +81,7 @@ New-Item -ItemType Directory -Force "$pkg\bridge-vs17" | Out-Null
 # VS 2022 base (64-bit shell): the extension of this VSIX build
 Copy-Item (Join-Path $built.DirectoryName 'TcAgentBridge.dll'), "$here\vsbridge\TcAgentBridge.pkgdef", "$here\vsbridge\extension.vsixmanifest" "$pkg\bridge-vs17"
 Copy-Item "$here\LICENSE" "$pkg\bridge-vs17\LICENSE.txt"; Copy-Item "$here\docs\img\icon.png" "$pkg\bridge-vs17\icon.png"
+Copy-Item "$here\vsbridge\TcAgentBridge.imagemanifest" "$pkg\bridge-vs17"
 # VS 2017 base (32-bit shell): built against the shell of this PC, if one is installed here
 & "$here\vsbridge\install-xaeshell.ps1" -BuildOnly *>&1 | Out-Null
 $shellBuild = Join-Path $here 'vsbridge\bin-xaeshell'
