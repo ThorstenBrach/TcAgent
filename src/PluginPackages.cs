@@ -176,11 +176,44 @@ public static class PluginPackages
             .Select(r => r.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? r[..^3] : r)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Select(x => (JsonNode)x).ToArray());
         if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return new JsonObject();
-        return new JsonObject
+        var items = new JsonObject
         {
             ["skills"] = Folders("skills", "SKILL.md"), ["workflows"] = Folders("workflows", "WORKFLOW.md"), ["rules"] = Files("coding-rules", "risk-rules"),
             ["knowledge"] = Files("knowledge", "docs"), ["prompts"] = Files("prompts"), ["lessons"] = Files("lessons")
         };
+        // what each item is about, for the install dialog: "descriptions": { "<kind>": { "<name>": "..." } } - only read, never run
+        var descriptions = new JsonObject();
+        foreach (var (kind, dirs, main) in new[] { ("skills", new[] { "skills" }, "SKILL.md"), ("workflows", new[] { "workflows" }, "WORKFLOW.md"), ("rules", new[] { "coding-rules", "risk-rules" }, null),
+                                                   ("knowledge", new[] { "knowledge", "docs" }, null), ("prompts", new[] { "prompts" }, null), ("lessons", new[] { "lessons" }, null) })
+        {
+            var d = new JsonObject();
+            foreach (var name in items[kind]!.AsArray().Select(x => x!.ToString()))
+            {
+                var file = dirs.Select(k => main != null ? Path.Combine(folder, k, name, main) : Path.Combine(folder, k, name.Replace('/', Path.DirectorySeparatorChar) + ".md"))
+                               .FirstOrDefault(File.Exists);
+                if (file != null && DescriptionOf(file) is string text) d[name] = text;
+            }
+            descriptions[kind] = d;
+        }
+        items["descriptions"] = descriptions;
+        return items;
+    }
+
+    /// <summary>What a knowledge file is about: "description" of its front matter, else its "title", else its first heading;
+    /// one line, at most 300 characters; null when it has none (or cannot be read).</summary>
+    public static string DescriptionOf(string file)
+    {
+        try
+        {
+            if (new FileInfo(file).Length > 1024 * 1024) return null;
+            var fm = KnowledgeLayers.ParseFrontMatter(File.ReadAllText(file));
+            var text = fm.Get("description") ?? fm.Get("title")
+                       ?? fm.Body.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => System.Text.RegularExpressions.Regex.IsMatch(l, "^#{1,6} "))?.TrimStart('#').Trim();
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            text = System.Text.RegularExpressions.Regex.Replace(text, @"\s+", " ").Trim();
+            return text.Length > 300 ? text[..299] + "…" : text;
+        }
+        catch { return null; }
     }
 
     /// <summary>The platforms below &lt;folder&gt;\platforms. Refused: an id that is not lower-case letters, digits and '-', a
@@ -776,6 +809,7 @@ public static class PluginPackages
         ["files"] = Directory.EnumerateFiles(pkg.Folder, "*", SearchOption.AllDirectories).Count(),
         ["readme"] = File.Exists(Path.Combine(pkg.Folder, "README.md")), ["license"] = File.Exists(Path.Combine(pkg.Folder, "LICENSE")) || File.Exists(Path.Combine(pkg.Folder, "LICENSE.md")) || File.Exists(Path.Combine(pkg.Folder, "LICENSE.txt")),
         ["tools"] = new JsonObject(pkg.Plugin.Tools.Select(t => KeyValuePair.Create(pkg.Plugin.Prefix + t.Key, (JsonNode)Plugins.ClassName(t.Value)))),
+        ["toolDescriptions"] = new JsonObject(pkg.Plugin.ToolDescriptions.Select(t => KeyValuePair.Create(pkg.Plugin.Prefix + t.Key, (JsonNode)t.Value))),
         ["allowed"] = Plugins.CompanyAllows(pkg.Plugin.Hash, out var why), ["notAllowed"] = why,
         // the icon as a path in the package (the unpacked folder is temporary) and why it is not used
         ["icon"] = Rel(pkg, pkg.Plugin.Icon), ["iconDark"] = Rel(pkg, pkg.Plugin.IconDark), ["iconWarning"] = pkg.Plugin.IconWarning,

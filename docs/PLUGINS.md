@@ -89,6 +89,11 @@ A plugin is a folder `<level>\plugins\<id>\` with a `plugin.json` and a program 
   class decides like for a built-in tool: the mode `ask` blocks everything but `read`, the confirmation asks before
   `runtime`, the audit log records every changing call. A tool that is **not declared** counts as changing and is
   confirmed before every call.
+  A tool may also be an object with its class and a short description, shown in the install dialog of a package:
+  `"tools": { "find_todos": { "class": "read", "description": "Lists the TODO comments of the PLC code" } }` -
+  one line, at most 300 characters; a tool without description shows an empty cell. The install dialog also shows what
+  each knowledge file of a packaged platform is about: `description` of its front matter, else `title`, else its first
+  heading.
 - `timeoutSec`: the longest a call may take (default 600, at most 3600).
 - `icon`, `iconDark`, `iconBackground` (optional): the plugin's app icon in the Knowledge window, see below.
 

@@ -359,7 +359,7 @@ workflow runs against the 10 before, with a sparkline; with fewer than 5 runs th
 need 20 runs. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
 workflow for its runs over time.
 
-**Icon size** (top right: Default, Small, Medium, Large) sets one size for the icons in the lists of every tab and in the
+**Icon size** (top right: Small, Medium, Large; Medium for a new user) sets one size for the icons in the lists of every tab and in the
 Install plugin and Browse and install dialogs (16, 32, 64 px); it is kept per user.
 
 ### Files

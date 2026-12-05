@@ -44,6 +44,22 @@ public sealed class PluginPackagesTests : IDisposable
         Assert.Empty(PluginPackages.ItemsOf(Path.Combine(dir, "missing")));
     }
 
+    [Fact]
+    public void ItemsOf_gives_the_description_from_front_matter_title_or_heading()
+    {
+        var pl = Path.Combine(dir, "pl2");
+        void Write(string rel, string text) { var f = Path.Combine(pl, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, text); }
+        Write("skills/s/SKILL.md", "---\nname: s\ndescription: Does the\n  first thing\n---\n# Skill\n");
+        Write("lessons/l.md", "---\ntitle: A lesson\n---\ntext\n");
+        Write("knowledge/api/k.md", "Intro\n## The API\n");
+        Write("prompts/p.md", "no heading at all");
+        var d = PluginPackages.ItemsOf(pl)["descriptions"]!;
+        Assert.Equal("Does the first thing", d["skills"]!["s"]!.ToString());
+        Assert.Equal("A lesson", d["lessons"]!["l"]!.ToString());
+        Assert.Equal("The API", d["knowledge"]!["api/k"]!.ToString());
+        Assert.Null(d["prompts"]!["p"]);
+    }
+
     public void Dispose()
     {
         Environment.SetEnvironmentVariable("TCAGENT_COMPANY", oldCompany);
@@ -86,6 +102,31 @@ public sealed class PluginPackagesTests : IDisposable
         Assert.Equal("1.0.0", p.Plugin.Version);
         Assert.Equal(Plugins.HashOf(p.Folder), p.Plugin.Hash);
         Assert.Null(p.Installed);
+    }
+
+    [Fact]
+    public void A_tool_may_be_an_object_with_class_and_description()
+    {
+        var d = Path.Combine(dir, "src-desc");
+        Directory.CreateDirectory(d);
+        File.WriteAllText(Path.Combine(d, "plugin.json"),
+            "{\"id\":\"line-check\",\"version\":\"1.0.0\",\"command\":\"python\",\"tools\":{\"count_lines\":{\"class\":\"read\",\"description\":\"Counts  the\\nlines\"},\"fix\":\"write\"}}");
+        using var p = PluginPackages.Open(PluginPackages.Pack(d, Path.Combine(dir, "desc.tcap")), null);
+        Assert.Equal(ToolClass.Read, p.Plugin.Tools["count_lines"]);
+        Assert.Equal("Counts the lines", p.Plugin.ToolDescriptions["count_lines"]);
+        Assert.False(p.Plugin.ToolDescriptions.ContainsKey("fix"));
+        var json = PluginPackages.Describe(p);
+        Assert.Equal("read", json["tools"]!["x_line_check_count_lines"]!.ToString());
+        Assert.Equal("Counts the lines", json["toolDescriptions"]!["x_line_check_count_lines"]!.ToString());
+    }
+
+    [Fact]
+    public void A_tool_object_without_a_valid_class_is_refused()
+    {
+        var d = Path.Combine(dir, "src-bad");
+        Directory.CreateDirectory(d);
+        File.WriteAllText(Path.Combine(d, "plugin.json"), "{\"id\":\"line-check\",\"command\":\"python\",\"tools\":{\"count_lines\":{\"description\":\"x\"}}}");
+        Assert.ThrowsAny<Exception>(() => PluginPackages.Open(PluginPackages.Pack(d, Path.Combine(dir, "bad.tcap")), null));
     }
 
     [Theory]

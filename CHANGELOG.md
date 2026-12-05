@@ -7,13 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
-- **Icon size for the Knowledge window.** The Overview has *Icon size* (Default, Small, Medium, Large): one size for the
-  icons in the lists of every tab and in the Install plugin and Browse and install dialogs (16, 32, 64 px; Default keeps
-  large icons in the window and small ones in the dialogs). The rows follow the size; it is kept per user.
+- **Icon size for the Knowledge window.** The Overview has *Icon size* (Small, Medium, Large): one size for the
+  icons in the lists of every tab and in the Install plugin and Browse and install dialogs (16, 32, 64 px; Medium for a new
+  user). The rows follow the size; it is kept per user.
 - **Install plugin and Browse and install with icons.** The plugin install dialog shows sections: the plugin head (icon,
   version, description, package), *Tools* (a foldable group per class - Read, Write, Runtime - with its tile and count),
   *Knowledge* (the install box in its head, inside a note box with the description, the target and a conflict with
-  *Replace existing platform*, then a foldable group per kind), *Details*; the names of a group are a list with a
+  *Replace existing platform*, then a foldable group per kind), *Details*; the items of a group are a list with a small icon, name and description (tools: plugin.json
+  "tools" may give { "class", "description" }; knowledge: front matter description, title or first heading) and a
   header (drag the column wider, horizontal scroll bar when needed); every section and group starts folded (a compact overview with the counts). *Browse and install* gives every item
   the tile of its kind and groups by kind (*Group by kind*): the arrow in the head of a kind folds it (kept while
   filtering), the box in the head ticks or unticks the shown items of the kind (half filled when only some are ticked;

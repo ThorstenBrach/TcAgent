@@ -32,16 +32,16 @@ namespace TcAgentBridge
         static readonly string[] KindOrder = { "coding-rules", "risk-rules", "rules", "skills", "workflows", "knowledge", "docs", "prompts", "lessons", "doc-templates" };
 
         /// <summary>The icon size the user chose on the Overview (Icon size) for every list of the window and the Install plugin
-        /// and Browse and install dialogs: null = Default (each list its own size: large in the window, small in the dialogs),
-        /// small / medium / large = 16 / 32 / 64 px everywhere. Kept per user in knowledge-window.json ("iconSize").</summary>
+        /// and Browse and install dialogs: small / medium / large = 16 / 32 / 64 px everywhere, medium for a new user (and for the
+        /// "Default" of earlier builds - nothing stored). Kept per user in knowledge-window.json ("iconSize").</summary>
         static string iconSize = ReadIconSize();
 
-        static string ReadIconSize() => ReadLayout().TryGetValue("iconSize", out var v) && v is string s && (s == "small" || s == "medium" || s == "large") ? s : null;
+        static string ReadIconSize() => ReadLayout().TryGetValue("iconSize", out var v) && v is string s && (s == "small" || s == "medium" || s == "large") ? s : "medium";
 
         /// <summary>The size of an icon whose own size (the default look) is standard.</summary>
-        static double IconPx(double standard) => iconSize == "small" ? 16 : iconSize == "medium" ? 32 : iconSize == "large" ? 64 : standard;
+        static double IconPx(double standard) => iconSize == "small" ? 16 : iconSize == "large" ? 64 : 32;     // standard: the size before the setting (no longer used)
 
-        /// <summary>Sets the icon size (null = Default), keeps it, and builds the icons shown under root again (the others when they
+        /// <summary>Sets the icon size (small, medium, large), keeps it, and builds the icons shown under root again (the others when they
         /// are shown next - IconCell checks the size when it is loaded).</summary>
         static void SetIconSize(string size, DependencyObject root)
         {
@@ -71,20 +71,31 @@ namespace TcAgentBridge
             return p;
         }
 
-        /// <summary>The names of the items of a group (a kind of the knowledge, a class of tools) below its head: one per row in a
-        /// list with a header (Name), the column as wide as the longest name - drag its separator to change it, a horizontal
-        /// scroll bar when it is wider than the dialog. tips: the tooltip of a row (null: the name). The mouse wheel scrolls the
-        /// dialog, not the list.</summary>
-        static FrameworkElement KindItemNames(IList<string> names, int count, Func<string, string> tips = null)
+        /// <summary>The items of a group (a kind of the knowledge, a class of tools) below its head: one per row in a list with a
+        /// header - Name (the small tile of the group, always 16 px, the column as wide as the longest name) and Description (the
+        /// rest of the width; empty when there is none). The columns can be dragged wider, narrower and to another place, a
+        /// horizontal scroll bar shows when they are wider than the dialog. The mouse wheel scrolls the dialog, not the list.</summary>
+        static FrameworkElement KindItemNames(IList<string> names, int count, TcAgent.KnowledgeIconCatalog.Category c, Func<string, string> description = null)
         {
             if (names.Count == 0) return new TextBlock { Text = $"{count} file(s)", Opacity = 0.7, Margin = new Thickness(28, 2, 0, 6) };
             var l = NewList();
             l.Margin = new Thickness(26, 2, 0, 6);
-            l.HorizontalAlignment = HorizontalAlignment.Left;
             l.Background = Brushes.Transparent;
-            Columns(l, ("Name", double.NaN, nameof(Line.C1)));     // NaN: as wide as the longest name
-            WithHeaderRow(l);
-            l.ItemsSource = names.Select(n => new Line { C1 = n, Tip = tips?.Invoke(n) ?? n }).ToList();
+            Columns(l, ("Name", 200, nameof(Line.C1)), ("Description", 200, nameof(Line.C7)));
+            IconColumn(l, 0, size: 16, fixedSize: true);
+            var tile = Cat(c);
+            var lines = names.Select(n => { var d = description?.Invoke(n) ?? ""; return new Line { C1 = n, C7 = d, Icon = tile, Sub = " ", Tip = d.Length > 0 ? n + "\n" + d : n }; }).ToList();
+            var grid = (GridView)l.View;
+            ResizableColumns(l, grid.Columns[1], null, 8, ("Name", 120), ("Description", 120));
+            // the name column as wide as the longest name (the tile, its margin and the padding of the cell besides)
+            l.Loaded += (s, e) =>
+            {
+                var face = new Typeface(l.FontFamily, FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+                var dpi = VisualTreeHelper.GetDpi(l).PixelsPerDip;
+                var widest = lines.Max(x => new FormattedText(x.C1, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, l.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace);
+                grid.Columns[0].Width = Math.Min(640, Math.Ceiling(widest) + 16 + 8 + 20);
+            };
+            l.ItemsSource = lines;
             l.PreviewMouseWheel += (s, e) =>
             {
                 if (e.Handled) return;

@@ -208,6 +208,8 @@ namespace TcAgentBridge
             // Tools: a group per class (read, write, runtime, not declared) that folds like the kinds of the knowledge - the
             // class tile, its name and count in the head, below it the tools one per row (KindItemNames, like the knowledge)
             var order = new[] { "read", "write", "runtime" };
+            // plugin.json "tools": { "<tool>": { "class": ..., "description": ... } } - what a tool does (plugins inspect "toolDescriptions")
+            var toolDescriptions = d.TryGetValue("toolDescriptions", out var tdo) ? tdo as Dictionary<string, object> : null;
             var toolList = tools.Select(x => (Name: x.Key, Cls: (x.Value?.ToString() ?? "").ToLowerInvariant()))
                                 .OrderBy(x => Array.IndexOf(order, x.Cls) is int i && i >= 0 ? i : 9).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var counts = string.Join(" · ", toolList.GroupBy(x => x.Cls).Select(g => $"{g.Count()} {(g.Key is "read" or "write" or "runtime" ? g.Key : "undeclared")}"));
@@ -223,7 +225,7 @@ namespace TcAgentBridge
                 {
                     var c = TcAgent.KnowledgeIconCatalog.Tool(g.Key);
                     var label = g.Key switch { "read" => "Read", "write" => "Write", "runtime" => "Runtime", _ => "Not declared" };
-                    var names = KindItemNames(g.Select(x => x.Name).ToList(), g.Count(), n => $"{n} - {c.Description}");
+                    var names = KindItemNames(g.Select(x => x.Name).ToList(), g.Count(), c, n => S(toolDescriptions, n));
                     var classHead = KindHeader(c, label, g.Count());
                     classHead.ToolTip = c.Description;
                     toolRows.Children.Add(new Expander { Header = classHead, Content = names, IsExpanded = false, Margin = new Thickness(0, 1, 0, 1) });
@@ -234,8 +236,10 @@ namespace TcAgentBridge
             var platforms = (d.TryGetValue("platforms", out var po) ? po as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().ToList()
                             ?? new List<Dictionary<string, object>>();
             var total = platforms.Sum(x => int.TryParse(S(x, "files"), out var n) ? n : 0);
-            var knowledge = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Content = Text($"Knowledge ({total})", 13.5, true),
-                                           ToolTip = "Install the platform knowledge into the platform folder of the chosen level - the Files tab shows it" };
+            // the box right of the title: the titles Tools and Knowledge start at the same place
+            var knowledge = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Content = "install", Margin = new Thickness(10, 1, 0, 0),
+                                           ToolTip = "Install knowledge - the platform knowledge goes into the platform folder of the chosen level (the Files tab shows it)" };
+            System.Windows.Automation.AutomationProperties.SetName(knowledge, "Install knowledge");
             var replaceKnowledge = new CheckBox { Content = "Replace existing platform", Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
             // a platform that names its repository: on the user level it can be a clone (Git in the Files tab) - offered only when
             // git is there and the repository answers
@@ -253,8 +257,9 @@ namespace TcAgentBridge
             {
                 // the head: box, title and count, the platform quieter, a conflict in orange
                 var knowledgeHead = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+                knowledgeHead.Children.Add(Text($"Knowledge ({total})", 13.5, true));
                 knowledgeHead.Children.Add(knowledge);
-                knowledgeHead.Children.Add(Text("  platform " + string.Join(", ", platforms.Select(x => S(x, "id"))), 12, false, 0.65, new Thickness(0, 1, 0, 0)));
+                knowledgeHead.Children.Add(Text("  ·  platform " + string.Join(", ", platforms.Select(x => S(x, "id"))), 12, false, 0.65, new Thickness(0, 1, 0, 0)));
                 knowledgeHead.Children.Add(conflictMark);
                 var info = new StackPanel();
                 var kinds = new[] { ("skills", "kind:skills", "Skills"), ("workflows", "kind:workflows", "Workflows"), ("rules", "kind:coding-rules", "Coding and risk rules"),
@@ -268,14 +273,17 @@ namespace TcAgentBridge
                     info.Children.Add(where);
                     if (platforms.Count > 1) kindsPanel.Children.Add(Text(S(pl, "id"), 12.5, true, 1, new Thickness(0, 6, 0, 2)));
                     var items = pl.TryGetValue("items", out var ito) ? ito as Dictionary<string, object> : null;
+                    // what each item is about (plugins inspect: front matter description, title or first heading)
+                    var descriptions = items != null && items.TryGetValue("descriptions", out var dso) ? dso as Dictionary<string, object> : null;
                     foreach (var (key, cat, label) in kinds)
                     {
                         var n = int.TryParse(S(pl, key), out var nn) ? nn : 0;
                         if (n == 0) continue;
                         var names = (items != null && items.TryGetValue(key, out var lo) ? lo as System.Collections.IEnumerable : null)?.OfType<object>().Select(x => x.ToString()).ToList() ?? new List<string>();
                         // the same head as the kind groups of Browse and install, the names like the tools (KnowledgeItemList.cs)
+                        var kindDescriptions = descriptions != null && descriptions.TryGetValue(key, out var kdo) ? kdo as Dictionary<string, object> : null;
                         kindsPanel.Children.Add(new Expander { Header = KindHeader(TcAgent.KnowledgeIconCatalog.Find(cat), label, n), Margin = new Thickness(0, 1, 0, 1), IsExpanded = false,
-                                                               Content = KindItemNames(names, n) });
+                                                               Content = KindItemNames(names, n, TcAgent.KnowledgeIconCatalog.Find(cat), x => S(kindDescriptions, x)) });
                     }
                 }
                 info.Children.Add(replaceKnowledge);

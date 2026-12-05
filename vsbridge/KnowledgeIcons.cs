@@ -400,9 +400,11 @@ namespace TcAgentBridge
                 Children.Clear();
                 builtFor = iconSize;
                 if (!(DataContext is Line l)) return;
-                // Tag: the property, optionally "@size" (a smaller tile in a dense list, e.g. "C1@20")
+                // Tag: the property, optionally "@size" (a smaller tile in a dense list, e.g. "C1@20"); "@16!" = always this size
                 var tag = (Tag as string ?? "").Split('@');
-                var size = IconPx(tag.Length > 1 && double.TryParse(tag[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var sz) ? sz : 32);     // the size chosen on the Overview
+                var fixedSize = tag.Length > 1 && tag[1].EndsWith("!");
+                var own = tag.Length > 1 && double.TryParse(tag[1].TrimEnd('!'), NumberStyles.Float, CultureInfo.InvariantCulture, out var sz) ? sz : 32;
+                var size = fixedSize ? own : IconPx(own);     // the size chosen on the Overview
                 var tile = Tile(l.Icon as IconTile, size);
                 tile.Margin = new Thickness(0, 0, 8, 0);
                 SetDock(tile, Dock.Left);
@@ -417,9 +419,9 @@ namespace TcAgentBridge
         }
 
         /// <summary>The name column of a list (index col) shows the tile, the text of prop and the description of the line.</summary>
-        static void IconColumn(ListView l, int col, string prop = nameof(Line.C1), double size = 32)
+        static void IconColumn(ListView l, int col, string prop = nameof(Line.C1), double size = 32, bool fixedSize = false)
         {
-            if (size != 32) prop += "@" + size.ToString(CultureInfo.InvariantCulture);
+            if (size != 32 || fixedSize) prop += "@" + size.ToString(CultureInfo.InvariantCulture) + (fixedSize ? "!" : "");
             if (!(l.View is GridView g) || col >= g.Columns.Count) return;
             var c = g.Columns[col];
             c.DisplayMemberBinding = null;

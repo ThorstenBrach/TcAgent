@@ -8,6 +8,7 @@
 //     "name": "Line check", "description": "...", "version": "1.0.0",
 //     "command": "python", "args": ["server.py"],          relative paths: in the plugin folder
 //     "tools": { "count_lines": "read", "fix_header": "write", "reset_counter": "runtime" },
+//              a tool may also be { "class": "read", "description": "..." } - the description is shown before the install
 //     "timeoutSec": 600
 //   }
 // TcAgent starts the program, lists its tools (MCP tools/list) and offers them as x_<id>_<tool> ("-" becomes "_"). Every call
@@ -40,6 +41,8 @@ public static class Plugins
         public string IconBackground;           // "iconBackground": the tile colour "#RRGGBB" behind a transparent icon, null = neutral
         public List<string> Args = new();
         public Dictionary<string, ToolClass?> Tools = new(StringComparer.OrdinalIgnoreCase);
+        // "tools": { "<tool>": { "class": ..., "description": ... } } - what the tool does, for the install dialog (optional)
+        public Dictionary<string, string> ToolDescriptions = new(StringComparer.OrdinalIgnoreCase);
         public int TimeoutSec = 600;
         public bool Ready => Status == "ready";
         public string Prefix => "x_" + Id.Replace('-', '_') + "_";
@@ -122,9 +125,18 @@ public static class Plugins
             foreach (var (name, cls) in tools)
             {
                 if (!Regex.IsMatch(name, @"^[A-Za-z0-9_]{1,40}$")) throw new Exception($"tool '{name}': letters, digits, _");
-                var c = ParseClass(cls?.ToString());
+                // "read" or { "class": "read", "description": "..." }
+                var text = cls is JsonObject co ? co["class"]?.ToString() : cls?.ToString();
+                var c = ParseClass(text);
                 if (c == null) throw new Exception($"tool '{name}': class read, write or runtime");
                 p.Tools[name] = c;
+                if (cls is JsonObject cd && cd["description"] is JsonNode dn)
+                {
+                    if (dn is not JsonValue dv || !dv.TryGetValue<string>(out var desc)) throw new Exception($"tool '{name}': description is not a text");
+                    desc = Regex.Replace(desc, @"\s+", " ").Trim();
+                    if (desc.Length > 300) desc = desc[..299] + "…";
+                    if (desc.Length > 0) p.ToolDescriptions[name] = desc;
+                }
             }
         if ((p.Prefix + "x").Length + p.Tools.Keys.DefaultIfEmpty("").Max(k => k.Length) > 64) throw new Exception("id + tool name longer than 64 characters");
         // the icon never makes a plugin invalid: a refused one is a warning and the default icon

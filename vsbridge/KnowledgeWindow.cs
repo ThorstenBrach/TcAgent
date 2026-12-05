@@ -849,10 +849,10 @@ namespace TcAgentBridge
             if (overviewPage != null) return overviewPage;
             var sp = new StackPanel();
             // one icon size for every tab and the Install plugin and Browse and install dialogs (KnowledgeItemList.cs)
-            var sizes = new (string Key, string Label)[] { (null, "Default"), ("small", "Small"), ("medium", "Medium"), ("large", "Large") };
+            var sizes = new (string Key, string Label)[] { ("small", "Small"), ("medium", "Medium"), ("large", "Large") };
             var size = new ComboBox { ItemsSource = sizes.Select(x => x.Item2).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(sizes, x => x.Item1 == iconSize)), MinWidth = 90,
                                       ToolTip = "The size of the icons in the lists of every tab and in the Install plugin and Browse and install dialogs.\n" +
-                                                "Default: large in the window, small in the dialogs; Small, Medium, Large: 16, 32, 64 px everywhere." };
+                                                "Small, Medium, Large: 16, 32, 64 px everywhere." };
             size.SelectionChanged += (s, e) => { if (size.SelectedIndex >= 0) SetIconSize(sizes[size.SelectedIndex].Item1, this); };
             var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 4, 0) };
             var sizeLabel = new TextBlock { Text = "Icon size:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
