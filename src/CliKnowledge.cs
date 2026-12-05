@@ -274,7 +274,7 @@ public static partial class Cli
             o["feedback"] = new JsonArray(Feedback.Load().OrderByDescending(i => i.Time).Select(i => (JsonNode)new JsonObject
             {
                 ["id"] = i.Id, ["time"] = i.Time, ["status"] = i.Status, ["type"] = i.Type, ["severity"] = i.Severity, ["tool"] = i.Tool,
-                ["summary"] = i.Summary, ["version"] = i.Version, ["client"] = i.Client
+                ["summary"] = i.Summary, ["version"] = i.Version, ["client"] = i.Client, ["file"] = i.File
             }).ToArray());
         }
         catch { o["feedback"] = new JsonArray(); }
