@@ -849,10 +849,10 @@ namespace TcAgentBridge
         {
             if (overviewPage != null) return overviewPage;
             var sp = new StackPanel();
-            // one icon size for every tab and the Install plugin and Browse and install dialogs (KnowledgeItemList.cs)
+            // one icon size for every tab and the Install plugin dialog (Browse and install: fixed sizes) (KnowledgeItemList.cs)
             var sizes = new (string Key, string Label)[] { ("small", "Small"), ("medium", "Medium"), ("large", "Large") };
             var size = new ComboBox { ItemsSource = sizes.Select(x => x.Item2).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(sizes, x => x.Item1 == iconSize)), MinWidth = 90,
-                                      ToolTip = "The size of the icons in the lists of every tab and in the Install plugin and Browse and install dialogs.\n" +
+                                      ToolTip = "The size of the icons in the lists of every tab and in the Install plugin dialog.\n" +
                                                 "Small, Medium, Large: 16, 32, 64 px everywhere." };
             size.SelectionChanged += (s, e) => { if (size.SelectedIndex >= 0) SetIconSize(sizes[size.SelectedIndex].Item1, this); };
             var sizeRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 4, 0) };
@@ -2372,7 +2372,7 @@ namespace TcAgentBridge
             if (sourceName == null) cols.Add(("Source", 110, nameof(Line.C3)));
             cols.AddRange(new (string, double, string)[] { ("State", 160, "!" + nameof(Line.C4)), ("License", 110, nameof(Line.C5)), ("Warning", 78, nameof(Line.C6)), ("Description", 300, nameof(Line.C7)) });
             Columns(list, cols.ToArray());
-            IconColumn(list, 1, size: 18);     // the size of the tiles in the plugin install dialog
+            IconColumn(list, 1, size: 16, fixedSize: true);     // small tiles in the lines, under the 32 px tile of the head of their kind (left edges in line)
             var grid = (GridView)list.View;
             // the warning: its reason as the tooltip of the cell
             var warn = new FrameworkElementFactory(typeof(TextBlock));

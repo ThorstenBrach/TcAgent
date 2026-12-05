@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   release, checks it against SHA256SUMS.txt and goes on to the install question (close, install, restart). When GitHub
   has nothing newer but a test build is offered, the answer of *Check for updates* has *Install test build …*.
 - **Icon size for the Knowledge window.** The Overview has *Icon size* (Small, Medium, Large): one size for the
-  icons in the lists of every tab and in the Install plugin and Browse and install dialogs (16, 32, 64 px; Medium for a new
+  icons in the lists of every tab and in the Install plugin dialog (16, 32, 64 px; Browse and install has fixed sizes: 32 px heads of the kinds, 16 px lines; Medium for a new
   user). The rows follow the size; it is kept per user.
 - **Install plugin and Browse and install with icons.** The plugin install dialog shows sections: the plugin head (icon,
   version, description, package), *Tools* (a foldable group per class - Read, Write, Runtime - with its tile and count),

@@ -32,7 +32,7 @@ namespace TcAgentBridge
         static readonly string[] KindOrder = { "coding-rules", "risk-rules", "rules", "skills", "workflows", "knowledge", "docs", "prompts", "lessons", "doc-templates" };
 
         /// <summary>The icon size the user chose on the Overview (Icon size) for every list of the window and the Install plugin
-        /// and Browse and install dialogs: small / medium / large = 16 / 32 / 64 px everywhere, medium for a new user (and for the
+        /// dialog (Browse and install: fixed 32 px heads, 16 px lines): small / medium / large = 16 / 32 / 64 px everywhere, medium for a new user (and for the
         /// "Default" of earlier builds - nothing stored). Kept per user in knowledge-window.json ("iconSize").</summary>
         static string iconSize = ReadIconSize();
 
@@ -60,10 +60,10 @@ namespace TcAgentBridge
         static int KindRank(string kind) { var i = Array.IndexOf(KindOrder, kind ?? ""); return i < 0 ? KindOrder.Length : i; }
 
         /// <summary>The head of a kind: its tile, its name, the count quieter beside it.</summary>
-        static FrameworkElement KindHeader(TcAgent.KnowledgeIconCatalog.Category c, string label, int count, double size = 20)
+        static FrameworkElement KindHeader(TcAgent.KnowledgeIconCatalog.Category c, string label, int count, double size = 20, bool fixedSize = false)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-            var tile = Tile(Cat(c), IconPx(size));
+            var tile = Tile(Cat(c), fixedSize ? size : IconPx(size));     // fixedSize: always this size, else the size of the Overview
             tile.Margin = new Thickness(0, 0, 8, 0);
             p.Children.Add(tile);
             p.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
@@ -421,7 +421,7 @@ namespace TcAgentBridge
                 options = list != null && kindGroups.TryGetValue(list, out var o) ? o : null;
                 if (group == null) { kind.Content = null; return; }
                 var first = group.Items.OfType<Line>().FirstOrDefault();
-                kind.Content = KindHeader(TcAgent.KnowledgeIconCatalog.Kind(S(first?.D, "kind")), group.Name?.ToString() ?? "", group.ItemCount, 18);
+                kind.Content = KindHeader(TcAgent.KnowledgeIconCatalog.Kind(S(first?.D, "kind")), group.Name?.ToString() ?? "", group.ItemCount, 32, fixedSize: true);     // Browse and install: the head 32 px, its lines 16 px
                 Expanded = options == null || !options.Folded.Contains(group.Name?.ToString() ?? "");
                 ShowArrow();
                 box.Visibility = options?.Ticks == true ? Visibility.Visible : Visibility.Collapsed;

@@ -360,7 +360,7 @@ need 20 runs. Then the workflows, open improvement proposals and the most freque
 workflow for its runs over time.
 
 **Icon size** (top right: Small, Medium, Large; Medium for a new user) sets one size for the icons in the lists of every tab and in the
-Install plugin and Browse and install dialogs (16, 32, 64 px); it is kept per user.
+Install plugin dialog (16, 32, 64 px); it is kept per user. Browse and install has fixed sizes: 32 px in the head of a kind, 16 px in its lines.
 
 ### Files
 
