@@ -135,7 +135,8 @@ without them it stops before changing anything and says so. `-ExecutionPolicy By
 gives no rights. The VSIX (step 3, double-click) needs none.
 
 The extension is copied to `Common7\IDE\Extensions\TcAgentBridge` of the VS installation. To verify after starting VS:
-log at `%LOCALAPPDATA%\TcAgent\bridge\bridge.log` (first line `==== TcAgentBridge … gestartet`).
+log at `%LOCALAPPDATA%\TcAgent\bridge\bridge.log` (line `==== TcAgentBridge … started, pid=…`; every line carries the pid
+of its IDE). **Tools > TcAgent logs** opens it and the other logs (docs/USER_GUIDE.md, "Logs").
 
 Uninstall: `vsbridge\uninstall.ps1` as administrator.
 
@@ -272,6 +273,7 @@ In addition, every client can require confirmation of individual tool calls – 
 | `vsbridge\install-xaeshell.ps1`: CS0234 for `SVsDifferenceService` / `IVsDifferenceService` / `__VSDIFFSERVICEOPTIONS` in `Microsoft.VisualStudio.Shell.Interop` | Fixed in 0.48.2 (the build references `Microsoft.VisualStudio.Shell.Interop.11.0` of the shell). With a newer script and the error still there: is `-ShellIde` the `Common7\IDE` folder of the XAE Shell, and is `PublicAssemblies\Microsoft.VisualStudio.Shell.Interop.11.0.dll` there? `-BuildOnly` tries the build without installing. |
 | `vsbridge\build.ps1`: CS1705 (version conflict) | Several versions of a VS assembly installed; the script uses the highest. Please report as an issue, with output. |
 
-Logs: `%LOCALAPPDATA%\TcAgent\` (`audit.jsonl`, `logs\tcagent-<date>.log`, `bridge\bridge.log`, `libcache\`). Agent feedback:
+Logs: `%LOCALAPPDATA%\TcAgent\` (`audit.jsonl`, `logs\tcagent-<date>.log`, `bridge\bridge.log`, `logs\ide-exits.jsonl`) – in the IDE
+**Tools > TcAgent logs** opens them. Agent feedback:
 `feedback\feedback.jsonl` in the TcAgent folder - or a shared team folder/UNC path via `TCAGENT_FEEDBACK` (one file per day
 and machine); report with `TcAgent.exe feedback --open --markdown feedback.md`. Missing audit entries: `tc_policy action=audit_check`.

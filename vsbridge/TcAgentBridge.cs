@@ -716,7 +716,7 @@ namespace TcAgentBridge
 
         // Commands of TcAgentBridge.vsct: View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge
         static readonly Guid CommandSet = new Guid("c3f1a2d4-7b8e-4c5a-9d6f-1e2b3a4c5d6e");
-        const int CmdTcUnitTests = 0x0100, CmdChat = 0x0101, CmdKnowledge = 0x0102;   // CmdFormat = 0x0103 (FormatCode.cs)
+        const int CmdTcUnitTests = 0x0100, CmdChat = 0x0101, CmdKnowledge = 0x0102;   // CmdFormat = 0x0103 (FormatCode.cs), Tools > TcAgent logs 0x0112.. (LogMenu.cs)
 
         void AddMenuCommands()
         {
@@ -756,6 +756,7 @@ namespace TcAgentBridge
                     try { ShowConditionWindowFromEditor(); } catch (Exception ex) { Log("Condition window: " + Inner(ex)); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdConditionWindow)));
                 AddStMenuCommands(mcs);   // Export ST ... / Import ST ... in the context menu of the project tree (StMenu.cs)
+                AddLogMenuCommands(mcs);  // Tools > TcAgent logs (LogMenu.cs)
                 Log("Menu commands registered");
             }
             catch (Exception ex) { Log("Menu: " + Inner(ex)); }
@@ -1944,10 +1945,27 @@ namespace TcAgentBridge
         static string Inner(Exception ex) { while (ex.InnerException != null) ex = ex.InnerException; return ex.GetType().Name + ": " + ex.Message; }
         static string Sanitize(string s) { foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_'); return s; }
 
-        void Log(string msg)
+        // bridge.log: "HH:mm:ss.fff [pid] message". Several IDEs (VS 2022, XAE Shell, more than one instance) write the same
+        // file, so every line names its IDE process and is appended with shared access and a few retries.
+        static readonly int LogPid = System.Diagnostics.Process.GetCurrentProcess().Id;
+
+        void Log(string msg) => AppendShared(Path.Combine(dir ?? Path.GetTempPath(), "bridge.log"), $"{DateTime.Now:HH:mm:ss.fff} [{LogPid}] {msg}{Environment.NewLine}");
+
+        /// <summary>Appends text to a file that other processes write and read at the same time; never throws.</summary>
+        internal static void AppendShared(string file, string text)
         {
-            try { File.AppendAllText(Path.Combine(dir ?? Path.GetTempPath(), "bridge.log"), $"{DateTime.Now:HH:mm:ss.fff}  {msg}{Environment.NewLine}", Encoding.UTF8); }
-            catch { }
+            var bytes = new UTF8Encoding(false).GetBytes(text);
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    using (var fs = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+                        fs.Write(bytes, 0, bytes.Length);
+                    return;
+                }
+                catch (IOException) when (attempt < 4) { Thread.Sleep(10 * (attempt + 1)); }
+                catch { return; }
+            }
         }
     }
 }

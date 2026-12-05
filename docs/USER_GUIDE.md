@@ -2455,6 +2455,31 @@ check running inside a package says that it cannot see everything - run it in Tc
 - **One prompt can cover a whole workflow** – for example "read the EL6001 manual, add and link the terminal, write a
   driver FB, test it with TcUnit and build an HMI page" – each runtime step still asks for your confirmation.
 
+### Logs: where TcAgent writes what happened
+
+When something goes wrong, the logs show what happened. In Visual Studio and the XAE Shell, **Tools > TcAgent logs**
+opens them:
+
+| Menu entry | File (in `%LOCALAPPDATA%\TcAgent`) | Content |
+|---|---|---|
+| **Open TcAgent log (today)** | `logs\tcagent-<yyyyMMdd>.log` | Daily log of all TcAgent processes (MCP server, chat, CLI): every tool call, errors, `IDE EXIT`. Line: `HH:mm:ss.fff [pid client] message` |
+| **Open bridge log** | `bridge\bridge.log` | Log of the Visual Studio extension in every IDE: start, menu commands, chat, hangs of the UI thread, `PREVIOUS SESSION ENDED UNEXPECTEDLY`. Line: `HH:mm:ss.fff [pid of the IDE] message` |
+| **Open IDE exits** | `logs\ide-exits.jsonl` | One JSON line per end of an attached IDE: exit code, the TcAgent call at that moment, handles/GDI/USER objects |
+| **Open log folder** | `logs\` | Explorer on the folder |
+
+Not in the menu: `audit.jsonl` (every changing tool call with time, tool, result, `pid` and `client`; see
+`tc_policy action=audit_check`), `logs\package-merge.log` (what was merged from packaged clients), `setup.log` (first-start
+setup) and `updates\*.log`.
+
+The entries open a **read-only snapshot** (a copy in `%TEMP%\TcAgent-logs`, named `<file> (snapshot HH-mm-ss)`) with the
+cursor at the end, where the newest lines are: TcAgent keeps writing the real files, and the editor would otherwise ask to
+reload all the time. Choose the entry again for a fresh snapshot; snapshots older than a day are removed. If a file does not
+exist yet, a short message says so and the folder opens. A packaged client (for example Claude Desktop from the Store) may
+write its log into its own copy of the folder (see above); when that copy has a newer TcAgent log, the message names it.
+
+Logs are kept 30 days; a log over 5 MB is set aside as `.old` (the previous `.old` goes). Attach the relevant lines to a
+`tc_feedback` report.
+
 ### Troubleshooting
 
 | Symptom | Cause and fix |
@@ -2465,7 +2490,7 @@ check running inside a package says that it cannot see everything - run it in Tc
 | A tool returns the text of a dialog | A modal IDE dialog blocks TwinCAT. Read it, close it yourself, then continue. `tc_dialogs` lists open dialogs. |
 | `tc_build` reports 0 errors although the code is wrong | Unused POUs are not compiled by a build. Use `tc_check` or `tc_build checkAll=true`. |
 | TcUnit output appears as errors | These are runtime messages; `tc_errors kind=compile` or `tc_test_results` separate them. |
-| `tc_ide command=ping` fails | Extension not installed or Visual Studio not restarted. Check `%LOCALAPPDATA%\TcAgent\bridge\bridge.log`. |
+| `tc_ide command=ping` fails | Extension not installed or Visual Studio not restarted. Check `%LOCALAPPDATA%\TcAgent\bridge\bridge.log` (**Tools > TcAgent logs > Open bridge log**). |
 | Visual Studio / the XAE Shell closes while an agent works | TcAgent follows the attached IDE: the TcAgent log has an `IDE EXIT` block (exit code with its meaning - `0xC0000005` is a crash -, the TcAgent call at that moment with its arguments, the extension events of the last minute, memory, handles, GDI and USER objects) and `logs\ide-exits.jsonl` one line per end; the agent is told once. A line "uses many resources" warns before the GDI/USER limit (10000) is reached - save and restart the IDE then. For a crash dump switch on Windows Error Reporting *LocalDumps* ([INSTALLATION.md](INSTALLATION.md#8-troubleshooting)). Attach the log lines (and the dump) to a `tc_feedback` report. |
 | Cursor shows "declaration, line 1" | You have not clicked into the editor since Visual Studio started. Click into the code once. |
 | The IDE stops responding while the chat works ("Not responding") | Update to the next version: the chat no longer waits on the agent on the UI thread. If the chat says the agent "does not read its input", press **Stop** - it ends the session, the next question starts a new one. After a hang, `bridge.log` contains "UI blocked for … s and still blocked" with the call stack - attach it to the feedback. |
