@@ -648,14 +648,14 @@ namespace TcAgentBridge
             status.Text = "Reading the knowledge …";
         }
 
-        /// <summary>F5 = refresh, Ctrl+F = the search box of the tab (Files, Reference).</summary>
+        /// <summary>F5 = refresh, Ctrl+F = the search box of the tab (Files, Reference, Modules).</summary>
         internal bool Shortcut(System.Windows.Forms.Keys key, bool ctrl)
         {
             if (key == System.Windows.Forms.Keys.F5 && !ctrl) { RefreshAll(); return true; }
             if (key == System.Windows.Forms.Keys.F && ctrl)
             {
-                if (tDocs.IsChecked != true && tEffective.IsChecked != true) Show(tEffective);
-                var box = tDocs.IsChecked == true ? docsQuery : filter;
+                if (tDocs.IsChecked != true && tEffective.IsChecked != true && tModules.IsChecked != true) Show(tEffective);
+                var box = tDocs.IsChecked == true ? docsQuery : tModules.IsChecked == true ? moduleQuery : filter;
                 Dispatcher.BeginInvoke(new Action(() => { box.Focus(); Keyboard.Focus(box); box.SelectAll(); }), System.Windows.Threading.DispatcherPriority.Input);
                 return true;
             }

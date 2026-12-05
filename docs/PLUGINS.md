@@ -47,8 +47,8 @@ TcAgent.exe modules disable hmi                      switches it off for you (us
 TcAgent.exe modules enable scope --level project --solution <sln>
 ```
 
-The same in the IDE: tab **Modules** of the TcAgent Knowledge window – a check box per module for you or for this
-project, the plugins with their state and **Approve plugin …** (only a mouse click approves). A running AI client sees
+The same in the IDE: tab **Modules** of the TcAgent Knowledge window – a search box on top (Ctrl+F) that narrows
+both lists, a check box per module for you or for this project, the plugins with their state and **Approve plugin …** (only a mouse click approves). A running AI client sees
 a change without a restart: after **Reload** in the TcAgent settings window (or `TcAgent.exe reload`) every running
 TcAgent server reads `modules.json` and the plugins again within two seconds and tells its client that the tool list
 changed (`notifications/tools/list_changed`). When an agent connects to another solution, TcAgent

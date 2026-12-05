@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Knowledge window, Modules: search.** A search box at the top of the tab (Ctrl+F) filters the module and the plugin
+  list while you type – by id, name, description and tool names, case-insensitive, several words must all match.
+  ✕ or Esc clears it, a list without hits says so, and the filter stays when the lists are read again. It only hides
+  lines; nothing is switched on or off. (TcAgent-internal#494)
 - **Knowledge window: app icons for modules and plugins.** The tab **Modules** shows every module and plugin like an
   app: a tile with rounded corners (32×32 in the lists, next to the name and the description; 64×64 at the top of the
   details of the selected one). Built-in modules have a white symbol on a colour of their own; a plugin declares its icon
