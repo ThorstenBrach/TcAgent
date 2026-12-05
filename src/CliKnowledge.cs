@@ -264,10 +264,13 @@ public static partial class Cli
             ["libraries"] = new JsonArray(d.Libraries.Select(x => (JsonNode)x).ToArray()), ["terms"] = new JsonArray(d.Terms.Select(x => (JsonNode)x).ToArray()),
             ["roots"] = new JsonArray(d.Roots.Select(x => (JsonNode)x).ToArray()),
             ["icon"] = d.Icon, ["iconDark"] = d.IconDark, ["iconBackground"] = d.IconBackground, ["iconWarning"] = d.IconWarning,
+            ["notCounted"] = pi.NotCounted.TryGetValue(d.Name, out var nc) ? nc : null,       // only in a disabled PLC project (internal#498)
             ["file"] = d.Roots.Select(r => Path.Combine(r, "platform.md")).Concat(new[] { Path.Combine(KnowledgeLayers.UserRoot, "platforms", d.Name, "platform.md") }).FirstOrDefault(File.Exists)
         }).ToArray());
         o["platformConfigured"] = pi.Configured;
         o["libraries"] = new JsonArray(KnowledgeLayers.ReferencedLibraries(dir).Select(x => (JsonNode)x).ToArray());
+        // libraries only of disabled PLC projects: not counted for the platform, the window shows them greyed (internal#498)
+        o["disabledLibraries"] = new JsonArray(KnowledgeLayers.DisabledLibraries(dir).Select(x => (JsonNode)new JsonObject { ["name"] = x.Library, ["project"] = x.Project }).ToArray());
 
         // feedback reports (tc_feedback) - the window shows them, anonymizes and shares a report on request
         try

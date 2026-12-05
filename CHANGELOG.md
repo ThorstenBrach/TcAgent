@@ -86,6 +86,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   one marked.
 
 ### Fixed
+- **Disabled PLC projects no longer count for the platform.** The libraries and terms of a PLC project that is
+  disabled in TwinCAT (`Disabled="true"` in the .tsproj or its .xti) are not used to detect the platform any more, so a
+  platform that only a disabled project references does not apply and brings no skills or rules. The Platforms tab
+  lists these libraries greyed as "Not counted" with the project, a platform shows why it was not detected, and
+  `tc_knowledge action=platforms` says the same. Enabling the project again counts it on the next refresh
+  (TcAgent-internal#498).
 - **Crash diagnostics for the IDE.** When Visual Studio or the XAE Shell closed while an agent worked, the log only
   said "Connection to the IDE lost". TcAgent now follows the attached IDE process: when it ends, the log has an
   `IDE EXIT` block with the exit code and its meaning (`0xC0000005` = access violation = crash), the TcAgent call running

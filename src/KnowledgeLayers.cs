@@ -20,6 +20,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace TcAgent;
 
@@ -197,6 +198,8 @@ public static class KnowledgeLayers
         public readonly List<PlatformDef> Known = new();
         public string Reason = "";
         public bool Configured;
+        /// <summary>Platforms that would match only through a disabled PLC project (internal#498): not counted, with the reason.</summary>
+        public readonly Dictionary<string, string> NotCounted = new(StringComparer.OrdinalIgnoreCase);
     }
 
     public static List<PlatformDef> KnownPlatforms()
@@ -271,13 +274,23 @@ public static class KnowledgeLayers
             var term = d.Terms.FirstOrDefault(t => projectText.Value.Contains(t, StringComparison.OrdinalIgnoreCase));
             if (term != null) hits.Add((d, "term " + term));
         }
+        // what only a disabled PLC project would bring: not counted, but said why (internal#498)
+        var off = PlcProjects(solutionDir).Where(p => p.Disabled).ToList();
+        if (off.Count > 0)
+            foreach (var d in pi.Known.Where(d => !hits.Any(h => h.Def == d)))
+            {
+                var why = off.Select(p => (p.Name, Lib: LibrariesOf(p.File).FirstOrDefault(l => d.Libraries.Any(x => Wildcard(x, l))),
+                                           Term: d.Terms.FirstOrDefault(t => ReadText(p.File).Contains(t, StringComparison.OrdinalIgnoreCase))))
+                             .FirstOrDefault(x => x.Lib != null || x.Term != null);
+                if (why.Name != null) pi.NotCounted[d.Name] = $"{(why.Lib != null ? "library " + why.Lib : "term " + why.Term)} only in PLC project {why.Name}, which is disabled";
+            }
         if (hits.Count == 1) { pi.Active.Add(hits[0].Def.Name); pi.Reason = "detected: " + hits[0].Why; }
         else if (hits.Count > 1)
         {
             pi.Ambiguous.AddRange(hits.Select(h => h.Def.Name));
             pi.Reason = "several platforms match (" + string.Join(", ", hits.Select(h => $"{h.Def.Name}: {h.Why}")) + ") - ask the user which one";
         }
-        else pi.Reason = "no platform detected";
+        else pi.Reason = "no platform detected" + (pi.NotCounted.Count > 0 ? " (not counted: " + string.Join("; ", pi.NotCounted.Select(n => $"{n.Key}: {n.Value}")) + ")" : "");
         return pi;
     }
 
@@ -302,34 +315,80 @@ public static class KnowledgeLayers
         return f;
     }
 
-    /// <summary>Library names referenced by the PLC projects below the solution folder (placeholders and libraries).</summary>
-    public static List<string> ReferencedLibraries(string solutionDir)
+    /// <summary>Library names referenced by the enabled PLC projects below the solution folder (placeholders and libraries);
+    /// a PLC project that is disabled in TwinCAT does not count (internal#498).</summary>
+    public static List<string> ReferencedLibraries(string solutionDir) =>
+        PlcProjFiles(solutionDir).SelectMany(LibrariesOf).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Libraries referenced only by disabled PLC projects, with the project: shown greyed, not counted (internal#498).</summary>
+    public static List<(string Library, string Project)> DisabledLibraries(string solutionDir)
     {
-        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var f in PlcProjFiles(solutionDir))
-        {
-            string text;
-            try { text = File.ReadAllText(f); } catch { continue; }
-            foreach (Match m in Regex.Matches(text, @"<(?:PlaceholderReference|LibraryReference)\s+Include=""([^"",]+)")) set.Add(m.Groups[1].Value.Trim());
-        }
-        return set.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        var on = new HashSet<string>(ReferencedLibraries(solutionDir), StringComparer.OrdinalIgnoreCase);
+        var list = new List<(string, string)>();
+        foreach (var p in PlcProjects(solutionDir).Where(p => p.Disabled))
+            foreach (var l in LibrariesOf(p.File))
+                if (!on.Contains(l) && !list.Any(x => x.Item1.Equals(l, StringComparison.OrdinalIgnoreCase))) list.Add((l, p.Name));
+        return list.OrderBy(x => x.Item1, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    static IEnumerable<string> PlcProjFiles(string solutionDir)
+    static IEnumerable<string> LibrariesOf(string plcproj) =>
+        Regex.Matches(ReadText(plcproj), @"<(?:PlaceholderReference|LibraryReference)\s+Include=""([^"",]+)").Select(m => m.Groups[1].Value.Trim());
+
+    static string ReadText(string f) { try { return File.ReadAllText(f); } catch { return ""; } }
+
+    /// <summary>A .plcproj below the solution folder, and whether its PLC project is disabled in TwinCAT.</summary>
+    public sealed record PlcProject(string Name, string File, bool Disabled);
+
+    /// <summary>The .plcproj files below the solution folder. Disabled is read from the .tsproj (&lt;Plc&gt;&lt;Project
+    /// Disabled="true" PrjFilePath=..&gt;) or, for a PLC project in its own file, from the .tsproj reference (&lt;Project
+    /// File="X.xti" Disabled="true"&gt;) or the .xti; PrjFilePath is relative to the file it is written in. A .plcproj that
+    /// no .tsproj names counts as enabled (as before).</summary>
+    public static List<PlcProject> PlcProjects(string solutionDir)
     {
-        if (string.IsNullOrEmpty(solutionDir) || !Directory.Exists(solutionDir)) return Enumerable.Empty<string>();
-        try
+        if (string.IsNullOrEmpty(solutionDir) || !Directory.Exists(solutionDir)) return new List<PlcProject>();
+        var opt = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 5, IgnoreInaccessible = true };
+        List<string> Find(string pattern)
         {
-            return Directory.EnumerateFiles(solutionDir, "*.plcproj", new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 5, IgnoreInaccessible = true })
-                            .Where(f => !f.Contains(@"\_Boot\") && !f.Contains(@"\bin\")).Take(50).ToList();
+            try { return Directory.EnumerateFiles(solutionDir, pattern, opt).Where(f => !f.Contains(@"\_Boot\") && !f.Contains(@"\bin\")).Take(50).ToList(); }
+            catch { return new List<string>(); }
         }
-        catch { return Enumerable.Empty<string>(); }
+        var off = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        foreach (var ts in Find("*.tsproj"))
+        {
+            try
+            {
+                var tsDir = Path.GetDirectoryName(ts)!;
+                foreach (var p in XDocument.Load(ts).Descendants().Where(e => e.Name.LocalName == "Project" && e.Parent?.Name.LocalName == "Plc"))
+                {
+                    var disabled = IsTrue(p.Attribute("Disabled"));
+                    var prj = (string)p.Attribute("PrjFilePath");
+                    var bases = new List<string> { tsDir };
+                    if (prj == null && (string)p.Attribute("File") is string xti
+                        && Directory.GetFiles(tsDir, Path.GetFileName(xti), SearchOption.AllDirectories).FirstOrDefault() is string xf)
+                    {
+                        var xp = XDocument.Load(xf).Descendants().FirstOrDefault(e => e.Name.LocalName == "Project" && e.Attribute("PrjFilePath") != null);
+                        if (xp != null) { prj = (string)xp.Attribute("PrjFilePath"); disabled |= IsTrue(xp.Attribute("Disabled")); bases.Insert(0, Path.GetDirectoryName(xf)!); }
+                    }
+                    if (prj == null) continue;
+                    var full = bases.Select(b => Path.GetFullPath(Path.Combine(b, prj))).FirstOrDefault(File.Exists);
+                    if (full != null) off[full] = off.TryGetValue(full, out var o) ? o && disabled : disabled;   // enabled in one .tsproj = enabled
+                }
+            }
+            catch { }
+        }
+        return Find("*.plcproj").Select(f => Path.GetFullPath(f))
+                                .Select(f => new PlcProject(Path.GetFileNameWithoutExtension(f), f, off.TryGetValue(f, out var d) && d)).ToList();
     }
+
+    static bool IsTrue(System.Xml.Linq.XAttribute a) => a != null && ((string)a).Trim().Equals("true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The .plcproj files of the enabled PLC projects.</summary>
+    static IEnumerable<string> PlcProjFiles(string solutionDir) => PlcProjects(solutionDir).Where(p => !p.Disabled).Select(p => p.File);
 
     static string ProjectText(string solutionDir)
     {
         var sb = new StringBuilder();
-        foreach (var f in PlcProjFiles(solutionDir)) try { sb.Append(File.ReadAllText(f)); } catch { }
+        foreach (var f in PlcProjFiles(solutionDir)) sb.Append(ReadText(f));
         return sb.ToString();
     }
 

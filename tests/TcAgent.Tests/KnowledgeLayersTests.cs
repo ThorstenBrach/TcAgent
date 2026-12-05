@@ -92,6 +92,57 @@ public sealed class KnowledgeLayersTests : IDisposable
         Assert.Contains("Tc2_Standard", KnowledgeLayers.ReferencedLibraries(Sln));
     }
 
+    // internal#498: a PLC project disabled in TwinCAT does not count for the platform - its libraries are listed apart
+    void TwoPlcProjects(bool secondDisabled, bool asXti)
+    {
+        Write(@"MachineX\PLC2\PLC2.plcproj", "<Project><ItemGroup><PlaceholderReference Include=\"FwB_Core\" /><LibraryReference Include=\"Tc3_Module,*,Beckhoff\" /></ItemGroup></Project>");
+        var off = secondDisabled ? " Disabled=\"true\"" : "";
+        if (asXti)
+        {
+            Write(@"MachineX\_Config\PLC\PLC2.xti", $"<TcSmItem><Project{off} GUID=\"{{2}}\" Name=\"PLC2\" PrjFilePath=\"..\\..\\PLC2\\PLC2.plcproj\" AmsPort=\"852\" /></TcSmItem>");
+            Write(@"MachineX\MachineX.tsproj", "<TcSmProject><Project><Plc><Project GUID=\"{1}\" Name=\"PLC\" PrjFilePath=\"PLC\\PLC.plcproj\" AmsPort=\"851\" />" +
+                                               "<Project File=\"PLC2.xti\" /></Plc></Project></TcSmProject>");
+        }
+        else
+            Write(@"MachineX\MachineX.tsproj", "<TcSmProject><Project><Plc><Project GUID=\"{1}\" Name=\"PLC\" PrjFilePath=\"PLC\\PLC.plcproj\" AmsPort=\"851\" />" +
+                                               $"<Project{off} GUID=\"{{2}}\" Name=\"PLC2\" PrjFilePath=\"PLC2\\PLC2.plcproj\" AmsPort=\"852\" /></Plc></Project></TcSmProject>");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void LibrariesOfADisabledPlcProjectDoNotCount(bool asXti)
+    {
+        TwoPlcProjects(secondDisabled: true, asXti);
+        var projects = KnowledgeLayers.PlcProjects(Sln);
+        Assert.False(projects.Single(p => p.Name == "PLC").Disabled);
+        Assert.True(projects.Single(p => p.Name == "PLC2").Disabled);
+        // only the enabled project counts: framework-a, not ambiguous with framework-b
+        var pi = KnowledgeLayers.Platforms(Sln);
+        Assert.Equal(new[] { "framework-a" }, pi.Active);
+        Assert.Empty(pi.Ambiguous);
+        Assert.Contains("FwB_Core only in PLC project PLC2, which is disabled", pi.NotCounted["framework-b"]);
+        var libs = KnowledgeLayers.ReferencedLibraries(Sln);
+        Assert.Contains("FwA_Base", libs);
+        Assert.DoesNotContain("FwB_Core", libs);
+        Assert.DoesNotContain("Tc3_Module", libs);
+        Assert.Equal(new[] { ("FwB_Core", "PLC2"), ("Tc3_Module", "PLC2") }, KnowledgeLayers.DisabledLibraries(Sln));
+        Assert.False(pi.NotCounted.ContainsKey("framework-a"));
+        // the window (knowledge json) and tc_knowledge platforms both read these same functions
+    }
+
+    [Fact]
+    public void EnablingThePlcProjectAgainBringsItsLibrariesBack()
+    {
+        TwoPlcProjects(secondDisabled: false, asXti: false);
+        Assert.All(KnowledgeLayers.PlcProjects(Sln), p => Assert.False(p.Disabled));
+        Assert.Contains("FwB_Core", KnowledgeLayers.ReferencedLibraries(Sln));
+        Assert.Empty(KnowledgeLayers.DisabledLibraries(Sln));
+        var pi = KnowledgeLayers.Platforms(Sln);
+        Assert.Equal(new[] { "framework-a", "framework-b" }, pi.Ambiguous.OrderBy(x => x));
+        Assert.Empty(pi.NotCounted);
+    }
+
     [Fact]
     public void AmbiguousPlatformsAreReportedAndConfigWins()
     {

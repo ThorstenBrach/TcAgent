@@ -57,6 +57,10 @@ public sealed partial class ToolRegistry
                                   (d.Roots.Count > 0 ? $"\n    {string.Join("\n    ", d.Roots)}" : ""));
                 var libs = KnowledgeLayers.ReferencedLibraries(dir);
                 if (libs.Count > 0) sb.AppendLine($"Libraries of the project ({libs.Count}): {string.Join(", ", libs.Take(40))}{(libs.Count > 40 ? " …" : "")}");
+                // libraries of disabled PLC projects do not count (internal#498)
+                var off = KnowledgeLayers.DisabledLibraries(dir);
+                if (off.Count > 0) sb.AppendLine($"Not counted - only in a disabled PLC project ({off.Count}): {string.Join(", ", off.Take(40).Select(x => $"{x.Library} ({x.Project})"))}");
+                foreach (var n in pi.NotCounted) sb.AppendLine($"Platform {n.Key} not detected: {n.Value}");
                 return sb.ToString();
             }
             case "set_platform":
