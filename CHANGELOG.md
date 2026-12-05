@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   Switched-off, locked or not ready entries have a grey tile; High Contrast shows outlines without colour. An invalid icon never
   blocks a plugin: the default icon is shown and the reason logged (also in `plugins`, `plugins inspect` and the
   plugin's details). `TcAgent.exe modules --json` and `plugins --json` give the icon. See docs/PLUGINS.md.
+- **TcAgent Chat: paste a folder path when sharing a folder.** *Attach … > Share a folder …* (and ⋯ > Shared folders >
+  Add) now opens the Windows folder picker instead of the old folder tree: paste a path into its address bar on top or
+  into the folder field. If the clipboard holds the path of an existing folder, the picker opens right there, so one
+  click on *Share* is enough; quotes from Explorer's *Copy as path* and `%VARIABLES%` are accepted.
 - **Plugin packages (`.tcap`): install, update, uninstall and pass on a plugin as one file.** A package is a ZIP with
   `plugin.json` at its root (no `..`, no absolute paths, no `.git`). In the Knowledge window, tab **Modules**:
   **Install plugin …** (or drop the file on the tab) shows name, version, command, tools with their class and the hash,
