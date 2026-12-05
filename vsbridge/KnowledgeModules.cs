@@ -22,6 +22,7 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
@@ -36,6 +37,10 @@ namespace TcAgentBridge
         readonly RadioButton forProject = new RadioButton { Content = "this project (in Git)", GroupName = "tcagent-modules-level", VerticalAlignment = VerticalAlignment.Center,
                                                             ToolTip = "<solution>\\.tcagent\\modules.json - for everybody who works on this solution" };
         readonly TextBlock pluginsHeading = Heading("");
+        // the search (internal#494): filters both lists, kept while the window is open (also when the lists are filled again)
+        readonly TextBox moduleQuery = new TextBox { VerticalContentAlignment = VerticalAlignment.Center,
+                                                     ToolTip = "Id, name, description or tool names; several words must all match (Ctrl+F, Esc clears)" };
+        TextBlock modulesEmpty, pluginsEmpty;
         readonly StackPanel moduleDetail = new StackPanel { Margin = new Thickness(8, 6, 8, 6) };
         Dictionary<string, object> modData, plugData;
         readonly Dictionary<string, string> iconWarnings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // plugin:<id> → why its icon is not shown
@@ -72,6 +77,10 @@ namespace TcAgentBridge
             var bar = Bar(acts);
             var h = Heading("");
             Heading(h, "Modules", "the tools the AI agent sees - a change applies when the AI client starts TcAgent again; the command line keeps every tool");
+            var search = new DockPanel { Margin = new Thickness(8, 2, 8, 4) };
+            search.Children.Add(SearchBox(moduleQuery, "Search modules and plugins (Ctrl+F)", 360));
+            moduleQuery.TextChanged += (s, e) => FilterModules();
+            moduleQuery.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && moduleQuery.Text.Length > 0) { moduleQuery.Clear(); e.Handled = true; } };
             var scope = new WrapPanel { Margin = new Thickness(8, 0, 8, 4) };
             scope.Children.Add(Label("Ticks change the setting for"));
             scope.Children.Add(forMe); scope.Children.Add(forProject);
@@ -94,12 +103,13 @@ namespace TcAgentBridge
                     ShowModule();
                 };
             }
-            var modules = WithEmpty(moduleList, "Reading the modules …");
-            var plugins = WithEmpty(pluginList, "No plugins - install a package (.tcap) with \"Install plugin …\" or by dropping it here, or put a folder with a plugin.json in " +
-                                                "%LOCALAPPDATA%\\TcAgent\\plugins (or the company, team or project folder); see docs/PLUGINS.md and the example docs/plugins/todo-finder.");
+            var modules = WithEmpty(moduleList, modulesEmptyText);
+            var plugins = WithEmpty(pluginList, pluginsEmptyText);
+            modulesEmpty = modules.Children.OfType<TextBlock>().FirstOrDefault();
+            pluginsEmpty = plugins.Children.OfType<TextBlock>().FirstOrDefault();
             var detail = new ScrollViewer { Content = moduleDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             LoadModules();
-            modulesPage = Rows((h, AutoH, 0), (bar, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 120), (pluginsHeading, AutoH, 0), (plugins, Star(1.2), 60),
+            modulesPage = Rows((h, AutoH, 0), (bar, AutoH, 0), (search, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 120), (pluginsHeading, AutoH, 0), (plugins, Star(1.2), 60),
                                (Splitter(), AutoH, 0), (detail, Star(1.6), 60));
             AllowPackageDrop(modulesPage);      // a .tcap dropped on the tab: the install dialog (KnowledgePackages.cs)
             return modulesPage;
@@ -152,12 +162,45 @@ namespace TcAgentBridge
             var plugins = Arr(plugData?["plugins"]).ToList();
             pluginList.ItemsSource = plugins.Select(p => ModuleLine(modules.FirstOrDefault(m => S(m, "id") == "plugin:" + S(p, "id")), p)).ToList();
             Heading(pluginsHeading, $"Plugins ({plugins.Count})", "own tools as MCP programs; project and team plugins run only after approval");
+            FilterModules(false);
             var again = (moduleList.ItemsSource as IEnumerable<Line>).FirstOrDefault(l => l["id"] == keep);
             if (again != null) moduleList.SelectedItem = again;
             else if ((pluginList.ItemsSource as IEnumerable<Line>).FirstOrDefault(l => S(l.D, "id") == keep) is Line pl) pluginList.SelectedItem = pl;
             ShowModule();
             Summary();
             UpdateGates();
+        }
+
+        /// <summary>Shows only the lines that match the search (both lists); hiding never changes a module. A selected line that
+        /// is hidden is unselected (the details are emptied).</summary>
+        void FilterModules(bool show = true)
+        {
+            var q = moduleQuery.Text;
+            foreach (var l in new[] { moduleList, pluginList })
+            {
+                if (l.ItemsSource == null) continue;
+                var view = CollectionViewSource.GetDefaultView(l.ItemsSource);
+                view.Filter = string.IsNullOrWhiteSpace(q) ? null : new Predicate<object>(o => o is Line line && ModuleMatches(line, q));
+                if (l.SelectedItem != null && !view.Contains(l.SelectedItem)) l.SelectedItem = null;
+            }
+            var filtered = !string.IsNullOrWhiteSpace(q);
+            if (modulesEmpty != null) modulesEmpty.Text = filtered ? "No matching modules" : modulesEmptyText;
+            if (pluginsEmpty != null) pluginsEmpty.Text = filtered ? "No matching plugins - clear the search (Esc)" : pluginsEmptyText;
+            if (show) ShowModule();
+        }
+
+        const string modulesEmptyText = "Reading the modules …";
+        const string pluginsEmptyText = "No plugins - install a package (.tcap) with \"Install plugin …\" or by dropping it here, or put a folder with a plugin.json in " +
+                                        "%LOCALAPPDATA%\\TcAgent\\plugins (or the company, team or project folder); see docs/PLUGINS.md and the example docs/plugins/todo-finder.";
+
+        /// <summary>Does a line match the search: id, name, description and tool names (TcAgent.ModuleSearch, shared with the tests).</summary>
+        static bool ModuleMatches(Line l, string q)
+        {
+            var d = l.D;
+            var texts = new List<string> { S(d, "id"), S(d, "name"), l.C1, S(d, "description") };
+            if (d != null && d.TryGetValue("toolNames", out var tn) && tn is System.Collections.IEnumerable names) texts.AddRange(names.Cast<object>().Select(x => x?.ToString()));
+            if (d != null && d.TryGetValue("tools", out var t) && t is Dictionary<string, object> tools) texts.AddRange(tools.Keys);
+            return TcAgent.ModuleSearch.Matches(q, texts);
         }
 
         /// <summary>A line of the module list (m) or the plugin list (p, with its module m if it is ready).</summary>
