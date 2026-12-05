@@ -83,6 +83,22 @@ detect:
 Overview of the framework, terms, base classes, do's and don'ts …
 ```
 
+   Optional: the icon of the platform in the Knowledge window (otherwise the default platform tile). The fields are
+   checked like the icon of a plugin ([PLUGINS.md](PLUGINS.md#plugin-icon)): a path relative to the platform folder,
+   SVG or PNG (PNG at least 64×64, 128×128 recommended), at most 64 KB; `iconDark` is used on dark themes,
+   `iconBackground` is the tile colour behind a transparent symbol (quote it – `#` starts a YAML comment). An invalid
+   icon is only a warning in the log and in the platform's details – the platform is used as before.
+
+   ```markdown
+   ---
+   name: platform-a
+   description: Automation framework A
+   icon: icons/platform-a.svg
+   iconDark: icons/platform-a-dark.svg
+   iconBackground: "#0B5CAD"
+   ---
+   ```
+
 3. If the detection is ambiguous (or finds nothing although platforms exist), the agent **asks the user** which platform
    the project is built on and writes the answer into `config.json`, so it is known next time.
 

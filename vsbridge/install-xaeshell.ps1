@@ -171,7 +171,7 @@ elseif (-not $Uninstall) {
         $a = @('/nologo', '/target:library', '/platform:anycpu', '/optimize+', '/langversion:latest', '/define:XAESHELL',
                '/nowarn:1701,1702,CS1998,CS0618', "/out:$out\TcAgentBridge.dll") + $menuRes + @("/resource:$here\..\docs\img\logo.png,TcAgent.logo.png") + ($refs | ForEach-Object { "/r:$_" }) +
              (Get-ChildItem "$here\*.cs" | ForEach-Object { $_.FullName }) +
-             "$here\..\src\ChatHistory.cs" + "$here\..\src\OilProtocol.cs" + "$here\..\src\KnowledgeLanguage.cs" + "$here\..\src\RegisteredVersion.cs" + "$here\..\src\TcUnitEvents.cs" + "$here\..\src\ModuleSearch.cs"     # shared with the TcAgent server (also in build.ps1 and TcAgentBridge.csproj)
+             "$here\..\src\ChatHistory.cs" + "$here\..\src\OilProtocol.cs" + "$here\..\src\KnowledgeLanguage.cs" + "$here\..\src\RegisteredVersion.cs" + "$here\..\src\TcUnitEvents.cs" + "$here\..\src\ModuleSearch.cs" + "$here\..\src\KnowledgeIconCatalog.cs"     # shared with the TcAgent server (also in build.ps1 and TcAgentBridge.csproj)
         $output = & $csc @a 2>&1 | Out-String
         if ($LASTEXITCODE -eq 0) { $built = $true; break }
         $missing = [regex]::Matches($output, 'CS0012[^\r\n]*?["''„“]([A-Za-z0-9_.]+), Version=') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique

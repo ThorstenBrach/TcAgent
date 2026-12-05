@@ -263,6 +263,7 @@ public static partial class Cli
             ["name"] = d.Name, ["description"] = d.Description, ["active"] = pi.Active.Contains(d.Name, StringComparer.OrdinalIgnoreCase),
             ["libraries"] = new JsonArray(d.Libraries.Select(x => (JsonNode)x).ToArray()), ["terms"] = new JsonArray(d.Terms.Select(x => (JsonNode)x).ToArray()),
             ["roots"] = new JsonArray(d.Roots.Select(x => (JsonNode)x).ToArray()),
+            ["icon"] = d.Icon, ["iconDark"] = d.IconDark, ["iconBackground"] = d.IconBackground, ["iconWarning"] = d.IconWarning,
             ["file"] = d.Roots.Select(r => Path.Combine(r, "platform.md")).Concat(new[] { Path.Combine(KnowledgeLayers.UserRoot, "platforms", d.Name, "platform.md") }).FirstOrDefault(File.Exists)
         }).ToArray());
         o["platformConfigured"] = pi.Configured;

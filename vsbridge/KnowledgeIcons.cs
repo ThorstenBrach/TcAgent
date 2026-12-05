@@ -11,6 +11,12 @@
 //   Off / locked      the tile is grey and half transparent.
 //   High Contrast     no colours: the tile is an outline and the glyph in the text colour of the theme.
 //
+//   Other tabs        (internal#496) one catalog, src\KnowledgeIconCatalog.cs: every category a tab shows (file kind, source
+//                     type, reference type, level, feedback type, advice kind, storage area) → glyph + colour; the same
+//                     category is the same tile in every tab. A platform may name its own icon in platform.md ("icon",
+//                     "iconDark", "iconBackground" - checked like a plugin's). The detail panes show the tile 64x64 with the
+//                     name and the description (DetailHead); Files, Sources and Reference filter with TcAgent.ModuleSearch.
+//
 // The lists are filled again when the VS theme, High Contrast or the DPI changes, so the tiles follow without reopening.
 // SVG: a simple subset is drawn (path, rect, circle, ellipse, line, polyline, polygon, g with transform, fill, stroke,
 // opacity, viewBox, currentColor); gradients, text, filters and <use> are not - use PNG for such icons.
@@ -68,7 +74,7 @@ namespace TcAgentBridge
         {
             if (iconsWatched) return;
             iconsWatched = true;
-            void Again() => Dispatcher.BeginInvoke(new Action(() => { pluginIcons.Clear(); FillModules(); }));
+            void Again() => Dispatcher.BeginInvoke(new Action(RedrawTiles));
             VSColorTheme.ThemeChanged += e => Again();
             SystemParameters.StaticPropertyChanged += (s, e) => { if (e.PropertyName == nameof(SystemParameters.HighContrast)) Again(); };
         }
@@ -76,7 +82,78 @@ namespace TcAgentBridge
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
         {
             base.OnDpiChanged(oldDpi, newDpi);
-            if (modData != null) { pluginIcons.Clear(); FillModules(); }
+            RedrawTiles();
+        }
+
+        /// <summary>Every list of the window from the data it already has (no new reading): the tiles follow the theme, High
+        /// Contrast and the DPI (internal#491, #496).</summary>
+        void RedrawTiles()
+        {
+            try
+            {
+                pluginIcons.Clear();
+                if (modData != null) FillModules();
+                if (data != null) { FillOverview(); FillEntries(); FillSources(); FillPlatforms(); FillHistory(); }
+                FillDocs();
+                FillBackups();
+                if (storageData != null) FillStorage();
+                // the lists with an editable text below them keep their selection: only their tiles are drawn again
+                Retile(feedbackList); Retile(adviceList);
+                ShowFeedbackHead(); ShowAdviceHead();
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Knowledge window, redraw of the tiles: " + ex.Message); }
+        }
+
+        /// <summary>The glyph tiles of a list for the current High Contrast setting, drawn again without filling the list.</summary>
+        static void Retile(ListView l)
+        {
+            if (l.ItemsSource == null) return;
+            foreach (var t in l.Items.OfType<Line>().Select(x => x.Icon).OfType<IconTile>()) t.HighContrast = SystemParameters.HighContrast;
+            CollectionViewSource.GetDefaultView(l.ItemsSource).Refresh();
+        }
+
+        /// <summary>The tile of a category of the catalog for the current theme (High Contrast: outline).</summary>
+        static IconTile Cat(TcAgent.KnowledgeIconCatalog.Category c, bool grey = false) => CatalogTile(c, grey, SystemParameters.HighContrast);
+
+        /// <summary>The head of a detail pane (internal#496): the tile 64x64, the name as a heading, a quieter line below it and
+        /// the description. Empty when nothing is selected.</summary>
+        FrameworkElement DetailHead(object icon, string title, string sub, string description)
+        {
+            var head = new DockPanel { Margin = new Thickness(0, 2, 0, 6) };
+            head.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);   // the outline in High Contrast
+            var tile = Tile(icon as IconTile, 64);
+            tile.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(tile, Dock.Left);
+            head.Children.Add(tile);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            var t = Words(title ?? "", true);
+            t.FontSize = 16;
+            text.Children.Add(t);
+            if (!string.IsNullOrEmpty(sub)) { var s = Words(sub); s.Opacity = 0.7; text.Children.Add(s); }
+            if (!string.IsNullOrEmpty(description)) { var d = Words(description); d.Margin = new Thickness(0, 3, 0, 0); text.Children.Add(d); }
+            head.Children.Add(text);
+            return head;
+        }
+
+        /// <summary>Shows only the lines of a list that match the search (TcAgent.ModuleSearch: every word must occur in one of
+        /// the texts). Hiding changes nothing; a hidden selected line is unselected.</summary>
+        static void FilterList(ListView l, string q, Func<Line, IEnumerable<string>> texts)
+        {
+            if (l.ItemsSource == null) return;
+            var view = CollectionViewSource.GetDefaultView(l.ItemsSource);
+            view.Filter = string.IsNullOrWhiteSpace(q) ? null : new Predicate<object>(o => o is Line line && TcAgent.ModuleSearch.Matches(q, texts(line)));
+            if (l.SelectedItem != null && !view.Contains(l.SelectedItem)) l.SelectedItem = null;
+        }
+
+        /// <summary>The texts of a line for the search: every column, the description and the sub line.</summary>
+        static IEnumerable<string> LineTexts(Line l) => new[] { l.C1, l.C2, l.C3, l.C4, l.C5, l.C6, l.C7, l.Sub, S(l.D, "description"), S(l.D, "name") };
+
+        /// <summary>The search box of a tab with Esc to clear it.</summary>
+        static Grid TabSearch(TextBox box, string hint, double width, Action changed)
+        {
+            box.TextChanged += (s, e) => changed();
+            box.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Escape && box.Text.Length > 0) { box.Clear(); e.Handled = true; } };
+            return SearchBox(box, hint, width);
         }
 
         /// <summary>The tile of a built-in module: its glyph on its colour (the defaults for an unknown key or colour).</summary>
@@ -84,6 +161,12 @@ namespace TcAgentBridge
         {
             Glyph = key != null && Glyphs.TryGetValue(key, out var g) ? g : Glyphs["module"],
             Back = Hex(color) ?? DefaultModuleColor, Grey = grey, HighContrast = highContrast
+        };
+
+        /// <summary>The tile of a category of the catalog (TcAgent.KnowledgeIconCatalog, internal#496): its glyph on its colour.</summary>
+        public static IconTile CatalogTile(TcAgent.KnowledgeIconCatalog.Category c, bool grey, bool highContrast) => new IconTile
+        {
+            Glyph = c?.Glyph ?? Glyphs["module"], Back = Hex(c?.Color) ?? DefaultModuleColor, Grey = grey, HighContrast = highContrast
         };
 
         readonly Dictionary<string, IconTile> pluginIcons = new Dictionary<string, IconTile>();
@@ -103,14 +186,38 @@ namespace TcAgentBridge
             return t;
         }
 
+        /// <summary>The tile of a platform (internal#496): its own icon of platform.md, otherwise the default platform tile of the
+        /// catalog; grey when it is not active in this project. why: why its own icon is not shown.</summary>
+        IconTile PlatformIconOf(Dictionary<string, object> p, bool grey, out string why)
+        {
+            why = S(p, "iconWarning");
+            var fallback = Cat(TcAgent.KnowledgeIconCatalog.Find("platform:default"), grey);
+            string light = S(p, "icon"), dark = S(p, "iconDark"), back = S(p, "iconBackground");
+            if (light == null && dark == null) { if (back != null) fallback.Back = Hex(back) ?? fallback.Back; return fallback; }
+            var bg = ThemeBackground();
+            var scale = DpiScaleOf(platformList);
+            var key = string.Join("|", "platform", light, dark, back, Stamp(light), Stamp(dark), bg, grey, scale, SystemParameters.HighContrast);
+            if (pluginIcons.TryGetValue(key, out var cached) && cached.Image != null) return cached;
+            var t = ImageTile(light, dark, back, fallback, bg, scale, out var drawWhy);
+            if (drawWhy != null) why = drawWhy;
+            else pluginIcons[key] = t;
+            return t;
+        }
+
         static long Stamp(string f) { try { return f == null ? 0 : File.GetLastWriteTimeUtc(f).Ticks; } catch { return 0; } }
 
         /// <summary>The tile of a plugin: its image for the theme (iconDark on a dark window) and DPI, or the puzzle piece.
         /// why: why the image cannot be drawn (then the puzzle piece).</summary>
-        public static IconTile PluginTile(string light, string dark, string background, bool grey, Color window, bool highContrast, double scale, out string why)
+        public static IconTile PluginTile(string light, string dark, string background, bool grey, Color window, bool highContrast, double scale, out string why) =>
+            ImageTile(light, dark, background, new IconTile { Glyph = Glyphs["plugin"], Back = DefaultPluginColor, Grey = grey, HighContrast = highContrast }, window, scale, out why);
+
+        /// <summary>The tile of an own icon file (a plugin, a platform - internal#496) on the colour background (the colour of the
+        /// fallback without it); the fallback tile when there is no file or it cannot be drawn (why says why).</summary>
+        public static IconTile ImageTile(string light, string dark, string background, IconTile fallback, Color window, double scale, out string why)
         {
             why = null;
-            var t = new IconTile { Glyph = Glyphs["plugin"], Back = Hex(background) ?? DefaultPluginColor, Grey = grey, HighContrast = highContrast };
+            bool grey = fallback.Grey, highContrast = fallback.HighContrast;
+            var t = new IconTile { Glyph = fallback.Glyph, Back = Hex(background) ?? fallback.Back, Grey = grey, HighContrast = highContrast };
             if (light == null && dark == null) return t;
             try
             {
@@ -254,10 +361,31 @@ namespace TcAgentBridge
             return copy;
         }
 
-        /// <summary>A cell of the name column: the tile (32x32), the name and below it the description.</summary>
+        /// <summary>A cell of the name column: the tile (32x32), the text of the column (Tag: C1 … C7, C1 by default) and below
+        /// it the sub line of the line or its description.</summary>
         public sealed class IconCell : DockPanel
         {
             public IconCell() { DataContextChanged += (s, e) => Build(); Margin = new Thickness(0, 3, 0, 3); }
+
+            protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+            {
+                base.OnPropertyChanged(e);
+                if (e.Property == TagProperty) Build();
+            }
+
+            static string Text(Line l, string prop)
+            {
+                switch (prop)
+                {
+                    case nameof(Line.C2): return l.C2;
+                    case nameof(Line.C3): return l.C3;
+                    case nameof(Line.C4): return l.C4;
+                    case nameof(Line.C5): return l.C5;
+                    case nameof(Line.C6): return l.C6;
+                    case nameof(Line.C7): return l.C7;
+                    default: return l.C1;
+                }
+            }
 
             void Build()
             {
@@ -268,21 +396,23 @@ namespace TcAgentBridge
                 SetDock(tile, Dock.Left);
                 Children.Add(tile);
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(new TextBlock { Text = l.C1, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-                var d = S(l.D, "description");
+                text.Children.Add(new TextBlock { Text = Text(l, Tag as string), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                var d = l.Sub ?? S(l.D, "description");
                 if (!string.IsNullOrWhiteSpace(d))
                     text.Children.Add(new TextBlock { Text = d, Opacity = 0.7, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
                 Children.Add(text);
             }
         }
 
-        /// <summary>The name column of a list (index col) shows the tile, the name and the description of the line.</summary>
-        static void IconColumn(ListView l, int col)
+        /// <summary>The name column of a list (index col) shows the tile, the text of prop and the description of the line.</summary>
+        static void IconColumn(ListView l, int col, string prop = nameof(Line.C1))
         {
             if (!(l.View is GridView g) || col >= g.Columns.Count) return;
             var c = g.Columns[col];
             c.DisplayMemberBinding = null;
-            c.CellTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(IconCell)) };
+            var cell = new FrameworkElementFactory(typeof(IconCell));
+            cell.SetValue(TagProperty, prop);
+            c.CellTemplate = new DataTemplate { VisualTree = cell };
         }
 
         /// <summary>A small SVG reader: the shapes of a monochrome or flat icon as a WPF drawing (see the header).</summary>

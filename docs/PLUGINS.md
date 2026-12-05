@@ -124,6 +124,9 @@ A plugin is a folder `<level>\plugins\<id>\` with a `plugin.json` and a program 
 - An invalid icon (outside the folder, not found, too large, wrong format, broken file) or `iconBackground` never stops
   the plugin: the window shows the default icon or tile colour, the log says why, and so do `TcAgent.exe plugins` (and `--json`: `iconWarning`),
   `plugins inspect` and the plugin's details in the window.
+- A **platform** names its icon the same way, in the front matter of its `platform.md` (`icon`, `iconDark`,
+  `iconBackground`, relative to the platform folder, the same checks) – see
+  [KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md#which-platform-a-project-belongs-to).
 
 TcAgent starts the plugins with the MCP server, lists their tools and passes the calls on. A plugin that ends or does
 not start leaves its tools out; the reason is in the log (`%LOCALAPPDATA%\TcAgent\logs`).
@@ -185,6 +188,8 @@ In the Knowledge window, tab **Modules**:
 - The company rules (`"plugins": "none"` or `"listed"`) apply to packages too; a plugin of the same id on the company or
   team level wins, so the package is refused.
 - A double click on a `.tcap` file in Windows installs nothing – TcAgent registers no file type.
+
+<p><img src="img/knowledge/plugin-install.png" width="750" alt="Install plugin: name, version, origin, the command it starts, tools and SHA-256"></p>
 
 ```
 TcAgent.exe plugins pack <folder> [--out <file.tcap>]

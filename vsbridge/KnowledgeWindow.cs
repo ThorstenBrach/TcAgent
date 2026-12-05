@@ -89,6 +89,7 @@ namespace TcAgentBridge
             public bool Can { get; set; } = true;   // the check box can be changed (grey otherwise - the tooltip of the line says why)
             public object Icon { get; set; }        // the icon left of the name (KnowledgeIcons.cs): an ImageMoniker or an ImageSource
             public bool IconGrey { get; set; }      // the icon greyed out (switched off, locked, not ready)
+            public string Sub { get; set; }         // the quieter line under the name in a column with a tile (otherwise the description)
             string tip;
             public string Tip { get => Inactive ? "Not in effect: " + InactiveWhy + (string.IsNullOrEmpty(tip) || tip == InactiveWhy ? "" : "\n" + tip) : tip; set => tip = value; }
 
@@ -150,11 +151,13 @@ namespace TcAgentBridge
         static string KindName(string k) => k != null && KindNames.TryGetValue(k, out var n) ? n : k;
         readonly ComboBox kindBox = new ComboBox { MinWidth = 120, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter by kind" };
         readonly CheckBox onlyApplied = new CheckBox { Content = "Only what applies", Margin = new Thickness(4, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, IsChecked = false };
-        readonly TextBox filter = new TextBox { VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Filter by name, kind, level, state or reason (Ctrl+F)" };
+        readonly TextBox filter = new TextBox { VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Name, description, kind, level, state or reason; several words must all match (Ctrl+F, Esc clears)" };
         readonly ListView entries = NewList();
         readonly ComboBox levelBox = new ComboBox { MinWidth = 120, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Filter by level" };
         readonly StackPanel gitPanel = new StackPanel { Margin = new Thickness(6, 0, 6, 2) };
-        readonly TextBlock detailTitle = new TextBlock { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+        readonly TextBlock detailTitle = new TextBlock { FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 2) };
+        readonly TextBlock detailSub = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
+        readonly ContentControl detailTile = new ContentControl { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top, Focusable = false };
         readonly Grid detailKv = new Grid();
         readonly TextBox detail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Padding = new Thickness(4), MaxHeight = 320,
                                                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = Brushes.Transparent };
@@ -174,7 +177,7 @@ namespace TcAgentBridge
         bool docsLoaded;
         int docsUnreachable, docsSources, docsDocuments;
         readonly ListView docsHits = NewList();
-        readonly TextBox docsQuery = new TextBox { VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Words from the documents, e.g. EtherCAT diagnosis (Enter searches; Ctrl+F)" };
+        readonly TextBox docsQuery = new TextBox { VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Words from the documents, e.g. EtherCAT diagnosis (Enter searches)" };
         readonly TextBlock docsHitsHeading = Heading("Hits - double-click opens the document or page");
         // feedback
         readonly ListView feedbackList = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Extended };
@@ -515,11 +518,22 @@ namespace TcAgentBridge
         static readonly GridLength AutoH = GridLength.Auto;
 
         // a chip of the overview: a count that leads to the tab where it is
-        Button Chip(string text, Brush accent, string tip, Action act)
+        Button Chip(string text, Brush accent, string tip, Action act, object icon = null)
         {
-            var t = new TextBlock { Text = text, Foreground = accent ?? Blue };
+            var t = new TextBlock { Text = text, Foreground = accent ?? Blue, VerticalAlignment = VerticalAlignment.Center };
             if (act != null) t.TextDecorations = TextDecorations.Underline;
-            var border = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(10, 2, 10, 3), Child = t,
+            // with the tile of its category (16x16, internal#496) in front
+            FrameworkElement content = t;
+            if (icon is IconTile it)
+            {
+                var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                sp.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                var tile = Tile(it, 16);
+                tile.Margin = new Thickness(-4, 0, 6, 0);
+                sp.Children.Add(tile); sp.Children.Add(t);
+                content = sp;
+            }
+            var border = new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Padding = new Thickness(10, 2, 10, 3), Child = content,
                                       BorderBrush = accent == Orange ? InfoBorder : Gray, Background = accent == Orange ? InfoBack : Brushes.Transparent };
             var b = new Button { Content = border, Template = TcUnitControl.FlatButton, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 6), ToolTip = tip,
                                  Background = Brushes.Transparent, BorderBrush = Brushes.Transparent, Cursor = act != null ? Cursors.Hand : null };
@@ -535,7 +549,7 @@ namespace TcAgentBridge
             Instance = this;
             SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            foreach (var t in new[] { platform, status, summary, facts, infoText, platformInfo, docsInfo, feedbackInfo, detailTitle })
+            foreach (var t in new[] { platform, status, summary, facts, infoText, platformInfo, docsInfo, feedbackInfo, detailTitle, detailSub })
                 t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             // the top bar: the tabs left; the platform, refresh and ⋯ (levels, backup, restore, diagnostics) right
@@ -593,21 +607,25 @@ namespace TcAgentBridge
             root.Children.Add(page);
             Content = root;
 
-            Columns(workflows, ("Workflow", 200, nameof(Line.C1)), ("Runs", 60, nameof(Line.C2)), ("First-time-right", 110, nameof(Line.C3)),
+            Columns(workflows, ("Workflow", 240, nameof(Line.C1)), ("Runs", 60, nameof(Line.C2)), ("First-time-right", 110, nameof(Line.C3)),
                     ("Failed checks / run", 220, "!" + nameof(Line.C4)), ("Corrections / run", 130, nameof(Line.C5)), ("Proposals", 80, nameof(Line.C6)));
-            Columns(entries, ("Name", 200, nameof(Line.C1)), ("Kind", 100, nameof(Line.C2)), ("Level", 120, nameof(Line.C3)),
+            Columns(entries, ("Name", 320, nameof(Line.C1)), ("Kind", 100, nameof(Line.C2)), ("Level", 120, nameof(Line.C3)),
                     ("State", 190, "!" + nameof(Line.C4)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
-            Columns(sourceList, ("Source", 180, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("Repository", 420, nameof(Line.C3)), ("Branch / tag", 100, nameof(Line.C4)));
-            Columns(installedList, ("Item", 230, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("State", 190, "!" + nameof(Line.C3)),
+            Columns(sourceList, ("Source", 240, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("Repository", 420, nameof(Line.C3)), ("Branch / tag", 100, nameof(Line.C4)));
+            Columns(installedList, ("Item", 280, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("State", 190, "!" + nameof(Line.C3)),
                     ("Source @ version", 200, nameof(Line.C4)), ("License", 100, nameof(Line.C5)), ("Installed", 100, nameof(Line.C6)));
-            Columns(changes, ("Change", 150, nameof(Line.C1)), ("Date", 90, nameof(Line.C2)), ("What", 360, nameof(Line.C3)),
+            Columns(changes, ("Change", 200, nameof(Line.C1)), ("Date", 90, nameof(Line.C2)), ("What", 360, nameof(Line.C3)),
                     ("Before", 110, nameof(Line.C4)), ("After (runs)", 130, nameof(Line.C5)), ("Result", 110, "!" + nameof(Line.C6)));
+            // the tile of every line left of its name, from the one catalog (KnowledgeIcons.cs, internal#496)
+            foreach (var l in new[] { workflows, entries, sourceList, installedList, changes }) IconColumn(l, 0);
+            WatchIconTheme();
 
             kindBox.ItemsSource = new[] { "All kinds", "Coding rules", "Risk rules", "Skills", "Workflows", "Lessons", "Doc templates", "Prompts" };
             kindBox.SelectedIndex = 0;
             kindBox.SelectionChanged += (s, e) => FillEntries();
             onlyApplied.Click += (s, e) => FillEntries();
             filter.TextChanged += (s, e) => FillEntries();
+            filter.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && filter.Text.Length > 0) { filter.Clear(); e.Handled = true; } };
             onlyApplied.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             entries.SelectionChanged += (s, e) => ShowEntry();
             entries.MouseDoubleClick += (s, e) => OpenSelected();
@@ -648,14 +666,14 @@ namespace TcAgentBridge
             status.Text = "Reading the knowledge …";
         }
 
-        /// <summary>F5 = refresh, Ctrl+F = the search box of the tab (Files, Reference, Modules).</summary>
+        /// <summary>F5 = refresh, Ctrl+F = the search box of the tab (Files, Sources, Reference, Modules).</summary>
         internal bool Shortcut(System.Windows.Forms.Keys key, bool ctrl)
         {
             if (key == System.Windows.Forms.Keys.F5 && !ctrl) { RefreshAll(); return true; }
             if (key == System.Windows.Forms.Keys.F && ctrl)
             {
-                if (tDocs.IsChecked != true && tEffective.IsChecked != true && tModules.IsChecked != true) Show(tEffective);
-                var box = tDocs.IsChecked == true ? docsQuery : tModules.IsChecked == true ? moduleQuery : filter;
+                if (tDocs.IsChecked != true && tEffective.IsChecked != true && tModules.IsChecked != true && tSources.IsChecked != true) Show(tEffective);
+                var box = tDocs.IsChecked == true ? docsFilter : tModules.IsChecked == true ? moduleQuery : tSources.IsChecked == true ? sourceQuery : filter;
                 Dispatcher.BeginInvoke(new Action(() => { box.Focus(); Keyboard.Focus(box); box.SelectAll(); }), System.Windows.Threading.DispatcherPriority.Input);
                 return true;
             }
@@ -822,15 +840,22 @@ namespace TcAgentBridge
             var tools = Bar(acts);
             entries.ContextMenu = MenuOf(acts);
             var filters = new WrapPanel { Margin = new Thickness(6, 0, 6, 4) };
-            foreach (var e in new UIElement[] { kindBox, levelBox, SearchBox(filter, "Search name, level, state, reason (Ctrl+F)", 260), onlyApplied }) filters.Children.Add(e);
-            // the selected file: a short header, the facts with their actions, the file folded
+            foreach (var e in new UIElement[] { kindBox, levelBox, SearchBox(filter, "Search name, description, level, state (Ctrl+F)", 300), onlyApplied }) filters.Children.Add(e);
+            // the selected file: its tile 64x64 with the name, state and description, the facts with their actions, the file folded
             var kvCol = new ColumnDefinition { Width = new GridLength(110) };
             detailKv.ColumnDefinitions.Add(kvCol);
             detailKv.ColumnDefinitions.Add(new ColumnDefinition { Width = Star(1) });
             var exp = Output(detail);
             exp.Margin = new Thickness(0, 4, 0, 0);
             var dp = new StackPanel { Margin = new Thickness(10, 6, 10, 6) };
-            dp.Children.Add(detailTitle); dp.Children.Add(detailKv); dp.Children.Add(exp);
+            var head = new DockPanel { Margin = new Thickness(0, 2, 0, 6) };
+            head.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            DockPanel.SetDock(detailTile, Dock.Left);
+            head.Children.Add(detailTile);
+            var headText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            headText.Children.Add(detailTitle); headText.Children.Add(detailSub);
+            head.Children.Add(headText);
+            dp.Children.Add(head); dp.Children.Add(detailKv); dp.Children.Add(exp);
             var detailView = new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels.");
             effectivePage = Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70));
@@ -906,8 +931,14 @@ namespace TcAgentBridge
                 if (e.Key == Key.Delete) { UninstallSources(InstTargets()); e.Handled = true; }
                 else if (e.Key == Key.Enter && ISel()) { OpenInEditor(Inst("path")); e.Handled = true; }
             };
-            return sourcesPage = Rows((sourcesHeading, AutoH, 0), (tools1, AutoH, 0), (srcList, AutoH, 0), (head2, AutoH, 0), (tools2, AutoH, 0),
-                                      (instList, Star(1), 80), (Output(sourceDetail), AutoH, 0));
+            // one selection at a time: the head below shows it
+            sourceList.SelectionChanged += (s, e) => { if (sourceList.SelectedItem != null) installedList.SelectedItem = null; ShowSource(); };
+            installedList.SelectionChanged += (s, e) => { if (installedList.SelectedItem != null) sourceList.SelectedItem = null; ShowSource(); };
+            var search = new DockPanel { Margin = new Thickness(8, 2, 8, 2) };
+            search.Children.Add(TabSearch(sourceQuery, "Search sources and installed items (Ctrl+F)", 360, FilterSources));
+            ShowSource();
+            return sourcesPage = Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (tools1, AutoH, 0), (srcList, AutoH, 0), (head2, AutoH, 0), (tools2, AutoH, 0),
+                                      (instList, Star(1), 80), (sourceHead, AutoH, 0), (Output(sourceDetail), AutoH, 0));
         }
 
         void OpenInEditor(string path)
@@ -1014,21 +1045,30 @@ namespace TcAgentBridge
             var bt = Bar(backupActs);
             var hb = Heading("");
             Heading(hb, "Backups of the knowledge", "made automatically before every change; the last 20 per level are kept; levels in Git: uncommitted changes only");
-            Columns(backupList, ("Level", 140, nameof(Line.C1)), ("Created", 150, nameof(Line.C2)), ("Reason", 300, nameof(Line.C3)), ("Files", 60, nameof(Line.C4)),
+            Columns(backupList, ("Level", 220, nameof(Line.C1)), ("Created", 150, nameof(Line.C2)), ("Reason", 300, nameof(Line.C3)), ("Files", 60, nameof(Line.C4)),
                     ("Kind", 170, nameof(Line.C5)), ("TcAgent", 70, nameof(Line.C6)));
+            IconColumn(backupList, 0);
             backupList.ContextMenu = MenuOf(backupActs);
             backupList.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete) { DeleteBackup(); e.Handled = true; } else if (e.Key == Key.Enter && BSel()) { DiffBackup(null); e.Handled = true; } };
+            var backupHead = new ContentControl { Margin = new Thickness(10, 6, 10, 0), Focusable = false, Visibility = Visibility.Collapsed };
             backupList.SelectionChanged += (s, e) =>
             {
                 if (backupList.SelectedItem is Line l)
+                {
                     backupDetail.Text = $"{UserPath(S(l.D, "zip"))}\n\nContents ({S(l.D, "files")}):\n" + string.Join("\n", ((l.D["paths"] as IEnumerable) ?? new object[0]).Cast<object>());
+                    backupHead.Content = DetailHead(l.Icon, $"{l.C1} · {l.C2}", $"{l.C5} · {l.C4} file(s) · TcAgent {l.C6}", l.C3);
+                    backupHead.Visibility = Visibility.Visible;
+                }
+                else backupHead.Visibility = Visibility.Collapsed;
             };
             backupList.MouseDoubleClick += (s, e) => DiffBackup(null);
             backupDetail.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             backupDetail.Text = "Select a backup - its file and contents appear here; double-click (or Enter) compares it with the current state.";
             var list = WithEmpty(backupList, "No backup yet - they are made automatically before every change, or now with \"" + BackupLabel + "\".");
             LoadBackups();
-            return backupsPage = Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (backupDetail, Star(1), 50));
+            // head and contents in one row below the splitter (see FeedbackPage)
+            return backupsPage = Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0),
+                                      (Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50)), Star(1), 50));
         }
 
         // ------------------------------------------------------------------ load
@@ -1138,9 +1178,10 @@ namespace TcAgentBridge
                 var name = KindName(kind).ToLowerInvariant();
                 var text = $"{n} {(kind is "coding-rules" or "risk-rules" ? name.Replace(" rules", " rule") + (n == 1 ? " file" : " files") : kind == "lessons" ? "lessons file" + (n == 1 ? "" : "s") : name + (n == 1 ? "" : "s"))}";
                 var k = kind;
-                gets.Children.Add(Chip(text, null, "Show them in the Files tab", () => ShowKind(k)));
+                gets.Children.Add(Chip(text, null, "Show them in the Files tab", () => ShowKind(k), Cat(TcAgent.KnowledgeIconCatalog.Kind(kind))));
             }
-            if (docsSources > 0) gets.Children.Add(Chip($"{docsSources} reference source{(docsSources == 1 ? "" : "s")}", null, RefDocsTip, () => Show(tDocs)));
+            if (docsSources > 0) gets.Children.Add(Chip($"{docsSources} reference source{(docsSources == 1 ? "" : "s")}", null, RefDocsTip, () => Show(tDocs),
+                                                         Cat(TcAgent.KnowledgeIconCatalog.Find("ref:documents"))));
             if (gets.Children.Count == 0) gets.Children.Add(Chip("nothing yet - only the built-in knowledge", Gray, null, null));
 
             // what needs attention, each with a link to its tab
@@ -1196,7 +1237,8 @@ namespace TcAgentBridge
                 {
                     D = w, C1 = S(w, "name"), C2 = S(w, "runs"), C3 = wfew ? "—" : Pct(N(w, "firstTimeRight")),
                     C4 = wfew ? "—" : F(N(w, "failedChecks")) + (chg.Text.Length > 0 ? "   " + chg.Text : ""),
-                    C5 = wfew ? "—" : F(N(w, "corrections")), C6 = S(w, "proposals"), Mark = chg.Brush ?? Gray
+                    C5 = wfew ? "—" : F(N(w, "corrections")), C6 = S(w, "proposals"), Mark = chg.Brush ?? Gray,
+                    Icon = Cat(TcAgent.KnowledgeIconCatalog.Kind("workflows")), Sub = ""
                 });
             }
             workflows.ItemsSource = lines;
@@ -1301,7 +1343,10 @@ namespace TcAgentBridge
                 var src = S(e, "source") is string so ? so + (S(e, "license") is string li ? " · " + li : "") : S(e, "detached") is string dt ? "own version (from " + dt + ")" : "–";
                 var l = new Line { D = e, C1 = S(e, "name"), C2 = KindName(S(e, "kind")), C3 = S(e, "label"), C4 = state, C5 = S(e, "reason") ?? "", C6 = src, C7 = S(e, "git") ?? "",
                                    Mark = mark, Tip = S(e, "path") };
-                if (q.Length > 0 && !$"{l.C1} {l.C2} {l.C3} {l.C4} {l.C5} {l.C6}".ToLowerInvariant().Contains(q.ToLowerInvariant())) continue;
+                // the tile of its kind; grey while it does not apply (switched off, replaced, waits for a module, plugin or TcAgent)
+                l.Icon = Cat(TcAgent.KnowledgeIconCatalog.Kind(S(e, "kind")), l.Inactive);
+                l.IconGrey = l.Inactive;
+                if (q.Length > 0 && !TcAgent.ModuleSearch.Matches(q, LineTexts(l))) continue;
                 lines.Add(l);
             }
             entries.ItemsSource = lines;
@@ -1348,6 +1393,9 @@ namespace TcAgentBridge
             detailKv.Children.Clear();
             detailKv.RowDefinitions.Clear();
             var exp = detail.Parent as Expander;
+            detailTile.Content = l == null ? null : Tile(l.Icon as IconTile, 64);
+            detailTile.Visibility = l == null ? Visibility.Collapsed : Visibility.Visible;
+            detailSub.Text = l == null ? "" : S(l.D, "description") ?? TcAgent.KnowledgeIconCatalog.Kind(S(l.D, "kind"))?.Description ?? "";
             if (l == null)
             {
                 detailTitle.Inlines.Add(new System.Windows.Documents.Run("Select a file") { FontWeight = FontWeights.Normal, Foreground = Gray });
@@ -1363,7 +1411,6 @@ namespace TcAgentBridge
             detailTitle.Inlines.Add(new System.Windows.Documents.Run("   " + state) { FontSize = 12, FontWeight = FontWeights.Normal, Foreground = mark });
             var path = S(d, "path");
             Row("Level", $"{S(d, "label")} · {KindName(S(d, "kind"))} · {MiddlePath(UserPath(path))} ", ("Open folder", OpenFolder), ("Copy path", () => CopyPath(path)));
-            if (S(d, "description") is string de) Row("Description", de);
             if (S(d, "reason") is string r && r.Length > 0) Row("Why", r);
             if (S(d, "git") is string gs) Row("Git", gs + " - not committed yet");
             if (B(d, "originalChanged"))
@@ -1840,18 +1887,61 @@ namespace TcAgentBridge
             var nSrc = Arr(data["sources"]).Count();
             Heading(sourcesHeading, $"Sources ({nSrc})", "Git repositories with skills, workflows, rules and lessons");
             Heading(installedHeading, $"Installed from sources ({Arr(data["installed"]).Count()})", "fixed to the installed version until you update");
-            sourceList.ItemsSource = Arr(data["sources"]).Select(s => new Line { D = s, C1 = S(s, "name"), C2 = S(s, "level"), C3 = S(s, "url"), C4 = S(s, "ref") == "HEAD" ? "default" : S(s, "ref"),
-                                                                                 Mark = Blue, Tip = S(s, "url") }).ToList();
+            var keepS = S((sourceList.SelectedItem as Line)?.D, "name");
+            var keepI = S((installedList.SelectedItem as Line)?.D, "key");
+            // a source by its address (Git repository, folder, network share), an installed item by its kind (internal#496)
+            sourceList.ItemsSource = Arr(data["sources"]).Select(s =>
+            {
+                var c = TcAgent.KnowledgeIconCatalog.Source(S(s, "url"));
+                return new Line { D = s, C1 = S(s, "name"), C2 = S(s, "level"), C3 = S(s, "url"), C4 = S(s, "ref") == "HEAD" ? "default" : S(s, "ref"),
+                                  Mark = Blue, Tip = S(s, "url"), Icon = Cat(c), Sub = c?.Name };
+            }).ToList();
             installedList.ItemsSource = Arr(data["installed"]).Select(i =>
             {
                 var st = S(i, "state") ?? "";
                 var (stateText, stateBrush) = SourceState(st);
+                var c = TcAgent.KnowledgeIconCatalog.Kind(S(i, "key"));
                 return new Line
                 {
                     D = i, C1 = S(i, "key"), C2 = S(i, "level"), C3 = stateText ?? (st == "ok" ? "✓ as installed" : st), C4 = S(i, "source") + " @" + Short(S(i, "commit")),
-                    C5 = S(i, "license"), C6 = S(i, "installed"), Mark = stateBrush ?? (st == "ok" ? Green : Orange), Tip = st + " · " + S(i, "url")
+                    C5 = S(i, "license"), C6 = S(i, "installed"), Mark = stateBrush ?? (st == "ok" ? Green : Orange), Tip = st + " · " + S(i, "url"),
+                    Icon = Cat(c, st.StartsWith("missing")), IconGrey = st.StartsWith("missing"), Sub = c?.Name
                 };
             }).ToList();
+            FilterSources();
+            sourceList.SelectedItem = (sourceList.ItemsSource as IEnumerable<Line>).FirstOrDefault(x => keepS != null && S(x.D, "name") == keepS);
+            installedList.SelectedItem = (installedList.ItemsSource as IEnumerable<Line>).FirstOrDefault(x => keepI != null && S(x.D, "key") == keepI);
+            ShowSource();
+        }
+
+        // the search of the Sources tab (internal#496): both lists, every word must match
+        readonly TextBox sourceQuery = new TextBox { VerticalContentAlignment = VerticalAlignment.Center,
+                                                     ToolTip = "Name, address, level, state, license; several words must all match (Ctrl+F, Esc clears)" };
+        readonly ContentControl sourceHead = new ContentControl { Margin = new Thickness(10, 4, 10, 0), Focusable = false };
+
+        void FilterSources()
+        {
+            FilterList(sourceList, sourceQuery.Text, LineTexts);
+            FilterList(installedList, sourceQuery.Text, LineTexts);
+        }
+
+        // the head of the selected source or installed item: its tile 64x64, name, type and where it comes from
+        void ShowSource()
+        {
+            var l = installedList.SelectedItem as Line ?? sourceList.SelectedItem as Line;
+            if (l == null) { sourceHead.Content = null; sourceHead.Visibility = Visibility.Collapsed; return; }
+            sourceHead.Visibility = Visibility.Visible;
+            if (l.D.ContainsKey("key"))
+            {
+                var c = TcAgent.KnowledgeIconCatalog.Kind(S(l.D, "key"));
+                sourceHead.Content = DetailHead(l.Icon, S(l.D, "key"), $"{c?.Name} · {S(l.D, "level")} · {l.C3} · from {S(l.D, "source")} @{Short(S(l.D, "commit"))}" +
+                                                                      (S(l.D, "license") is string li ? " · license " + li : ""), c?.Description);
+            }
+            else
+            {
+                var c = TcAgent.KnowledgeIconCatalog.Source(S(l.D, "url"));
+                sourceHead.Content = DetailHead(l.Icon, S(l.D, "name"), $"{c?.Name} · {S(l.D, "level")} · {l.C4}", S(l.D, "url"));
+            }
         }
 
         // ------------------------------------------------------------------ several items at once (every list of the window)
@@ -2444,15 +2534,28 @@ namespace TcAgentBridge
             try
             {
                 backupLevels = Arr(new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output)).ToList();
-                backupList.ItemsSource = backupLevels.SelectMany(l => Arr(l["backups"]).Select(b =>
-                {
-                    b["level"] = S(l, "level"); b["folder"] = S(l, "folder");
-                    return new Line { D = b, C1 = S(l, "level"), C2 = (S(b, "created") ?? "").Replace('T', ' '), C3 = S(b, "reason"), C4 = Convert.ToString(b["files"]),
-                                      C5 = B(b, "git") ? "uncommitted only (Git)" : "whole level", C6 = S(b, "version"), Mark = B(b, "git") ? Blue : Green, Tip = S(b, "zip") };
-                })).OrderByDescending(x => x.C2).ToList();
+                backupsRead = true;
+                FillBackups();
                 Summary();
             }
             catch (Exception ex) { Error("Backups: " + ex.Message); }
+        }
+
+        bool backupsRead;
+
+        // the backups of the last reading, each with the tile of its level (internal#496)
+        void FillBackups()
+        {
+            if (!backupsRead) return;
+            var keep = S((backupList.SelectedItem as Line)?.D, "zip");
+            backupList.ItemsSource = backupLevels.SelectMany(l => Arr(l["backups"]).Select(b =>
+            {
+                b["level"] = S(l, "level"); b["folder"] = S(l, "folder");
+                return new Line { D = b, C1 = S(l, "level"), C2 = (S(b, "created") ?? "").Replace('T', ' '), C3 = S(b, "reason"), C4 = Convert.ToString(b["files"]),
+                                  C5 = B(b, "git") ? "uncommitted only (Git)" : "whole level", C6 = S(b, "version"), Mark = B(b, "git") ? Blue : Green, Tip = S(b, "zip"),
+                                  Icon = Cat(TcAgent.KnowledgeIconCatalog.Level(S(l, "level"))), Sub = TcAgent.KnowledgeIconCatalog.Level(S(l, "level"))?.Name + " level" };
+            })).OrderByDescending(x => x.C2).ToList();
+            backupList.SelectedItem = (backupList.ItemsSource as IEnumerable<Line>).FirstOrDefault(x => keep != null && S(x.D, "zip") == keep);
         }
 
         // the list of the backups for a dialog when the Backups tab was not open yet
@@ -2629,8 +2732,10 @@ namespace TcAgentBridge
         FrameworkElement PlatformsPage()
         {
             if (platformsPage != null) return platformsPage;
-            Columns(platformList, ("Platform", 180, nameof(Line.C1)), ("Applies here", 110, "!" + nameof(Line.C2)), ("Detected by libraries", 220, nameof(Line.C3)),
+            Columns(platformList, ("Platform", 280, nameof(Line.C1)), ("Applies here", 110, "!" + nameof(Line.C2)), ("Detected by libraries", 220, nameof(Line.C3)),
                     ("Detected by terms", 180, nameof(Line.C4)), ("Defined in", 360, nameof(Line.C5)));
+            IconColumn(platformList, 0);
+            platformList.SelectionChanged += (s, e) => ShowPlatform();
             bool PSel() => OneSelected(platformList);
             var acts = new[] {
                 A("New …", "A platform of your own: name, description, the libraries and terms that detect it", NewPlatform),
@@ -2657,7 +2762,38 @@ namespace TcAgentBridge
             var h = Heading("");
             Heading(h, "All platforms", "a platform brings its own rules, skills and lessons - it applies when its libraries or terms are found in the project");
             var list = WithEmpty(platformList, "No platform defined - \"New …\" creates one (a name, the libraries and terms that detect it).");
-            return platformsPage = Rows((platformInfo, AutoH, 0), (decide, AutoH, 0), (h, AutoH, 0), (tools, AutoH, 0), (list, Star(1), 80));
+            var detailView = new ScrollViewer { Content = platformDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            ShowPlatform();
+            return platformsPage = Rows((platformInfo, AutoH, 0), (decide, AutoH, 0), (h, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 80),
+                                        (Splitter(), AutoH, 0), (detailView, Star(1.2), 60));
+        }
+
+        // the selected platform (internal#496): its tile 64x64, name, description, detection and its icon
+        readonly StackPanel platformDetail = new StackPanel { Margin = new Thickness(10, 6, 10, 6) };
+        readonly Dictionary<string, string> platformIconWarnings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        void ShowPlatform()
+        {
+            platformDetail.Children.Clear();
+            var l = platformList.SelectedItem as Line;
+            if (l == null) { platformDetail.Children.Add(Words("Select a platform - its description, how it is detected and its icon appear here.")); return; }
+            var d = l.D;
+            platformDetail.Children.Add(DetailHead(l.Icon, S(d, "name"), B(d, "active") ? "✓ applies to this project" : "not active in this project", S(d, "description")));
+            void Kv(string k, string v)
+            {
+                if (string.IsNullOrEmpty(v)) return;
+                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 0) };
+                var key = Words(k); key.Width = 140; key.Opacity = 0.7;
+                DockPanel.SetDock(key, Dock.Left); row.Children.Add(key);
+                row.Children.Add(Words(v));
+                platformDetail.Children.Add(row);
+            }
+            Kv("Detected by libraries", l.C3);
+            Kv("Detected by terms", l.C4);
+            Kv("Defined in", UserPath(S(d, "file") ?? string.Join(", ", Strings(d, "roots"))));
+            Kv("Icon", (S(d, "icon") is string ic ? Path.GetFileName(ic) + (S(d, "iconDark") is string icd ? ", dark theme " + Path.GetFileName(icd) : "")
+                                                  : S(d, "iconDark") is string icd2 ? "dark theme " + Path.GetFileName(icd2) : "the default platform tile - platform.md can name its own (icon, iconDark, iconBackground)") +
+                       (platformIconWarnings.TryGetValue(S(d, "name") ?? "", out var w) ? " - not shown: " + w : ""));
         }
 
         void FillPlatforms()
@@ -2672,12 +2808,22 @@ namespace TcAgentBridge
             platformInfo.Inlines.Add(new System.Windows.Documents.LineBreak());
             platformInfo.Inlines.Add(new System.Windows.Documents.Run("Libraries of the project: " + (libs.Count > 0 ? string.Join(", ", libs) : "none found")) { Foreground = Gray });
             string J(Dictionary<string, object> p, string k) => string.Join(", ", Strings(p, k));
-            platformList.ItemsSource = Arr(data["platforms"]).Select(p => new Line
+            var keep = S((platformList.SelectedItem as Line)?.D, "name");
+            platformList.ItemsSource = Arr(data["platforms"]).Select(p =>
             {
-                D = p, C1 = S(p, "name"), C2 = B(p, "active") ? "✓ applies" : "–", C3 = J(p, "libraries"), C4 = J(p, "terms"), C5 = MiddlePath(UserPath(S(p, "file") ?? J(p, "roots")), 60),
-                Mark = B(p, "active") ? Green : Gray, Tip = S(p, "description") + "\n" + (S(p, "file") ?? J(p, "roots")),
-                InactiveWhy = B(p, "active") ? null : $"platform {S(p, "name")} not active for this project"
+                // its own icon of platform.md or the default platform tile; grey while it does not apply here (internal#496)
+                var icon = PlatformIconOf(p, !B(p, "active"), out var why);
+                if (why != null) platformIconWarnings[S(p, "name") ?? ""] = why; else platformIconWarnings.Remove(S(p, "name") ?? "");
+                return new Line
+                {
+                    D = p, C1 = S(p, "name"), C2 = B(p, "active") ? "✓ applies" : "–", C3 = J(p, "libraries"), C4 = J(p, "terms"), C5 = MiddlePath(UserPath(S(p, "file") ?? J(p, "roots")), 60),
+                    Mark = B(p, "active") ? Green : Gray, Tip = S(p, "description") + "\n" + (S(p, "file") ?? J(p, "roots")),
+                    InactiveWhy = B(p, "active") ? null : $"platform {S(p, "name")} not active for this project",
+                    Icon = icon, IconGrey = !B(p, "active")
+                };
             }).ToList();
+            platformList.SelectedItem = (platformList.ItemsSource as IEnumerable<Line>).FirstOrDefault(x => keep != null && S(x.D, "name") == keep);
+            ShowPlatform();
         }
 
         async void NewPlatform()
@@ -2828,8 +2974,10 @@ namespace TcAgentBridge
         FrameworkElement DocsPage()
         {
             if (docsPage != null) { LoadDocs(); return docsPage; }
-            Columns(docsList, ("Source", 300, nameof(Line.C1)), ("Type", 110, nameof(Line.C2)), ("Level", 80, nameof(Line.C3)),
+            Columns(docsList, ("Source", 360, nameof(Line.C1)), ("Type", 110, nameof(Line.C2)), ("Level", 80, nameof(Line.C3)),
                     ("State", 200, "!" + nameof(Line.C4)), ("Comment", 170, nameof(Line.C5)), ("Defined in", 300, nameof(Line.C6)));
+            IconColumn(docsList, 0);
+            docsList.SelectionChanged += (s, e) => ShowDoc();
             Columns(docsHits, ("Hit", 300, nameof(Line.C1)), ("Where", 420, nameof(Line.C2)), ("Text", 600, nameof(Line.C3)));
             bool DSel() => OneSelected(docsList);
             Dictionary<string, object> Doc() => (docsList.SelectedItem as Line)?.D;
@@ -2859,7 +3007,7 @@ namespace TcAgentBridge
             go.Click += (s, e) => SearchDocs();
             docsQuery.KeyDown += (s, e) => { if (e.Key == Key.Enter) { SearchDocs(); e.Handled = true; } };
             search.Children.Add(Label("Search like the agent:"));
-            search.Children.Add(SearchBox(docsQuery, "Words from the documents, e.g. EtherCAT diagnosis (Ctrl+F)", 380));
+            search.Children.Add(SearchBox(docsQuery, "Words from the documents, e.g. EtherCAT diagnosis", 380));
             search.Children.Add(go);
             bool HSel() => OneSelected(docsHits);
             docsHits.MouseDoubleClick += (s, e) => OpenHit();
@@ -2870,7 +3018,11 @@ namespace TcAgentBridge
                                           A("Copy path", "Copy the paths or addresses of the selected hits", () => CopyPath(Joined(Selected(docsHits), "where")), () => AnySelected(docsHits)));
             var list = WithEmpty(docsList, "No reference yet - \"Add link or folder …\" or \"Add documents …\".");
             var hits = WithEmpty(docsHits, "Type words above and press Enter - the hits are listed here and open with a double-click.");
-            return docsPage = Rows((tools, AutoH, 0), (docsInfo, AutoH, 0), (list, Star(3), 80), (search, AutoH, 0), (docsHitsHeading, AutoH, 0), (hits, Star(2), 70));
+            var filterRow = new DockPanel { Margin = new Thickness(8, 0, 8, 2) };
+            filterRow.Children.Add(TabSearch(docsFilter, "Filter the sources (Ctrl+F)", 320, () => { FilterList(docsList, docsFilter.Text, LineTexts); ShowDoc(); }));
+            ShowDoc();
+            return docsPage = Rows((tools, AutoH, 0), (docsInfo, AutoH, 0), (filterRow, AutoH, 0), (list, Star(3), 80), (docsHead, AutoH, 0), (search, AutoH, 0),
+                                   (docsHitsHeading, AutoH, 0), (hits, Star(2), 70));
         }
 
         // folders are counted with a time limit (network shares) - in the background
@@ -2883,17 +3035,9 @@ namespace TcAgentBridge
             {
                 var r = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(output);
                 docsLevels = Strings(r, "levels").ToArray();
-                var types = new Dictionary<string, string> { ["web"] = "Beckhoff InfoSys", ["link"] = "Link", ["folder"] = "Folder", ["share"] = "Network share", ["documents"] = "Document folder" };
                 var list = Arr(r["sources"]).ToList();
-                docsList.ItemsSource = list.Select(d =>
-                {
-                    var (state, mark) = DocState(d);
-                    return new Line
-                    {
-                        D = d, C1 = UserPath(S(d, "value")), C2 = types.TryGetValue(S(d, "type") ?? "", out var t) ? t : S(d, "type"), C3 = S(d, "level"), C4 = state,
-                        C5 = S(d, "note"), C6 = MiddlePath(UserPath(S(d, "origin")), 60), Mark = mark, Tip = S(d, "raw") != S(d, "value") ? S(d, "raw") + " → " + S(d, "value") : S(d, "value")
-                    };
-                }).ToList();
+                docsData = list;
+                FillDocs();
                 docsSources = list.Count;
                 docsDocuments = list.Where(d => S(d, "type") is "folder" or "share" or "documents").Sum(d => Convert.ToInt32(d["documents"]));
                 docsUnreachable = list.Count(d => d.TryGetValue("reachable", out var re) && re is bool b && !b && S(d, "type") != "documents");
@@ -2901,6 +3045,42 @@ namespace TcAgentBridge
                 Summary();
             }
             catch (Exception ex) { Error("Reference sources: " + ex.Message); }
+        }
+
+        List<Dictionary<string, object>> docsData;
+        // the filter of the Reference list (internal#496) - the search like the agent stays below
+        readonly TextBox docsFilter = new TextBox { VerticalContentAlignment = VerticalAlignment.Center,
+                                                    ToolTip = "Address, type, level, state or comment; several words must all match (Ctrl+F, Esc clears)" };
+        readonly ContentControl docsHead = new ContentControl { Margin = new Thickness(10, 4, 10, 0), Focusable = false };
+
+        // the lines of the Reference list from the last reading: the tile of its type, grey while it cannot be read
+        void FillDocs()
+        {
+            if (docsData == null) return;
+            var keep = S((docsList.SelectedItem as Line)?.D, "value");
+            var types = new Dictionary<string, string> { ["web"] = "Beckhoff InfoSys", ["link"] = "Link", ["folder"] = "Folder", ["share"] = "Network share", ["documents"] = "Document folder" };
+            docsList.ItemsSource = docsData.Select(d =>
+            {
+                var (state, mark) = DocState(d);
+                var off = d.TryGetValue("reachable", out var re) && re is bool b && !b;
+                return new Line
+                {
+                    D = d, C1 = UserPath(S(d, "value")), C2 = types.TryGetValue(S(d, "type") ?? "", out var t) ? t : S(d, "type"), C3 = S(d, "level"), C4 = state,
+                    C5 = S(d, "note"), C6 = MiddlePath(UserPath(S(d, "origin")), 60), Mark = mark, Tip = S(d, "raw") != S(d, "value") ? S(d, "raw") + " → " + S(d, "value") : S(d, "value"),
+                    Icon = Cat(TcAgent.KnowledgeIconCatalog.Reference(S(d, "type")), off), IconGrey = off, Sub = S(d, "note") ?? (types.TryGetValue(S(d, "type") ?? "", out var t2) ? t2 : null)
+                };
+            }).ToList();
+            FilterList(docsList, docsFilter.Text, LineTexts);
+            docsList.SelectedItem = (docsList.ItemsSource as IEnumerable<Line>).FirstOrDefault(x => keep != null && S(x.D, "value") == keep);
+            ShowDoc();
+        }
+
+        void ShowDoc()
+        {
+            if (!(docsList.SelectedItem is Line l)) { docsHead.Content = null; docsHead.Visibility = Visibility.Collapsed; return; }
+            docsHead.Visibility = Visibility.Visible;
+            var c = TcAgent.KnowledgeIconCatalog.Reference(S(l.D, "type"));
+            docsHead.Content = DetailHead(l.Icon, l.C1, $"{l.C2} · {l.C3} · {l.C4}", S(l.D, "note") ?? c?.Description);
         }
 
         // a link is read online; a folder is reachable (with its documents), empty or not reachable
@@ -3164,8 +3344,10 @@ namespace TcAgentBridge
         FrameworkElement FeedbackPage()
         {
             if (feedbackPage != null) return feedbackPage;
-            Columns(feedbackList, ("Report", 110, nameof(Line.C1)), ("Status", 110, "!" + nameof(Line.C2)), ("Severity / type", 140, nameof(Line.C3)),
+            Columns(feedbackList, ("Report", 200, nameof(Line.C1)), ("Status", 110, "!" + nameof(Line.C2)), ("Severity / type", 140, nameof(Line.C3)),
                     ("Tool", 140, nameof(Line.C4)), ("Summary", 420, nameof(Line.C5)), ("Version · date", 150, nameof(Line.C6)));
+            IconColumn(feedbackList, 0);
+            feedbackList.SelectionChanged += (s, e) => ShowFeedbackHead();
             feedbackList.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             feedbackList.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var item = new Style(typeof(ListViewItem));
@@ -3201,7 +3383,22 @@ namespace TcAgentBridge
             Heading(textHead, "Issue text", "anonymized and editable - check it before you share it");
             feedbackInfo.Text = "Select one or more reports above.";
             var list = WithEmpty(feedbackList, "No reports with this status - the agent writes one with tc_feedback when a tool fails or is missing.");
-            return feedbackPage = Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(3), 80));
+            ShowFeedbackHead();
+            // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
+            // height when dragged (0 = the tile never shows again, internal#496)
+            var detail = Rows((feedbackHead, AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(1), 80));
+            return feedbackPage = Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120));
+        }
+
+        // the selected report (internal#496): the tile of its type 64x64, id, status and summary - one report only
+        readonly ContentControl feedbackHead = new ContentControl { Margin = new Thickness(10, 6, 10, 0), Focusable = false };
+
+        void ShowFeedbackHead()
+        {
+            if (feedbackList.SelectedItems.Count != 1 || !(feedbackList.SelectedItem is Line l)) { feedbackHead.Content = null; feedbackHead.Visibility = Visibility.Collapsed; return; }
+            feedbackHead.Visibility = Visibility.Visible;
+            var c = TcAgent.KnowledgeIconCatalog.Feedback(S(l.D, "type"));
+            feedbackHead.Content = DetailHead(l.Icon, $"{S(l.D, "id")} · {c?.Name}", $"{l.C2} · {l.C3} · {l.C4} · {l.C6}", S(l.D, "summary"));
         }
 
         // the .jsonl file the selected report is stored in, in the editor at the report's line; a missing file only gives a message
@@ -3254,7 +3451,10 @@ namespace TcAgentBridge
             {
                 D = f, C1 = S(f, "id"), C2 = S(f, "status") == "open" ? "● open" : "✓ " + S(f, "status"), C3 = $"{S(f, "severity") ?? "–"} / {S(f, "type") ?? "–"}", C4 = S(f, "tool"), C5 = S(f, "summary"),
                 C6 = $"{S(f, "version")} · {(S(f, "time") ?? "").Split('T')[0]}",
-                Mark = S(f, "status") == "open" ? (S(f, "severity") is "blocker" or "major" ? Red : Orange) : Green, Tip = S(f, "summary")
+                Mark = S(f, "status") == "open" ? (S(f, "severity") is "blocker" or "major" ? Red : Orange) : Green, Tip = S(f, "summary"),
+                // the tile of its type; grey once it is resolved, won't be fixed or a duplicate (internal#496)
+                Icon = Cat(TcAgent.KnowledgeIconCatalog.Feedback(S(f, "type")), S(f, "status") != "open"), IconGrey = S(f, "status") != "open",
+                Sub = TcAgent.KnowledgeIconCatalog.Feedback(S(f, "type"))?.Name + (S(f, "tool") is string tl ? " · " + tl : "")
             }).ToList();
             Summary();
         }
@@ -3402,7 +3602,10 @@ namespace TcAgentBridge
                     D = c, C1 = S(c, "id"), C2 = (S(c, "date") ?? "").Split('T')[0], C3 = $"{S(c, "kind")} {S(c, "step")}: {S(c, "description")}",
                     C4 = F((N(c, "beforeFailedChecks") ?? 0) + (N(c, "beforeCorrections") ?? 0)), C5 = after,
                     C6 = S(c, "status") == "reverted" ? "reverted" : verdict ?? "measuring", Tip = S(c, "target"),
-                    Mark = S(c, "status") == "reverted" ? Gray : verdict == "helped" ? Green : verdict == "worse" ? Red : verdict == "no effect" ? Orange : Blue
+                    Mark = S(c, "status") == "reverted" ? Gray : verdict == "helped" ? Green : verdict == "worse" ? Red : verdict == "no effect" ? Orange : Blue,
+                    // a step hint belongs to the workflow, a promoted lesson to the lessons (internal#496); grey once reverted
+                    Icon = Cat(TcAgent.KnowledgeIconCatalog.Change(S(c, "kind")), S(c, "status") == "reverted"), IconGrey = S(c, "status") == "reverted",
+                    Sub = TcAgent.KnowledgeIconCatalog.Change(S(c, "kind"))?.Name + (S(c, "workflow") is string cw ? " · " + cw : "")
                 };
             }).ToList();
             DrawChart();

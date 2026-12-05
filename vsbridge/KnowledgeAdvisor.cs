@@ -67,11 +67,13 @@ namespace TcAgentBridge
                 A("Copy order", "Copy the order (the prompt for an agent; several: one order with all of them)", () => { try { Clipboard.SetText(Order(SelectedAdvices)); status.Text = "Copied."; } catch (Exception ex) { Error(ex.Message); } }, Sel),
                 A("Refresh", "Read the advice again", LoadAdvice) };
             // the short columns first: in a narrow window the finding is cut, not the state
-            Columns(adviceList, ("Time", 115, nameof(Line.C1)), ("State", 75, nameof(Line.C6)), ("Rating", 95, "!" + nameof(Line.C5)), ("Kind", 120, nameof(Line.C2)),
+            Columns(adviceList, ("Time", 115, nameof(Line.C1)), ("State", 75, nameof(Line.C6)), ("Rating", 95, "!" + nameof(Line.C5)), ("Kind", 200, nameof(Line.C2)),
                     ("Confidence", 80, nameof(Line.C4)), ("Finding", 700, nameof(Line.C3)));
+            // the tile of its kind in the Kind column (internal#496)
+            IconColumn(adviceList, 3, nameof(Line.C2));
             adviceList.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Delete && Sel()) { DeleteAdvice(); e.Handled = true; } };
             adviceList.ContextMenu = MenuOf(acts);
-            adviceList.SelectionChanged += (s, e) => { ShowAdvice(); UpdateGates(); };
+            adviceList.SelectionChanged += (s, e) => { ShowAdvice(); ShowAdviceHead(); UpdateGates(); };
             adviceList.MouseDoubleClick += (s, e) => { if (Sel()) ActOnAdvice(); };
             adviceShow.SelectionChanged += (s, e) => FillAdvice();
             adviceText.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
@@ -82,7 +84,8 @@ namespace TcAgentBridge
             var list = WithEmpty(adviceList, "No advice - start an Advisor run in the chat with /advise, or in the pipeline with TcAgent.exe advise.");
             Heading(adviceHeading, "Advisor", "advice with an order - the Advisor reads and advises, it changes nothing");
             LoadAdvice();
-            return advisorPage = Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0), (adviceText, Star(2), 80));
+            return advisorPage = Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0),
+                                       (Rows((adviceHead, AutoH, 0), (adviceText, Star(1), 80)), Star(2), 80));   // head and text in one row below the splitter (see FeedbackPage)
         }
 
         async void LoadAdvice()
@@ -120,7 +123,10 @@ namespace TcAgentBridge
                 C5 = S(a, "rating") is string r ? (r == "right" ? "✓ right" : r == "partly" ? "◐ partly" : r == "wrong" ? "✗ wrong" : "– n/a") : "● not rated",
                 C6 = S(a, "state") == "done" ? "✓ done" : S(a, "state") == "acted" ? "➜ sent" : "● open",
                 Mark = S(a, "state") == "done" ? Gray : S(a, "rating") switch { "right" => Green, "partly" => Orange, "wrong" => Red, null => Blue, _ => Gray },
-                Tip = S(a, "order")
+                Tip = S(a, "order"),
+                // the tile of its kind; grey once it is done (internal#496)
+                Icon = Cat(TcAgent.KnowledgeIconCatalog.Advice(S(a, "kind")), S(a, "state") == "done"), IconGrey = S(a, "state") == "done",
+                Sub = S(a, "confidence") is string cf ? "confidence " + cf : ""
             }).ToList();
             adviceList.ItemsSource = lines;
             foreach (var l in lines.Where(l => keep.Contains(S(l.D, "id")))) adviceList.SelectedItems.Add(l);
@@ -128,6 +134,17 @@ namespace TcAgentBridge
             Heading(adviceHeading, $"Advisor ({advice.Count})", adviceStats.Count == 0 ? "advice with an order - the Advisor reads and advises, it changes nothing" : string.Join(" · ", rates));
             ShowAdvice();
             Summary();
+        }
+
+        // the selected advice (internal#496): the tile of its kind 64x64 and the finding - one advice only
+        readonly ContentControl adviceHead = new ContentControl { Margin = new Thickness(10, 6, 10, 0), Focusable = false, Visibility = Visibility.Collapsed };
+
+        void ShowAdviceHead()
+        {
+            if (adviceList.SelectedItems.Count != 1 || !(adviceList.SelectedItem is Line l)) { adviceHead.Content = null; adviceHead.Visibility = Visibility.Collapsed; return; }
+            adviceHead.Visibility = Visibility.Visible;
+            var c = TcAgent.KnowledgeIconCatalog.Advice(S(l.D, "kind"));
+            adviceHead.Content = DetailHead(l.Icon, c?.Name + (S(l.D, "trigger") is string tr ? " · " + tr : ""), $"{l.C6} · {l.C5} · {l.C1}", S(l.D, "finding"));
         }
 
         void ShowAdvice()
