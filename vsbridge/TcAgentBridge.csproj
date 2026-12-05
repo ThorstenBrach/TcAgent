@@ -43,8 +43,8 @@
     <Content Include="icon.png" IncludeInVSIX="true" />
     <!-- the TcAgent figure for the image service (menu entry and tab of the chat), next to the dll -->
     <Content Include="TcAgentBridge.imagemanifest" IncludeInVSIX="true" />
-    <Content Include="TcAgentFigure.16.png" IncludeInVSIX="true" />
-    <Content Include="TcAgentFigure.32.png" IncludeInVSIX="true" />
+    <Resource Include="TcAgentFigure.16.png" />
+    <Resource Include="TcAgentFigure.32.png" />
     <!-- TcAgent itself (self-contained), staged by build-vsix.ps1 -->
     <Content Include="tcagent\**\*" IncludeInVSIX="true" />
   </ItemGroup>

@@ -21,29 +21,33 @@
       </Menu>
     </Menus>
     <Groups>
+      <!-- View > Other Windows: the TcAgent windows in a group of their own, at the top (a separator below them) -->
+      <Group guid="guidTcAgentCmdSet" id="grpWindows" priority="0x0010">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CSCD_WINDOWS" />
+      </Group>
       <Group guid="guidTcAgentCmdSet" id="grpLogs" priority="0x0100">
         <Parent guid="guidTcAgentCmdSet" id="menuLogs" />
       </Group>
     </Groups>
     <Buttons>
-      <Button guid="guidTcAgentCmdSet" id="cmdidTcUnitTests" priority="0x0100" type="Button">
-        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+      <Button guid="guidTcAgentCmdSet" id="cmdidTcUnitTests" priority="0x0102" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpWindows" />
         <Icon guid="ImageCatalogGuid" id="TestSuite" />
         <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>TcUnit Tests</ButtonText>
         </Strings>
       </Button>
-      <Button guid="guidTcAgentCmdSet" id="cmdidChat" priority="0x0101" type="Button">
-        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+      <Button guid="guidTcAgentCmdSet" id="cmdidChat" priority="0x0100" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpWindows" />
         <Icon guid="guidTcAgentImages" id="TcAgentFigure" />
         <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>TcAgent Chat</ButtonText>
         </Strings>
       </Button>
-      <Button guid="guidTcAgentCmdSet" id="cmdidKnowledge" priority="0x0102" type="Button">
-        <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+      <Button guid="guidTcAgentCmdSet" id="cmdidKnowledge" priority="0x0101" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpWindows" />
         <Icon guid="ImageCatalogGuid" id="Library" />
         <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
@@ -166,6 +170,7 @@
       <IDSymbol name="cmdidLogBridge" value="0x0113" />
       <IDSymbol name="cmdidLogIdeExits" value="0x0114" />
       <IDSymbol name="cmdidLogFolder" value="0x0115" />
+      <IDSymbol name="grpWindows" value="0x0116" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">

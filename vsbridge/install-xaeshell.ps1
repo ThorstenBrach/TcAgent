@@ -166,6 +166,13 @@ elseif (-not $Uninstall) {
             $menuRes = @("/resource:$resFile,VSPackage.resources")
         } else { Write-Host "VSCT failed - no menu entries (the TcUnit window opens from the chat's Tests button)" -ForegroundColor Yellow }
     } else { Write-Host "VSCT.exe not found (NuGet package Microsoft.VSSDK.BuildTools - run build-vsix.ps1 once) - no menu entries" -ForegroundColor Yellow }
+    # the TcAgent figure as WPF resources of the dll (TcAgentBridge.g.resources, pack URI /TcAgentBridge;component/...) for
+    # TcAgentBridge.imagemanifest - the csproj does the same with <Resource>
+    $gRes = Join-Path $out 'TcAgentBridge.g.resources'
+    $gw = New-Object System.Resources.ResourceWriter($gRes)
+    foreach ($p in 'TcAgentFigure.16.png', 'TcAgentFigure.32.png') { $gw.AddResource($p.ToLowerInvariant(), [IO.Stream](New-Object IO.MemoryStream(, [IO.File]::ReadAllBytes("$here\$p")))) }
+    $gw.Generate(); $gw.Close()
+    $menuRes += "/resource:$gRes,TcAgentBridge.g.resources"
     $built = $false
     for ($i = 1; $i -le 25; $i++) {
         $a = @('/nologo', '/target:library', '/platform:anycpu', '/optimize+', '/langversion:latest', '/define:XAESHELL',
@@ -187,10 +194,10 @@ elseif (-not $Uninstall) {
         }
     }
     if (-not $built) { throw "Build for the XAE Shell failed" }
-    Remove-Item $cto, $resFile -ErrorAction SilentlyContinue
+    Remove-Item $cto, $resFile, $gRes -ErrorAction SilentlyContinue
 
     Copy-Item "$here\TcAgentBridge.pkgdef" $out -Force
-    Copy-Item "$here\TcAgentBridge.imagemanifest", "$here\TcAgentFigure.16.png", "$here\TcAgentFigure.32.png" $out -Force     # the TcAgent figure (menu, chat tab)
+    Copy-Item "$here\TcAgentBridge.imagemanifest" $out -Force     # the TcAgent figure (menu, chat tab); its PNGs are in the dll
     Copy-Item "$here\..\LICENSE" "$out\LICENSE.txt" -Force
     Copy-Item "$here\..\docs\img\icon.png" "$out\icon.png" -Force
     Write-ShellManifest "$here\extension.vsixmanifest" "$out\extension.vsixmanifest"
