@@ -84,6 +84,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   with three dots (they stand still if Windows has the animations switched off). Your messages come from your picture on the
   right: the Windows account picture, or your initials in a coloured circle if there is none (the grey placeholder of
   Windows counts as none). Visual Studio offers no way for an extension to read its account picture.
+  Resting the mouse on the thinking figure opens a thought cloud with the details of the running turn: what the agent
+  does now (the running tool and its target), the time, the tool calls and how many failed, backend, model and effort,
+  the context fill if the backend reports it, and the workflow and its steps done if one runs.
+- **TcAgent Chat: a taller input.** A splitter between the conversation and the input: drag it to make the input taller
+  (it fills the height, the button row stays visible) or lower again; the input keeps about three lines and the
+  conversation stays usable. The height is kept (`inputHeight` in chat-backends.json); a double-click on the splitter
+  gives the input its own height back (it grows with the text).
+
 - **TcAgent Chat: tokens and context fill.** A ring in the input row shows how full the context window is; its tooltip the
   tokens of the last question and of the conversation, a click the details per question, a chart and the tools with the
   largest results. Only what the backend reports (Claude Code: usage, cost and window size of its result messages; ACP:
@@ -94,6 +102,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   one marked.
 
 ### Fixed
+- **TcAgent Chat: the row under the input wraps in a narrow window** instead of cutting off the pickers and Send:
+  Prompts and Attach stay on the left, the rest moves to a new line at the right end, Send is always last.
 - **Disabled PLC projects no longer count for the platform.** The libraries and terms of a PLC project that is
   disabled in TwinCAT (`Disabled="true"` in the .tsproj or its .xti) are not used to detect the platform any more, so a
   platform that only a disabled project references does not apply and brings no skills or rules. The Platforms tab

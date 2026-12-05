@@ -286,7 +286,7 @@ namespace TcAgentBridge
             };
             clear.Click += (s, e) =>
             {
-                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear();
+                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
                 ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
                 KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); UpdateContextChip(); status.Text = "New conversation."; WarmUp();
             };
@@ -411,6 +411,7 @@ namespace TcAgentBridge
                     answerLanguage = js.TryGetValue("answerLanguage", out var al) ? al as string : null;
                     if (js.TryGetValue("buildAfterChange", out var ba) && ba is bool b1) buildBox.IsChecked = b1;
                     if (js.TryGetValue("saveHistory", out var sh) && sh is bool b2) saveHistory = b2;
+                    ReadInputHeight(js);         // the height of the input (ChatLayout.cs)
                     if (js.TryGetValue("backends", out var bo) && bo is Dictionary<string, object> bs)
                         foreach (var kv in bs)
                             if (kv.Value is Dictionary<string, object> v)
@@ -784,6 +785,7 @@ namespace TcAgentBridge
             if (status.Text.StartsWith("Waiting for your answer")) return;   // an open card says what is needed
             var n = turnTools;
             status.Text = $"◐ {workingName} is working · {n} tool call{(n == 1 ? "" : "s")} · {(DateTime.Now - turnStart).TotalSeconds:0} s" + (lastTool != null ? " · " + lastTool : "");
+            UpdateThinkingInfo();
         }
 
         string Done(double sec) => $"✓ Done in {sec:0} s · {turnTools} tool call{(turnTools == 1 ? "" : "s")}";
@@ -827,7 +829,7 @@ namespace TcAgentBridge
             var docs = AttachmentPrompt(att);
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
             busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
-            turnTools = 0; lastTool = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
+            turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
             SetState(be, "working");
             turnClock.Start();
             bool failed = false;

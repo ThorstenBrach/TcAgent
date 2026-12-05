@@ -117,16 +117,12 @@ namespace TcAgentBridge
             area.Children.Add(scroller); area.Children.Add(emptyState); area.Children.Add(BuildPromptPanel());
 
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
-            var row = new DockPanel { Margin = new Thickness(4, 2, 4, 4) };
-            var right = new StackPanel { Orientation = Orientation.Horizontal };
-            right.Children.Add(tokenButton); right.Children.Add(profileBox); // context fill, token profile preview (ChatTokens.cs)
-            right.Children.Add(modelBox); right.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
-            right.Children.Add(stop); right.Children.Add(send);
-            DockPanel.SetDock(right, Dock.Right);
-            DockPanel.SetDock(promptsButton, Dock.Left);
-            DockPanel.SetDock(attach, Dock.Left);
-            row.Children.Add(right); row.Children.Add(promptsButton); row.Children.Add(attach);
-            row.Children.Add(new FrameworkElement());
+            // the row wraps when the window is narrow; Send stays at the right end (FlowRow, ChatLayout.cs)
+            var row = new FlowRow { Margin = new Thickness(4, 2, 4, 4), RightFrom = 2 };
+            row.Children.Add(promptsButton); row.Children.Add(attach);
+            row.Children.Add(tokenButton); row.Children.Add(profileBox); // context fill, token profile preview (ChatTokens.cs)
+            row.Children.Add(modelBox); row.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
+            row.Children.Add(stop); row.Children.Add(send);
             chips.Children.Add(contextChip);
             BuildContextChip();
             var field = new Grid();
@@ -151,8 +147,9 @@ namespace TcAgentBridge
             bottom.Children.Add(frame);
 
             var root = new DockPanel();
-            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
-            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(bottom); root.Children.Add(area);
+            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
+            // the conversation and the input with a splitter between them (ChatLayout.cs)
+            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
 
             input.BorderThickness = new Thickness(0);
             input.Padding = new Thickness(4);
@@ -587,7 +584,8 @@ namespace TcAgentBridge
             if (CodeWriters.Contains(name) && input != null) try { Snapshot(call); } catch { }
             lock (toolCalls) toolCalls[call.Id] = call;
             System.Threading.Interlocked.Increment(ref turnTools);
-            lastTool = name;
+            lastTool = name; runningCall = call;
+            NoteWorkflow(name, input);
             return ToolMark + "#" + call.Id + "\n";
         }
 
@@ -598,6 +596,7 @@ namespace TcAgentBridge
             lock (toolCalls) toolCalls.TryGetValue(id ?? "", out call);
             if (call == null) return;
             call.End = t; call.Ok = ok;
+            if (!ok) System.Threading.Interlocked.Increment(ref turnFails);
             var first = (result ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != "{" && l != "[") ?? "";
             call.Short = Short(first, 90);
             call.Full = Tail((result ?? "").Trim(), 3000);
