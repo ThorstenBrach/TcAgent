@@ -102,6 +102,48 @@ namespace TcAgentBridge
             catch (Exception ex) { status.Text = "Could not remember the height of the input: " + ex.Message; }
         }
 
+        // ------------------------------------------------------------------ icons of the VS image catalog in our own menus
+        // CrispImage and the moniker by reflection: the XAE Shell build has no reference to the ImageMoniker type; outside VS
+        // (no image service) there is simply no icon
+        static readonly Guid CatalogGuid = new Guid("ae27a6b0-e345-4288-96df-5eaf394ee369");
+
+        static Type LoadedType(string name) =>
+            AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name.StartsWith("Microsoft.VisualStudio", StringComparison.Ordinal))
+                     .Select(a => { try { return a.GetType(name, false); } catch { return null; } }).FirstOrDefault(t => t != null);
+
+        /// <summary>A 16 px image of the VS image catalog (KnownImageIds id), or null.</summary>
+        static FrameworkElement CatalogIcon(int id)
+        {
+            try
+            {
+                var t = LoadedType("Microsoft.VisualStudio.Imaging.CrispImage");
+                var p = t?.GetProperty("Moniker");
+                if (p == null) return null;
+                var img = (FrameworkElement)Activator.CreateInstance(t);
+                img.Width = img.Height = 16;
+                var m = Activator.CreateInstance(p.PropertyType);
+                p.PropertyType.GetField("Guid").SetValue(m, CatalogGuid);
+                p.PropertyType.GetField("Id").SetValue(m, id);
+                p.SetValue(img, m);
+                return img;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>The icons of a menu in the colours of its background (dark theme: light icons), as VS does in its own menus.</summary>
+        void ThemeIcons(Control menu)
+        {
+            try
+            {
+                var dp = LoadedType("Microsoft.VisualStudio.PlatformUI.ImageThemingUtilities")?.GetField("ImageBackgroundColorProperty")?.GetValue(null) as DependencyProperty;
+                if (dp == null) return;
+                var own = (menu.Background as SolidColorBrush)?.Color;
+                var back = own != null && own.Value.A > 200 ? own : (TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color;
+                if (back != null) menu.SetValue(dp, back.Value);
+            }
+            catch { }
+        }
+
         // ------------------------------------------------------------------ the thought cloud of the thinking figure
         readonly ControlTemplate CloudTemplate = (ControlTemplate)XamlReader.Parse(
             "<ControlTemplate TargetType='ToolTip' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
