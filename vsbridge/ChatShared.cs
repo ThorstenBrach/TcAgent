@@ -7,12 +7,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
 
@@ -131,55 +132,21 @@ namespace TcAgentBridge
             catch { return null; }
         }
 
-        // Share a folder: a path field on top (filled from the clipboard), Browse … for the folder tree; null = cancelled
+        // Share a folder: the Windows folder picker (address bar on top to paste a path into, folder field below);
+        // it opens at the folder in the clipboard when there is one. null = cancelled
         static string AskFolder()
         {
-            var w = Dialog("Share a folder", 520, 200);
-            w.MinHeight = 0; w.SizeToContent = SizeToContent.Height; w.ResizeMode = ResizeMode.NoResize;
-            var sp = new StackPanel { Margin = new Thickness(14, 12, 14, 10) };
-            sp.Children.Add(new TextBlock { Text = "Folder the agent may read: paste or type the path, or browse.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
-            var row = new DockPanel();
-            var browse = CardButton("Browse …");
-            browse.Margin = new Thickness(6, 0, 0, 0);
-            DockPanel.SetDock(browse, Dock.Right);
-            var path = new TextBox { Padding = new Thickness(3, 2, 3, 2), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Folder path, e.g. copied with \"Copy as path\" in Explorer" };
-            AutomationProperties.SetName(path, "Folder path");
-            row.Children.Add(browse); row.Children.Add(path);
-            sp.Children.Add(row);
-            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Foreground = Brushes.IndianRed, Visibility = Visibility.Collapsed };
-            sp.Children.Add(hint);
-            path.TextChanged += (s, e) => hint.Visibility = Visibility.Collapsed;
-            browse.Click += (s, e) =>
+            var start = ClipboardFolder();
+            var owner = ActiveOwner;
+            var hwnd = owner != null ? new WindowInteropHelper(owner).Handle : IntPtr.Zero;
+            try { return FolderPicker.Pick(hwnd, "Share a folder – the agent may read it", start, out var picked) ? picked : null; }
+            catch (Exception) { }
+            // the picker is not available: the old folder tree
+            using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder the agent may read" })
             {
-                var start = FolderFromInput(path.Text);
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder the agent may read" })
-                {
-                    if (start != null && Directory.Exists(start)) dlg.SelectedPath = start;
-                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) { path.Text = dlg.SelectedPath; path.CaretIndex = path.Text.Length; }
-                }
-                path.Focus();
-            };
-            string answer = null;
-            var ok = CardButton("OK", true);
-            ok.IsDefault = true; ok.MinWidth = 76;
-            ok.Click += (s, e) =>
-            {
-                var f = FolderFromInput(path.Text);
-                if (f == null) { hint.Text = "Enter the path of a folder."; hint.Visibility = Visibility.Visible; path.Focus(); return; }
-                if (!Directory.Exists(f)) { hint.Text = File.Exists(f) ? "This is a file. Enter the path of a folder." : "This folder does not exist or cannot be reached."; hint.Visibility = Visibility.Visible; path.Focus(); return; }
-                answer = Path.GetFullPath(f);
-                w.Close();
-            };
-            var cancel = CardButton("Cancel");
-            cancel.IsCancel = true; cancel.Margin = new Thickness(0); cancel.MinWidth = 76;
-            cancel.Click += (s, e) => w.Close();
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-            bar.Children.Add(ok); bar.Children.Add(cancel);
-            sp.Children.Add(bar);
-            w.Content = sp;
-            w.Loaded += (s, e) => { path.Text = ClipboardFolder() ?? ""; path.Focus(); path.SelectAll(); };
-            w.ShowDialog();
-            return answer;
+                if (start != null) dlg.SelectedPath = start;
+                return dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK ? dlg.SelectedPath : null;
+            }
         }
 
         internal async void ShareFolder(string folder = null)
@@ -339,6 +306,96 @@ namespace TcAgentBridge
             w.Content = root;
             Fill();
             w.ShowDialog();
+        }
+    }
+
+    // the Vista folder picker (IFileOpenDialog with FOS_PICKFOLDERS): unlike FolderBrowserDialog it has an address bar
+    // and a folder field, so a copied path can be pasted
+    static class FolderPicker
+    {
+        const uint FOS_NOCHANGEDIR = 0x8, FOS_PICKFOLDERS = 0x20, FOS_FORCEFILESYSTEM = 0x40, FOS_PATHMUSTEXIST = 0x800;
+        const uint SIGDN_FILESYSPATH = 0x80058000;
+        const int ERROR_CANCELLED = unchecked((int)0x800704C7);
+
+        // true = a folder was chosen; false = cancelled; throws when the picker cannot be used
+        internal static bool Pick(IntPtr owner, string title, string start, out string folder)
+        {
+            folder = null;
+            var dlg = (IFileOpenDialog)new FileOpenDialogCoClass();
+            try
+            {
+                dlg.GetOptions(out var o);
+                dlg.SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+                dlg.SetTitle(title);
+                dlg.SetOkButtonLabel("Share");
+                if (!string.IsNullOrEmpty(start))
+                {
+                    try
+                    {
+                        var iid = typeof(IShellItem).GUID;
+                        SHCreateItemFromParsingName(start, IntPtr.Zero, ref iid, out var item);
+                        dlg.SetFolder(item);
+                        Marshal.ReleaseComObject(item);
+                    }
+                    catch { }   // the picker opens where it opened last time
+                }
+                var hr = dlg.Show(owner);
+                if (hr == ERROR_CANCELLED) return false;
+                Marshal.ThrowExceptionForHR(hr);
+                dlg.GetResult(out var result);
+                result.GetDisplayName(SIGDN_FILESYSPATH, out folder);
+                Marshal.ReleaseComObject(result);
+                return !string.IsNullOrEmpty(folder);
+            }
+            finally { Marshal.ReleaseComObject(dlg); }
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+        static extern void SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string path, IntPtr pbc, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItem item);
+
+        [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")]
+        class FileOpenDialogCoClass { }
+
+        // IFileOpenDialog: IModalWindow.Show, the IFileDialog methods and its own two, in vtable order
+        [ComImport, Guid("d57c7288-d4ad-4768-be02-9d969532d960"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IFileOpenDialog
+        {
+            [PreserveSig] int Show(IntPtr hwndOwner);
+            void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+            void SetFileTypeIndex(uint iFileType);
+            void GetFileTypeIndex(out uint piFileType);
+            void Advise(IntPtr pfde, out uint pdwCookie);
+            void Unadvise(uint dwCookie);
+            void SetOptions(uint fos);
+            void GetOptions(out uint pfos);
+            void SetDefaultFolder(IShellItem psi);
+            void SetFolder(IShellItem psi);
+            void GetFolder(out IShellItem ppsi);
+            void GetCurrentSelection(out IShellItem ppsi);
+            void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+            void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string pszName);
+            void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+            void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+            void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+            void GetResult(out IShellItem ppsi);
+            void AddPlace(IShellItem psi, int fdap);
+            void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+            void Close(int hr);
+            void SetClientGuid(ref Guid guid);
+            void ClearClientData();
+            void SetFilter(IntPtr pFilter);
+            void GetResults(out IntPtr ppenum);
+            void GetSelectedItems(out IntPtr ppsai);
+        }
+
+        [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IShellItem
+        {
+            void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+            void GetParent(out IShellItem ppsi);
+            void GetDisplayName(uint sigdnName, [MarshalAs(UnmanagedType.LPWStr)] out string ppszName);
+            void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+            void Compare(IShellItem psi, uint hint, out int piOrder);
         }
     }
 }
