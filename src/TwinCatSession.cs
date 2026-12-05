@@ -739,7 +739,32 @@ public sealed class TwinCatSession
     public ITcSmTreeItem Item(string path)
     {
         try { return RequireSysMan().LookupTreeItem(path); }
-        catch (COMException) { throw new Exception($"Tree item not found: '{path}'"); }
+        catch (COMException) { throw new TreeItemNotFoundException(path); }
+    }
+
+    /// <summary>For the error text of a path that does not exist (STA thread): how far the path exists, the items below that
+    /// point and the one most likely meant - so the agent takes a real path instead of guessing again.</summary>
+    public string ExplainMissing(string path)
+    {
+        var parts = (path ?? "").Split('^');
+        var sm = RequireSysMan();
+        for (int n = parts.Length - 1; n >= 1; n--)
+        {
+            var head = string.Join("^", parts.Take(n));
+            ITcSmTreeItem it;
+            try { it = sm.LookupTreeItem(head); } catch { continue; }
+            var names = new List<string>();
+            try { foreach (var c in Children(it)) { try { names.Add(c.Name); } catch { } if (names.Count >= 200) break; } } catch { }
+            var guess = names.Count > 0 ? ToolArgs.Closest(parts[n], names) : null;
+            var full = guess != null ? head + "^" + guess + (n + 1 < parts.Length ? "^" + string.Join("^", parts.Skip(n + 1)) : "") : null;
+            if (full != null)
+                try { sm.LookupTreeItem(full); } catch { full = guess != null ? head + "^" + guess : null; }
+            return $"\nThe path exists up to '{head}', which has no item '{parts[n]}'." +
+                   (full != null ? $" Did you mean '{full}'?" : "") +
+                   (names.Count > 0 ? $" Items below '{head}': {string.Join(", ", names.Take(40))}{(names.Count > 40 ? $" … ({names.Count})" : "")}." : " It has no items.") +
+                   " Take paths from tc_tree or tc_plc_search, do not build them from names.";
+        }
+        return $"\nNot even '{parts[0]}' exists. Roots: TIPC (PLC), TIID (I/O), TIRC/TIRT/TIRS (real-time), TINC (NC), TISC (safety) - call tc_tree for the real paths.";
     }
 
     public static IEnumerable<ITcSmTreeItem> Children(ITcSmTreeItem item)
@@ -1164,4 +1189,12 @@ public sealed class TwinCatSession
 public sealed class IdeLostException : Exception
 {
     public IdeLostException(string message, Exception inner) : base(message, inner) { }
+}
+
+/// <summary>A tree path that does not exist (message as before: "Tree item not found: '...'"); the tool's error text adds
+/// how far the path exists and what is below that point (TwinCatSession.ExplainMissing).</summary>
+public sealed class TreeItemNotFoundException : Exception
+{
+    public string Path { get; }
+    public TreeItemNotFoundException(string path) : base($"Tree item not found: '{path}'") { Path = path; }
 }

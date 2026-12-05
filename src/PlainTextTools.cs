@@ -154,6 +154,14 @@ public sealed partial class ToolRegistry
                     File.WriteAllBytes(path, file.Data);
                     var parent = EnsurePlcFolder(root, ch.Folder);
                     ((dynamic)parent).CreateChild(ch.Name, 58, null, path);
+                    // CreateChild may return without an error and create nothing (e.g. while the IDE is logged in to the PLC):
+                    // never report an object as imported that is not in the tree
+                    try { tc.Item(objPath); }
+                    catch (TreeItemNotFoundException)
+                    {
+                        throw new Exception("the IDE did not create it (no error from TwinCAT, but the object is not in the tree). A common cause is " +
+                                            "an online login to the PLC: log out (tc_plc_online logout=true, or in the IDE), then import again.");
+                    }
                     return "imported";
                 });
                 continue;
@@ -179,13 +187,18 @@ public sealed partial class ToolRegistry
                     object vInfo = sub switch { 609 or 610 => new object[] { 1, "BOOL" }, 611 or 612 => "BOOL", _ => 1 };
                     try { item = (ITcSmTreeItem)((dynamic)parent).CreateChild(n.Path[^1], sub, "", vInfo); }
                     catch when (sub is 613 or 614) { item = (ITcSmTreeItem)((dynamic)parent).CreateChild(n.Path[^1], sub, "", null); }
+                    if (item == null) try { item = tc.Item(parentPath + "^" + n.Path[^1]); } catch (TreeItemNotFoundException) { }
+                    if (item == null)
+                        throw new Exception("the IDE did not create it (no error from TwinCAT, but it is not in the tree) - logged in to the PLC? Log out, then import again.");
                     return "created; " + PlcWrite(item, n.Decl, n.Impl);
                 });
             }
         }
         if (tmp != null) try { Directory.Delete(tmp, true); } catch { }
-        o.AppendLine($"{ok} step(s) done, {failed} failed. Nothing is saved yet: call tc_save, then tc_check" +
+        o.AppendLine((failed > 0 ? "IMPORT INCOMPLETE: " : "") + $"{ok} step(s) done, {failed} failed. Nothing is saved yet: call tc_save, then tc_check" +
                      (failed > 0 ? "; fix the failed steps with tc_plc_write/tc_plc_create (or close the IDE and run TcAgent.exe st import)." : "."));
+        // nothing applied: an error, not a result that reads like success
+        if (ok == 0 && failed > 0) throw new Exception("NOTHING imported:" + o);
         return o.ToString();
     }
 

@@ -62,8 +62,8 @@ public static class SettingsSchema
         // ---------------------------------------------------------------- targets
         new("TCAGENT_ALLOW_TARGETS", "targets", "text", "local", null,
             "Allowed by configuration", "Freigabe per Konfiguration",
-            "AMS Net IDs the agent may always write to (comma-separated; local = this PC). For pipelines and MCP configurations - in the window, release targets in the list above instead.",
-            "AMS Net IDs, auf die der Agent immer schreiben darf (mit Komma getrennt; local = dieser PC). Für Pipelines und MCP-Konfigurationen - im Fenster besser oben in der Liste freigeben."),
+            "AMS Net IDs the agent may always write to (separated by comma or semicolon; local = this PC). For pipelines and MCP configurations - in the window, release targets in the list above instead.",
+            "AMS Net IDs, auf die der Agent immer schreiben darf (mit Komma oder Semikolon getrennt; local = dieser PC). Für Pipelines und MCP-Konfigurationen - im Fenster besser oben in der Liste freigeben."),
 
         // ---------------------------------------------------------------- gates
         new("TCAGENT_CONFIRM", "gates", "choice", "runtime", new[] { "runtime", "all", "off" },

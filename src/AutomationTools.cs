@@ -392,6 +392,49 @@ public sealed partial class ToolRegistry
     }
 
     // ================================================================== libraries
+    /// <summary>tc_library remove: the name as tc_plc_references lists it is enough. Without version/company the reference is
+    /// looked up in the project and removed with its full identity (RemoveReference with an empty version failed with
+    /// 0x98510001 "library not found" for a reference that was there); a placeholder is removed by its name.</summary>
+    string RemoveLibraryReference(object refs, string name, string version, string company)
+    {
+        var found = new List<(string Name, string Version, string Company, bool Placeholder)>();
+        foreach (var r in (System.Collections.IEnumerable)ComCall.Get(refs, "References"))
+        {
+            dynamic d = r;
+            static string T(Func<object> f) { try { return f()?.ToString(); } catch { return null; } }
+            var ph = T(() => d.PlaceholderName);
+            if (!string.IsNullOrEmpty(ph))
+            {
+                if (ph.Equals(name, StringComparison.OrdinalIgnoreCase)) found.Add((ph, null, null, true));
+                continue;
+            }
+            var n = T(() => d.Name);
+            if (n != null && n.Equals(name, StringComparison.OrdinalIgnoreCase)) found.Add((n, T(() => d.Version), T(() => d.Distributor), false));
+        }
+        var matches = found.Where(f => f.Placeholder || (string.IsNullOrEmpty(version) || version == "*" || string.Equals(f.Version, version, StringComparison.OrdinalIgnoreCase))
+                                                         && (string.IsNullOrEmpty(company) || string.Equals(f.Company, company, StringComparison.OrdinalIgnoreCase))).ToList();
+        if (matches.Count == 0)
+            throw new Exception($"No library reference '{name}'{(version != null ? " " + version : "")}{(company != null ? " (" + company + ")" : "")} in this PLC project" +
+                                (found.Count > 0 ? $" - there is: {string.Join("; ", found.Select(f => f.Placeholder ? "placeholder " + f.Name : $"{f.Name}, {f.Version} ({f.Company})"))}" : "") +
+                                ". tc_plc_references lists the references.");
+        if (matches.Count > 1 && !matches.Any(m => m.Placeholder))
+            throw new Exception($"'{name}' is referenced {matches.Count} times: {string.Join("; ", matches.Select(m => $"{m.Version} ({m.Company})"))} - give version (and company).");
+        var hit = matches.FirstOrDefault(x => x.Placeholder) is { Name: not null } ph0 ? ph0 : matches[0];
+        // the identity as the project has it first, then the shorter forms some TwinCAT versions expect
+        var attempts = hit.Placeholder
+            ? new List<object[]> { new object[] { hit.Name }, new object[] { hit.Name, "", "" } }
+            : new List<object[]> { new object[] { hit.Name, hit.Version ?? "", hit.Company ?? "" }, new object[] { hit.Name, "*", hit.Company ?? "" }, new object[] { hit.Name } };
+        var errors = new List<string>();
+        foreach (var callArgs in attempts)
+            try
+            {
+                ComCall.Invoke(refs, "RemoveReference", callArgs);
+                return hit.Placeholder ? $"placeholder reference removed: {hit.Name}" : $"reference removed: {hit.Name}, {hit.Version} ({hit.Company})";
+            }
+            catch (Exception ex) when (!TwinCatSession.IsIdeLost(ex)) { errors.Add($"({string.Join(", ", callArgs.Select(x => $"'{x}'"))}): {ErrorText(ex)}"); }
+        throw new Exception($"Reference {hit.Name} found, but TwinCAT did not remove it: " + string.Join(" | ", errors));
+    }
+
     string Library(JsonObject a)
     {
         var action = (Str(a, "action") ?? "").ToLowerInvariant();
@@ -412,8 +455,7 @@ public sealed partial class ToolRegistry
                 else ComCall.Invoke(refs, "AddPlaceholder", Need(name, "name"), Str(a, "library"), version, company);
                 return $"placeholder added: {name}";
             case "remove":
-                ComCall.Invoke(refs, "RemoveReference", Need(name, "name"), Str(a, "version") ?? "", company);
-                return $"reference removed: {name}";
+                return RemoveLibraryReference(refs, Need(name, "name"), Str(a, "version"), Str(a, "company"));
             case "resolve":
                 Need(name, "name (placeholder)");
                 if (!string.IsNullOrEmpty(Str(a, "library")))
