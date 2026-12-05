@@ -80,7 +80,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   theme; **About TcAgent** shows the logo.
 - **TcAgent Chat: answers as speech bubbles from the TcAgent figure.** Every answer and every card of the agent (question,
   permission, confirmation, refactoring) comes from the figure on the left, the tip of the bubble at its mouth; while the
-  agent works, the figure of the running answer pulses with a blue ring. Your messages come from your picture on the
+  agent works, small thought bubbles rise from the hat of the figure of the running answer – two circles and a cloud
+  with three dots (they stand still if Windows has the animations switched off). Your messages come from your picture on the
   right: the Windows account picture, or your initials in a coloured circle if there is none (the grey placeholder of
   Windows counts as none). Visual Studio offers no way for an extension to read its account picture.
 - **TcAgent Chat: tokens and context fill.** A ring in the input row shows how full the context window is; its tooltip the
