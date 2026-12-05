@@ -71,13 +71,48 @@ namespace TcAgentBridge
             return p;
         }
 
-        /// <summary>The names of the items of one kind, in two columns below its head.</summary>
-        static FrameworkElement KindItemNames(IList<string> names, int count)
+        /// <summary>The names of the items of a group (a kind of the knowledge, a class of tools) below its head: one per row in a
+        /// list with a header (Name), the column as wide as the longest name - drag its separator to change it, a horizontal
+        /// scroll bar when it is wider than the dialog. tips: the tooltip of a row (null: the name). The mouse wheel scrolls the
+        /// dialog, not the list.</summary>
+        static FrameworkElement KindItemNames(IList<string> names, int count, Func<string, string> tips = null)
         {
-            var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(28, 2, 0, 6) };
-            foreach (var n in names) grid.Children.Add(new TextBlock { Text = n, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = n, Margin = new Thickness(0, 1, 10, 1) });
-            if (names.Count == 0) grid.Children.Add(new TextBlock { Text = $"{count} file(s)", Opacity = 0.7 });
-            return grid;
+            if (names.Count == 0) return new TextBlock { Text = $"{count} file(s)", Opacity = 0.7, Margin = new Thickness(28, 2, 0, 6) };
+            var l = NewList();
+            l.Margin = new Thickness(26, 2, 0, 6);
+            l.HorizontalAlignment = HorizontalAlignment.Left;
+            l.Background = Brushes.Transparent;
+            Columns(l, ("Name", double.NaN, nameof(Line.C1)));     // NaN: as wide as the longest name
+            WithHeaderRow(l);
+            l.ItemsSource = names.Select(n => new Line { C1 = n, Tip = tips?.Invoke(n) ?? n }).ToList();
+            l.PreviewMouseWheel += (s, e) =>
+            {
+                if (e.Handled) return;
+                e.Handled = true;
+                (VisualTreeHelper.GetParent(l) as UIElement)?.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = l });
+            };
+            return l;
+        }
+
+        /// <summary>The header row of the columns always: the themed dialog styles of Visual Studio give a ListView a template
+        /// without the header of a GridView (no columns to drag) - a template of its own with the scroll viewer of a GridView
+        /// (a horizontal scroll bar when the columns are wider than the list).</summary>
+        static void WithHeaderRow(ListView l)
+        {
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+            var scroll = new FrameworkElementFactory(typeof(ScrollViewer));
+            scroll.SetResourceReference(FrameworkElement.StyleProperty, GridView.GridViewScrollViewerStyleKey);
+            scroll.SetValue(UIElement.FocusableProperty, false);
+            scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            scroll.SetValue(Control.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            scroll.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+            border.AppendChild(scroll);
+            l.Template = new ControlTemplate(typeof(ListView)) { VisualTree = border };
         }
 
         /// <summary>Every line gets the tile of its kind (the key "kind" of its entry); the lines in the order of the kinds.</summary>
@@ -143,22 +178,7 @@ namespace TcAgentBridge
             var fillFixed = false; var busy = true;
             g.AllowsColumnReorder = true;
             ScrollViewer.SetHorizontalScrollBarVisibility(l, ScrollBarVisibility.Auto);
-            // the header row always: the themed dialog styles of Visual Studio give a ListView a template without the header
-            // of a GridView (no columns to drag) - a template of its own with the scroll viewer of a GridView
-            var border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
-            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
-            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
-            border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
-            var scroll = new FrameworkElementFactory(typeof(ScrollViewer));
-            scroll.SetResourceReference(FrameworkElement.StyleProperty, GridView.GridViewScrollViewerStyleKey);
-            scroll.SetValue(UIElement.FocusableProperty, false);
-            scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
-            scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
-            scroll.SetValue(Control.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
-            scroll.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
-            border.AppendChild(scroll);
-            l.Template = new ControlTemplate(typeof(ListView)) { VisualTree = border };
+            WithHeaderRow(l);
             var stored = key != null && ReadLayout().TryGetValue("columns", out var co) && co is Dictionary<string, object> all
                          && all.TryGetValue(key, out var ko) && ko is Dictionary<string, object> k ? k : new Dictionary<string, object>();
             // { "widths": {header: width}, "order": [header, ...] }; an older file has the widths alone

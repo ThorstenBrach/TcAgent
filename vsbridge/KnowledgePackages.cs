@@ -206,7 +206,7 @@ namespace TcAgentBridge
                 return p;
             }
             // Tools: a group per class (read, write, runtime, not declared) that folds like the kinds of the knowledge - the
-            // class tile, its name and count in the head, below it one tool per row with the tile of its class
+            // class tile, its name and count in the head, below it the tools one per row (KindItemNames, like the knowledge)
             var order = new[] { "read", "write", "runtime" };
             var toolList = tools.Select(x => (Name: x.Key, Cls: (x.Value?.ToString() ?? "").ToLowerInvariant()))
                                 .OrderBy(x => Array.IndexOf(order, x.Cls) is int i && i >= 0 ? i : 9).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
@@ -223,57 +223,71 @@ namespace TcAgentBridge
                 {
                     var c = TcAgent.KnowledgeIconCatalog.Tool(g.Key);
                     var label = g.Key switch { "read" => "Read", "write" => "Write", "runtime" => "Runtime", _ => "Not declared" };
-                    var names = new StackPanel { Margin = new Thickness(26, 1, 0, 4) };
-                    foreach (var (tn, _) in g) names.Children.Add(TileText(c, tn, 16, c.Description));
+                    var names = KindItemNames(g.Select(x => x.Name).ToList(), g.Count(), n => $"{n} - {c.Description}");
                     var classHead = KindHeader(c, label, g.Count());
                     classHead.ToolTip = c.Description;
                     toolRows.Children.Add(new Expander { Header = classHead, Content = names, IsExpanded = false, Margin = new Thickness(0, 1, 0, 1) });
                 }
 
-            // Knowledge: per platform the kinds it brings, the box in the section head
+            // Knowledge: a section like Tools - the box (install it or not) in its head, inside a note box (description, where it
+            // goes, a conflict with Replace existing platform) and a group per kind (Skills, Workflows ...) like the classes of the tools
             var platforms = (d.TryGetValue("platforms", out var po) ? po as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().ToList()
                             ?? new List<Dictionary<string, object>>();
-            var knowledge = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center,
-                                           Content = Text("Knowledge – platform " + string.Join(", ", platforms.Select(x => S(x, "id"))), 13.5, true),
+            var total = platforms.Sum(x => int.TryParse(S(x, "files"), out var n) ? n : 0);
+            var knowledge = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Content = Text($"Knowledge ({total})", 13.5, true),
                                            ToolTip = "Install the platform knowledge into the platform folder of the chosen level - the Files tab shows it" };
-            var replaceKnowledge = new CheckBox { Content = "Replace existing platform", Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
+            var replaceKnowledge = new CheckBox { Content = "Replace existing platform", Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
             // a platform that names its repository: on the user level it can be a clone (Git in the Files tab) - offered only when
             // git is there and the repository answers
             var cloneable = platforms.Where(x => (x.TryGetValue("git", out var go) ? go as Dictionary<string, object> : null) is Dictionary<string, object> g
                                                  && B(g, "available") && B(g, "reachable")).ToList();
-            var knowledgeGit = new CheckBox { Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed,
+            var knowledgeGit = new CheckBox { Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed,
                                               Content = "Set up as Git repository (" + string.Join(", ", cloneable.Select(x => S(x, "repository"))) + ")",
                                               ToolTip = "Clone the repository into the platform folder instead of copying the packaged files - then Fetch, Pull & Merge, Commit and Push work in the Files tab" };
             var targetInfo = new List<(Dictionary<string, object> Pl, TextBlock Info)>();
             var kindsPanel = new StackPanel();
+            var conflictMark = new TextBlock { Text = "  ·  ⚠ exists - open to replace", Foreground = Orange, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
+            var infoIcon = new TextBlock { FontFamily = GlyphFont, FontSize = 16, Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Top };
+            var infoBox = new Border { Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 2, 0, 6), CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1) };
             if (platforms.Count > 0)
             {
-                var total = platforms.Sum(x => int.TryParse(S(x, "files"), out var n) ? n : 0);
-                body.Children.Add(SectionHead(null, $"{total} file(s)", knowledge));
+                // the head: box, title and count, the platform quieter, a conflict in orange
+                var knowledgeHead = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+                knowledgeHead.Children.Add(knowledge);
+                knowledgeHead.Children.Add(Text("  platform " + string.Join(", ", platforms.Select(x => S(x, "id"))), 12, false, 0.65, new Thickness(0, 1, 0, 0)));
+                knowledgeHead.Children.Add(conflictMark);
+                var info = new StackPanel();
                 var kinds = new[] { ("skills", "kind:skills", "Skills"), ("workflows", "kind:workflows", "Workflows"), ("rules", "kind:coding-rules", "Coding and risk rules"),
                                     ("knowledge", "kind:knowledge", "Knowledge"), ("prompts", "kind:prompts", "Prompts"), ("lessons", "kind:lessons", "Lessons") };
                 foreach (var pl in platforms)
                 {
+                    if (platforms.Count > 1) info.Children.Add(Text(S(pl, "id"), 12, true, 1, new Thickness(0, 2, 0, 0)));
+                    if (S(pl, "description") is string pd) info.Children.Add(Text(pd, 11.5, false, 1, new Thickness(0, 0, 0, 2)));
+                    var where = Text("", 11.5, false, 0.85);
+                    targetInfo.Add((pl, where));
+                    info.Children.Add(where);
                     if (platforms.Count > 1) kindsPanel.Children.Add(Text(S(pl, "id"), 12.5, true, 1, new Thickness(0, 6, 0, 2)));
-                    if (S(pl, "description") is string pd) kindsPanel.Children.Add(Text(pd, 12, false, 0.8, new Thickness(0, 0, 0, 4)));
-                    var info = Text("", 11.5, false, 0.85, new Thickness(0, 0, 0, 4));
-                    targetInfo.Add((pl, info));
-                    kindsPanel.Children.Add(info);
-                    // the choices about the target right below where it goes (they show only when they apply)
-                    if (pl == platforms[0]) { kindsPanel.Children.Add(replaceKnowledge); kindsPanel.Children.Add(knowledgeGit); }
                     var items = pl.TryGetValue("items", out var ito) ? ito as Dictionary<string, object> : null;
                     foreach (var (key, cat, label) in kinds)
                     {
                         var n = int.TryParse(S(pl, key), out var nn) ? nn : 0;
                         if (n == 0) continue;
                         var names = (items != null && items.TryGetValue(key, out var lo) ? lo as System.Collections.IEnumerable : null)?.OfType<object>().Select(x => x.ToString()).ToList() ?? new List<string>();
-                        // the same head and names as the kind groups of Browse and install (KnowledgeItemList.cs)
-                        var ex = new Expander { Header = KindHeader(TcAgent.KnowledgeIconCatalog.Find(cat), label, n), Margin = new Thickness(0, 1, 0, 1), IsExpanded = false,
-                                                Content = KindItemNames(names, n) };
-                        kindsPanel.Children.Add(ex);
+                        // the same head as the kind groups of Browse and install, the names like the tools (KnowledgeItemList.cs)
+                        kindsPanel.Children.Add(new Expander { Header = KindHeader(TcAgent.KnowledgeIconCatalog.Find(cat), label, n), Margin = new Thickness(0, 1, 0, 1), IsExpanded = false,
+                                                               Content = KindItemNames(names, n) });
                     }
                 }
-                body.Children.Add(kindsPanel);
+                info.Children.Add(replaceKnowledge);
+                info.Children.Add(knowledgeGit);
+                var infoLine = new DockPanel();
+                DockPanel.SetDock(infoIcon, Dock.Left);
+                infoLine.Children.Add(infoIcon); infoLine.Children.Add(info);
+                infoBox.Child = infoLine;
+                var section = new StackPanel { Margin = new Thickness(22, 0, 0, 4) };
+                section.Children.Add(infoBox);
+                section.Children.Add(kindsPanel);
+                body.Children.Add(new Expander { Header = knowledgeHead, Content = section, IsExpanded = false, Margin = new Thickness(0, 6, 0, 2) });
             }
             void ShowKnowledge()
             {
@@ -294,7 +308,14 @@ namespace TcAgentBridge
                     if (st != "conflict") info.ClearValue(TextBlock.ForegroundProperty);
                 }
                 var on = knowledge.IsChecked == true;
-                foreach (var c in kindsPanel.Children.OfType<FrameworkElement>()) if (c != replaceKnowledge && c != knowledgeGit) c.Opacity = on ? 1 : 0.45;
+                kindsPanel.Opacity = on ? 1 : 0.45;
+                infoBox.Opacity = on ? 1 : 0.6;
+                // the note box: neutral with an info icon, the warning colours with a warning icon on a conflict
+                infoIcon.Text = conflict && on ? "\uE7BA" : "\uE946";
+                if (hc) { infoBox.Background = null; infoBox.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.EnvironmentColors.ToolWindowTextBrushKey); }
+                else if (conflict && on) { infoBox.Background = InfoBack; infoBox.BorderBrush = InfoBorder; }
+                else { infoBox.Background = Brushes.Transparent; infoBox.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.EnvironmentColors.ToolWindowBorderBrushKey); }
+                conflictMark.Visibility = conflict && on ? Visibility.Visible : Visibility.Collapsed;
                 replaceKnowledge.Visibility = conflict && on ? Visibility.Visible : Visibility.Collapsed;
                 if (replaceKnowledge.Visibility != Visibility.Visible) replaceKnowledge.IsChecked = false;
                 knowledgeGit.Visibility = cloneable.Count > 0 && lv == "user" && on ? Visibility.Visible : Visibility.Collapsed;
@@ -310,7 +331,7 @@ namespace TcAgentBridge
                           $"\nsha256:  {S(d, "hash")}";
             body.Children.Add(new Expander
             {
-                Header = Text("Details", 13.5, true), Margin = new Thickness(0, 10, 0, 0), IsExpanded = false,
+                Header = Text("Details", 13.5, true), Margin = new Thickness(0, 6, 0, 0), IsExpanded = false,
                 Content = new TextBox { Text = details, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 0),
                                         TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent }
             });
