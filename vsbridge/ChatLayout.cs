@@ -30,7 +30,9 @@ namespace TcAgentBridge
         readonly RowDefinition inputRow = new RowDefinition { Height = GridLength.Auto };
         double inputHeight;            // 0: the input grows with its text (up to 220 px); otherwise the height the user dragged
 
-        static readonly ControlTemplate GripTemplate = (ControlTemplate)XamlReader.Parse(
+        // per window, not static: a template belongs to the thread that parsed it, and the static fields of ChatControl may be
+        // first touched on another thread (the window then could not be created)
+        readonly ControlTemplate GripTemplate = (ControlTemplate)XamlReader.Parse(
             "<ControlTemplate TargetType='GridSplitter' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
             "<Border Background='Transparent'><Border x:Name='g' Width='36' Height='3' CornerRadius='1.5' Background='#C0808080' Opacity='0.4'/></Border>" +
             "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='g' Property='Opacity' Value='1'/></Trigger>" +
@@ -101,7 +103,7 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ the thought cloud of the thinking figure
-        static readonly ControlTemplate CloudTemplate = (ControlTemplate)XamlReader.Parse(
+        readonly ControlTemplate CloudTemplate = (ControlTemplate)XamlReader.Parse(
             "<ControlTemplate TargetType='ToolTip' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
             "<Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height='22'/></Grid.RowDefinitions>" +
             "<Border CornerRadius='16' BorderThickness='1.5' BorderBrush='{TemplateBinding BorderBrush}' Background='{TemplateBinding Background}' Padding='14,9,14,10'>" +
