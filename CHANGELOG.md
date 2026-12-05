@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Knowledge window: app tiles in every tab.** The tiles of the Modules tab now mark every line of the window: the
+  kind of a file (Files, the Overview, items installed from a source, the changes of Workflow runs), the type of a source
+  (Git repository, folder, network share) and of a reference (online help, link, folder, share, documents), the level
+  of a backup, the type of a feedback report, the kind of an advice and the area of the storage. One catalog
+  (`src/KnowledgeIconCatalog.cs`) gives each category a white symbol on a colour of its own: the same category has the
+  same tile everywhere, colours differ within a tab, white keeps a contrast of at least 4.5:1. Off, replaced, not
+  reachable, resolved or done entries have a grey tile; High Contrast shows outlines; theme, High Contrast and display
+  scale apply at once. The details of Files, Sources, Platforms (new), Reference, Feedback, Backups and Advisor start
+  with the tile at 64×64, the name and a description. A platform can name its own icon in its `platform.md`
+  (`icon`, `iconDark`, `iconBackground` – the same checks and fallback as a plugin icon; `knowledge json` gives them).
+  Files, Sources and Reference get a search that works like the one of Modules (Ctrl+F, several words must all match,
+  Esc clears). (TcAgent-internal#496)
 - **Knowledge window, Modules: search.** A search box at the top of the tab (Ctrl+F) filters the module and the plugin
   list while you type – by id, name, description and tool names, case-insensitive, several words must all match.
   ✕ or Esc clears it, a list without hits says so, and the filter stays when the lists are read again. It only hides

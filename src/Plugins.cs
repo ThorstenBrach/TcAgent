@@ -147,22 +147,30 @@ public static class Plugins
     internal static string IconFile(string folder, JsonNode value, string field, List<string> warnings)
     {
         if (value == null) return null;
+        if (value is not JsonValue v || !v.TryGetValue<string>(out var rel)) { warnings.Add($"\"{field}\" is not a text (a path relative to the plugin folder)"); return null; }
+        return IconFile(folder, rel, field, warnings, "plugin");
+    }
+
+    /// <summary>The same checks for an icon path given as text - also of a platform (platform.md "icon", internal#496);
+    /// owner names the folder in the warnings ("plugin", "platform").</summary>
+    internal static string IconFile(string folder, string rel, string field, List<string> warnings, string owner)
+    {
+        if (rel == null) return null;
         string Refuse(string why) { warnings.Add($"\"{field}\" {why}"); return null; }
-        if (value is not JsonValue v || !v.TryGetValue<string>(out var rel)) return Refuse("is not a text (a path relative to the plugin folder)");
-        rel = rel.Trim();
+        rel = rel.Trim().Trim('"', '\'').Trim();
         if (rel.Length == 0) return null;
-        if (rel.Contains("://") || rel.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return Refuse($"'{rel}': a URL is not allowed - a file in the plugin folder");
+        if (rel.Contains("://") || rel.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return Refuse($"'{rel}': a URL is not allowed - a file in the {owner} folder");
         if (Path.IsPathRooted(rel) || rel.Contains(':') || rel.StartsWith("\\") || rel.StartsWith("/"))
-            return Refuse($"'{rel}': an absolute path is not allowed - a path relative to the plugin folder");
-        if (rel.Split('/', '\\').Any(s => s == "..")) return Refuse($"'{rel}': \"..\" is not allowed - the icon must be inside the plugin folder");
+            return Refuse($"'{rel}': an absolute path is not allowed - a path relative to the {owner} folder");
+        if (rel.Split('/', '\\').Any(s => s == "..")) return Refuse($"'{rel}': \"..\" is not allowed - the icon must be inside the {owner} folder");
         var root = Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
         var full = Path.GetFullPath(Path.Combine(root, rel));
-        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return Refuse($"'{rel}' is outside the plugin folder");
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return Refuse($"'{rel}' is outside the {owner} folder");
         var ext = Path.GetExtension(full).ToLowerInvariant();
         if (ext is not (".svg" or ".png")) return Refuse($"'{rel}': SVG or PNG only");
         var fi = new FileInfo(full);
         if (!fi.Exists) return Refuse($"'{rel}' not found");
-        if (fi.LinkTarget != null) return Refuse($"'{rel}' is a link - a plain file in the plugin folder");
+        if (fi.LinkTarget != null) return Refuse($"'{rel}' is a link - a plain file in the {owner} folder");
         if (fi.Length > MaxIconBytes) return Refuse($"'{rel}' is larger than {MaxIconBytes / 1024} KB ({fi.Length / 1024} KB)");
         try
         {
@@ -178,8 +186,16 @@ public static class Plugins
     {
         if (value == null) return null;
         var s = value is JsonValue v && v.TryGetValue<string>(out var t) ? t.Trim() : null;
-        if (s != null && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$")) return s.ToUpperInvariant();
-        warnings.Add($"\"iconBackground\" '{value.ToJsonString().Trim('"')}': a colour \"#RRGGBB\" - the neutral tile is used");
+        return IconColor(s ?? value.ToJsonString().Trim('"'), warnings, s == null);
+    }
+
+    /// <summary>"iconBackground" given as text (also of a platform.md); bad = not a text at all.</summary>
+    internal static string IconColor(string value, List<string> warnings, bool bad = false)
+    {
+        if (value == null) return null;
+        var s = value.Trim().Trim('"', '\'').Trim();
+        if (!bad && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$")) return s.ToUpperInvariant();
+        warnings.Add($"\"iconBackground\" '{s}': a colour \"#RRGGBB\" - the neutral tile is used");
         return null;
     }
 

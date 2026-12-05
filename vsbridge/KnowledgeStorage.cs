@@ -36,10 +36,11 @@ namespace TcAgentBridge
         FrameworkElement StoragePage()
         {
             if (storagePage != null) { LoadStorage(); return storagePage; }
-            Columns(areaList, ("Area", 230, nameof(Line.C1)), ("Size", 80, nameof(Line.C2)), ("Items", 60, nameof(Line.C3)), ("Oldest", 90, nameof(Line.C4)),
+            Columns(areaList, ("Area", 270, nameof(Line.C1)), ("Size", 80, nameof(Line.C2)), ("Items", 60, nameof(Line.C3)), ("Oldest", 90, nameof(Line.C4)),
                     ("Rule", 300, nameof(Line.C5)), ("To remove", 130, "!" + nameof(Line.C6)), ("Daily", 90, nameof(Line.C7)));
             Columns(projectList, ("Project", 220, nameof(Line.C1)), ("Size", 80, nameof(Line.C2)), ("Last used", 90, nameof(Line.C3)), ("Kept", 220, nameof(Line.C4)),
                     ("Solution", 360, "!" + nameof(Line.C5)));
+            IconColumn(areaList, 0); IconColumn(projectList, 0);
             var areaActs = new[] {
                 Main("Clean up …", "Remove what the rules say - every item is shown first and goes to the recycle bin (selected areas only, if any are selected)", () => CleanStorage()),
                 Sep,
@@ -65,6 +66,15 @@ namespace TcAgentBridge
             if (!ok) { Report(false, output, "Storage"); return; }
             try { storageData = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(output); }
             catch { status.Text = "Storage: this TcAgent.exe cannot list its files yet - update it."; return; }
+            FillStorage();
+            status.Text = "Ready.";
+            Summary();
+        }
+
+        // the lists from the last reading: every area with the tile of its kind, every project with the project tile (internal#496)
+        void FillStorage()
+        {
+            if (storageData == null) return;
             Heading(storageHeading, $"What TcAgent keeps on this PC ({Mb(storageData["total"])})", UserPath(S(storageData, "root")));
             areaList.ItemsSource = Arr(storageData["areas"]).Select(a => new Line
             {
@@ -72,7 +82,8 @@ namespace TcAgentBridge
                 C5 = S(a, "rule") + (B(a, "on") ? "" : " (switched off)"),
                 C6 = L(a, "removable") > 0 ? $"↻ {a["removable"]} · {Mb(a["removableBytes"])}" : "✓ nothing",
                 C7 = B(a, "auto") && B(storageData, "auto") ? "✓ daily" : "on request",
-                Mark = L(a, "removable") > 0 ? Orange : Green, Tip = S(a, "rule")
+                Mark = L(a, "removable") > 0 ? Orange : Green, Tip = S(a, "rule"),
+                Icon = Cat(TcAgent.KnowledgeIconCatalog.Storage(S(a, "key")), !B(a, "on")), IconGrey = !B(a, "on"), Sub = ""
             }).ToList();
             var projects = Arr(storageData["projects"]).ToList();
             Heading(projectsHeading, $"Per project ({projects.Count})", "chats, TcUnit runs and workflow runs");
@@ -81,10 +92,9 @@ namespace TcAgentBridge
                 D = p, C1 = S(p, "name"), C2 = Mb(p["bytes"]), C3 = S(p, "last"),
                 C4 = string.Join(", ", Arr(p["parts"]).Select(x => S(x, "area")).Distinct()),
                 C5 = S(p, "solutionDir") == null ? "–" : B(p, "exists") ? "✓ " + UserPath(S(p, "solutionDir")) : "✗ not found: " + UserPath(S(p, "solutionDir")),
-                Mark = B(p, "exists") ? Green : Orange, Tip = string.Join("\n", Arr(p["parts"]).Select(x => UserPath(S(x, "path"))))
+                Mark = B(p, "exists") ? Green : Orange, Tip = string.Join("\n", Arr(p["parts"]).Select(x => UserPath(S(x, "path")))),
+                Icon = Cat(TcAgent.KnowledgeIconCatalog.Find("level:project"), S(p, "solutionDir") != null && !B(p, "exists")), Sub = ""
             }).ToList();
-            status.Text = "Ready.";
-            Summary();
         }
 
         // every item first, then the recycle bin

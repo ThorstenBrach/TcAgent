@@ -325,6 +325,16 @@ knowledge that needs a switched-off module or plugin, a plugin not approved or n
 not use – is shown **light grey** in every list; its tooltip says why. **Show inactive** (top right, on by default) hides
 those lines when unticked. This is display only: what the agent loads does not change.
 
+*Tiles:* every line of every tab carries a small tile with rounded corners, like an app icon – a white symbol on a
+colour that says what the line is: the kind of a file (coding rules, risk rules, skill, workflow, lessons, doc template,
+prompt), the type of a source or reference (Git repository, folder, network share, online help, link, documents), the
+level of a backup, the type of a feedback report, the kind of an advice, the area of the storage. The same thing has the
+same tile in every tab – a skill looks the same in Files, on the Overview and among the items installed from a source;
+within a tab the colours differ. A platform can bring its own icon (see [Platforms](#platforms)). What is off or waiting
+(switched off, replaced, not reachable, resolved, done) has a grey, half transparent tile; with High Contrast the tiles
+are outlines in the text colour. The details of the selected line start with its tile large (64×64), the name and a
+description. The tiles follow the theme, High Contrast and the display scale at once.
+
 ### Overview
 
 <p><img src="img/knowledge-overview.png" width="900" alt="The Overview tab: what the agent gets, what needs attention, the workflow runs"></p>
@@ -345,15 +355,15 @@ workflow for its runs over time.
 
 Coding rules, risk rules, skills, workflows, lessons and templates of every level with their state
 (✓ applies, ↷ replaced by a later level, ⊘ switched off, locked, forced, and for an item from a source ✎ changed
-locally / ↑ newer in the source) and why; filters in their own row – kind, level, search (Ctrl+F), "Only what
-applies". Toolbar and context menu: **New …** (a new file from a template, opened in the editor), **Add existing …** (an existing file
+locally / ↑ newer in the source) and why; filters in their own row – kind, level, search (Ctrl+F: name, description,
+kind, level, state and why; several words must all match, Esc clears), "Only what applies". Toolbar and context menu: **New …** (a new file from a template, opened in the editor), **Add existing …** (an existing file
 or skill/workflow folder taken over to a level), **Open**, **Open folder**, **Rename …** (the name in the header
 follows), **Move to level …** (moving up checks the text for project and machine names; company and a team in Git as
 a commit on a new branch for a pull request), **Switch off ▾** for this project or for you, **Switch on**
 (`disabled.json` – the file itself stays unchanged), **Delete …** (also the Del key; only on your own levels –
 built-in and company files are switched off instead), **Copy path**, and **Source ▾** for an item installed from a
-source (the same actions as in the Sources tab). Below the list the selected file: name and state, level and path,
-description, why, source and license, the actions that fit (e.g. *My changes · Update and
+source (the same actions as in the Sources tab). Below the list the selected file: its tile, name, state and
+description, level and path, why, source and license, the actions that fit (e.g. *My changes · Update and
 merge … · Propose upstream …* for your changes) and the file itself, folded.
 
 For every level kept in Git a line shows local changes, commits to push and new commits in the repository (as of
@@ -407,7 +417,10 @@ item **Open**, **Open folder**, **My changes**, **Update and merge …**, **More
 - **Uninstall …** (also Del) – removes the item and its entry in `skills.lock.json`; a copy goes to the backups.
 
 The output of these actions appears in the box **Output** at the bottom (folded while it is empty). The tab
-**Files** shows the same state and has the same actions under **Source ▾**.
+**Files** shows the same state and has the same actions under **Source ▾**. The search box on top (**Ctrl+F**) narrows
+both lists while you type – name, address, level, state, license; several words must all match, Esc clears it. Above
+the output the selected source or item: its tile (Git repository, folder or network share; an installed item the tile
+of its kind), name, level, state and where it comes from.
 
 <p><img src="img/knowledge/sources.png" width="900" alt="Sources: the Git sources and the items installed from them with their state"><br><em>Sources: the Git sources and the items installed from them with their state</em></p>
 
@@ -424,7 +437,12 @@ libraries of the project – with **Set for this project …** and **Detect auto
 (automation frameworks) with the libraries and terms that detect them and **✓ applies**. **New …** (a platform of your own – for you or, with a company
 level, for the whole company), **Open** (its platform.md), **Open folder**, **Delete …** (only platforms of your own), **Copy path**;
 the same in the context menu. A click on the platform name
-in the top bar opens this tab.
+in the top bar opens this tab. Below the list the selected platform: its tile, name, description, detection and icon.
+A platform shows the default platform tile, or its own icon when its `platform.md` names one – `icon`, `iconDark` (for
+dark themes) and `iconBackground` (the tile colour behind a transparent symbol), checked like the icon of a plugin: a
+relative SVG or PNG file in the platform folder, at most 64 KB, PNG at least 64×64. An invalid icon never stops the
+platform: the default tile is shown and the details say why ([KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md#which-platform-a-project-belongs-to)).
+A platform that does not apply to the project has a grey tile.
 
 <p><img src="img/knowledge/platforms.png" width="900" alt="Platforms: which platform applies to the project and why"><br><em>Platforms: which platform applies to the project and why</em></p>
 
@@ -471,8 +489,10 @@ shares of the `knowledge.md` of every level and the document folders `knowledge\
 (✓ n documents, ↗ online, ○ empty – use Add documents …, ⚠ not reachable) and the file it is defined in. **Open** (browser or Explorer),
 **Open knowledge.md** (of the level of the selected source or of a level you choose - created if missing), **Add link
 or folder …** (one line in the `knowledge.md` of the level you choose), **Add documents …** (copies files into the
-`knowledge\` folder of a level), **Open folder**, **Edit …**, **Delete …**, **Copy path**. **Search like the agent**
-right in the tab (type, Enter; Ctrl+F) – the hits are listed below (a PDF on the page of the hit with Acrobat/Reader, Foxit, SumatraPDF or a browser)
+`knowledge\` folder of a level), **Open folder**, **Edit …**, **Delete …**, **Copy path**. The filter above the list
+(**Ctrl+F**) narrows it while you type – address, type, level, state, comment; several words must all match – and the
+selected source shows its tile, type, level and state below the list. **Search like the agent**
+right in the tab (type, Enter) – the hits are listed below (a PDF on the page of the hit with Acrobat/Reader, Foxit, SumatraPDF or a browser)
 and open with a double-click (documents with their program, pages in the browser); the same in the context menu.
 
 <p><img src="img/knowledge/reference.png" width="900" alt="Reference: the sources of tc_docs and a search like the agent"><br><em>Reference: what the agent looks things up in, and a search like the agent</em></p>

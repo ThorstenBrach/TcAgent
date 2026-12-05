@@ -172,6 +172,22 @@ public static class KnowledgeLayers
         public readonly List<string> Roots = new();       // company / external roots of the platform (user roots are separate)
         public readonly List<string> Libraries = new();   // library name patterns (* and ?)
         public readonly List<string> Terms = new();       // words that identify the framework in the project files
+        // the icon of the Knowledge window (internal#496): platform.md "icon" / "iconDark" / "iconBackground", checked like
+        // the icon of a plugin (Plugins.IconFile); a refused one is only a warning (IconWarning) and the default tile is shown
+        public string Icon, IconDark, IconBackground, IconWarning;
+    }
+
+    /// <summary>The icon fields of a platform.md (the first folder of the platform that names one wins).</summary>
+    static void ReadPlatformIcon(PlatformDef def, string dir, FrontMatter fm)
+    {
+        string F(string k) => fm.Top.TryGetValue(k, out var v) && v.Trim().Length > 0 ? v : null;
+        if (def.Icon != null || def.IconDark != null || def.IconWarning != null || F("icon") == null && F("iconDark") == null && F("iconBackground") == null) return;
+        var warnings = new List<string>();
+        def.Icon = Plugins.IconFile(dir, F("icon"), "icon", warnings, "platform");
+        def.IconDark = Plugins.IconFile(dir, F("iconDark"), "iconDark", warnings, "platform");
+        def.IconBackground = Plugins.IconColor(F("iconBackground"), warnings);
+        def.IconWarning = warnings.Count == 0 ? null : string.Join("; ", warnings);
+        if (def.IconWarning != null) Log.Info($"Platform {def.Name}: {def.IconWarning} - the default platform tile is shown");
     }
 
     public sealed class PlatformInfo
@@ -196,6 +212,7 @@ public static class KnowledgeLayers
             if (def == null) defs.Add(def = new PlatformDef { Name = name });
             def.Roots.Add(dir);
             if (def.Description == null && fm.Top.TryGetValue("description", out var desc)) def.Description = desc;
+            ReadPlatformIcon(def, dir, fm);
             foreach (var (key, list) in new[] { ("libraries", def.Libraries), ("terms", def.Terms) })
             {
                 var v = fm.Get("detect-" + key) ?? (fm.Top.TryGetValue(key, out var x) ? x : null);
