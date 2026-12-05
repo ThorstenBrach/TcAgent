@@ -54,11 +54,14 @@ TcAgent server reads `modules.json` and the plugins again within two seconds and
 changed (`notifications/tools/list_changed`). When an agent connects to another solution, TcAgent
 reads its project level and tells the client that the tool list changed (`notifications/tools/list_changed`).
 
-Every module and plugin has an icon left of its name in the tab **Modules**. The built-in modules use Visual Studio
-images, so they follow the theme (Light, Dark, Blue, High Contrast) and stay sharp at every display scale; a plugin shows
-its own icon (see `icon` below) or a puzzle piece. A module or plugin that is switched off, locked or not ready shows
-its icon greyed out. `TcAgent.exe modules --json` gives every module its `icon`: the key of a built-in module (`core`,
-`io`, `motion` …) or the full path of a plugin's icon file (`plugin` for the default).
+Every module and plugin has an app icon in the tab **Modules**: a tile with rounded corners, 32×32 in the lists (next to
+the name and the description) and 64×64 in the details of the selected one. A built-in module shows a white symbol on
+its own colour; a plugin shows its own icon (see `icon` below) or a puzzle piece on a neutral tile. A module or plugin
+that is switched off, locked or not ready has a grey, half transparent tile. In High Contrast the tiles have no colour,
+only an outline and the symbol in the text colour. The tiles are vector graphics or drawn for the display scale, so they
+stay sharp at 150 and 200 %, and follow a change of the theme at once. `TcAgent.exe modules --json` gives every module
+its `icon` (the key of a built-in module – `core`, `io`, `motion` … – or the full path of a plugin's icon file, `plugin`
+for the default) and its tile `color`.
 
 ## Plugins
 
@@ -87,7 +90,7 @@ A plugin is a folder `<level>\plugins\<id>\` with a `plugin.json` and a program 
   `runtime`, the audit log records every changing call. A tool that is **not declared** counts as changing and is
   confirmed before every call.
 - `timeoutSec`: the longest a call may take (default 600, at most 3600).
-- `icon`, `iconDark` (optional): the plugin's icon in the Knowledge window, see below.
+- `icon`, `iconDark`, `iconBackground` (optional): the plugin's app icon in the Knowledge window, see below.
 
 ### Plugin icon
 
@@ -97,22 +100,29 @@ A plugin is a folder `<level>\plugins\<id>\` with a `plugin.json` and a program 
   "name": "Platform A tools",
   "command": "platform-a-tools.exe",
   "icon": "icons/icon.svg",
-  "iconDark": "icons/icon-dark.svg"
+  "iconDark": "icons/icon-dark.svg",
+  "iconBackground": "#1E6E8C"
 }
 ```
 
 - A path relative to the plugin folder. Absolute paths, `..`, links and URLs are refused – the icon is a file of the
   plugin like any other, so it is part of the plugin's sha256 (approvals and `allowedPlugins` cover it) and travels in
   its `.tcap` package.
-- SVG (preferred) or PNG of at least 32×32 pixels, at most 64 KB. The window draws it at 16×16 for the current display
-  scale. SVG: the shapes `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and groups `g` with
+- SVG (preferred) or PNG, at most 64 KB. A PNG must have at least 64×64 pixels; 128×128 is recommended (the 64×64
+  tile of the details at 200 %). The window draws it for the current display scale. SVG: the shapes `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and groups `g` with
   `transform`, fill and stroke colours, opacity, `viewBox` and `currentColor`; gradients, text, filters and `<use>` are
   not drawn – use a PNG for such an icon.
-- Theme: on a dark theme the window shows `iconDark` as it is. Without `iconDark` it themes `icon` like Visual Studio
-  themes its own images (the brightness is inverted on dark backgrounds, the colours keep their hue), so a dark,
-  monochrome icon (for example drawn in `currentColor`) stays visible on every theme.
-- An invalid icon (outside the folder, not found, too large, wrong format, broken file) never stops the plugin: the
-  window shows the default icon, the log says why, and so do `TcAgent.exe plugins` (and `--json`: `iconWarning`),
+- Two kinds of icon:
+  - **A full app icon** – an image that fills its square (at least 80 % of it opaque): it becomes the tile, with the
+    corners rounded off.
+  - **A symbol** – a transparent or monochrome image: it is drawn at about 60 % of the tile on the colour
+    `iconBackground` (`#RRGGBB`; without it, or with an invalid value, a neutral grey-blue). It is themed against that
+    colour like Visual Studio themes its own images (the brightness is inverted on dark backgrounds, the colours keep
+    their hue), so a dark symbol – for example drawn in `currentColor` – turns light on a dark tile. Pick a colour on
+    which white text is readable.
+- `iconDark`: shown instead of `icon` while Visual Studio has a dark theme.
+- An invalid icon (outside the folder, not found, too large, wrong format, broken file) or `iconBackground` never stops
+  the plugin: the window shows the default icon or tile colour, the log says why, and so do `TcAgent.exe plugins` (and `--json`: `iconWarning`),
   `plugins inspect` and the plugin's details in the window.
 
 TcAgent starts the plugins with the MCP server, lists their tools and passes the calls on. A plugin that ends or does

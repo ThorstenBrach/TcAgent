@@ -76,8 +76,8 @@ namespace TcAgentBridge
             scope.Children.Add(Label("Ticks change the setting for"));
             scope.Children.Add(forMe); scope.Children.Add(forProject);
             foreach (var r in new[] { forMe, forProject }) { r.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey); r.Click += (s, e) => { FillModules(); UpdateGates(); }; }
-            Columns(moduleList, ("", 30, "?" + nameof(Line.On)), ("Module", 210, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Set by", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
-            Columns(pluginList, ("", 30, "?" + nameof(Line.On)), ("Plugin", 210, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Level", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
+            Columns(moduleList, ("", 30, "?" + nameof(Line.On)), ("Module", 340, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Set by", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
+            Columns(pluginList, ("", 30, "?" + nameof(Line.On)), ("Plugin", 340, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Level", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
             // the icon of every module and plugin left of its name (KnowledgeIcons.cs)
             IconColumn(moduleList, 1); IconColumn(pluginList, 1);
             WatchIconTheme();
@@ -185,7 +185,7 @@ namespace TcAgentBridge
             // the icon: greyed out when the module or plugin is off, locked or not ready (the core is always on)
             string iconWhy = null;
             var grey = m == null || (!B(m, "core") && (!on || B(m, "locked")));
-            var icon = p != null ? PluginIconOf(p, grey, out iconWhy) : ModuleIcon(S(m, "icon") ?? S(m, "id"));
+            var icon = p != null ? PluginIconOf(p, grey, out iconWhy) : ModuleTile(S(m, "icon") ?? S(m, "id"), S(m, "color"), grey, SystemParameters.HighContrast);
             if (iconWhy != null) iconWarnings[id] = iconWhy; else iconWarnings.Remove(id);
             return new Line
             {
@@ -231,6 +231,7 @@ namespace TcAgentBridge
         void ShowModule()
         {
             moduleDetail.Children.Clear();
+            moduleDetail.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);   // the tile outline in High Contrast
             var l = SelectedModule;
             if (l == null)
             {
@@ -239,9 +240,21 @@ namespace TcAgentBridge
             }
             var d = l.D;
             var plugin = d.ContainsKey("folder");
+            // the app icon large (64x64) with the name as the heading, then the description
+            var head = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
+            var tile = Tile(l.Icon as IconTile, 64);
+            tile.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(tile, Dock.Left);
+            head.Children.Add(tile);
+            var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var title = Words(l.C1, true);
-            title.FontSize = 14;
-            moduleDetail.Children.Add(title);
+            title.FontSize = 16;
+            heading.Children.Add(title);
+            var sub = Words((plugin ? "plugin " + S(d, "id") : "module " + S(d, "id")) + " · " + l.C4);
+            sub.Opacity = 0.7;
+            heading.Children.Add(sub);
+            head.Children.Add(heading);
+            moduleDetail.Children.Add(head);
             moduleDetail.Children.Add(Words(S(d, "description") ?? ""));
             void Kv(string k, string v)
             {

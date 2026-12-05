@@ -447,8 +447,9 @@ the dialog shows the program it runs, its folder, level, tools and hash, and onl
 it (Enter and Esc cancel – an agent cannot approve a plugin). The details of the selected line show its tools, what it
 needs, its window and what the `modules.json` of every level says. A change applies when the AI client starts TcAgent
 again; the command line (`TcAgent.exe check`, `tcunit`, `ci` …) always keeps every tool. When the module Tests is off,
-the TcUnit Tests window stays and says so, with a link to switch it on. Every module and plugin has an icon left of
-its name (greyed out while it is off, locked or not ready); a plugin brings its own with `icon` / `iconDark` in its
+the TcUnit Tests window stays and says so, with a link to switch it on. Every module and plugin is shown like an app:
+a tile with rounded corners next to its name and description (grey while it is off, locked or not ready), and large at
+the top of the details when it is selected. A plugin brings its own with `icon` / `iconDark` / `iconBackground` in its
 `plugin.json`, otherwise it shows a puzzle piece ([docs/PLUGINS.md](PLUGINS.md#plugin-icon)).
 
 **Install plugin …** (or dropping a `.tcap` file on the tab) installs a plugin package for you or for this project: the

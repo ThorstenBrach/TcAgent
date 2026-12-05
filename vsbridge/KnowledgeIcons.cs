@@ -1,16 +1,17 @@
-// TcAgent Knowledge - the icons of the Modules tab (internal#491): one 16x16 icon left of the name of every module and plugin.
+// TcAgent Knowledge - the icons of the Modules tab (internal#491): every module and plugin as an app icon - a rounded tile
+// like on a phone, 32x32 DIP in the lists and 64x64 DIP in the details of the selected one.
 //
-//   Built-in modules  an icon key from Modules.cs ("core", "io", ...) mapped to a Visual Studio image (KnownMonikers) and
-//                     shown with CrispImage: theme-aware and sharp at every DPI by itself. A module without a key, or a key
-//                     this bridge does not know, gets the default module icon.
+//   Built-in modules  a white glyph (Segoe Fluent Icons / Segoe MDL2 Assets, vector: sharp at every DPI) on a tile of the
+//                     module's colour (Modules.cs: Icon key and Color). A module without them gets the default tile.
 //   Plugins           "icon" / "iconDark" of the plugin.json (Plugins.cs checks them: inside the plugin folder, SVG or PNG,
-//                     at most 64 KB). The image is drawn for the current DPI and themed by the VS image service against the
-//                     background of the window (luminance inverted on dark themes, as VS does for its own images); an
-//                     iconDark is used as it is on dark themes. A plugin without an icon, or one that cannot be drawn,
-//                     gets the default plugin icon (a puzzle piece).
-//   Off / locked      the icon is drawn greyed out.
+//                     at most 64 KB), drawn for the current DPI. An image that fills the square (an app icon of its own) is
+//                     clipped to the rounded tile; a transparent or monochrome one is drawn smaller on a tile of the colour
+//                     "iconBackground" (neutral without it) and themed against it by the VS image service, so a dark glyph
+//                     turns light. iconDark is used on dark themes. Without an icon: a puzzle piece on the neutral tile.
+//   Off / locked      the tile is grey and half transparent.
+//   High Contrast     no colours: the tile is an outline and the glyph in the text colour of the theme.
 //
-// The lists are filled again when the VS theme or the DPI changes, so the icons follow without reopening the window.
+// The lists are filled again when the VS theme, High Contrast or the DPI changes, so the tiles follow without reopening.
 // SVG: a simple subset is drawn (path, rect, circle, ellipse, line, polyline, polygon, g with transform, fill, stroke,
 // opacity, viewBox, currentColor); gradients, text, filters and <use> are not - use PNG for such icons.
 //
@@ -23,53 +24,53 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Xml;
-using Microsoft.VisualStudio.Imaging;
 using Microsoft.VisualStudio.PlatformUI;
 
 namespace TcAgentBridge
 {
     public sealed partial class KnowledgeControl
     {
-        // the icon keys of Modules.cs → names of images of the VS image catalog (KnownMonikers). Looked up by name and kept
-        // as an object: the type ImageMoniker is an embedded interop type that differs between VS 2022 and the VS 2017 based
-        // XAE Shell, and a name an older catalog does not have falls back to the default icon.
-        static readonly Dictionary<string, string> ModuleMonikers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        /// <summary>What a tile shows: a glyph or an image on a coloured rounded square.</summary>
+        public sealed class IconTile
         {
-            ["core"] = "Application", ["code"] = "Code", ["test"] = "TestSuite", ["runtime"] = "Run", ["io"] = "Port", ["motion"] = "Rotate",
-            ["hmi"] = "WindowsForm", ["scope"] = "LineChart", ["safety"] = "StatusSecurityOK", ["docs"] = "DocumentCollection",
-            ["knowledge"] = "Library", ["packages"] = "Package", ["system"] = "Settings", ["module"] = "Module", ["plugin"] = "Extension",
-        };
-        static readonly Dictionary<string, object> monikers = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            public string Glyph;          // a character of the icon font (built-in modules, defaults)
+            public ImageSource Image;     // a plugin's own image
+            public bool Full;             // the image fills the square (an app icon): clipped to the tile, no colour behind it
+            public Color Back;            // the tile colour
+            public bool Grey, HighContrast;
+        }
 
-        /// <summary>The image of the VS catalog for an icon key (boxed ImageMoniker), null if the catalog has none.</summary>
-        static object Moniker(string key)
+        // the icon keys of Modules.cs → glyphs of Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets (Windows 10)
+        static readonly Dictionary<string, string> Glyphs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            if (key == null || !ModuleMonikers.TryGetValue(key, out var name)) return null;
-            lock (monikers)
-            {
-                if (!monikers.TryGetValue(name, out var m))
-                {
-                    try { m = typeof(KnownMonikers).GetProperty(name)?.GetValue(null); } catch { m = null; }
-                    monikers[name] = m;
-                }
-                return m;
-            }
+            ["core"] = "\uE950", ["code"] = "\uE943", ["test"] = "\uE9D5", ["runtime"] = "\uE768", ["io"] = "\uE839", ["motion"] = "\uE7AD",
+            ["hmi"] = "\uE7F4", ["scope"] = "\uE9D2", ["safety"] = "\uEA18", ["docs"] = "\uE8A5", ["knowledge"] = "\uE736",
+            ["packages"] = "\uE7B8", ["system"] = "\uE713", ["module"] = "\uECAA", ["plugin"] = "\uEA86",
+        };
+        static readonly FontFamily GlyphFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        static readonly Color DefaultModuleColor = Hex("#5F6B78").Value, DefaultPluginColor = Hex("#5D6B7A").Value;
+
+        static Color? Hex(string s)
+        {
+            if (s == null || !Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$")) return null;
+            return Color.FromRgb(Convert.ToByte(s.Substring(1, 2), 16), Convert.ToByte(s.Substring(3, 2), 16), Convert.ToByte(s.Substring(5, 2), 16));
         }
 
         bool iconsWatched;
 
-        /// <summary>Fills the lists again when the theme or the DPI changes (CrispImage follows by itself, the plugin bitmaps do not).</summary>
+        /// <summary>Fills the lists again when the theme, High Contrast or the DPI changes.</summary>
         void WatchIconTheme()
         {
             if (iconsWatched) return;
             iconsWatched = true;
-            VSColorTheme.ThemeChanged += e => Dispatcher.BeginInvoke(new Action(() => { pluginIcons.Clear(); FillModules(); }));
-            // the theme decides how the VS images are themed: the background of the lists
-            foreach (var l in new[] { moduleList, pluginList })
-                l.SetResourceReference(ImageThemingUtilities.ImageBackgroundColorProperty, EnvironmentColors.ToolWindowBackgroundColorKey);
+            void Again() => Dispatcher.BeginInvoke(new Action(() => { pluginIcons.Clear(); FillModules(); }));
+            VSColorTheme.ThemeChanged += e => Again();
+            SystemParameters.StaticPropertyChanged += (s, e) => { if (e.PropertyName == nameof(SystemParameters.HighContrast)) Again(); };
         }
 
         protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
@@ -78,42 +79,69 @@ namespace TcAgentBridge
             if (modData != null) { pluginIcons.Clear(); FillModules(); }
         }
 
-        /// <summary>The icon of a built-in module: its VS image (the default module image for an unknown key).</summary>
-        static object ModuleIcon(string key) => Moniker(key) ?? Moniker("module");
+        /// <summary>The tile of a built-in module: its glyph on its colour (the defaults for an unknown key or colour).</summary>
+        public static IconTile ModuleTile(string key, string color, bool grey, bool highContrast) => new IconTile
+        {
+            Glyph = key != null && Glyphs.TryGetValue(key, out var g) ? g : Glyphs["module"],
+            Back = Hex(color) ?? DefaultModuleColor, Grey = grey, HighContrast = highContrast
+        };
 
-        /// <summary>The icon of a plugin: its own image (themed, for this DPI), or the default plugin image. why: why its own
-        /// image is not shown (null when it is, or when it has none).</summary>
-        object PluginIconOf(Dictionary<string, object> p, bool grey, out string why)
+        readonly Dictionary<string, IconTile> pluginIcons = new Dictionary<string, IconTile>();
+
+        /// <summary>The tile of a plugin of the list (cached per file, theme, DPI and state). why: why its image is not shown.</summary>
+        IconTile PluginIconOf(Dictionary<string, object> p, bool grey, out string why)
         {
             why = S(p, "iconWarning");
-            string light = S(p, "icon"), dark = S(p, "iconDark");
-            if (light == null && dark == null) return Moniker("plugin");
-            try
-            {
-                var bg = ThemeBackground();
-                var darkTheme = ImageThemingUtilities.IsDark(bg);
-                var useDark = darkTheme && dark != null;
-                var file = useDark ? dark : light ?? dark;
-                var scale = DpiScaleOf(moduleList);
-                var key = string.Join("|", file, File.GetLastWriteTimeUtc(file).Ticks, bg, grey, scale, SystemParameters.HighContrast);
-                if (pluginIcons.TryGetValue(key, out var cached)) return cached;
-                var px = Math.Max(16, (int)Math.Round(16 * scale));
-                var raw = LoadIcon(file, px);
-                // an iconDark is drawn for a dark background: it is not inverted again (themed against white = greyscale only)
-                var themed = ImageThemingUtilities.GetOrCreateThemedBitmapSource(raw, useDark || (file == dark && !darkTheme) ? Colors.White : bg, !grey,
-                                                                                 Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF), SystemParameters.HighContrast);
-                themed.Freeze();
-                pluginIcons[key] = themed;
-                return themed;
-            }
-            catch (Exception ex)
-            {
-                why = "the icon cannot be drawn: " + ex.Message;
-                return Moniker("plugin");
-            }
+            var bg = ThemeBackground();
+            var scale = DpiScaleOf(moduleList);
+            string light = S(p, "icon"), dark = S(p, "iconDark"), back = S(p, "iconBackground");
+            var key = string.Join("|", light, dark, back, Stamp(light), Stamp(dark), bg, grey, scale, SystemParameters.HighContrast);
+            if (pluginIcons.TryGetValue(key, out var cached) && cached.Image != null) return cached;
+            var t = PluginTile(light, dark, back, grey, bg, SystemParameters.HighContrast, scale, out var drawWhy);
+            if (drawWhy != null) why = drawWhy;
+            else pluginIcons[key] = t;
+            return t;
         }
 
-        readonly Dictionary<string, BitmapSource> pluginIcons = new Dictionary<string, BitmapSource>();
+        static long Stamp(string f) { try { return f == null ? 0 : File.GetLastWriteTimeUtc(f).Ticks; } catch { return 0; } }
+
+        /// <summary>The tile of a plugin: its image for the theme (iconDark on a dark window) and DPI, or the puzzle piece.
+        /// why: why the image cannot be drawn (then the puzzle piece).</summary>
+        public static IconTile PluginTile(string light, string dark, string background, bool grey, Color window, bool highContrast, double scale, out string why)
+        {
+            why = null;
+            var t = new IconTile { Glyph = Glyphs["plugin"], Back = Hex(background) ?? DefaultPluginColor, Grey = grey, HighContrast = highContrast };
+            if (light == null && dark == null) return t;
+            try
+            {
+                var darkWindow = ImageThemingUtilities.IsDark(window);
+                var file = darkWindow && dark != null ? dark : light ?? dark;
+                var px = Math.Max(32, (int)Math.Ceiling(64 * scale));          // enough for the 64 DIP tile of the details
+                var raw = LoadIcon(file, px);
+                var grayBias = Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF);
+                t.Full = !highContrast && Covers(raw);
+                // an app icon keeps its colours (only greyed); a glyph is themed against what is behind it: the tile, or in
+                // High Contrast the window
+                var behind = t.Full ? Colors.White : highContrast ? window : t.Back;
+                var img = ImageThemingUtilities.GetOrCreateThemedBitmapSource(raw, behind, !grey, grayBias, highContrast);
+                img.Freeze();
+                t.Image = img;
+                t.Glyph = null;
+            }
+            catch (Exception ex) { why = "the icon cannot be drawn: " + ex.Message; }
+            return t;
+        }
+
+        /// <summary>Does the image fill its square (an app icon of its own)? 80 % of its pixels nearly opaque.</summary>
+        static bool Covers(BitmapSource b)
+        {
+            int w = b.PixelWidth, h = b.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            b.CopyPixels(px, stride, 0);
+            int opaque = 0;
+            for (int i = 3; i < px.Length; i += 4) if (px[i] >= 230) opaque++;
+            return opaque >= 0.8 * w * h;
+        }
 
         static Color ThemeBackground()
         {
@@ -124,6 +152,66 @@ namespace TcAgentBridge
         static double DpiScaleOf(Visual v)
         {
             try { var d = VisualTreeHelper.GetDpi(v); return d.DpiScaleX > 0 ? d.DpiScaleX : 1; } catch { return 1; }
+        }
+
+        static Color Lighter(Color c, double k) =>
+            Color.FromRgb((byte)(c.R + (255 - c.R) * k), (byte)(c.G + (255 - c.G) * k), (byte)(c.B + (255 - c.B) * k));
+
+        static Color Grey(Color c)
+        {
+            var l = (byte)(0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B);
+            return Color.FromRgb(l, l, l);
+        }
+
+        /// <summary>A tile of size x size DIP (32 in the lists, 64 in the details).</summary>
+        public static FrameworkElement Tile(IconTile t, double size)
+        {
+            var b = new Border
+            {
+                Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.22), SnapsToDevicePixels = true,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left
+            };
+            if (t == null) return b;
+            RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality);
+            if (t.HighContrast)
+            {
+                // no colours: an outline in the text colour (inherited from the list or the details)
+                b.Background = Brushes.Transparent;
+                b.BorderThickness = new Thickness(Math.Max(1, size / 32));
+                b.SetBinding(Border.BorderBrushProperty, new Binding("(" + nameof(TextElement) + "." + nameof(TextElement.Foreground) + ")") { RelativeSource = RelativeSource.Self });
+            }
+            else if (t.Image != null && t.Full)
+            {
+                b.Background = new ImageBrush(t.Image) { Stretch = Stretch.UniformToFill };
+            }
+            else
+            {
+                var c = t.Grey ? Grey(t.Back) : t.Back;
+                // a light top edge, like the gloss of an app icon
+                b.Background = new LinearGradientBrush(Lighter(c, 0.12), c, 90);
+                b.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
+                b.BorderThickness = new Thickness(size >= 48 ? 1 : 0.5);
+            }
+            if (t.Grey) b.Opacity = 0.5;
+            if (t.Image != null && !(t.Full && !t.HighContrast))
+            {
+                var img = new Image { Source = t.Image, Width = size * 0.625, Height = size * 0.625, Stretch = Stretch.Uniform,
+                                      HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                b.Child = img;
+            }
+            else if (t.Image == null)
+            {
+                var g = new TextBlock
+                {
+                    Text = t.Glyph, FontFamily = GlyphFont, FontSize = size * 0.56, HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center
+                };
+                if (!t.HighContrast) g.Foreground = Brushes.White;
+                TextOptions.SetTextRenderingMode(g, TextRenderingMode.Grayscale);
+                b.Child = g;
+            }
+            return b;
         }
 
         /// <summary>An icon file as a px x px Bgra32 bitmap (aspect ratio kept, centered).</summary>
@@ -166,41 +254,29 @@ namespace TcAgentBridge
             return copy;
         }
 
-        /// <summary>A cell of the name column: the icon (16x16) and the name.</summary>
+        /// <summary>A cell of the name column: the tile (32x32), the name and below it the description.</summary>
         public sealed class IconCell : DockPanel
         {
-            public IconCell() { DataContextChanged += (s, e) => Build(); }
+            public IconCell() { DataContextChanged += (s, e) => Build(); Margin = new Thickness(0, 3, 0, 3); }
 
             void Build()
             {
                 Children.Clear();
                 if (!(DataContext is Line l)) return;
-                FrameworkElement img = null;
-                if (l.Icon is ImageSource src)
-                {
-                    img = new Image { Source = src, Stretch = Stretch.Uniform };
-                    RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-                }
-                else if (l.Icon != null && l.Icon.GetType() == CrispImage.MonikerProperty.PropertyType)
-                {
-                    var crisp = new CrispImage { Grayscale = l.IconGrey };
-                    crisp.SetValue(CrispImage.MonikerProperty, l.Icon);
-                    img = crisp;
-                }
-                if (img != null)
-                {
-                    img.Width = img.Height = 16;
-                    img.Margin = new Thickness(0, 0, 6, 0);
-                    img.VerticalAlignment = VerticalAlignment.Center;
-                    img.SnapsToDevicePixels = true;
-                    SetDock(img, Dock.Left);
-                    Children.Add(img);
-                }
-                Children.Add(new TextBlock { Text = l.C1, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center });
+                var tile = Tile(l.Icon as IconTile, 32);
+                tile.Margin = new Thickness(0, 0, 8, 0);
+                SetDock(tile, Dock.Left);
+                Children.Add(tile);
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = l.C1, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                var d = S(l.D, "description");
+                if (!string.IsNullOrWhiteSpace(d))
+                    text.Children.Add(new TextBlock { Text = d, Opacity = 0.7, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
+                Children.Add(text);
             }
         }
 
-        /// <summary>The name column of a list (index col) shows the icon of the line left of the name.</summary>
+        /// <summary>The name column of a list (index col) shows the tile, the name and the description of the line.</summary>
         static void IconColumn(ListView l, int col)
         {
             if (!(l.View is GridView g) || col >= g.Columns.Count) return;

@@ -37,6 +37,7 @@ public static class Plugins
         // "icon" / "iconDark" of the plugin.json: the full path of a valid file, null without one or when it was refused
         // (IconWarning says why - the plugin still loads, the window shows the default plugin icon)
         public string Icon, IconDark, IconWarning;
+        public string IconBackground;           // "iconBackground": the tile colour "#RRGGBB" behind a transparent icon, null = neutral
         public List<string> Args = new();
         public Dictionary<string, ToolClass?> Tools = new(StringComparer.OrdinalIgnoreCase);
         public int TimeoutSec = 600;
@@ -129,16 +130,20 @@ public static class Plugins
         var warnings = new List<string>();
         p.Icon = IconFile(folder, o["icon"], "icon", warnings);
         p.IconDark = IconFile(folder, o["iconDark"], "iconDark", warnings);
+        p.IconBackground = IconColor(o["iconBackground"], warnings);
         p.IconWarning = warnings.Count == 0 ? null : string.Join("; ", warnings);
         if (p.IconWarning != null) Log.Info($"Plugin {p.Id}: {p.IconWarning} - the default plugin icon is shown");
     }
+
+    /// <summary>The smallest PNG icon (pixels): the 32 DIP tile at 200 %.</summary>
+    public const int MinPngPixels = 64;
 
     /// <summary>The largest icon file of a plugin (bytes).</summary>
     public const int MaxIconBytes = 64 * 1024;
 
     /// <summary>The full path of an icon of the plugin.json ("icon", "iconDark"), or null (none, or refused - with a warning):
     /// a relative path inside the plugin folder (no absolute path, no "..", no URL), an SVG with an svg root or a PNG of at
-    /// least 32x32 pixels, at most 64 KB. The file is part of the plugin folder and so of its sha256.</summary>
+    /// least 64x64 pixels, at most 64 KB. The file is part of the plugin folder and so of its sha256.</summary>
     internal static string IconFile(string folder, JsonNode value, string field, List<string> warnings)
     {
         if (value == null) return null;
@@ -168,12 +173,22 @@ public static class Plugins
         catch (Exception ex) { return Refuse($"'{rel}' not readable: {ex.Message}"); }
     }
 
+    /// <summary>"iconBackground": a colour "#RRGGBB" (the tile behind a transparent icon), or null - none, or refused with a warning.</summary>
+    internal static string IconColor(JsonNode value, List<string> warnings)
+    {
+        if (value == null) return null;
+        var s = value is JsonValue v && v.TryGetValue<string>(out var t) ? t.Trim() : null;
+        if (s != null && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$")) return s.ToUpperInvariant();
+        warnings.Add($"\"iconBackground\" '{value.ToJsonString().Trim('"')}': a colour \"#RRGGBB\" - the neutral tile is used");
+        return null;
+    }
+
     static string CheckPng(byte[] b)
     {
         byte[] sig = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
         if (b.Length < 24 || !b.AsSpan(0, 8).SequenceEqual(sig) || Encoding.ASCII.GetString(b, 12, 4) != "IHDR") return "not a PNG file";
         int w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19], h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
-        return w < 32 || h < 32 ? $"{w}x{h} pixels - at least 32x32 (it is scaled down, also for 200 % DPI)" : null;
+        return w < MinPngPixels || h < MinPngPixels ? $"{w}x{h} pixels - at least {MinPngPixels}x{MinPngPixels} (128x128 recommended; it is scaled down, also for 200 % DPI)" : null;
     }
 
     static string CheckSvg(byte[] b)
@@ -496,7 +511,7 @@ public static class Plugins
                     {
                         ["id"] = p.Id, ["name"] = p.Name, ["description"] = p.Description, ["version"] = p.Version, ["level"] = p.Level, ["folder"] = p.Folder,
                         ["status"] = p.Status, ["reason"] = p.Reason, ["hash"] = p.Hash,
-                        ["icon"] = p.Icon, ["iconDark"] = p.IconDark, ["iconWarning"] = p.IconWarning, ["command"] = string.Join(" ", new[] { p.Command }.Concat(p.Args)),
+                        ["icon"] = p.Icon, ["iconDark"] = p.IconDark, ["iconBackground"] = p.IconBackground, ["iconWarning"] = p.IconWarning, ["command"] = string.Join(" ", new[] { p.Command }.Concat(p.Args)),
                         ["tools"] = new JsonObject(p.Tools.Select(t => KeyValuePair.Create(p.Prefix + t.Key, (JsonNode)(t.Value switch
                         {
                             ToolClass.Read => "read", ToolClass.RuntimeWrite => "runtime", _ => "write"
