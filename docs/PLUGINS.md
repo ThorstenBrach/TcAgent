@@ -189,6 +189,8 @@ In the Knowledge window, tab **Modules**:
   team level wins, so the package is refused.
 - A double click on a `.tcap` file in Windows installs nothing – TcAgent registers no file type.
 
+<p><img src="img/knowledge/plugin-install.png" width="750" alt="Install plugin: name, version, origin, the command it starts, tools and SHA-256"></p>
+
 ```
 TcAgent.exe plugins pack <folder> [--out <file.tcap>]
 TcAgent.exe plugins inspect <file.tcap> [--solution <sln>] [--json]       what the package contains, installs nothing
