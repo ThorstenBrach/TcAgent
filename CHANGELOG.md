@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Knowledge window, Feedback: open the file of a report.** **Open feedback file** in the context menu, or a
+  double-click on a report, opens the `.jsonl` file it is stored in in the editor, at the line of the report. If the
+  file no longer exists, a short message says so. (TcAgent-internal#493)
 - **Plugin packages (`.tcap`): install, update, uninstall and pass on a plugin as one file.** A package is a ZIP with
   `plugin.json` at its root (no `..`, no absolute paths, no `.git`). In the Knowledge window, tab **Modules**:
   **Install plugin …** (or drop the file on the tab) shows name, version, command, tools with their class and the hash,

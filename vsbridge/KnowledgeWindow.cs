@@ -3179,6 +3179,7 @@ namespace TcAgentBridge
                 A("Copy text", "Copy the text below", () => { try { Clipboard.SetText(feedbackText.Text); status.Text = "Copied."; } catch (Exception ex) { Error(ex.Message); } }, FSel),
                 A("Save as …", "Save the text below as a Markdown file", SaveIssue, FSel),
                 Sep,
+                A("Open feedback file", "Open the file the report is stored in, at its line (or double-click)", OpenFeedbackFile, () => feedbackList.SelectedItems.Count == 1),
                 A("Set status …", "resolved / wontfix / duplicate / open for the selected reports", SetFeedbackStatus, FSel),
                 A("Anonymize again", "Build the text of the selected reports again (names, paths and addresses replaced)", PrepareIssue, FSel),
                 Sep,
@@ -3187,6 +3188,7 @@ namespace TcAgentBridge
                 A("Copy diagnostics", "Versions of TcAgent, the extension, TwinCAT and the IDEs for the Diagnostics field of an issue", () => CopyDiagnostics(t => Info(t))) };
             feedbackList.ContextMenu = MenuOf(acts);
             feedbackList.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete) { DeleteFeedback(); e.Handled = true; } };
+            feedbackList.MouseDoubleClick += (s, e) => { if (feedbackList.SelectedItem != null) OpenFeedbackFile(); };
             feedbackText.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             feedbackText.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var show = new WrapPanel { Margin = new Thickness(6, 6, 6, 0) };
@@ -3198,6 +3200,48 @@ namespace TcAgentBridge
             feedbackInfo.Text = "Select one or more reports above.";
             var list = WithEmpty(feedbackList, "No reports with this status - the agent writes one with tc_feedback when a tool fails or is missing.");
             return feedbackPage = Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(3), 80));
+        }
+
+        // the .jsonl file the selected report is stored in, in the editor at the report's line; a missing file only gives a message
+        void OpenFeedbackFile()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (!(feedbackList.SelectedItem is Line l)) { Hint("Select a report first."); return; }
+            var file = S(l.D, "file");
+            if (string.IsNullOrEmpty(file)) { Hint("The file of this report is not known - refresh the window."); return; }
+            if (!File.Exists(file)) { Hint("The feedback file no longer exists: " + file); return; }
+            try
+            {
+                var dte = Package.GetGlobalService(typeof(EnvDTE.DTE)) as EnvDTE.DTE;
+                if (dte == null) { Hint("Could not reach the editor."); return; }
+                dte.ItemOperations.OpenFile(file);
+                var line = FeedbackLine(file, S(l.D, "id"));
+                if (line > 0 && dte.ActiveDocument?.Selection is EnvDTE.TextSelection sel) sel.GotoLine(line, true);
+                status.Text = "Opened: " + file + (line > 0 ? $" (line {line})" : "");
+            }
+            catch (Exception ex) { Error($"Could not open {file}: {ex.Message}"); }
+        }
+
+        /// <summary>1-based line of the report record ("id":"FB-…", not a status record) in a feedback file; 0 if not found.</summary>
+        internal static int FeedbackLine(string file, string id)
+        {
+            if (string.IsNullOrEmpty(id)) return 0;
+            try
+            {
+                using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var r = new StreamReader(fs, Encoding.UTF8))
+                {
+                    var key = "\"id\":\"" + id + "\"";
+                    string text; int n = 0;
+                    while ((text = r.ReadLine()) != null)
+                    {
+                        n++;
+                        if (text.Contains(key) && !text.Contains("\"kind\":\"status\"")) return n;
+                    }
+                }
+            }
+            catch { }
+            return 0;
         }
 
         void FillFeedback()
