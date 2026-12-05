@@ -50,6 +50,12 @@ public sealed class TargetEntry
 
 public static class Targets
 {
+    /// <summary>Splits a list of AmsNetIds at commas, semicolons and blanks: "a;b, c" -> a, b, c (TCAGENT_ALLOW_TARGETS,
+    /// --allow). A list written with semicolons was one entry before, and every target in it was refused while the error
+    /// message showed it as allowed.</summary>
+    public static IEnumerable<string> SplitList(string list) =>
+        (list ?? "").Split(new[] { ',', ';', ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     /// <summary>Test hook: another file instead of %LOCALAPPDATA%\TcAgent\targets.json.</summary>
     public static string FileOverride;
     public static string FilePath => FileOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "targets.json");

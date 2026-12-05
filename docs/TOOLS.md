@@ -4,6 +4,11 @@ All tools of the MCP server `tcagent`. Depending on the client they appear with 
 Write tools are recorded in the audit log; runtime tools only write to target systems the user released (TcAgent settings > Target systems, `targets.json`, or `TCAGENT_ALLOW_TARGETS`); reading works on every target.
 This file is generated from `src/ToolRegistry.cs`.
 
+Before a tool runs, its arguments are checked against its parameters: a call without a required parameter is not
+executed and the answer names the tool's parameters and the one most likely meant (`query -> pattern?`); an unknown
+parameter next to complete ones is ignored with a note. A path that does not exist ("Tree item not found") is answered
+with how far the path exists, the items below that point and the one most likely meant.
+
 Every tool belongs to a module (`src/Modules.cs`) that can be switched off – then the AI client does not get it, and a
 call is refused with the module's name. Plugins add tools named `x_<plugin>_<tool>`. Both: [PLUGINS.md](PLUGINS.md).
 
@@ -922,7 +927,7 @@ PLC code as plain-text ST files and back (format: [PLAINTEXT.md](PLAINTEXT.md)).
 
 ### `tc_library`
 
-Library management of a PLC project: list (references), add, add_placeholder, remove, resolve (name alone: shows the effective version of a placeholder; with `library`: sets it), freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), ensure_tcagent (the PLC library TcAgent for manual test steps, ManualCheckFB/UserInputFB: asks the user, then installs the shipped version if it is missing or older; adds the reference only with reference=true).
+Library management of a PLC project: list (references), add, add_placeholder, remove (the name as `tc_plc_references` lists it is enough - TcAgent takes version and distributor from the project; give `version` when a library is referenced in several versions), resolve (name alone: shows the effective version of a placeholder; with `library`: sets it), freeze (placeholder versions), repositories, add_repository, remove_repository, install, uninstall, scan (all installed libraries), ensure_tcunit (installs the TcUnit shipped with TcAgent only if TcUnit is missing or older, then adds the reference if the project has none), ensure_tcagent (the PLC library TcAgent for manual test steps, ManualCheckFB/UserInputFB: asks the user, then installs the shipped version if it is missing or older; adds the reference only with reference=true).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1288,7 +1293,8 @@ results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mod
 with confirmation. Same run as `TcAgent.exe tcunit run` and the TcUnit Tests window.
 Manual test steps of the PLC library TcAgent (`ManualCheckFB`, `UserInputFB`) are shown to the person in Visual Studio;
 the reply lists each step with its answer, values, comment, person and time. A step nobody could answer makes its test
-`MANUAL` (not failed, not passed). The agent can never answer a step itself ([TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-operator-in-the-loop-oil)).
+`MANUAL` (not failed, not passed). A finished run in which a selected test gave no result is `TESTS INCOMPLETE` (failed,
+exit code 1) with the names of those tests, not `TESTS OK`. The agent can never answer a step itself ([TCUNIT_TESTS.md, section 11](TCUNIT_TESTS.md#11-manual-test-steps-operator-in-the-loop-oil)).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

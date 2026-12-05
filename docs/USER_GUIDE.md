@@ -2415,7 +2415,9 @@ Output next to it, outside `.tcagent`:
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |
-| `bridge\bridge.log` | Log of the VS extension |
+| `bridge\bridge.log` | Log of the VS extension; `PREVIOUS SESSION ENDED UNEXPECTEDLY` after an IDE that crashed or was killed |
+| `bridge\session.<pid>.txt` | One per running IDE with the extension (last sign of life); removed when the IDE closes normally |
+| `logs\ide-exits.jsonl` | One line per end of an attached IDE: exit code, the TcAgent call at that moment, resources |
 | `libcache\` | Cached library signatures |
 | `doccache\` | Cached text of documents and web pages |
 | `backup\hmi`, `backup\scope` | Backups of HMI and Scope files |
@@ -2458,6 +2460,7 @@ check running inside a package says that it cannot see everything - run it in Tc
 | `tc_build` reports 0 errors although the code is wrong | Unused POUs are not compiled by a build. Use `tc_check` or `tc_build checkAll=true`. |
 | TcUnit output appears as errors | These are runtime messages; `tc_errors kind=compile` or `tc_test_results` separate them. |
 | `tc_ide command=ping` fails | Extension not installed or Visual Studio not restarted. Check `%LOCALAPPDATA%\TcAgent\bridge\bridge.log`. |
+| Visual Studio / the XAE Shell closes while an agent works | TcAgent follows the attached IDE: the TcAgent log has an `IDE EXIT` block (exit code with its meaning - `0xC0000005` is a crash -, the TcAgent call at that moment with its arguments, the extension events of the last minute, memory, handles, GDI and USER objects) and `logs\ide-exits.jsonl` one line per end; the agent is told once. A line "uses many resources" warns before the GDI/USER limit (10000) is reached - save and restart the IDE then. For a crash dump switch on Windows Error Reporting *LocalDumps* ([INSTALLATION.md](INSTALLATION.md#8-troubleshooting)). Attach the log lines (and the dump) to a `tc_feedback` report. |
 | Cursor shows "declaration, line 1" | You have not clicked into the editor since Visual Studio started. Click into the code once. |
 | The IDE stops responding while the chat works ("Not responding") | Update to the next version: the chat no longer waits on the agent on the UI thread. If the chat says the agent "does not read its input", press **Stop** - it ends the session, the next question starts a new one. After a hang, `bridge.log` contains "UI blocked for … s and still blocked" with the call stack - attach it to the feedback. |
 | Yellow bar "stopped responding … TcAgentBridge" | First export of a large library. Do not disable the extension – afterwards everything comes from the cache. |

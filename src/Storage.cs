@@ -4,7 +4,7 @@
 //   chats        conversations per solution          90 days, the newest 50 per solution
 //   attachments  files given to the chat             30 days
 //   tcunit       the last run per project            projects without a run for 90 days
-//   logs         logs\*.log, bridge\*.log            30 days; a log over 5 MB is set aside as .old (the previous .old goes)
+//   logs         logs\*.log, bridge\*.log, logs\ide-exits.jsonl   30 days; a log over 5 MB is set aside as .old (the previous .old goes)
 //   caches       libcache, doccache                  not written for 90 days
 //   app          app\<version> (the server)          the newest 2 and the one registered for the AI clients stay; files set aside by an update (*.old-*)
 //   updates      downloaded and unpacked packages    14 days
@@ -110,7 +110,7 @@ public static class Storage
             case "chats": if (Directory.Exists(P("chats"))) foreach (var d in Directory.GetDirectories(P("chats"))) Files(d, "*.jsonl"); break;
             case "attachments": Dirs(P("attachments")); Files(P("attachments"), "*"); break;
             case "tcunit": Dirs(P("tcunit")); break;
-            case "logs": Files(P("logs"), "*.log"); Files(P("bridge"), "*.log*"); Files(P("updates"), "*.log"); break;
+            case "logs": Files(P("logs"), "*.log"); Files(P("logs"), "ide-exits.jsonl*"); Files(P("bridge"), "*.log*"); Files(P("updates"), "*.log"); break;
             case "caches": Files(P("libcache"), "*", SearchOption.AllDirectories); Files(P("doccache"), "*", SearchOption.AllDirectories); break;
             case "app":
                 Dirs(P("app"));

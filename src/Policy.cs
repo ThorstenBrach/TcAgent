@@ -1,6 +1,6 @@
 // Guard rails: target system whitelist for runtime operations, optional read-only mode and audit log.
 // Configured via environment variables (in the MCP configuration under "env"):
-//   TCAGENT_ALLOW_TARGETS  Comma-separated list of AmsNetIds allowed for activate/online/ADS write.
+//   TCAGENT_ALLOW_TARGETS  List of AmsNetIds allowed for activate/online/ADS write (separated by comma, semicolon or blank).
 //                          "local" (default) = this PC only (127.0.0.1.1.1 or its own NetId).
 //   TCAGENT_MODE           agent (default) = everything within the whitelist
 //                          propose = change nothing; tc_plc_write/tc_plc_create only return a diff (dryRun)
@@ -28,7 +28,7 @@ public sealed partial class Policy
         localNetId = ReadLocalNetId();
         var cfg = Environment.GetEnvironmentVariable("TCAGENT_ALLOW_TARGETS");
         allowedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var t in (string.IsNullOrWhiteSpace(cfg) ? "local" : cfg).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        foreach (var t in Targets.SplitList(string.IsNullOrWhiteSpace(cfg) ? "local" : cfg))
         {
             if (t.Equals("local", StringComparison.OrdinalIgnoreCase))
             {
@@ -54,7 +54,7 @@ public sealed partial class Policy
     public Policy(IEnumerable<string> extraTargets) : this()
     {
         var added = new List<string>();
-        foreach (var t in extraTargets ?? Enumerable.Empty<string>())
+        foreach (var t in (extraTargets ?? Enumerable.Empty<string>()).SelectMany(Targets.SplitList))
         {
             if (string.IsNullOrWhiteSpace(t)) continue;
             if (t.Trim().Equals("local", StringComparison.OrdinalIgnoreCase))

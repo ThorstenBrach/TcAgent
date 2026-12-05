@@ -775,7 +775,7 @@ public static partial class Cli
                 case "--disable-io": o.DisableIo = true; break;
                 case "--keep-io": o.DisableIo = false; break;
                 case "--keep-dialogs": o.CloseDialogs = false; break;
-                case "--allow": o.Allow.AddRange(Val().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)); break;
+                case "--allow": o.Allow.AddRange(Targets.SplitList(Val())); break;
                 case "--keep-running": o.KeepRunning = true; break;
                 case "--config": o.Config = Val(); break;
                 case "--only": o.Only = Val(); break;

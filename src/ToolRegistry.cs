@@ -669,7 +669,18 @@ public sealed partial class ToolRegistry
         {
             bool ok = BridgeClient.Available(pid);
             foreach (var ev in toWindow.GetConsumingEnumerable())
-                if (ok) try { BridgeClient.Call(pid, "tcunit_event", new JsonObject { ["ev"] = ev }, 5000); } catch { ok = false; }   // an older bridge: stop trying
+            {
+                // display-only events (step, running, progress, suite) that a newer one of the same kind replaces before the
+                // window could show them are dropped: fewer calls into the IDE while a run produces many events
+                var batch = new List<string> { ev };
+                while (toWindow.TryTake(out var more)) batch.Add(more);
+                foreach (var e in TcUnitEvents.Coalesce(batch))
+                {
+                    if (!ok) break;
+                    try { BridgeClient.Call(pid, "tcunit_event", new JsonObject { ["ev"] = e }, 5000); IdeWatch.BridgeEvent(); }
+                    catch { ok = false; }   // an older bridge, or the IDE is gone: stop trying
+                }
+            }
         });
         var run = new TcUnitRun(tc, e =>
         {
@@ -1992,6 +2003,12 @@ public sealed partial class ToolRegistry
 
     JsonObject CallTool(Tool t, string name, JsonObject args)
     {
+        // a missing required parameter (often a wrong name: query instead of pattern) is refused before anything runs (ToolArgs.cs)
+        if (ToolArgs.Refusal(name, t.Schema, args) is { } badArgs)
+        {
+            Log.Info($"{name} not executed: {badArgs}");
+            return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = badArgs }), ["isError"] = true };
+        }
         bool writesCode = (name is "tc_plc_write" or "tc_plc_create" or "tc_test_skeleton" || name == "tc_refactor" && string.Equals(Str(args, "action"), "apply", StringComparison.OrdinalIgnoreCase)
                            || name == "tc_plaintext" && string.Equals(Str(args, "action"), "import", StringComparison.OrdinalIgnoreCase)) && !DryRun(args);
         // The checks before the tool run in the order of spec MCP-020 (CallOrder.cs); the first refusal ends the call.
@@ -2076,13 +2093,19 @@ public sealed partial class ToolRegistry
                 },
             });
             Log.Info($"{name} started{LogAttrs(args)}");
+            // crash diagnostics (IdeWatch.cs): the IDE process is followed, the running call is named when it ends meanwhile
+            IdeWatch.Watch(tc.AttachedPid);
+            IdeWatch.ToolStarted(name, args);
             // tc_refactor apply/result wait for the user themselves (job with its own dialog watch) - see RefactorJobs.cs
             text = WatchesItself(name, args) ? t.Handler(args) : RunWatchingDialogs(name, () => t.Handler(args), args);
             Log.Info($"{name} done ({sw.ElapsedMilliseconds} ms)");
         }
-        catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex); isError = true; Log.Error($"{name}: {ex}"); }
-        finally { try { File.Delete(busy); } catch { } }
+        catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex) + MissingItemHint(ex); isError = true; Log.Error($"{name}: {ex}"); }
+        finally { try { File.Delete(busy); } catch { } IdeWatch.ToolEnded(name, !isError); }
+        IdeWatch.Watch(tc.AttachedPid);                          // after tc_attach/tc_open: the new IDE
         if (name != "tc_attach") text += tc.TakeConnectNote();
+        text += IdeWatch.TakeExitNote();
+        text += ToolArgs.UnknownNote(name, t.Schema, args);
         try { ObserveWorkflow(name, args, isError, text); } catch (Exception ex) { Log.Error("Workflow: " + ex.Message); }
         // knowledge and configuration files are English: a hint (never a refusal) when the saved text looks like another language
         if (!isError && KnowledgeLanguage.IsWriter(name) && args != null)
@@ -2111,6 +2134,16 @@ public sealed partial class ToolRegistry
             ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }),
             ["isError"] = isError
         };
+    }
+
+    /// <summary>After "Tree item not found": how far the path exists and what is below it (a few lookups, only on this error).</summary>
+    string MissingItemHint(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e is TreeItemNotFoundException nf)
+                try { return tc.Sta.Run(() => tc.ExplainMissing(nf.Path), 5000); }
+                catch (Exception ex2) { Log.Info("Tree path hint: " + ex2.Message); return ""; }
+        return "";
     }
 
     /// <summary>Runs a tool; if the IDE opens a modal dialog meanwhile, every automation interface call waits

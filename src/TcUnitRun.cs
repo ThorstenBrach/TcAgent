@@ -259,7 +259,7 @@ public sealed class TcUnitRun
             var tail = string.Create(CultureInfo.InvariantCulture, $"{passed} passed, {failed} failed, {Results.Count(r => r.Status == "skipped")} skipped, {Results.Count(r => r.Selected && r.Status == "notrun")} not run{manualText} ({sw.Elapsed.TotalSeconds:0.0} s)");
             return outcome switch
             {
-                "finished" => Done(failed == 0 ? "passed" : "failed", failed == 0 ? Cli.Ok : Cli.Failed, (failed == 0 ? "TESTS OK: " : "TESTS FAILED: ") + tail),
+                "finished" => TcUnitOutcome.Of(failed, NotRunNames()) is var (st, ok, head) ? Done(st, ok ? Cli.Ok : Cli.Failed, head + tail) : 0,
                 "cancelled" => Done("cancelled", Cli.Failed, "Cancelled: " + tail),
                 "aborted" => Done("aborted", Cli.Failed, "Aborted by the operator (Abort test run): " + tail),
                 "stopped" => Done("stopped", Cli.Failed, $"The PLC was stopped or reset during the run (state {StoppedState}) - run ended: " + tail),
@@ -357,8 +357,11 @@ public sealed class TcUnitRun
                 if (outcome == "stopped")
                     Done("stopped", Cli.Failed, $"The PLC was stopped or reset during the run (state {StoppedState}) - run ended: " + tail + " - run started outside the window");
                 else
-                    Done(outcome == "finished" ? (failed == 0 ? "passed" : "failed") : "timeout", outcome == "finished" ? (failed == 0 ? Cli.Ok : Cli.Failed) : Cli.Infra,
-                         outcome == "finished" ? (failed == 0 ? "TESTS OK: " : "TESTS FAILED: ") + tail + " - run started outside the window" : $"Timeout after {cfg.Timeout}: " + tail);
+                {
+                    var (st, ok, head) = TcUnitOutcome.Of(failed, NotRunNames());
+                    Done(outcome == "finished" ? st : "timeout", outcome == "finished" ? (ok ? Cli.Ok : Cli.Failed) : Cli.Infra,
+                         outcome == "finished" ? head + tail + " - run started outside the window" : $"Timeout after {cfg.Timeout}: " + tail);
+                }
             }
             // runtime not reachable (stopped, config mode, no route): try again a little later - a run that was being
             // followed is ended first, so the window does not stay in "Running"
@@ -534,6 +537,8 @@ public sealed class TcUnitRun
             emit(Event(r));
         }
     }
+
+    List<string> NotRunNames() => Results.Where(r => r.Selected && r.Status == "notrun").Select(r => r.Instance + "." + r.Name).ToList();
 
     static JsonObject Event(TestResult r) { var j = r.Json(); j["event"] = "result"; return j; }
 

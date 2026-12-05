@@ -54,6 +54,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   one marked.
 
 ### Fixed
+- **Crash diagnostics for the IDE.** When Visual Studio or the XAE Shell closed while an agent worked, the log only
+  said "Connection to the IDE lost". TcAgent now follows the attached IDE process: when it ends, the log has an
+  `IDE EXIT` block with the exit code and its meaning (`0xC0000005` = access violation = crash), the TcAgent call running
+  at that moment (or the last one) with its arguments, the extension events of the last minute and the last sample of
+  memory, handles, GDI and USER objects; `logs\ide-exits.jsonl` gets one line per end, and the next tool result tells the
+  agent once. Every 30 s a resource sample; a warning before the GDI/USER limit of Windows is reached (a WPF application
+  fails with an access violation when they run out). The extension leaves a marker per IDE and writes
+  "PREVIOUS SESSION ENDED UNEXPECTEDLY" to `bridge.log` at the next start after a crash. Where crash dumps are off, the
+  log says how to switch them on (WER LocalDumps, see INSTALLATION.md).
+- **Less load on the IDE during `tc_test_run`.** The events of a run for the TcUnit Tests window are coalesced: a
+  progress, step or "running" event that a newer one replaces before the window could show it is dropped (results
+  never), and the extension hands all waiting events to the window in one UI operation instead of one per event.
+- **A tool call with a wrong parameter name is refused at once.** `tc_plc_search query=...` (instead of `pattern`) ran
+  into the tool and failed with "Value cannot be null (Parameter 'str')", again and again. Calls without a required
+  parameter are now refused before anything runs, with the tool's parameters and the one most likely meant
+  (`query -> pattern?`); unknown parameters next to complete ones get a note.
+- **`TCAGENT_ALLOW_TARGETS` with semicolons.** A list like `127.0.0.1.1.1;192.168.1.10.1.1` was one entry, so every
+  target in it was refused as "not allowed" while the message listed it as allowed. The list is now split at commas,
+  semicolons and blanks (also `--allow` of the command line).
+- **`tc_plaintext` import no longer reports objects as imported that the IDE did not create** (for example while it is
+  logged in to the PLC): each new object is checked in the tree, a partial import says `IMPORT INCOMPLETE`, an import
+  where nothing was applied is an error.
+- **`tc_library action=remove` with the name `tc_plc_references` lists.** Without version and company it failed with
+  0x98510001 "library not found"; TcAgent now takes the identity of the reference from the project.
+- **`tc_test_run` no longer says `TESTS OK` when a selected test gave no result.** Such a run is
+  `TESTS INCOMPLETE` (failed, exit code 1) and names the tests without a result.
+- **"Tree item not found" says where the path ends.** The error names how far the path exists, the items below that
+  point and the one most likely meant, so the agent takes a real path instead of guessing again.
 - **TcUnit Tests window no longer stays in "Running" when the PLC is reset or stopped during a run.** TcAgent did not
   look at the PLC state while it followed a run: after a reset in the IDE it kept reading the reset variables until the
   run's timeout, so the window showed "Running · 97 of 3743 …" and Run all / Run selected / Run failed stayed disabled.

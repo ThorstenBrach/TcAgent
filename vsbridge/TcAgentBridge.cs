@@ -60,6 +60,7 @@ namespace TcAgentBridge
                 Directory.CreateDirectory(dir);
                 ui = System.Windows.Application.Current?.Dispatcher;
                 Log($"==== TcAgentBridge {BridgeVersion} started, pid={System.Diagnostics.Process.GetCurrentProcess().Id}, 64bit={Environment.Is64BitProcess}");
+                SessionMarker.Start(dir, BridgeVersion, Log, () => CurrentOp, () => lastCommand);
                 server = new Thread(ServerLoop) { IsBackground = true, Name = "TcAgentBridge" };
                 server.Start();
                 Instance = this;
@@ -105,6 +106,7 @@ namespace TcAgentBridge
         protected override void Dispose(bool disposing)
         {
             stop = true;
+            SessionMarker.End();                   // a clean end: the next start does not report this session
             try { if (hookHandle != IntPtr.Zero) UnhookWindowsHookEx(hookHandle); hookHandle = IntPtr.Zero; } catch { }
             base.Dispose(disposing);
         }
@@ -169,6 +171,7 @@ namespace TcAgentBridge
             string cmd = Str(req, "command") ?? "ping";
             Log("<- " + cmd);
             CurrentOp = cmd;
+            lastCommand = cmd + " at " + DateTime.Now.ToString("HH:mm:ss");
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Dictionary<string, object> r;
             if (cmd == "ping")
@@ -182,16 +185,18 @@ namespace TcAgentBridge
             // without waiting for the UI - the run never slows the IDE down and the window catches up when it is idle
             else if (cmd == "tcunit_event")
             {
-                var ev = Str(req, "ev");
-                ui.BeginInvoke(new Action(() =>
+                // queued, and handed to the window in one go when the UI thread is idle: a run that produces many events
+                // while the IDE is busy (build, activation) posts one dispatcher operation, not one per event; display-only
+                // events replaced by a newer one are dropped (TcUnitEvents.cs)
+                lock (tcunitEvents)
                 {
-                    try
+                    tcunitEvents.Add(Str(req, "ev"));
+                    if (!tcunitDrainPosted)
                     {
-                        if (TcUnitControl.Instance == null) ShowTcUnit(false);
-                        TcUnitControl.Instance?.External(ev);
+                        tcunitDrainPosted = true;
+                        ui.BeginInvoke(new Action(DrainTcUnitEvents), System.Windows.Threading.DispatcherPriority.Background);
                     }
-                    catch (Exception ex) { Log("tcunit_event: " + Inner(ex)); }
-                }), System.Windows.Threading.DispatcherPriority.Background);
+                }
                 r = new Dictionary<string, object> { ["queued"] = true };
             }
             // manual test step of a TcUnit run (PLC library TcAgent, ManualCheckDialog.cs): modal dialog, waits for the person
@@ -399,6 +404,7 @@ namespace TcAgentBridge
         // Diagnostics: measures how long the VS UI thread is blocked (ticks every 250 ms). Stalls > 150 ms are logged,
         // together with what the bridge was doing - this separates the causes: TcAgent, TwinCAT itself or something else.
         internal static volatile string CurrentOp;
+        static volatile string lastCommand;
         // Log status bar changes ("statusLog": true in chat-backends.json) - for diagnosing stalls
         bool statusWatch;
         void StartStallMonitor()
@@ -645,6 +651,22 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------------ TcUnit Tests window (TcUnitWindow.cs)
         IVsWindowFrame tcunitFrame;
+
+        readonly List<string> tcunitEvents = new List<string>();
+        bool tcunitDrainPosted;
+
+        /// <summary>UI thread: the queued events of a test run started by an AI client, to the TcUnit Tests window.</summary>
+        void DrainTcUnitEvents()
+        {
+            List<string> batch;
+            lock (tcunitEvents) { batch = new List<string>(tcunitEvents); tcunitEvents.Clear(); tcunitDrainPosted = false; }
+            try
+            {
+                if (TcUnitControl.Instance == null) ShowTcUnit(false);
+                foreach (var ev in TcAgent.TcUnitEvents.Coalesce(batch)) TcUnitControl.Instance?.External(ev);
+            }
+            catch (Exception ex) { Log("tcunit_event: " + Inner(ex)); }
+        }
 
         internal void ShowTcUnit(bool activate)
         {
