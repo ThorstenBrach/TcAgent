@@ -56,8 +56,11 @@ namespace TcAgentBridge
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75, Margin = new Thickness(8, 0, 8, 4),
                                        Text = "Never touched: backups, your knowledge files, settings, the audit log, sources and plugins. Once a day the extension cleans the areas marked Daily in the background; chats and TcUnit runs only when you clean up here." };
             LoadStorage();
-            return storagePage = Rows((storageHeading, AutoH, 0), (Bar(areaActs), AutoH, 0), (note, AutoH, 0), (WithEmpty(areaList, "Reading …"), Star(1.2), 80),
-                                      (projectsHeading, AutoH, 0), (Bar(projActs), AutoH, 0), (WithEmpty(projectList, "Nothing is kept per project yet."), Star(1), 60));
+            // the areas above, the projects below - a splitter between (internal#499); the heading of the projects sits in their star row
+            var areas = WithEmpty(areaList, "Reading …");
+            var projectsArea = Rows((projectsHeading, AutoH, 0), (Bar(projActs), AutoH, 0), (WithEmpty(projectList, "Nothing is kept per project yet."), Star(1), 60));
+            return storagePage = Remember(Rows((storageHeading, AutoH, 0), (Bar(areaActs), AutoH, 0), (note, AutoH, 0), (areas, Star(1.2), 80), (Splitter(), AutoH, 0),
+                                               (projectsArea, Star(1), 125)), "storage");
         }
 
         async void LoadStorage()

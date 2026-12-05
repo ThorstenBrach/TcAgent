@@ -327,7 +327,10 @@ Successes and hints appear in the status line or in a yellow bar below the tabs;
 status line shows on the right what the tab holds. What does not take effect now – a file switched off or replaced,
 knowledge that needs a switched-off module or plugin, a plugin not approved or not allowed, a platform the project does
 not use – is shown **light grey** in every list; its tooltip says why. **Show inactive** (top right, on by default) hides
-those lines when unticked. This is display only: what the agent loads does not change.
+those lines when unticked. This is display only: what the agent loads does not change. Where a tab shows two lists or
+a list and details, a splitter between them changes their heights (drag it, or arrow keys when it has the focus); every
+area keeps a minimum height, the split of each tab is kept for the next start, and a double-click on the splitter goes
+back to the default split.
 
 *Tiles:* every line of every tab carries a small tile with rounded corners, like an app icon – a white symbol on a
 colour that says what the line is: the kind of a file (coding rules, risk rules, skill, workflow, lessons, doc template,
