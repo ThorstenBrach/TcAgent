@@ -1,4 +1,4 @@
-<p><img src="docs/img/icon.png" width="96" alt="TcAgent"></p>
+<p align="center"><img src="docs/img/logo.png" width="128" alt="TcAgent"></p>
 
 <h1 align="center">TcAgent – TwinCAT 3 for AI coding agents</h1>
 
