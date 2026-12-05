@@ -433,7 +433,9 @@ of its kind), name, level, state and where it comes from.
 <p><img src="img/knowledge-tab-platforms.png" width="900" alt="The Platforms tab: the platform of this project and all platforms"></p>
 
 On top the decision for this project – which platforms apply, chosen by hand or detected and why, the
-libraries of the project – with **Set for this project …** and **Detect automatically**. Below all platforms
+libraries of the project – with **Set for this project …** and **Detect automatically**. Libraries that only a
+disabled PLC project references are listed greyed as **Not counted** with the project – they do not detect a platform,
+and a platform they would match shows the reason in its second line and in its details. Below all platforms
 (automation frameworks) with the libraries and terms that detect them and **✓ applies**. **New …** (a platform of your own – for you or, with a company
 level, for the whole company), **Open** (its platform.md), **Open folder**, **Delete …** (only platforms of your own), **Copy path**;
 the same in the context menu. A click on the platform name

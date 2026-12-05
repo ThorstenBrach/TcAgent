@@ -104,6 +104,10 @@ Overview of the framework, terms, base classes, do's and don'ts …
 
 TcAgent always shows which platform is active and why (configured / detected from which library / chosen by the user).
 
+Only the **enabled** PLC projects count. The libraries and terms of a PLC project that is disabled in TwinCAT
+(`Disabled="true"` in the .tsproj or its .xti) do not detect a platform; TcAgent lists them as "not counted" with the
+project, and says when a platform would only match through a disabled project.
+
 ## Many small files
 
 One topic, one skill, one workflow, one lesson = one file (or one folder for skills and workflows). Benefits:

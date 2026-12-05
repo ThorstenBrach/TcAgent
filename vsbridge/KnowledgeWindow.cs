@@ -2790,6 +2790,7 @@ namespace TcAgentBridge
             }
             Kv("Detected by libraries", l.C3);
             Kv("Detected by terms", l.C4);
+            Kv("Not counted", S(d, "notCounted"));      // only in a disabled PLC project (internal#498)
             Kv("Defined in", UserPath(S(d, "file") ?? string.Join(", ", Strings(d, "roots"))));
             Kv("Icon", (S(d, "icon") is string ic ? Path.GetFileName(ic) + (S(d, "iconDark") is string icd ? ", dark theme " + Path.GetFileName(icd) : "")
                                                   : S(d, "iconDark") is string icd2 ? "dark theme " + Path.GetFileName(icd2) : "the default platform tile - platform.md can name its own (icon, iconDark, iconBackground)") +
@@ -2807,6 +2808,13 @@ namespace TcAgentBridge
                                          { Foreground = Gray });
             platformInfo.Inlines.Add(new System.Windows.Documents.LineBreak());
             platformInfo.Inlines.Add(new System.Windows.Documents.Run("Libraries of the project: " + (libs.Count > 0 ? string.Join(", ", libs) : "none found")) { Foreground = Gray });
+            // libraries only of a disabled PLC project: not counted for the platform, shown greyed with the reason (internal#498)
+            var off = Arr(data.TryGetValue("disabledLibraries", out var dl) ? dl : null).Select(x => $"{S(x, "name")} (PLC project {S(x, "project")} is disabled)").ToList();
+            if (off.Count > 0)
+            {
+                platformInfo.Inlines.Add(new System.Windows.Documents.LineBreak());
+                platformInfo.Inlines.Add(new System.Windows.Documents.Run("Not counted: " + string.Join(", ", off)) { Foreground = Gray, FontStyle = FontStyles.Italic });
+            }
             string J(Dictionary<string, object> p, string k) => string.Join(", ", Strings(p, k));
             var keep = S((platformList.SelectedItem as Line)?.D, "name");
             platformList.ItemsSource = Arr(data["platforms"]).Select(p =>
@@ -2818,8 +2826,8 @@ namespace TcAgentBridge
                 {
                     D = p, C1 = S(p, "name"), C2 = B(p, "active") ? "✓ applies" : "–", C3 = J(p, "libraries"), C4 = J(p, "terms"), C5 = MiddlePath(UserPath(S(p, "file") ?? J(p, "roots")), 60),
                     Mark = B(p, "active") ? Green : Gray, Tip = S(p, "description") + "\n" + (S(p, "file") ?? J(p, "roots")),
-                    InactiveWhy = B(p, "active") ? null : $"platform {S(p, "name")} not active for this project",
-                    Icon = icon, IconGrey = !B(p, "active")
+                    InactiveWhy = B(p, "active") ? null : S(p, "notCounted") is string nc ? $"not detected: {nc}" : $"platform {S(p, "name")} not active for this project",
+                    Icon = icon, IconGrey = !B(p, "active"), Sub = B(p, "active") ? null : S(p, "notCounted") is string nc2 ? "not counted: " + nc2 : null
                 };
             }).ToList();
             platformList.SelectedItem = (platformList.ItemsSource as IEnumerable<Line>).FirstOrDefault(x => keep != null && S(x.D, "name") == keep);
