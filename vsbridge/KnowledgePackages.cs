@@ -197,7 +197,7 @@ namespace TcAgentBridge
             FrameworkElement TileText(TcAgent.KnowledgeIconCatalog.Category c, string text, double size = 18, string tip = null, FrameworkElement right = null)
             {
                 var p = new DockPanel { Margin = new Thickness(0, 1, 12, 1), ToolTip = tip };
-                var ti = Tile(Cat(c), size);
+                var ti = Tile(Cat(c), IconPx(size));     // the icon size of the Overview
                 ti.Margin = new Thickness(0, 0, 6, 0);
                 DockPanel.SetDock(ti, Dock.Left);
                 p.Children.Add(ti);

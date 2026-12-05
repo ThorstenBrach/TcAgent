@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Icon size for the Knowledge window.** The Overview has *Icon size* (Default, Small, Medium, Large): one size for the
+  icons in the lists of every tab and in the Install plugin and Browse and install dialogs (18, 24, 32 px; Default keeps
+  large icons in the window and small ones in the dialogs). The rows follow the size; it is kept per user.
 - **Install plugin and Browse and install with icons.** The plugin install dialog shows sections: the plugin head (icon,
   version, description, package), *Tools* (a foldable group per class - Read, Write, Runtime - with its tile and count,
   the tools below it), *Knowledge* (the kinds of each platform as expanders with counts and names, the target and a

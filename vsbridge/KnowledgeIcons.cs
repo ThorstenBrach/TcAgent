@@ -365,7 +365,15 @@ namespace TcAgentBridge
         /// it the sub line of the line or its description.</summary>
         public sealed class IconCell : DockPanel
         {
-            public IconCell() { DataContextChanged += (s, e) => Build(); Margin = new Thickness(0, 3, 0, 3); }
+            public IconCell()
+            {
+                DataContextChanged += (s, e) => Build();
+                Loaded += (s, e) => { if (builtFor != iconSize) Build(); };     // the icon size changed on the Overview while it was not shown
+                Margin = new Thickness(0, 3, 0, 3);
+            }
+
+            string builtFor;
+            internal void Rebuild() => Build();
 
             protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
             {
@@ -390,10 +398,11 @@ namespace TcAgentBridge
             void Build()
             {
                 Children.Clear();
+                builtFor = iconSize;
                 if (!(DataContext is Line l)) return;
                 // Tag: the property, optionally "@size" (a smaller tile in a dense list, e.g. "C1@20")
                 var tag = (Tag as string ?? "").Split('@');
-                var size = tag.Length > 1 && double.TryParse(tag[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var sz) ? sz : 32;
+                var size = IconPx(tag.Length > 1 && double.TryParse(tag[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var sz) ? sz : 32);     // the size chosen on the Overview
                 var tile = Tile(l.Icon as IconTile, size);
                 tile.Margin = new Thickness(0, 0, 8, 0);
                 SetDock(tile, Dock.Left);

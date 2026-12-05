@@ -30,13 +30,39 @@ namespace TcAgentBridge
         /// <summary>The order of the kinds in both dialogs: rules first, then what the agent loads for a task, then the rest.</summary>
         static readonly string[] KindOrder = { "coding-rules", "risk-rules", "rules", "skills", "workflows", "knowledge", "docs", "prompts", "lessons", "doc-templates" };
 
+        /// <summary>The icon size the user chose on the Overview (Icon size) for every list of the window and the Install plugin
+        /// and Browse and install dialogs: null = Default (each list its own size: large in the window, small in the dialogs),
+        /// small / medium / large = 18 / 24 / 32 px everywhere. Kept per user in knowledge-window.json ("iconSize").</summary>
+        static string iconSize = ReadIconSize();
+
+        static string ReadIconSize() => ReadLayout().TryGetValue("iconSize", out var v) && v is string s && (s == "small" || s == "medium" || s == "large") ? s : null;
+
+        /// <summary>The size of an icon whose own size (the default look) is standard.</summary>
+        static double IconPx(double standard) => iconSize == "small" ? 18 : iconSize == "medium" ? 24 : iconSize == "large" ? 32 : standard;
+
+        /// <summary>Sets the icon size (null = Default), keeps it, and builds the icons shown under root again (the others when they
+        /// are shown next - IconCell checks the size when it is loaded).</summary>
+        static void SetIconSize(string size, DependencyObject root)
+        {
+            iconSize = size;
+            WriteLayout("iconSize", size);
+            void Walk(DependencyObject o)
+            {
+                if (o is IconCell c) c.Rebuild();
+                if (o is KindGroupHead h) h.Rebuild();
+                if (!(o is Visual)) return;
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) Walk(VisualTreeHelper.GetChild(o, i));
+            }
+            if (root != null) Walk(root);
+        }
+
         static int KindRank(string kind) { var i = Array.IndexOf(KindOrder, kind ?? ""); return i < 0 ? KindOrder.Length : i; }
 
         /// <summary>The head of a kind: its tile, its name, the count quieter beside it.</summary>
         static FrameworkElement KindHeader(TcAgent.KnowledgeIconCatalog.Category c, string label, int count, double size = 20)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-            var tile = Tile(Cat(c), size);
+            var tile = Tile(Cat(c), IconPx(size));
             tile.Margin = new Thickness(0, 0, 8, 0);
             p.Children.Add(tile);
             p.Children.Add(new TextBlock { Text = label, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
@@ -240,9 +266,11 @@ namespace TcAgentBridge
                 };
                 MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject o && Ancestor<CheckBox>(o) == box) return; Toggle(); e.Handled = true; };
                 DataContextChanged += (s, e) => Bind();
-                Loaded += (s, e) => Bind();
+                Loaded += (s, e) => Bind();     // also a new icon size (Overview) while it was not shown
                 Unloaded += (s, e) => Unwatch();
             }
+
+            internal void Rebuild() => Bind();
 
             List<Line> Tickable() => group?.Items.OfType<Line>().Where(x => x.Can).ToList() ?? new List<Line>();
 

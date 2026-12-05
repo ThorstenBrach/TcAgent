@@ -359,6 +359,9 @@ workflow runs against the 10 before, with a sparkline; with fewer than 5 runs th
 need 20 runs. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
 workflow for its runs over time.
 
+**Icon size** (top right: Default, Small, Medium, Large) sets one size for the icons in the lists of every tab and in the
+Install plugin and Browse and install dialogs; it is kept per user.
+
 ### Files
 
 <p><img src="img/knowledge-tab-files.png" width="900" alt="The Files tab: every file of every level with its tile, state and where it comes from, the filters and the search"></p>
@@ -402,7 +405,7 @@ The Git repositories skills, workflows and rules can be installed from (`tc_sour
 first, then **New …**, **Open** (the repository in the browser; double-click), **Open folder** (TcAgent's local copy),
 **Edit …**, **Delete …** (asks whether the items installed from the source go as well: unchanged ones are uninstalled with
 a copy in the backups, ones you changed stay as your own version; items you already keep as your own version are not touched),
-**Copy URL**. **Browse and install …** lists everything a source offers with the tile of its kind, grouped by kind (**Group by kind**, on by default) – search, filter by
+**Copy URL**. **Browse and install …** lists everything a source offers with the tile of its kind, grouped by kind (**Group by kind**, on by default; the arrow folds a kind, the box in its head ticks its shown items; drag the column separators to change the widths) – search, filter by
 kind, "Only not installed", "Only updates", the state (✓ installed and where, ↑ update available – the source changed the
 item since you installed it, ✎ newer in the source but changed by you – use **Update and merge …** below, ○ not installed,
 ✗ not installable), license, scripts and the details of the selected line (description, license, files, scripts; for an
