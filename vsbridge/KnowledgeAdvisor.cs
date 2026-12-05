@@ -84,7 +84,8 @@ namespace TcAgentBridge
             var list = WithEmpty(adviceList, "No advice - start an Advisor run in the chat with /advise, or in the pipeline with TcAgent.exe advise.");
             Heading(adviceHeading, "Advisor", "advice with an order - the Advisor reads and advises, it changes nothing");
             LoadAdvice();
-            return advisorPage = Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0), (adviceHead, AutoH, 0), (adviceText, Star(2), 80));
+            return advisorPage = Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0),
+                                       (Rows((adviceHead, AutoH, 0), (adviceText, Star(1), 80)), Star(2), 80));   // head and text in one row below the splitter (see FeedbackPage)
         }
 
         async void LoadAdvice()

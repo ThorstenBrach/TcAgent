@@ -1066,7 +1066,9 @@ namespace TcAgentBridge
             backupDetail.Text = "Select a backup - its file and contents appear here; double-click (or Enter) compares it with the current state.";
             var list = WithEmpty(backupList, "No backup yet - they are made automatically before every change, or now with \"" + BackupLabel + "\".");
             LoadBackups();
-            return backupsPage = Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (backupHead, AutoH, 0), (backupDetail, Star(1), 50));
+            // head and contents in one row below the splitter (see FeedbackPage)
+            return backupsPage = Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0),
+                                      (Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50)), Star(1), 50));
         }
 
         // ------------------------------------------------------------------ load
@@ -3382,8 +3384,10 @@ namespace TcAgentBridge
             feedbackInfo.Text = "Select one or more reports above.";
             var list = WithEmpty(feedbackList, "No reports with this status - the agent writes one with tc_feedback when a tool fails or is missing.");
             ShowFeedbackHead();
-            return feedbackPage = Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (feedbackHead, AutoH, 0), (textHead, AutoH, 0),
-                                       (feedbackInfo, AutoH, 0), (feedbackText, Star(3), 80));
+            // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
+            // height when dragged (0 = the tile never shows again, internal#496)
+            var detail = Rows((feedbackHead, AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(1), 80));
+            return feedbackPage = Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120));
         }
 
         // the selected report (internal#496): the tile of its type 64x64, id, status and summary - one report only

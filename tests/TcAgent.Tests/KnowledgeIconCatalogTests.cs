@@ -191,6 +191,26 @@ public sealed class KnowledgeIconCatalogTests : IDisposable
         Assert.Equal("Platform A", p.Description);
     }
 
+    // ------------------------------------------------------------------ the detail heads stay visible
+    // A GridSplitter next to an Auto row sets that row to a fixed height when it is dragged - for a detail head that was
+    // collapsed (nothing selected) 0, so its tile never showed again (Feedback, Advisor, Backups). The row after a splitter
+    // must be a star row; the head goes inside it.
+    [Fact]
+    public void TheRowAfterASplitterIsNeverAnAutoRow()
+    {
+        var repo = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "..", ".."));
+        var files = Directory.GetFiles(Path.Combine(repo, "vsbridge"), "*.cs");
+        Assert.NotEmpty(files);
+        var bad = files.SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"\(Splitter\(\),\s*AutoH,\s*0\),\s*\((?:[^()]|\([^()]*\))*?,\s*AutoH\b")
+                                        .Select(m => Path.GetFileName(f) + ": " + m.Value)).ToList();
+        Assert.True(bad.Count == 0, "Auto row after a splitter: " + string.Join(" | ", bad));
+        // the three pages that had it
+        var window = File.ReadAllText(Path.Combine(repo, "vsbridge", "KnowledgeWindow.cs"));
+        Assert.Contains("(Splitter(), AutoH, 0), (detail, Star(3), 120)", window);
+    }
+
+    static string Here([System.Runtime.CompilerServices.CallerFilePath] string f = "") => f;
+
     static byte[] Png(int w, int h)
     {
         var b = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0 };
