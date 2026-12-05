@@ -1030,6 +1030,8 @@ public static partial class Cli
       A package (.tcap) is a ZIP with plugin.json at its root. install without --yes only shows the content; with --yes it
       installs and approves exactly this content. A higher version replaces the installed one after a backup (--force: any
       version). uninstall (user and project level only) moves the folder to %LOCALAPPDATA%\TcAgent\removed\plugins.
+      A plugin that still runs is stopped first (the running servers are asked to let it go); a folder still in use
+      then moves the next time TcAgent starts - the plugin no longer runs in the meantime.
       Platform knowledge in the package (platforms\<id>\ with platform.md) goes into <level>\platforms\<id> (default
       --knowledge; --no-knowledge: the plugin only). A platform folder that is not this plugin's, or a platform of the same
       name elsewhere, is kept unless --replace-knowledge. uninstall moves the plugin's platforms to removed\platforms.

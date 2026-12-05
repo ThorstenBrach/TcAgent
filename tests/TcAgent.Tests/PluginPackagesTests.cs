@@ -1,5 +1,5 @@
 // Tests for plugin packages (PluginPackages.cs, ADR 0021): pack, refused paths, install into the user and project level,
-// update only to a higher version, company rules, uninstall to removed\plugins.
+// update only to a higher version, company rules, uninstall to removed\plugins (also while the plugin still runs).
 //
 // SPDX-License-Identifier: MIT
 using System.IO.Compression;
@@ -14,6 +14,7 @@ public sealed class PluginPackagesTests : IDisposable
     readonly string oldCompany = Environment.GetEnvironmentVariable("TCAGENT_COMPANY");
     readonly string oldTeam = Environment.GetEnvironmentVariable("TCAGENT_TEAM");
     readonly string oldPlatforms = Environment.GetEnvironmentVariable("TCAGENT_PLATFORMS");
+    readonly int[] defaultDelays = PluginPackages.RetryDelaysMs;
     string Sln => Path.Combine(dir, "MachineX");
     string User => Path.Combine(dir, "user");
 
@@ -33,6 +34,7 @@ public sealed class PluginPackagesTests : IDisposable
         Environment.SetEnvironmentVariable("TCAGENT_TEAM", oldTeam);
         Environment.SetEnvironmentVariable("TCAGENT_PLATFORMS", oldPlatforms);
         KnowledgeLayers.UserRootOverride = KnowledgeLayers.BuiltInRootOverride = null;
+        PluginPackages.RetryDelaysMs = defaultDelays;
         try { Directory.Delete(dir, true); } catch { }
     }
 
@@ -157,8 +159,9 @@ public sealed class PluginPackagesTests : IDisposable
     public void Uninstall_moves_the_folder_to_removed_plugins()
     {
         PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
-        var (p, to) = PluginPackages.Uninstall("line-check", null, null);
+        var (p, to, pending, _) = PluginPackages.Uninstall("line-check", null, null);
         Assert.Equal("line-check", p.Id);
+        Assert.False(pending);
         Assert.False(Directory.Exists(Path.Combine(User, "plugins", "line-check")));
         Assert.True(File.Exists(Path.Combine(to, "plugin.json")));
         Assert.Empty(Plugins.Found(null));
@@ -312,6 +315,23 @@ public sealed class PluginPackagesTests : IDisposable
     }
 
     [Fact]
+    public void Uninstall_of_a_running_plugin_still_moves_its_platforms()
+    {
+        var r = PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
+        PluginPackages.RetryDelaysMs = new[] { 10, 10 };
+        using (Hold(Path.Combine(r.Folder, "server.py")))
+        {
+            var u = PluginPackages.Uninstall("line-check", null, null);
+            Assert.True(u.Pending);                                            // the plugin folder moves later
+            var pr = Assert.Single(u.Platforms);
+            Assert.Equal("removed", pr.Action);
+            Assert.False(Directory.Exists(UserPlatform));                     // its knowledge is gone right away
+        }
+        Assert.Empty(Plugins.Found(null));
+        Assert.False(Directory.Exists(r.Folder));
+    }
+
+    [Fact]
     public void Uninstall_moves_the_platforms_of_the_plugin_to_removed_platforms()
     {
         PluginPackages.Install(PackWithPlatform("line-check", "1.0.0"), "user", null, false);
@@ -319,7 +339,7 @@ public sealed class PluginPackagesTests : IDisposable
         Directory.CreateDirectory(other);
         File.WriteAllText(Path.Combine(other, "platform.md"), "# not from a plugin");
         File.WriteAllText(Path.Combine(UserPlatform, "knowledge", "added.md"), "x");
-        var u = PluginPackages.UninstallAll("line-check", null, null);
+        var u = PluginPackages.Uninstall("line-check", null, null);
         var pr = Assert.Single(u.Platforms);
         Assert.Equal("fw-a", pr.Id);
         Assert.False(Directory.Exists(UserPlatform));
@@ -351,5 +371,60 @@ public sealed class PluginPackagesTests : IDisposable
         Assert.Contains(why, ex.Message);
         Assert.False(File.Exists(Path.Combine(Path.GetTempPath(), "evil.txt")));
         Assert.False(Directory.Exists(UserPlatform));
+    }
+
+    // a running plugin process keeps a file of its folder open: the folder cannot be moved until the servers stopped it
+    static FileStream Hold(string file) => new(file, FileMode.Open, FileAccess.Read, FileShare.None);
+
+    [Fact]
+    public void Uninstall_waits_until_the_plugin_stopped()
+    {
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        PluginPackages.RetryDelaysMs = Enumerable.Repeat(100, 20).ToArray();
+        var held = Hold(Path.Combine(r.Folder, "server.py"));
+        var release = Task.Run(async () => { await Task.Delay(400); held.Dispose(); });
+        var u = PluginPackages.Uninstall("line-check", null, null);
+        release.Wait();
+        Assert.False(u.Pending);
+        Assert.False(Directory.Exists(r.Folder));
+        Assert.True(File.Exists(Path.Combine(u.MovedTo, "plugin.json")));
+        Assert.False(File.Exists(Path.Combine(u.MovedTo, PluginPackages.UninstallMarker)));
+    }
+
+    [Fact]
+    public void Uninstall_of_a_folder_still_in_use_finishes_later()
+    {
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        PluginPackages.RetryDelaysMs = new[] { 10, 10 };
+        using (Hold(Path.Combine(r.Folder, "server.py")))
+        {
+            var u = PluginPackages.Uninstall("line-check", null, null);
+            Assert.True(u.Pending);
+            Assert.Null(u.MovedTo);
+            Assert.True(File.Exists(Path.Combine(r.Folder, PluginPackages.UninstallMarker)));
+            Assert.Empty(Plugins.Found(null));                       // no server starts it again
+            Assert.True(Directory.Exists(r.Folder));                 // still in use: stays
+        }
+        Assert.Empty(Plugins.Found(null));                           // the next look moves it
+        Assert.False(Directory.Exists(r.Folder));
+        var moved = Directory.GetDirectories(Path.Combine(User, "removed", "plugins")).Single();
+        Assert.StartsWith("line-check-1.0.0-", Path.GetFileName(moved));
+        Assert.False(File.Exists(Path.Combine(moved, PluginPackages.UninstallMarker)));
+    }
+
+    [Fact]
+    public void An_update_over_a_folder_in_use_keeps_the_old_version()
+    {
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        PluginPackages.RetryDelaysMs = new[] { 10, 10 };
+        using (Hold(Path.Combine(r.Folder, "server.py")))
+        {
+            var ex = Assert.Throws<Exception>(() => PluginPackages.Install(Pack("line-check", "1.1.0"), "user", null, false));
+            Assert.Contains("still in use", ex.Message);
+        }
+        Assert.False(File.Exists(Path.Combine(r.Folder, PluginPackages.UninstallMarker)));
+        var p = Plugins.Found(null).Single();
+        Assert.Equal("1.0.0", p.Version);
+        Assert.Equal("ready", p.Status);
     }
 }

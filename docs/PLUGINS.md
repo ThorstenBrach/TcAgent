@@ -201,8 +201,10 @@ TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
 ```
 
 `install` without `--yes` only shows the content; `--yes` installs and approves exactly this content. Running TcAgent
-servers read the plugins again within seconds (like `TcAgent.exe reload`). If an uninstall or an update reports the folder
-"in use", switch the plugin off first and wait a few seconds until the servers have stopped it. Every install and
+servers read the plugins again within seconds (like `TcAgent.exe reload`). If the plugin is running, an uninstall or an
+update first has the running servers stop it and retries for a few seconds; if the folder is still in use after that,
+the plugin no longer runs and its folder moves to `removed\plugins` at the next start (an update then reports the folder
+"in use" and keeps the old version). Every install and
 uninstall is written to the audit log. The example plugin is in [plugins/todo-finder](plugins/todo-finder) and as a
 package in [plugins/todo-finder-1.0.0.tcap](plugins/todo-finder-1.0.0.tcap).
 

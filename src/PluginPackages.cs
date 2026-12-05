@@ -10,6 +10,11 @@
 //              apply. A plugin of the same id on the company or team level wins - then the package is refused.
 //   uninstall  user and project level only: the folder moves to %LOCALAPPDATA%\TcAgent\removed\plugins\ (Storage.cs keeps
 //              it 90 days). Plugins of the company or team level (and those of a source) can only be switched off.
+//              A plugin that still runs (its process holds files of the folder) is stopped first: the folder gets the marker
+//              file .tcagent-uninstall, every running TcAgent server is asked to reload (Reload.cs) and then no longer starts
+//              it - it stops the process - and the move is tried again for a few seconds. If the folder is still in use after
+//              that, the plugin counts as uninstalled (Plugins.Found skips a marked folder) and the move finishes the next
+//              time TcAgent looks at the plugins (a server start, the Modules tab). An update (install over it) does the same.
 // Nothing is ever installed without an explicit call: the window shows the dialog first, a double click on a .tcap opens no
 // installer, the command line needs --yes.
 //
@@ -359,7 +364,7 @@ public static class PluginPackages
         var tmp = folder + ".connect-" + Guid.NewGuid().ToString("N")[..8];
         Clone(url, @ref, tmp);
         string backup;
-        try { backup = MoveAway(folder, platformId, null, RemovedPlatformsRoot); }
+        try { backup = MovePlatformAway(folder, platformId); }
         catch { try { DeleteTree(tmp); } catch { } throw; }
         Directory.Move(tmp, folder);
         var added = m == null ? new List<string>() : Directory.EnumerateFiles(backup, "*", SearchOption.AllDirectories)
@@ -478,7 +483,7 @@ public static class PluginPackages
                     added = Directory.EnumerateFiles(plan.Target, "*", SearchOption.AllDirectories)
                                      .Select(f => Path.GetRelativePath(plan.Target, f).Replace('\\', '/'))
                                      .Where(r => r != MarkerFile && !old.Files.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
-                backup = MoveAway(plan.Target, pl.Id, null, RemovedPlatformsRoot);
+                backup = MovePlatformAway(plan.Target, pl.Id);
             }
             var cloned = false;
             if (clone)
@@ -507,7 +512,7 @@ public static class PluginPackages
         foreach (var gone in OwnPlatforms(LevelRoot(level, pkg.SolutionDir), p.Id).Where(f => !pkg.Platforms.Any(x => x.Id.Equals(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase))))
         {
             var warn = GitWarning(gone);
-            var to = MoveAway(gone, Path.GetFileName(gone), null, RemovedPlatformsRoot);
+            var to = MovePlatformAway(gone, Path.GetFileName(gone));
             results.Add(new PlatformResult(Path.GetFileName(gone), gone, "removed", to, $"{p.Version} no longer brings it" + (warn != null ? "; " + warn : "")));
             Audit($"plugin install {p.Id} {p.Version} ({level}): platform {Path.GetFileName(gone)} removed -> {to}");
         }
@@ -557,7 +562,7 @@ public static class PluginPackages
             if (!force && (vNew == null || vOld != null && vNew <= vOld))
                 throw new Exception($"'{p.Id}' {old?.Version ?? "(no version)"} is installed - the package has {p.Version ?? "no version"}. " +
                                     "Only a higher version replaces it; --force replaces it anyway (after a backup).");
-            backup = MoveAway(existing, p.Id, old?.Version, RemovedRoot);
+            backup = MoveAwayWhenFree(existing, p.Id, old?.Version, keepMarked: false);
         }
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         // the plugin folder is exactly the package, platforms/ included: its hash stays the package hash (approval, allow list)
@@ -578,13 +583,13 @@ public static class PluginPackages
     }
 
     // ------------------------------------------------------------------ uninstall
-    /// <summary>Moves the plugin of the user or project level to removed\plugins; returns where it went.</summary>
-    public static (Plugins.Plugin Plugin, string MovedTo) Uninstall(string id, string level, string solutionDir) => UninstallAll(id, level, solutionDir).Plugin;
+    /// <summary>Platforms: the platforms the plugin brought on its level (moved to removed\platforms).</summary>
+    public sealed record UninstallResult(Plugins.Plugin Plugin, string MovedTo, bool Pending, List<PlatformResult> Platforms);
 
-    public sealed record UninstallResult((Plugins.Plugin Plugin, string MovedTo) Plugin, List<PlatformResult> Platforms);
-
-    /// <summary>Uninstall with the platforms the plugin brought on its level (moved to removed\platforms).</summary>
-    public static UninstallResult UninstallAll(string id, string level, string solutionDir)
+    /// <summary>Moves the plugin of the user or project level to removed\plugins, with the platforms it brought on its level
+    /// (to removed\platforms). A plugin that still runs is stopped first; if its folder stays in use, the plugin is marked and
+    /// the move finishes later (Pending).</summary>
+    public static UninstallResult Uninstall(string id, string level, string solutionDir)
     {
         id = (id ?? "").Trim().ToLowerInvariant();
         var all = Plugins.Found(solutionDir).Where(x => x.Id == id || string.Equals(Path.GetFileName(x.Folder), id, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -597,10 +602,10 @@ public static class PluginPackages
         }
         if (mine.Count > 1) throw new Exception($"'{id}' is on the user and the project level - name one with --level user|project");
         var p = mine[0];
-        var to = MoveAway(p.Folder, p.Id, p.Version, RemovedRoot);
+        var to = MoveAwayWhenFree(p.Folder, p.Id, p.Version, keepMarked: true);
         if (p.Hash != null) Plugins.Revoke(p.Hash);
-        Audit($"plugin uninstall {p.Id} {p.Version} ({p.Level}) -> {to}");
-        // the platforms it brought on its level
+        Audit($"plugin uninstall {p.Id} {p.Version} ({p.Level}) -> " + (to ?? "pending: " + p.Folder + " is still in use, it moves at the next start"));
+        // the platforms it brought on its level (knowledge files: no process holds them, but an editor or Explorer may)
         var platforms = new List<PlatformResult>();
         var levelRoot = p.Level == "project" ? KnowledgeLayers.ProjectRoot(solutionDir) : KnowledgeLayers.UserRoot;
         foreach (var f in OwnPlatforms(levelRoot, p.Id))
@@ -609,34 +614,111 @@ public static class PluginPackages
             var added = m == null ? 0 : Directory.EnumerateFiles(f, "*", SearchOption.AllDirectories)
                                               .Count(x => Path.GetFileName(x) != MarkerFile && !m.Files.Contains(Path.GetRelativePath(f, x).Replace('\\', '/'), StringComparer.OrdinalIgnoreCase));
             var warn = GitWarning(f);
-            var dest = MoveAway(f, Path.GetFileName(f), null, RemovedPlatformsRoot);
+            string dest;
+            try { dest = MoveAway(f, Path.GetFileName(f), null, RemovedPlatformsRoot); }
+            catch (Exception ex) when (InUse(ex))
+            {
+                platforms.Add(new PlatformResult(Path.GetFileName(f), f, "kept", null,
+                                                 $"still in use ({ex.Message}) - close the files of {f} and remove the folder yourself"));
+                continue;
+            }
             var notes = new[] { added > 0 ? $"{added} file(s) you added there moved with it" : null, warn }.Where(x => x != null).ToList();
             platforms.Add(new PlatformResult(Path.GetFileName(f), f, "removed", dest, notes.Count == 0 ? null : string.Join("; ", notes)));
             Audit($"plugin uninstall {p.Id} {p.Version} ({p.Level}): platform {Path.GetFileName(f)} -> {dest}");
         }
         if (Live) try { Reload.Request(); } catch { }
-        return new UninstallResult((p, to), platforms);
+        return new UninstallResult(p, to, to == null, platforms);
+    }
+
+    /// <summary>The marker of a plugin folder that is being uninstalled or replaced: Plugins.Found skips the folder, so running
+    /// servers stop its process at their next reload.</summary>
+    public const string UninstallMarker = ".tcagent-uninstall";
+
+    /// <summary>How long a folder in use is tried again (ms between the tries): a server sees the reload signal within two seconds
+    /// and gives a plugin two seconds to end before it is killed. Tests set shorter ones.</summary>
+    public static int[] RetryDelaysMs = { 250, 500, 1000, 1500, 2000, 2000, 2000, 2000, 2000 };
+
+    static bool InUse(Exception ex) => ex is IOException or UnauthorizedAccessException;
+
+    /// <summary>MoveAway, and when the folder is in use: mark it, ask the running servers to reload (they stop the plugin) and try
+    /// again. Returns null if the folder is still in use at the end and keepMarked is set (the move finishes later); without
+    /// keepMarked the marker is removed again (the plugin runs on) and an error says what to do.</summary>
+    static string MoveAwayWhenFree(string folder, string id, string version, bool keepMarked)
+    {
+        try { return MoveAway(folder, id, version); }
+        catch (Exception ex) when (InUse(ex)) { }
+        var marker = Path.Combine(folder, UninstallMarker);
+        var wasMarked = File.Exists(marker);   // an uninstall still pending stays one
+        try { File.WriteAllText(marker, DateTime.Now.ToString("o")); } catch { }
+        if (Live) try { Reload.Request(); } catch { }
+        Exception last = null;
+        foreach (var ms in RetryDelaysMs)
+        {
+            Thread.Sleep(ms);
+            try { return MoveAway(folder, id, version); }
+            catch (Exception ex) when (InUse(ex)) { last = ex; }
+        }
+        if (keepMarked) return null;
+        if (!wasMarked) try { File.Delete(marker); } catch { }
+        if (Live) try { Reload.Request(); } catch { }
+        throw new Exception($"{folder} is still in use ({last?.Message}). The TcAgent servers did not stop the plugin in time - " +
+                            "close the AI clients that use TcAgent and try again.");
+    }
+
+    /// <summary>Finishes the uninstall of marked plugin folders that were still in use (Plugins.Found calls it); quiet when a
+    /// folder is still in use.</summary>
+    internal static void FinishPending(string folder)
+    {
+        try
+        {
+            if (!File.Exists(Path.Combine(folder, UninstallMarker))) return;
+            string id = Path.GetFileName(folder).ToLowerInvariant(), version = null;
+            try
+            {
+                var o = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "plugin.json"))) as JsonObject;
+                id = o?["id"]?.ToString() ?? id; version = o?["version"]?.ToString();
+            }
+            catch { }
+            var to = MoveAway(folder, id, version);
+            try { File.Delete(Path.Combine(to, UninstallMarker)); } catch { }
+            try { Log.Info($"plugin {id}: pending uninstall finished -> {to}"); } catch { }
+        }
+        catch { }
+    }
+
+    /// <summary>Moves a platform folder to removed\platforms; a folder in use (a file open in an editor, Explorer in it) gets a
+    /// message that says so instead of the bare IO error.</summary>
+    static string MovePlatformAway(string folder, string id)
+    {
+        try { return MoveAway(folder, id, null, RemovedPlatformsRoot); }
+        catch (Exception ex) when (InUse(ex)) { throw new Exception($"{folder} is in use ({ex.Message}) - close its files (editor, Explorer) and try again."); }
     }
 
     /// <summary>Moves a plugin folder to removed\plugins\<id>-<version>-<time> (the backup of an update, or an uninstall), a
-    /// platform folder to removed\platforms\<id>-<time>.</summary>
-    static string MoveAway(string folder, string id, string version, string removedRoot)
+    /// platform folder (removedRoot = RemovedPlatformsRoot) to removed\platforms\<id>-<time>. Throws IOException /
+    /// UnauthorizedAccessException while the folder is in use.</summary>
+    static string MoveAway(string folder, string id, string version, string removedRoot = null)
     {
+        removedRoot ??= RemovedRoot;
         Directory.CreateDirectory(removedRoot);
         var name = version == null && removedRoot == RemovedPlatformsRoot ? $"{id}-{DateTime.Now:yyyyMMdd-HHmmss}"
                                                                           : $"{id}-{(string.IsNullOrEmpty(version) ? "0" : version)}-{DateTime.Now:yyyyMMdd-HHmmss}";
         var dest = Path.Combine(removedRoot, name);
         for (var n = 2; Directory.Exists(dest); n++) dest = Path.Combine(removedRoot, name + "-" + n);
-        try
+        if (string.Equals(Path.GetPathRoot(Path.GetFullPath(folder)), Path.GetPathRoot(Path.GetFullPath(dest)), StringComparison.OrdinalIgnoreCase))
+            Directory.Move(folder, dest);
+        else
         {
-            if (string.Equals(Path.GetPathRoot(Path.GetFullPath(folder)), Path.GetPathRoot(Path.GetFullPath(dest)), StringComparison.OrdinalIgnoreCase))
-                Directory.Move(folder, dest);
-            else { CopyDir(folder, dest); DeleteTree(folder); }
+            // another drive (a project on D:): first a rename next to it - it fails as a whole while a file is in use, so the
+            // folder is never left half deleted - then copy and delete; a rest that cannot be deleted keeps the marker
+            var staging = folder.TrimEnd('\\', '/') + ".tcagent-removing";
+            for (var n = 2; Directory.Exists(staging); n++) staging = folder.TrimEnd('\\', '/') + ".tcagent-removing-" + n;
+            Directory.Move(folder, staging);
+            try { File.WriteAllText(Path.Combine(staging, UninstallMarker), DateTime.Now.ToString("o")); } catch { }
+            CopyDir(staging, dest);
+            try { DeleteTree(staging); } catch { }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new Exception($"{folder} is in use ({ex.Message}). Switch the plugin off, wait a few seconds until the TcAgent servers stopped it (or close the AI clients) and try again.");
-        }
+        try { File.Delete(Path.Combine(dest, UninstallMarker)); } catch { }
         return dest;
     }
 
@@ -770,6 +852,14 @@ public static class PluginPackages
                                              : sub == "connect" ? "which platform? plugins connect <platform-id> [--repository <url>] [--ref <branch>]" : $"which package? plugins {sub} <file{Extension}>");
         if (sln != null && !File.Exists(sln)) throw new Exception("Solution not found: " + sln);
         var dir = sln != null ? Path.GetDirectoryName(Path.GetFullPath(sln)) : null;
+        try { return Run(sub, arg, dir, level, outFile, json, force, yes, knowledge, replaceKnowledge, knowledgeGit, repository, gitRef); }
+        // the command line was right, the action failed: no hint on the usage (the Knowledge window shows this text as it is)
+        catch (Exception ex) { Console.Error.WriteLine("Error: " + ex.Message); return Cli.Failed; }
+    }
+
+    static int Run(string sub, string arg, string dir, string level, string outFile, bool json, bool force, bool yes,
+                   bool knowledge, bool replaceKnowledge, bool knowledgeGit, string repository, string gitRef)
+    {
         switch (sub)
         {
             case "pack":
@@ -812,10 +902,12 @@ public static class PluginPackages
             }
             case "uninstall":
             {
-                var u = UninstallAll(arg, level, dir);
-                var (p, to) = u.Plugin;
-                Console.WriteLine($"Uninstalled: {p.Id} {p.Version} ({p.Level}) - moved to {to}" +
-                                  string.Concat(u.Platforms.Select(x => $"\n  platform {x.Id}: moved to {x.Backup}" + (x.Reason != null ? " - " + x.Reason : ""))));
+                var r = Uninstall(arg, level, dir);
+                Console.WriteLine((r.Pending
+                    ? $"Uninstalled: {r.Plugin.Id} {r.Plugin.Version} ({r.Plugin.Level}) - it no longer runs. Its folder is still in use; it moves to " +
+                      $"{RemovedRoot} the next time TcAgent starts.\n  {r.Plugin.Folder}"
+                    : $"Uninstalled: {r.Plugin.Id} {r.Plugin.Version} ({r.Plugin.Level}) - moved to {r.MovedTo}") +
+                    string.Concat(r.Platforms.Select(x => $"\n  platform {x.Id}: " + (x.Backup != null ? "moved to " + x.Backup : "kept") + (x.Reason != null ? " - " + x.Reason : ""))));
                 return Cli.Ok;
             }
         }

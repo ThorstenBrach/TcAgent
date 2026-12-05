@@ -196,7 +196,7 @@ public sealed class PluginPlatformGitTests : IDisposable
         File.WriteAllText(Path.Combine(UserPlatform, "coding-rules", "fw-new.md"), "# new rule");
         Git(UserPlatform, "add -A");
         Git(UserPlatform, "commit -q -m local");
-        var u = PluginPackages.UninstallAll("line-check", null, null);
+        var u = PluginPackages.Uninstall("line-check", null, null);
         var pr = u.Platforms.Single();
         Assert.Contains("1 commit(s) not pushed", pr.Reason);
         Assert.True(KnowledgeLayers.IsGitRepo(pr.Backup));                     // nothing lost: the clone moved as it is
