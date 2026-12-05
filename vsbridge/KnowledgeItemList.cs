@@ -143,6 +143,22 @@ namespace TcAgentBridge
             var fillFixed = false; var busy = true;
             g.AllowsColumnReorder = true;
             ScrollViewer.SetHorizontalScrollBarVisibility(l, ScrollBarVisibility.Auto);
+            // the header row always: the themed dialog styles of Visual Studio give a ListView a template without the header
+            // of a GridView (no columns to drag) - a template of its own with the scroll viewer of a GridView
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            border.SetValue(UIElement.SnapsToDevicePixelsProperty, true);
+            var scroll = new FrameworkElementFactory(typeof(ScrollViewer));
+            scroll.SetResourceReference(FrameworkElement.StyleProperty, GridView.GridViewScrollViewerStyleKey);
+            scroll.SetValue(UIElement.FocusableProperty, false);
+            scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            scroll.SetValue(Control.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            scroll.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
+            border.AppendChild(scroll);
+            l.Template = new ControlTemplate(typeof(ListView)) { VisualTree = border };
             var stored = key != null && ReadLayout().TryGetValue("columns", out var co) && co is Dictionary<string, object> all
                          && all.TryGetValue(key, out var ko) && ko is Dictionary<string, object> k ? k : new Dictionary<string, object>();
             // { "widths": {header: width}, "order": [header, ...] }; an older file has the widths alone
