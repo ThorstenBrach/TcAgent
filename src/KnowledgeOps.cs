@@ -99,8 +99,13 @@ public static class KnowledgeOps
 
     static string KindDirOf(string item, string root) => Path.GetRelativePath(root, item).Split('\\', '/')[0];
 
+    /// <summary>Files of the level may be deleted (and moved away) here: your own levels (user, project, with their platform
+    /// folders), a team share that is no Git repository, and a platform repository of your own (TCAGENT_PLATFORMS, repo-platform:
+    /// a delete there is a change in its working tree, committed in the Git bar). The company root and the platforms in it stay
+    /// read-only here - they change through their owner.</summary>
     public static bool Deletable(KnowledgeLayers.Layer l) =>
-        l.Level is "user" or "project" || l.Level == "team" && !KnowledgeLayers.IsGitRepo(RepoOf(l.Root) ?? l.Root);
+        l.Level is "user" or "project" || l.Level == "team" && !KnowledgeLayers.IsGitRepo(RepoOf(l.Root) ?? l.Root)
+        || l.Platform != null && KnowledgeLayers.IsOwnPlatformRepo(l);
 
     // ------------------------------------------------------------------ new
     public static string New(string solutionDir, string kind, string name, string level)

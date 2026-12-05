@@ -368,7 +368,10 @@ Coding rules, risk rules, skills, workflows, lessons and templates of every leve
 locally / ↑ newer in the source) and why; filters in their own row – kind, level, **platform** (all files of one platform on every level – user, company or
 `TCAGENT_PLATFORMS`, project – together with its Git line; "(no platform)" shows the rest), search (Ctrl+F: name,
 description, kind, level, state and why; several words must all match, Esc clears), "Only what applies". The filters
-combine. Only active platforms of the project have files here. Toolbar and context menu: **New …** (a new file from a template, opened in the editor), **Add existing …** (an existing file
+combine. Only active platforms of the project have files here. A platform repository of `TCAGENT_PLATFORMS` shows as
+level `repo · <platform>`: its files can be renamed, moved and deleted like your own (a change in its working tree,
+committed in the Git bar); platforms in the company root stay read-only. Deleting a file of a platform a plugin installed
+as a copy asks first - the next update of the plugin brings a packaged file back (switch it off instead). Toolbar and context menu: **New …** (a new file from a template, opened in the editor), **Add existing …** (an existing file
 or skill/workflow folder taken over to a level), **Open**, **Open folder**, **Rename …** (the name in the header
 follows), **Move to level …** (moving up checks the text for project and machine names; company and a team in Git as
 a commit on a new branch for a pull request), **Switch off ▾** for this project or for you, **Switch on**

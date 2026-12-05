@@ -1651,16 +1651,20 @@ namespace TcAgentBridge
             var fixedOnes = sel.Where(l => !(LayerOf(l.D) is Dictionary<string, object> ly && B(ly, "deletable"))).ToList();
             if (fixedOnes.Count > 0)
             { Hint($"Files of the {S(fixedOnes[0].D, "label")} level are not deleted here - switch them off instead (Switch off ▾)."); return; }
+            // a platform a plugin package installed as a copy: its files come back with the next update of the plugin
+            var plugins = sel.Select(x => S(LayerOf(x.D), "fromPlugin")).Where(x => x != null).Distinct().ToList();
+            var comesBack = plugins.Count == 0 ? "" : $"\n\nInstalled by the plugin {string.Join(", ", plugins)}: a packaged file comes back with its next update - " +
+                                                     "switch it off instead (Switch off ▾) to keep it away.";
             if (sel.Count > 1)
             {
-                await RunBatch("Delete", $"Delete these {sel.Count} files (skills and workflows: their folders)?\n\nThe levels are backed up first (Backups tab).", sel,
+                await RunBatch("Delete", $"Delete these {sel.Count} files (skills and workflows: their folders)?\n\nThe levels are backed up first (Backups tab).{comesBack}", sel,
                                l => $"{S(l.D, "key")} ({S(l.D, "label")})", l => $"knowledge delete --path {Quote(S(l.D, "path"))}", MessageBoxImage.Warning, detail);
                 Load();
                 return;
             }
             var l = sel[0];
             var what = S(l.D, "kind") is "skills" or "workflows" ? "the folder of " + S(l.D, "key") : S(l.D, "path");
-            if (MessageBox.Show($"Delete {what}?\n\nThe level is backed up first (Backups tab).", "TcAgent Knowledge",
+            if (MessageBox.Show($"Delete {what}?\n\nThe level is backed up first (Backups tab).{comesBack}", "TcAgent Knowledge",
                                 MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             var (dok, output) = await Cli($"knowledge delete --path {Quote(S(l.D, "path"))}", "Deleting");
             Report(dok, output, "Delete");

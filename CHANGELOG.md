@@ -36,6 +36,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **Knowledge window, Files tab: platform filter.** A drop-down next to kind and level shows the files of one platform
   on every level (user, company / `TCAGENT_PLATFORMS`, project) and only its Git line (with Connect, Fetch, Pull & Merge,
   Commit, Push); "(no platform)" shows the rest. It combines with the other filters and the search.
+- **Files of an own platform repository can be deleted.** A platform of `TCAGENT_PLATFORMS` was labelled and treated
+  like the company level, so Delete was greyed out. It is now `repo · <platform>` and its files can be deleted and moved
+  away (a change in its working tree for the Git bar; the level is backed up first). Platforms in the company root stay
+  read-only. Deleting from a platform a plugin installed as a copy says that the next plugin update brings it back.
 - **Knowledge window: app tiles in every tab.** The tiles of the Modules tab now mark every line of the window: the
   kind of a file (Files, the Overview, items installed from a source, the changes of Workflow runs), the type of a source
   (Git repository, folder, network share) and of a reference (online help, link, folder, share, documents), the level

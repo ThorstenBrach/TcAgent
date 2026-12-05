@@ -122,7 +122,8 @@ public static class KnowledgeLayers
     {
         /// <summary>The name of the team when there are several team levels.</summary>
         public string Team { get; init; }
-        public string Label => Platform != null ? $"{Level} · {Platform}" : Team != null ? $"{Level} · {Team}" : Level;
+        /// <summary>A platform of TCAGENT_PLATFORMS ranks like the company level but is no company folder: "repo · id".</summary>
+        public string Label => Platform != null ? $"{(IsOwnPlatformRepo(this) ? "repo" : Level)} · {Platform}" : Team != null ? $"{Level} · {Team}" : Level;
     }
 
     // ------------------------------------------------------------------ front matter
@@ -408,10 +409,13 @@ public static class KnowledgeLayers
     /// <summary>The name of a layer for the window and the commands: user, project, team:&lt;folder&gt;, platform:&lt;name&gt; (the
     /// user's), company-platform:&lt;name&gt;, project-platform:&lt;name&gt; ...</summary>
     public static string LevelName(Layer l) =>
-        l.Platform != null ? (l.Level == "company" ? (UnderCompany(l.Root) ? "company-platform:" : "repo-platform:") : l.Level == "project" ? "project-platform:" : "platform:") + l.Platform
+        l.Platform != null ? (l.Level == "company" ? (IsOwnPlatformRepo(l) ? "repo-platform:" : "company-platform:") : l.Level == "project" ? "project-platform:" : "platform:") + l.Platform
         : l.Team != null ? "team:" + l.Team : l.Level;
 
     /// <summary>A platform root on the company level (otherwise it comes from TCAGENT_PLATFORMS: repo-platform:&lt;name&gt;).</summary>
+    /// <summary>A platform layer of the company rank outside the company root: a folder of TCAGENT_PLATFORMS (repo-platform:).</summary>
+    public static bool IsOwnPlatformRepo(Layer l) => l.Platform != null && l.Level == "company" && !UnderCompany(l.Root);
+
     static bool UnderCompany(string root) =>
         CompanyRoot is { } c && Path.GetFullPath(root).StartsWith(Path.GetFullPath(c).TrimEnd('\\', '/') + "\\", StringComparison.OrdinalIgnoreCase);
 

@@ -232,6 +232,8 @@ public static partial class Cli
             layers.Add(new JsonObject
             {
                 ["platform"] = l.Platform, ["connectTo"] = connectTo,
+                // a platform folder a plugin package installed as a copy: a file deleted or renamed there comes back with the next update
+                ["fromPlugin"] = l.Platform != null && !KnowledgeLayers.IsGitRepo(l.Root) && PluginPackages.ReadMarker(l.Root) is { Git: false } mk ? mk.Plugin : null,
                 // a platform repository whose remote has no pull requests (a file share): Push goes straight to the branch
                 ["noPullRequests"] = levelName != null && l.Platform != null && KnowledgeOps.IsRepoRoot(l.Root) && !KnowledgeOps.ViaPullRequest(levelName, l.Root),
                 ["label"] = l.Label, ["level"] = levelName, ["root"] = l.Root, ["deletable"] = KnowledgeOps.Deletable(l),

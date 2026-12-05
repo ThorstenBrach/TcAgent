@@ -204,6 +204,37 @@ public sealed class PluginPlatformGitTests : IDisposable
     }
 
     [Fact]
+    public void Files_of_an_own_platform_repository_can_be_deleted_those_of_the_company_platform_not()
+    {
+        // a platform repository of TCAGENT_PLATFORMS: labelled "repo", its files are the user's to delete (a working-tree change)
+        var ext = Path.Combine(dir, "fw-b");
+        Git(null, $"clone -q \"{Bare}\" \"{ext}\"");
+        File.WriteAllText(Path.Combine(ext, "platform.md"), "---\nname: fw-b\n---\n# B");
+        Environment.SetEnvironmentVariable("TCAGENT_PLATFORMS", ext);
+        // a platform in the company root: read-only here
+        var company = Path.Combine(dir, "company", "platforms", "fw-c");
+        Directory.CreateDirectory(Path.Combine(company, "coding-rules"));
+        File.WriteAllText(Path.Combine(company, "platform.md"), "---\nname: fw-c\n---\n# C");
+        File.WriteAllText(Path.Combine(company, "coding-rules", "c.md"), "# c");
+        var layers = KnowledgeLayers.Layers(null, new[] { "fw-b", "fw-c" });
+        var repo = layers.Single(l => l.Root == ext);
+        var comp = layers.Single(l => l.Platform == "fw-c" && l.Level == "company");
+        Assert.Equal("repo · fw-b", repo.Label);
+        Assert.Equal("company · fw-c", comp.Label);
+        Assert.Equal("repo-platform:fw-b", KnowledgeLayers.LevelName(repo));
+        Assert.Equal("company-platform:fw-c", KnowledgeLayers.LevelName(comp));
+        Assert.True(KnowledgeOps.Deletable(repo));
+        Assert.False(KnowledgeOps.Deletable(comp));
+
+        var rule = Path.Combine(ext, "coding-rules", "fw-naming.md");
+        Assert.StartsWith("Deleted", KnowledgeOps.Delete(null, rule, new[] { "fw-b", "fw-c" }));
+        Assert.False(File.Exists(rule));
+        Assert.Contains("fw-naming.md", Sources.Git(ext, "status --porcelain"));          // a change for the Git bar
+        var ex = Assert.Throws<ArgumentException>(() => KnowledgeOps.Delete(null, Path.Combine(company, "coding-rules", "c.md"), new[] { "fw-b", "fw-c" }));
+        Assert.Contains("not deleted here", ex.Message);
+    }
+
+    [Fact]
     public void The_git_bar_names_platform_repositories_and_pushes_a_file_share_directly()
     {
         PluginPackages.Install(Pack("1.0.0"), "user", null, false, knowledgeGit: true);
