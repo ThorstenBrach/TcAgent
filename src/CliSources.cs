@@ -175,6 +175,7 @@ public static partial class Cli
                             ["installed"] = at,
                             ["source"] = s.Name, ["commit"] = commit, ["name"] = i.Name, ["kind"] = i.Kind, ["path"] = i.RelPath, ["description"] = i.Description,
                             ["license"] = i.License, ["licenseClass"] = i.LicenseClass, ["refusal"] = Sources.LicenseRefusal(i, false) ?? Sources.RequirementRefusal(i, dir),
+                            ["requiresPlugin"] = i.RequiresPlugin, ["requiresTcAgent"] = i.RequiresTcAgent,
                             ["files"] = new System.Text.Json.Nodes.JsonArray(files.Select(f => (System.Text.Json.Nodes.JsonNode)f).ToArray()),
                             ["scripts"] = new System.Text.Json.Nodes.JsonArray(Sources.Scripts(files).Select(f => (System.Text.Json.Nodes.JsonNode)f).ToArray())
                         });

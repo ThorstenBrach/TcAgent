@@ -2326,31 +2326,55 @@ namespace TcAgentBridge
                           : at.Length > 0 ? "✓ installed (" + at + ")" : "○ not installed";
                 var tip = upd.Concat(con).Select(x => $"{S(x, "level")}: installed @{Short(S(x, "commit"))}, source @{Short(S(i, "commit"))}" +
                                                       (B(x, "changedLocally") ? " - changed by you: Sources > Update and merge …" : "")).ToList();
+                var scripts = Strings(i, "scripts");
+                // the warning column explains itself in its tooltip (the indexer of Line reads it from the entry)
+                i["scriptsTip"] = scripts.Count > 0 ? "Contains scripts: " + string.Join(", ", scripts) + "\nTcAgent never runs them - read them before you use the item." : null;
                 return new Line
                 {
                     D = i, C1 = S(i, "name"), C2 = KindName(S(i, "kind")), C3 = S(i, "source"), C4 = state,
-                    C5 = S(i, "license") + (cls == "accepted" ? "" : " (" + cls + ")"), C6 = Strings(i, "scripts").Count > 0 ? "⚠ yes" : "", C7 = S(i, "description"),
+                    C5 = S(i, "license") + (cls == "accepted" ? "" : " (" + cls + ")"), C6 = scripts.Count > 0 ? "⚠ scripts" : "", C7 = S(i, "description"),
+                    Sub = sourceName == null ? "from " + S(i, "source") : " ",     // the description has its own column
                     Mark = refused || upd.Count > 0 || con.Count > 0 ? Orange : at.Length > 0 ? Green : Gray,
                     Tip = S(i, "refusal") ?? (tip.Count > 0 ? string.Join("\n", tip) : S(i, "path"))
                 };
             }).ToList();
+            lines = KindLines(lines);     // the tile of its kind on every line, the lines in the order of the kinds (KnowledgeItemList.cs)
             var updatable = lines.Count(l => l.C4.StartsWith("↑"));
             var list = NewList();
-            Columns(list, ("", 30, "?" + nameof(Line.On)), ("Name", 190, nameof(Line.C1)), ("Kind", 90, nameof(Line.C2)), ("Source", 120, nameof(Line.C3)), ("State", 150, "!" + nameof(Line.C4)),
-                    ("License", 110, nameof(Line.C5)), ("Scripts", 60, nameof(Line.C6)), ("Description", 360, nameof(Line.C7)));
+            var cols = new List<(string Header, double Width, string Prop)> { ("", 30, "?" + nameof(Line.On)), ("Name", 220, nameof(Line.C1)), ("Kind", 95, nameof(Line.C2)) };
+            if (sourceName == null) cols.Add(("Source", 110, nameof(Line.C3)));
+            cols.AddRange(new (string, double, string)[] { ("State", 160, "!" + nameof(Line.C4)), ("License", 110, nameof(Line.C5)), ("Warning", 78, nameof(Line.C6)), ("Description", 300, nameof(Line.C7)) });
+            Columns(list, cols.ToArray());
+            IconColumn(list, 1);
+            var grid = (GridView)list.View;
+            // the warning: its reason as the tooltip of the cell
+            var warn = new FrameworkElementFactory(typeof(TextBlock));
+            warn.SetBinding(TextBlock.TextProperty, new Binding(nameof(Line.C6)));
+            warn.SetBinding(ToolTipProperty, new Binding("[scriptsTip]"));
+            warn.SetValue(TextBlock.ForegroundProperty, Orange);
+            var warnCol = grid.Columns[cols.FindIndex(c => c.Header == "Warning")];
+            warnCol.DisplayMemberBinding = null;
+            warnCol.CellTemplate = new DataTemplate { VisualTree = warn };
+            // the description takes the width the other columns leave
+            var descCol = grid.Columns[grid.Columns.Count - 1];
+            list.SizeChanged += (s, e) => descCol.Width = Math.Max(160, list.ActualWidth - grid.Columns.Take(grid.Columns.Count - 1).Sum(c => c.ActualWidth) - 34);
             var query = new TextBox();
             var kinds = new[] { "All kinds" }.Concat(lines.Select(l => l.C2).Distinct()).ToArray();
             var kind = new ComboBox { ItemsSource = kinds, SelectedIndex = 0, MinWidth = 110, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             var notYet = new CheckBox { Content = "Only not installed", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
             var onlyUpd = new CheckBox { Content = $"Only updates ({updatable})", IsChecked = updatable > 0, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
                                          ToolTip = "Installed items the source changed since they were installed (compared by their content in Git)" };
+            var grouped = new CheckBox { Content = "Group by kind", IsChecked = true, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0),
+                                         ToolTip = "A head with the tile and the count of each kind above its items" };
             void Filter()
             {
                 var q = query.Text.Trim().ToLowerInvariant();
                 list.ItemsSource = lines.Where(l => (kind.SelectedIndex <= 0 || l.C2 == (string)kind.SelectedItem) && (notYet.IsChecked != true || l.C4.StartsWith("○")) &&
                                                     (onlyUpd.IsChecked != true || l.C4.StartsWith("↑") || l.C4.StartsWith("✎")) &&
                                                     (q.Length == 0 || $"{l.C1} {l.C2} {l.C3} {l.C5} {l.C7}".ToLowerInvariant().Contains(q))).ToList();
+                GroupByKind(list, grouped.IsChecked == true);
             }
+            grouped.Click += (s, e) => Filter();
             query.TextChanged += (s, e) => Filter();
             kind.SelectionChanged += (s, e) => Filter();
             notYet.Click += (s, e) => { if (notYet.IsChecked == true) onlyUpd.IsChecked = false; Filter(); };
@@ -2362,10 +2386,14 @@ namespace TcAgentBridge
             var tickAll = Text("Select all", "Tick every item the filter shows");
             var tickNone = Text("Select none", "Remove every tick");
             var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
-            foreach (var e in new UIElement[] { SearchBox(query, "Search name, license, description", 280), kind, notYet, onlyUpd, TcUnitControl.Separator(), tickAll, tickNone }) top.Children.Add(e);
+            foreach (var e in new UIElement[] { SearchBox(query, "Search name, license, description", 280), kind, notYet, onlyUpd, grouped, TcUnitControl.Separator(), tickAll, tickNone }) top.Children.Add(e);
             // the details of the selected item
-            var info = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Height = 130, Padding = new Thickness(4),
-                                     FontFamily = new FontFamily("Consolas"), FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
+            // the details of the selected item: a head like the plugin install dialog (tile, name, kind · state · license), the
+            // description, path, files and requirements in one compact line - selectable text, no code block
+            var infoBody = new ContentControl { Focusable = false };
+            var info = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(2, 8, 2, 0), Margin = new Thickness(0, 6, 0, 0), Height = 132,
+                                    Child = new ScrollViewer { Content = infoBody, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } };
+            info.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             // every level: user, project, team, company, platforms - a shared level in Git gets a branch for a pull request
             var levelNames = Levels(true).Where(x => x.Level != null).Select(x => x.Level + (x.Pr ? "  (pull request)" : "")).ToList();
             if (levelNames.Count == 0) levelNames.Add("user");
@@ -2390,13 +2418,8 @@ namespace TcAgentBridge
             // the details: the line the cursor is on
             void Selected()
             {
-                if (!(list.SelectedItem is Line sel)) { info.Text = "Select a line to see its details; tick the items to install."; return; }
-                var i = sel.D;
-                var files = Strings(i, "files"); var scripts = Strings(i, "scripts");
-                info.Text = $"{S(i, "name")} ({KindName(S(i, "kind"))}) from {S(i, "source")} @{Short(S(i, "commit"))}\n{S(i, "description")}\n\n" +
-                            $"License: {S(i, "license")} ({S(i, "licenseClass")})" + (S(i, "refusal") is string rf ? "\nNot installable: " + rf : "") + "\n" +
-                            $"Files ({files.Count}): {string.Join(", ", files.Take(30))}{(files.Count > 30 ? " …" : "")}" +
-                            (scripts.Count > 0 ? $"\nScripts: {string.Join(", ", scripts)} - TcAgent never runs them; read them before you use the item." : "");
+                if (!(list.SelectedItem is Line sel)) { infoBody.Content = new TextBlock { Text = "Select a line to see its details; tick the items to install.", Opacity = 0.7 }; return; }
+                infoBody.Content = BrowseDetails(sel);
             }
             list.SelectionChanged += (s, e) => Selected();
             Selected(); Ticked();

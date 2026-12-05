@@ -162,6 +162,27 @@ public static class PluginPackages
     static string CheckRef(string r, string where) =>
         string.IsNullOrWhiteSpace(r) ? null : GitRef.IsMatch(r.Trim()) ? r.Trim() : throw new Exception($"refused: {where} - '{r}' is not a branch or tag name");
 
+    /// <summary>The names of what a platform folder brings, per kind (the install dialog lists them): skills and workflows by
+    /// folder, the other kinds by file (without .md, sub folders as a/b).</summary>
+    public static JsonObject ItemsOf(string folder)
+    {
+        JsonArray Folders(string kind, string main) => new(!Directory.Exists(Path.Combine(folder, kind)) ? Array.Empty<JsonNode>()
+            : Directory.GetDirectories(Path.Combine(folder, kind)).Where(x => File.Exists(Path.Combine(x, main)))
+                       .Select(x => (JsonNode)Path.GetFileName(x)).OrderBy(x => x!.ToString(), StringComparer.OrdinalIgnoreCase).ToArray());
+        JsonArray Files(params string[] kinds) => new(kinds.Where(k => Directory.Exists(Path.Combine(folder, k)))
+            .SelectMany(k => Directory.EnumerateFiles(Path.Combine(folder, k), "*", SearchOption.AllDirectories)
+                                      .Where(f => !Skipped(Path.GetRelativePath(folder, f)))
+                                      .Select(f => Path.GetRelativePath(Path.Combine(folder, k), f).Replace('\\', '/')))
+            .Select(r => r.EndsWith(".md", StringComparison.OrdinalIgnoreCase) ? r[..^3] : r)
+            .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Select(x => (JsonNode)x).ToArray());
+        if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return new JsonObject();
+        return new JsonObject
+        {
+            ["skills"] = Folders("skills", "SKILL.md"), ["workflows"] = Folders("workflows", "WORKFLOW.md"), ["rules"] = Files("coding-rules", "risk-rules"),
+            ["knowledge"] = Files("knowledge", "docs"), ["prompts"] = Files("prompts"), ["lessons"] = Files("lessons")
+        };
+    }
+
     /// <summary>The platforms below &lt;folder&gt;\platforms. Refused: an id that is not lower-case letters, digits and '-', a
     /// platform without platform.md, a platform.md naming another platform, files directly in platforms\, and a marker file
     /// (the install writes it).</summary>
@@ -795,7 +816,7 @@ public static class PluginPackages
             {
                 ["id"] = pl.Id, ["description"] = pl.Description, ["files"] = pl.Files, ["skills"] = pl.Skills, ["workflows"] = pl.Workflows,
                 ["rules"] = pl.Rules, ["knowledge"] = pl.Knowledge, ["prompts"] = pl.Prompts, ["lessons"] = pl.Lessons, ["targets"] = targets,
-                ["repository"] = pl.Repository, ["ref"] = pl.Ref, ["git"] = git
+                ["repository"] = pl.Repository, ["ref"] = pl.Ref, ["git"] = git, ["items"] = ItemsOf(pl.Folder)
             });
         }
         return arr;

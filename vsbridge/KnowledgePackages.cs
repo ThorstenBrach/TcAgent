@@ -1,7 +1,8 @@
 // TcAgent Knowledge - tab Modules: plugin packages (.tcap, ADR 0021, internal#60; server: src/PluginPackages.cs).
 //
-//   Install plugin …   pick a .tcap (or drop it on the tab): the dialog shows name, version, origin, command, the tools with
-//                      their class, the hash and what is installed with that id. Only a mouse click on Install installs - like
+//   Install plugin …   pick a .tcap (or drop it on the tab): the dialog shows the plugin (icon, version, package), the tools
+//                      with tile and class badge, the platform knowledge by kind (KnowledgeItemList.cs, shared with Browse and
+//                      install), command, files and hash under Details, and what is installed with that id. Only a mouse click on Install installs - like
 //                      Approve, no Enter, no keyboard, no UI automation; that click approves exactly this content. "For me" or
 //                      "for this project" (a project package is approved by the click). A higher version replaces the installed
 //                      one after a backup; the same or a lower version only with the box "replace anyway".
@@ -81,28 +82,47 @@ namespace TcAgentBridge
             if (ok2) Load();       // skills and workflows that need the plugin change with it
         }
 
-        /// <summary>The install dialog; null = cancelled. Only a mouse click on Install confirms.</summary>
+        /// <summary>The install dialog; null = cancelled. Only a mouse click on Install confirms.
+        /// Layout (UI_GUIDELINES.md): the plugin as a head (tile, name, version, description, package), then in a scrolled area
+        /// the sections Tools (a tile and a class badge per tool) and Knowledge (the kinds of every platform as expanders with
+        /// their names, the box "Install knowledge" in the section head), Details collapsed; at the bottom the level, the
+        /// security note and the buttons. Colours: the theme of the dialog and the tiles of the icon catalog.</summary>
         (string Level, bool Force, bool Knowledge, bool ReplaceKnowledge, bool KnowledgeGit)? InstallDialog(Dictionary<string, object> d)
         {
             var name = S(d, "name") ?? S(d, "id");
             var tools = d.TryGetValue("tools", out var t) && t is Dictionary<string, object> td ? td : new Dictionary<string, object>();
             var inst = d.TryGetValue("installed", out var io) ? io as Dictionary<string, object> : null;
             var allowed = !(d.TryGetValue("allowed", out var al) && al is bool b && !b);
-            var w = Dialog("Install plugin - " + name, 580);
-            var sp = new StackPanel { Margin = new Thickness(14, 10, 14, 12), MaxWidth = 740 };
-            var q = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
-            q.Inlines.Add(new System.Windows.Documents.Run("⚠ ") { Foreground = Orange, FontWeight = FontWeights.SemiBold });
-            q.Inlines.Add(new System.Windows.Documents.Run($"Install the plugin \"{name}\" {S(d, "version")}?"));
-            sp.Children.Add(q);
-            var text = $"Package: {S(d, "file")}\nId:      {S(d, "id")}\nVersion: {S(d, "version") ?? "(none)"}\n" +
-                       (S(d, "description") is string desc ? $"About:   {desc}\n" : "") +
-                       $"Runs:    {S(d, "command")}\nTools:   " +
-                       (tools.Count == 0 ? "none declared - every tool counts as changing and is confirmed before each call" : string.Join(", ", tools.Select(x => $"{x.Key} ({x.Value})"))) +
-                       $"\nFiles:   {S(d, "files")}" + (B(d, "readme") ? " · README" : "") + (B(d, "license") ? " · LICENSE" : " · no LICENSE") +
-                       $"\nsha256:  {S(d, "hash")}";
-            sp.Children.Add(new TextBox { Text = text, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(4), TextWrapping = TextWrapping.Wrap });
-            // what is there already
+            var hc = SystemParameters.HighContrast;
+            var w = Dialog("Install plugin - " + name, 560, fixedSize: false);
+            w.Width = 700;
+            w.Height = Math.Max(460, Math.Min(820, SystemParameters.WorkArea.Height - 80));
+            w.MinHeight = 440;
+            var root = new DockPanel { Margin = new Thickness(14, 12, 14, 10) };
+
+            TextBlock Text(string text, double size = 12, bool bold = false, double opacity = 1, Thickness? margin = null) =>
+                new TextBlock { Text = text ?? "", FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Opacity = opacity,
+                                TextWrapping = TextWrapping.Wrap, Margin = margin ?? new Thickness(0) };
+
+            // ------------------------------------------------ head: the plugin
+            var head = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var tile = Tile(PluginTile(S(d, "icon"), S(d, "iconDark"), S(d, "iconBackground"), false, ThemeBackground(), hc, DpiScaleOf(this), out _), 48);
+            tile.Margin = new Thickness(0, 2, 12, 0);
+            tile.VerticalAlignment = VerticalAlignment.Top;
+            DockPanel.SetDock(tile, Dock.Left);
+            head.Children.Add(tile);
+            var ht = new StackPanel();
+            ht.Children.Add(Text(name, 16, true));
+            ht.Children.Add(Text($"Version {S(d, "version") ?? "(none)"} · id {S(d, "id")}", 12, false, 0.75));
+            if (S(d, "description") is string desc) ht.Children.Add(Text(desc, 12, false, 1, new Thickness(0, 4, 0, 0)));
+            ht.Children.Add(new TextBlock { Text = S(d, "file"), FontSize = 11, Opacity = 0.65, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = S(d, "file"), Margin = new Thickness(0, 4, 0, 0) });
+            head.Children.Add(ht);
+            DockPanel.SetDock(head, Dock.Top);
+            root.Children.Add(head);
+
+            // what is there already, and what the company allows
             bool needsForce = false;
+            var state = new StackPanel();
             if (inst != null)
             {
                 var iv = S(inst, "version");
@@ -112,76 +132,195 @@ namespace TcAgentBridge
                     ? $"The {S(inst, "level")} level already has this plugin ({iv}) - it wins; the package cannot be installed."
                     : newer == true ? $"Replaces {iv} on the {S(inst, "level")} level - the old folder is kept in %LOCALAPPDATA%\\TcAgent\\removed\\plugins."
                     : $"{iv ?? "A version"} is installed on the {S(inst, "level")} level - this package is not newer.";
-                sp.Children.Add(new TextBlock { Text = msg, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Foreground = newer == true ? null : Orange });
+                var m = Text((newer == true ? "↻ " : "⚠ ") + msg, 12, false, 1, new Thickness(0, 0, 0, 4));
+                if (newer != true) m.Foreground = Orange;
+                state.Children.Add(m);
                 if (S(inst, "level") is "company" or "team") allowed = false;
             }
-            if (S(d, "notAllowed") is string why) sp.Children.Add(new TextBlock { Text = "⊘ " + why, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Foreground = Red });
-            var forMeR = new RadioButton { Content = "for me (all my projects)", IsChecked = S(inst, "level") != "project", GroupName = "tcagent-install-level", Margin = new Thickness(0, 8, 12, 0) };
-            var forProjR = new RadioButton { Content = "for this project (.tcagent\\plugins, in Git for the team)", IsChecked = S(inst, "level") == "project", GroupName = "tcagent-install-level", Margin = new Thickness(0, 8, 0, 0),
+            if (S(d, "notAllowed") is string why) { var n = Text("⊘ " + why, 12, false, 1, new Thickness(0, 0, 0, 4)); n.Foreground = Red; state.Children.Add(n); }
+            DockPanel.SetDock(state, Dock.Top);
+            root.Children.Add(state);
+
+            // ------------------------------------------------ bottom: level, security note, buttons
+            var bottom = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var forMeR = new RadioButton { Content = "For me (all my projects)", IsChecked = S(inst, "level") != "project", GroupName = "tcagent-install-level", Margin = new Thickness(0, 0, 16, 0) };
+            var forProjR = new RadioButton { Content = "For this project (.tcagent\\plugins, in Git for the team)", IsChecked = S(inst, "level") == "project", GroupName = "tcagent-install-level",
                                              IsEnabled = LevelOf("project") != null, ToolTip = LevelOf("project") == null ? "Open a solution first" : null };
             var levels = new WrapPanel();
+            levels.Children.Add(Text("Install ", 12, true, 1, new Thickness(0, 0, 8, 0)));
             levels.Children.Add(forMeR); levels.Children.Add(forProjR);
-            sp.Children.Add(levels);
+            bottom.Children.Add(levels);
             var force = new CheckBox { Content = "Replace anyway (the same or an older version)", Margin = new Thickness(0, 6, 0, 0), Visibility = needsForce ? Visibility.Visible : Visibility.Collapsed };
-            sp.Children.Add(force);
-            // platform knowledge the package brings (platforms/<id>/): into the platform folder of the chosen level
-            var platforms = (d.TryGetValue("platforms", out var po) ? po as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().ToList()
-                            ?? new List<Dictionary<string, object>>();
-            var knowledge = new CheckBox { IsChecked = true, Margin = new Thickness(0, 8, 0, 0), Visibility = platforms.Count > 0 ? Visibility.Visible : Visibility.Collapsed,
-                                           Content = $"Install knowledge (platform {string.Join(", ", platforms.Select(x => S(x, "id")))})" };
-            var knowledgeInfo = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(20, 2, 0, 0), Visibility = knowledge.Visibility };
-            var replaceKnowledge = new CheckBox { Content = "Replace existing platform", Margin = new Thickness(20, 4, 0, 0), Visibility = Visibility.Collapsed };
-            // a platform that names its repository: on the user level it can be a clone (Git in the Files tab) - offered only when
-            // git is there and the repository answers
-            var cloneable = platforms.Where(x => (x.TryGetValue("git", out var go) ? go as Dictionary<string, object> : null) is Dictionary<string, object> g
-                                                 && B(g, "available") && B(g, "reachable")).ToList();
-            var knowledgeGit = new CheckBox { Margin = new Thickness(20, 4, 0, 0), Visibility = Visibility.Collapsed,
-                                              Content = "Set up as Git repository (" + string.Join(", ", cloneable.Select(x => S(x, "repository"))) + ")",
-                                              ToolTip = "Clone the repository into the platform folder instead of copying the packaged files - then Fetch, Pull & Merge, Commit and Push (pull request) work in the Files tab" };
-            sp.Children.Add(knowledge); sp.Children.Add(knowledgeInfo); sp.Children.Add(replaceKnowledge); sp.Children.Add(knowledgeGit);
-            void ShowKnowledge()
-            {
-                var lv = forProjR.IsChecked == true ? "project" : "user";
-                var text = new List<string>();
-                var conflict = false;
-                foreach (var pl in platforms)
-                {
-                    var parts = new[] { ("skills", "skill(s)"), ("workflows", "workflow(s)"), ("rules", "rule file(s)"), ("knowledge", "knowledge file(s)"), ("prompts", "prompt(s)"), ("lessons", "lesson(s)") }
-                                .Where(x => S(pl, x.Item1) is string n && n != "0").Select(x => $"{S(pl, x.Item1)} {x.Item2}").ToList();
-                    var tg = (pl.TryGetValue("targets", out var to) ? to as Dictionary<string, object> : null)?.TryGetValue(lv, out var t2) == true ? t2 as Dictionary<string, object> : null;
-                    var state = S(tg, "state");
-                    conflict |= state == "conflict";
-                    var where = (tg != null && tg.TryGetValue("elsewhere", out var eo) ? eo as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().Select(e => $"{S(e, "where")} ({S(e, "folder")})").ToList() ?? new List<string>();
-                    var what = state == "update" ? $"replaces the copy of {S(tg, "owner")} {S(tg, "ownerVersion")}"
-                             : state == "conflict" ? (!Directory.Exists(S(tg, "folder") ?? "") ? "also defined in " + string.Join(", ", where)
-                                                      : S(tg, "owner") is string ow ? $"exists, from the plugin {ow}" : "exists, not from a plugin") + " - kept unless replaced"
-                             : "new";
-                    text.Add($"{S(pl, "id")}: {(parts.Count == 0 ? "platform.md only" : string.Join(", ", parts))} → {S(tg, "folder")} ({what})");
-                }
-                knowledgeInfo.Text = string.Join("\n", text);
-                replaceKnowledge.Visibility = conflict && knowledge.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-                if (replaceKnowledge.Visibility != Visibility.Visible) replaceKnowledge.IsChecked = false;
-                knowledgeGit.Visibility = cloneable.Count > 0 && lv == "user" && knowledge.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-                if (knowledgeGit.Visibility != Visibility.Visible) knowledgeGit.IsChecked = false;
-            }
-            forMeR.Click += (s, e) => ShowKnowledge();
-            forProjR.Click += (s, e) => ShowKnowledge();
-            knowledge.Click += (s, e) => ShowKnowledge();
-            ShowKnowledge();
-            sp.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
-                                            Text = "The program runs as you, on this PC, whenever an AI client starts TcAgent. Install only if you trust where the package " +
-                                                   "comes from. Install approves exactly this content - a changed file needs a new approval. Its calls of TwinCAT go " +
-                                                   "through TcAgent's checks; what it does on its own (files, network, ADS) TcAgent cannot stop." });
+            bottom.Children.Add(force);
+            var note = new DockPanel();
+            var noteIcon = new TextBlock { Text = "", FontFamily = GlyphFont, FontSize = 16, Margin = new Thickness(0, 1, 8, 0), VerticalAlignment = VerticalAlignment.Top };
+            DockPanel.SetDock(noteIcon, Dock.Left);
+            note.Children.Add(noteIcon);
+            note.Children.Add(Text("The program runs as you, on this PC, whenever an AI client starts TcAgent. Install only if you trust where the package " +
+                                   "comes from. Install approves exactly this content - a changed file needs a new approval. Its calls of TwinCAT go " +
+                                   "through TcAgent's checks; what it does on its own (files, network, ADS) TcAgent cannot stop.", 11.5));
+            var noteBox = new Border { Child = note, Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 10, 0, 0), CornerRadius = new CornerRadius(3),
+                                       BorderThickness = new Thickness(1), Background = hc ? null : InfoBack, BorderBrush = hc ? null : InfoBorder };
+            if (hc) noteBox.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.EnvironmentColors.ToolWindowTextBrushKey);
+            bottom.Children.Add(noteBox);
             bool installed = false;
             var install = MouseOnlyButton("Install", "Install with a mouse click", () => { installed = true; w.DialogResult = true; });
             void Gate() => install.IsEnabled = allowed && (!needsForce || force.IsChecked == true);
             force.Click += (s, e) => Gate();
             Gate();
             var cancel = new Button { Content = "Cancel", MinWidth = 86, IsCancel = true, IsDefault = true };
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
             bar.Children.Add(install); bar.Children.Add(cancel);
-            sp.Children.Add(bar);
-            w.Content = sp;
+            bottom.Children.Add(bar);
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            root.Children.Add(bottom);
+
+            // ------------------------------------------------ middle (scrolled): tools, knowledge, details
+            var body = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+            var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            var frame = new Border { Child = scroll, BorderThickness = new Thickness(0, 1, 0, 1), Padding = new Thickness(0, 6, 0, 6) };
+            frame.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.EnvironmentColors.ToolWindowBorderBrushKey);
+            root.Children.Add(frame);
+
+            // a section head: a title, a quieter count, a rule below; extra = a control at its left (a check box)
+            FrameworkElement SectionHead(string title, string count, FrameworkElement extra = null)
+            {
+                var p = new DockPanel { Margin = new Thickness(0, 8, 0, 4) };
+                var line = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+                if (extra != null) line.Children.Add(extra);
+                else line.Children.Add(Text(title, 13.5, true));
+                if (count != null) line.Children.Add(Text("  " + count, 12, false, 0.65, new Thickness(0, 1, 0, 0)));
+                p.Children.Add(line);
+                return p;
+            }
+            // a small tile and a text side by side
+            FrameworkElement TileText(TcAgent.KnowledgeIconCatalog.Category c, string text, double size = 18, string tip = null, FrameworkElement right = null)
+            {
+                var p = new DockPanel { Margin = new Thickness(0, 1, 12, 1), ToolTip = tip };
+                var ti = Tile(Cat(c), size);
+                ti.Margin = new Thickness(0, 0, 6, 0);
+                DockPanel.SetDock(ti, Dock.Left);
+                p.Children.Add(ti);
+                if (right != null) { DockPanel.SetDock(right, Dock.Right); p.Children.Add(right); }
+                p.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                return p;
+            }
+            // a badge: the class of a tool, white on the colour of its tile (outline in High Contrast)
+            FrameworkElement ClassBadge(TcAgent.KnowledgeIconCatalog.Category c, string text)
+            {
+                var col = (Color)ColorConverter.ConvertFromString(c.Color);
+                var bd = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(6, 0, 6, 1), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                                      Child = new TextBlock { Text = text, FontSize = 10.5 } };
+                if (hc) { bd.BorderThickness = new Thickness(1); bd.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelTextBrushKey); }
+                else { bd.Background = new SolidColorBrush(col); ((TextBlock)bd.Child).Foreground = Brushes.White; }
+                return bd;
+            }
+
+            // Tools: grouped by class (read first), two columns
+            var order = new[] { "read", "write", "runtime" };
+            var toolList = tools.Select(x => (Name: x.Key, Cls: (x.Value?.ToString() ?? "").ToLowerInvariant()))
+                                .OrderBy(x => Array.IndexOf(order, x.Cls) is int i && i >= 0 ? i : 9).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
+            var counts = string.Join(" · ", toolList.GroupBy(x => x.Cls).Select(g => $"{g.Count()} {(g.Key is "read" or "write" or "runtime" ? g.Key : "undeclared")}"));
+            body.Children.Add(SectionHead($"Tools ({toolList.Count})", toolList.Count > 0 ? counts : null));
+            if (toolList.Count == 0)
+                body.Children.Add(TileText(TcAgent.KnowledgeIconCatalog.Tool(null), "None declared - every tool counts as changing and is confirmed before each call"));
+            else
+            {
+                var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(2, 0, 0, 0) };
+                foreach (var (tn, cls) in toolList)
+                {
+                    var c = TcAgent.KnowledgeIconCatalog.Tool(cls);
+                    grid.Children.Add(TileText(c, tn, 18, c.Description, ClassBadge(c, cls is "read" or "write" or "runtime" ? cls : "undeclared")));
+                }
+                body.Children.Add(grid);
+            }
+
+            // Knowledge: per platform the kinds it brings, the box in the section head
+            var platforms = (d.TryGetValue("platforms", out var po) ? po as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().ToList()
+                            ?? new List<Dictionary<string, object>>();
+            var knowledge = new CheckBox { IsChecked = true, VerticalAlignment = VerticalAlignment.Center,
+                                           Content = Text("Knowledge – platform " + string.Join(", ", platforms.Select(x => S(x, "id"))), 13.5, true),
+                                           ToolTip = "Install the platform knowledge into the platform folder of the chosen level - the Files tab shows it" };
+            var replaceKnowledge = new CheckBox { Content = "Replace existing platform", Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed };
+            // a platform that names its repository: on the user level it can be a clone (Git in the Files tab) - offered only when
+            // git is there and the repository answers
+            var cloneable = platforms.Where(x => (x.TryGetValue("git", out var go) ? go as Dictionary<string, object> : null) is Dictionary<string, object> g
+                                                 && B(g, "available") && B(g, "reachable")).ToList();
+            var knowledgeGit = new CheckBox { Margin = new Thickness(0, 0, 0, 6), Visibility = Visibility.Collapsed,
+                                              Content = "Set up as Git repository (" + string.Join(", ", cloneable.Select(x => S(x, "repository"))) + ")",
+                                              ToolTip = "Clone the repository into the platform folder instead of copying the packaged files - then Fetch, Pull & Merge, Commit and Push work in the Files tab" };
+            var targetInfo = new List<(Dictionary<string, object> Pl, TextBlock Info)>();
+            var kindsPanel = new StackPanel();
+            if (platforms.Count > 0)
+            {
+                var total = platforms.Sum(x => int.TryParse(S(x, "files"), out var n) ? n : 0);
+                body.Children.Add(SectionHead(null, $"{total} file(s)", knowledge));
+                var kinds = new[] { ("skills", "kind:skills", "Skills"), ("workflows", "kind:workflows", "Workflows"), ("rules", "kind:coding-rules", "Coding and risk rules"),
+                                    ("knowledge", "kind:knowledge", "Knowledge"), ("prompts", "kind:prompts", "Prompts"), ("lessons", "kind:lessons", "Lessons") };
+                foreach (var pl in platforms)
+                {
+                    if (platforms.Count > 1) kindsPanel.Children.Add(Text(S(pl, "id"), 12.5, true, 1, new Thickness(0, 6, 0, 2)));
+                    if (S(pl, "description") is string pd) kindsPanel.Children.Add(Text(pd, 12, false, 0.8, new Thickness(0, 0, 0, 4)));
+                    var info = Text("", 11.5, false, 0.85, new Thickness(0, 0, 0, 4));
+                    targetInfo.Add((pl, info));
+                    kindsPanel.Children.Add(info);
+                    // the choices about the target right below where it goes (they show only when they apply)
+                    if (pl == platforms[0]) { kindsPanel.Children.Add(replaceKnowledge); kindsPanel.Children.Add(knowledgeGit); }
+                    var items = pl.TryGetValue("items", out var ito) ? ito as Dictionary<string, object> : null;
+                    foreach (var (key, cat, label) in kinds)
+                    {
+                        var n = int.TryParse(S(pl, key), out var nn) ? nn : 0;
+                        if (n == 0) continue;
+                        var names = (items != null && items.TryGetValue(key, out var lo) ? lo as System.Collections.IEnumerable : null)?.OfType<object>().Select(x => x.ToString()).ToList() ?? new List<string>();
+                        // the same head and names as the kind groups of Browse and install (KnowledgeItemList.cs)
+                        var ex = new Expander { Header = KindHeader(TcAgent.KnowledgeIconCatalog.Find(cat), label, n), Margin = new Thickness(0, 1, 0, 1), IsExpanded = false,
+                                                Content = KindItemNames(names, n) };
+                        kindsPanel.Children.Add(ex);
+                    }
+                }
+                body.Children.Add(kindsPanel);
+            }
+            void ShowKnowledge()
+            {
+                var lv = forProjR.IsChecked == true ? "project" : "user";
+                var conflict = false;
+                foreach (var (pl, info) in targetInfo)
+                {
+                    var tg = (pl.TryGetValue("targets", out var to) ? to as Dictionary<string, object> : null)?.TryGetValue(lv, out var t2) == true ? t2 as Dictionary<string, object> : null;
+                    var st = S(tg, "state");
+                    conflict |= st == "conflict";
+                    var where = (tg != null && tg.TryGetValue("elsewhere", out var eo) ? eo as System.Collections.IEnumerable : null)?.OfType<Dictionary<string, object>>().Select(e => $"{S(e, "where")} ({S(e, "folder")})").ToList() ?? new List<string>();
+                    var what = st == "update" ? $"replaces the copy of {S(tg, "owner")} {S(tg, "ownerVersion")}"
+                             : st == "conflict" ? (!Directory.Exists(S(tg, "folder") ?? "") ? "⚠ also defined in " + string.Join(", ", where)
+                                                   : S(tg, "owner") is string ow ? $"⚠ exists, from the plugin {ow}" : "⚠ exists, not from a plugin") + " - kept unless replaced"
+                             : "new";
+                    info.Text = $"→ {S(tg, "folder")}  ·  {what}";
+                    info.Foreground = st == "conflict" ? Orange : null;
+                    if (st != "conflict") info.ClearValue(TextBlock.ForegroundProperty);
+                }
+                var on = knowledge.IsChecked == true;
+                foreach (var c in kindsPanel.Children.OfType<FrameworkElement>()) if (c != replaceKnowledge && c != knowledgeGit) c.Opacity = on ? 1 : 0.45;
+                replaceKnowledge.Visibility = conflict && on ? Visibility.Visible : Visibility.Collapsed;
+                if (replaceKnowledge.Visibility != Visibility.Visible) replaceKnowledge.IsChecked = false;
+                knowledgeGit.Visibility = cloneable.Count > 0 && lv == "user" && on ? Visibility.Visible : Visibility.Collapsed;
+                if (knowledgeGit.Visibility != Visibility.Visible) knowledgeGit.IsChecked = false;
+            }
+            forMeR.Click += (s, e) => ShowKnowledge();
+            forProjR.Click += (s, e) => ShowKnowledge();
+            knowledge.Click += (s, e) => ShowKnowledge();
+            ShowKnowledge();
+
+            // Details (collapsed): command, files, the hash to compare - selectable
+            var details = $"Runs:    {S(d, "command")}\nFiles:   {S(d, "files")}" + (B(d, "readme") ? " · README" : "") + (B(d, "license") ? " · LICENSE" : " · no LICENSE") +
+                          $"\nsha256:  {S(d, "hash")}";
+            body.Children.Add(new Expander
+            {
+                Header = Text("Details", 13.5, true), Margin = new Thickness(0, 10, 0, 0), IsExpanded = false,
+                Content = new TextBox { Text = details, IsReadOnly = true, FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 0),
+                                        TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent }
+            });
+
+            w.Content = root;
             w.Loaded += (s, e) => cancel.Focus();
             w.ShowDialog();
             if (!installed) return null;

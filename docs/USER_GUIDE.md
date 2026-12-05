@@ -402,7 +402,7 @@ The Git repositories skills, workflows and rules can be installed from (`tc_sour
 first, then **New …**, **Open** (the repository in the browser; double-click), **Open folder** (TcAgent's local copy),
 **Edit …**, **Delete …** (asks whether the items installed from the source go as well: unchanged ones are uninstalled with
 a copy in the backups, ones you changed stay as your own version; items you already keep as your own version are not touched),
-**Copy URL**. **Browse and install …** lists everything a source offers – search, filter by
+**Copy URL**. **Browse and install …** lists everything a source offers with the tile of its kind, grouped by kind (**Group by kind**, on by default) – search, filter by
 kind, "Only not installed", "Only updates", the state (✓ installed and where, ↑ update available – the source changed the
 item since you installed it, ✎ newer in the source but changed by you – use **Update and merge …** below, ○ not installed,
 ✗ not installable), license, scripts and the details of the selected line (description, license, files, scripts; for an
@@ -497,7 +497,9 @@ top (**Ctrl+F**) narrows both lists while you type: id, name, description and to
 several words must all match. ✕ or **Esc** clears it; it only hides lines and never switches anything on or off.
 
 **Install plugin …** (or dropping a `.tcap` file on the tab) installs a plugin package for you or for this project: the
-dialog shows what the package runs and its tools, and only a mouse click on *Install* installs – that click approves
+dialog shows the plugin with its icon, its tools (a tile and a read/write/runtime badge each), the knowledge of its
+platform by kind (Skills, Workflows, Coding and risk rules, … with their names) and the details (command, files, SHA-256)
+collapsed; only a mouse click on *Install* installs – that click approves
 exactly this content. A higher version replaces the installed one (the old one is kept in `removed\plugins`);
 **Uninstall** moves a plugin of your or the project level there (a running plugin is stopped first; if its folder is
 still in use, it moves at the next start); **Pack plugin …** writes a plugin as a `.tcap` file to pass

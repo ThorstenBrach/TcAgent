@@ -37,6 +37,13 @@ namespace TcAgent
             C("kind:lessons",       "\uE82F", "#8A5300", "Lessons",       "What was learned in earlier work"),
             C("kind:doc-templates", "\uE8A5", "#455A64", "Doc template",  "The layout of generated documentation"),
             C("kind:prompts",       "\uE8BD", "#3F51B5", "Prompt",        "A ready-made order for the chat"),
+            C("kind:knowledge",     "\uE736", "#5D4037", "Knowledge",     "Background text of a platform the agent reads"),
+
+            // what a tool of a plugin may do (the install dialog of a plugin package; plugin.json "tools")
+            C("tool:read",          "\uE890", "#2E7D32", "Reads",         "Only reads - runs without asking"),
+            C("tool:write",         "\uE70F", "#B04A00", "Changes files", "Changes the project or files - confirmed like TcAgent's own writing tools"),
+            C("tool:runtime",       "\uE768", "#AD1457", "Changes the runtime", "Writes to the running PLC or target - confirmed every time"),
+            C("tool:undeclared",    "\uE897", "#5F6B78", "Not declared",  "No class in plugin.json - counts as changing and is confirmed before each call"),
 
             // where something lies (Sources and Reference)
             C("place:folder",       "\uE8B7", "#7A5C00", "Folder",        "A folder on this PC"),
@@ -101,6 +108,7 @@ namespace TcAgent
             ["Workflow runs"] = new[] { "kind:workflows", "kind:lessons" },
             ["Advisor"] = new[] { "advice" },
             ["Storage"] = new[] { "storage", "level:project" },
+            ["Install plugin"] = new[] { "tool", "kind" },
         };
 
         /// <summary>The categories of a tab (a group name, or one key "group:id").</summary>
@@ -111,6 +119,9 @@ namespace TcAgent
 
         /// <summary>The category of a key "group:id", or null.</summary>
         public static Category Find(string key) => key != null && byKey.TryGetValue(key, out var c) ? c : null;
+
+        /// <summary>The class of a plugin tool ("read", "write", "runtime"); anything else is not declared.</summary>
+        public static Category Tool(string cls) => Find("tool:" + (cls ?? "").Trim().ToLowerInvariant()) ?? Find("tool:undeclared");
 
         /// <summary>The knowledge kind of a file ("skills", "coding-rules", ...), also of an installed item key "skills/name".</summary>
         public static Category Kind(string kind)

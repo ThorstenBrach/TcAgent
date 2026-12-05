@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Install plugin and Browse and install with icons.** The plugin install dialog shows sections: the plugin head (icon,
+  version, description, package), *Tools* (a tile and a read/write/runtime badge per tool), *Knowledge* (the kinds of each
+  platform as expanders with counts and names, the target and a conflict, *Replace existing platform* only on a conflict),
+  *Details* collapsed. *Browse and install* gives every item the tile of its kind, groups by kind (*Group by kind*), a
+  warning column with its reason as tooltip and a details pane in the same style. Both share one component
+  (sbridge/KnowledgeItemList.cs); plugins inspect --json lists the items of a platform (items), sources search$(
+)  the requirements of an item.
 - **Plugin packages (.tcap) bring platform knowledge.** A package may contain `platforms/<id>/` in the standard platform
   layout (`platform.md` required, knowledge, coding and risk rules, lessons, skills, workflows, prompts). The install
   copies it into the platform folder of the same level – `%LOCALAPPDATA%\TcAgent\platforms\<id>` or

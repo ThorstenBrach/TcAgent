@@ -28,6 +28,22 @@ public sealed class PluginPackagesTests : IDisposable
         KnowledgeLayers.BuiltInRootOverride = Path.Combine(dir, "builtin");
     }
 
+    [Fact]
+    public void ItemsOf_lists_skills_by_folder_and_other_kinds_by_file()
+    {
+        var pl = Path.Combine(dir, "pl");
+        void Write(string rel) { var f = Path.Combine(pl, rel); Directory.CreateDirectory(Path.GetDirectoryName(f)!); File.WriteAllText(f, "x"); }
+        Write("skills/b-skill/SKILL.md"); Write("skills/a-skill/SKILL.md"); Directory.CreateDirectory(Path.Combine(pl, "skills", "no-skill"));
+        Write("coding-rules/naming.md"); Write("risk-rules/outputs.md"); Write("knowledge/api/chains.md"); Write("lessons/one.md");
+        var items = PluginPackages.ItemsOf(pl);
+        Assert.Equal(new[] { "a-skill", "b-skill" }, items["skills"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Equal(new[] { "naming", "outputs" }, items["rules"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Equal(new[] { "api/chains" }, items["knowledge"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Equal(new[] { "one" }, items["lessons"]!.AsArray().Select(x => x!.ToString()));
+        Assert.Empty(items["workflows"]!.AsArray());
+        Assert.Empty(PluginPackages.ItemsOf(Path.Combine(dir, "missing")));
+    }
+
     public void Dispose()
     {
         Environment.SetEnvironmentVariable("TCAGENT_COMPANY", oldCompany);
