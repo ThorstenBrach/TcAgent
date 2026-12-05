@@ -75,6 +75,7 @@ for ($i = 1; $i -le 25; $i++) {
 if (-not (Test-Path "$out\TcAgentBridge.dll")) { throw "Build failed" }
 Remove-Item $cto, $resFile -ErrorAction SilentlyContinue
 Copy-Item "$here\TcAgentBridge.pkgdef", "$here\extension.vsixmanifest" $out -Force
+Copy-Item "$here\TcAgentBridge.imagemanifest", "$here\TcAgentFigure.16.png", "$here\TcAgentFigure.32.png" $out -Force     # the TcAgent figure (menu, chat tab)
 Copy-Item "$here\..\LICENSE" "$out\LICENSE.txt" -Force
 Copy-Item "$here\..\docs\img\icon.png" "$out\icon.png" -Force
 Write-Host "OK: $out\TcAgentBridge.dll  ($($refs.Count) references)" -ForegroundColor Green

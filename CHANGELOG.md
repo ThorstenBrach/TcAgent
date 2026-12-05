@@ -86,7 +86,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   Windows counts as none). Visual Studio offers no way for an extension to read its account picture.
   Resting the mouse on the thinking figure opens a thought cloud with the details of the running turn: what the agent
   does now (the running tool and its target), the time, the tool calls and how many failed, backend, model and effort,
-  the context fill if the backend reports it, and the workflow and its steps done if one runs.
+  the context fill if the backend reports it, and the workflow and its steps done if one runs. On the figure of a
+  finished answer the same cloud shows the statistics of that question: time, tool calls and failures, backend, model
+  and effort, tokens in and out, cache, cost, the context fill at the end and the tools with the largest results - also
+  in a conversation shown again from the history (the answer line now keeps model, effort and failed tool calls).
+- **Icons in the menus and on the window tabs.** The TcAgent Chat shows the TcAgent figure (its own image, themed like
+  the others), the other TcAgent entries images of the Visual Studio image catalog: TcUnit Tests, Knowledge, Format ST
+  code, the settings, the two condition commands, the log entries and Export/Import ST.
 - **TcAgent Chat: a taller input.** A splitter between the conversation and the input: drag it to make the input taller
   (it fills the height, the button row stays visible) or lower again; the input keeps about three lines and the
   conversation stays usable. The height is kept (`inputHeight` in chat-backends.json); a double-click on the splitter

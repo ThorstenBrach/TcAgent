@@ -197,21 +197,141 @@ namespace TcAgentBridge
                 lines.Add(new KeyValuePair<string, string>("Workflow", workflowName + (workflowSteps > 0 ? $" · {workflowSteps} step{(workflowSteps == 1 ? "" : "s")} done" : "")
                                                                        + (workflowStep != null ? " (last: " + workflowStep + ")" : "")));
 
-            thinkingInfo.Children.Clear(); thinkingInfo.RowDefinitions.Clear();
+            FillCloud(thinkingInfo, (string.IsNullOrEmpty(workingName) ? "TcAgent" : workingName) + " is thinking …", lines, "Esc stops the agent");
+        }
+
+        /// <summary>The content of a thought cloud: a heading, lines "label  value", a note in small print.</summary>
+        static void FillCloud(Grid g, string head, List<KeyValuePair<string, string>> lines, string foot)
+        {
+            g.Children.Clear(); g.RowDefinitions.Clear();
+            if (g.ColumnDefinitions.Count == 0)
+            {
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
             int r = 0;
             void Add(UIElement e, int col, int span = 1)
             {
-                while (thinkingInfo.RowDefinitions.Count <= r) thinkingInfo.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                while (g.RowDefinitions.Count <= r) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 Grid.SetRow(e, r); Grid.SetColumn(e, col); Grid.SetColumnSpan(e, span);
-                thinkingInfo.Children.Add(e);
+                g.Children.Add(e);
             }
-            Add(new TextBlock { Text = (string.IsNullOrEmpty(workingName) ? "TcAgent" : workingName) + " is thinking …", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) }, 0, 2); r++;
+            Add(new TextBlock { Text = head, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) }, 0, 2); r++;
             foreach (var l in lines)
             {
                 Add(new TextBlock { Text = l.Key, Opacity = 0.65, Margin = new Thickness(0, 1, 10, 1) }, 0);
                 Add(new TextBlock { Text = l.Value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) }, 1); r++;
             }
-            Add(new TextBlock { Text = "Esc stops the agent", Opacity = 0.55, FontSize = 11, Margin = new Thickness(0, 5, 0, 0) }, 0, 2);
+            if (foot != null) Add(new TextBlock { Text = foot, Opacity = 0.55, FontSize = 11, Margin = new Thickness(0, 5, 0, 0), TextWrapping = TextWrapping.Wrap }, 0, 2);
+        }
+
+        // ------------------------------------------------------------------ the cloud of a finished answer: its statistics
+        /// <summary>The numbers of one question: what the token window shows for it, plus time, tool calls and the agent.</summary>
+        sealed class TurnStats
+        {
+            public string Backend, Model, Effort;
+            public double? Seconds; public int? Tools, Fails; public bool Stopped;
+            public long? In, Out, CacheRead, CacheWrite, Context, Window; public double? Cost;
+            public readonly List<KeyValuePair<string, int>> Results = new List<KeyValuePair<string, int>>();   // tool, result characters
+        }
+
+        /// <summary>The figure of the answer that is being written (the turn ends: it gets the statistics).</summary>
+        FrameworkElement WorkingFigure() => workingThoughts?.Tag as FrameworkElement;
+
+        /// <summary>The figure of the last answer in the conversation.</summary>
+        FrameworkElement LastFigure() =>
+            msgs.Children.OfType<Grid>().Reverse().Select(g => g.Children.OfType<Canvas>().FirstOrDefault()?.Tag as FrameworkElement).FirstOrDefault(x => x != null);
+
+        /// <summary>The numbers of the turn that just ended (UI thread, after RecordTokens).</summary>
+        TurnStats CurrentStats(double seconds)
+        {
+            var st = new TurnStats
+            {
+                Backend = workingName, Seconds = seconds, Tools = turnTools, Fails = turnFails, Stopped = stoppedByUser,
+                Model = modelBox.Visibility == Visibility.Visible ? modelBox.Selected?.Name : null,
+                Effort = effortBox.Visibility == Visibility.Visible ? effortBox.Selected?.Name : null
+            };
+            lock (tokenLock)
+            {
+                var t = CurrentTokens();
+                if (t != null) { st.In = t.In; st.Out = t.Out; st.CacheRead = t.CacheRead; st.CacheWrite = t.CacheWrite; st.Cost = t.Cost; st.Results.AddRange(t.Tools); }
+                st.Context = contextUsed; st.Window = contextSize;
+            }
+            return st;
+        }
+
+        /// <summary>The numbers of every question of a saved conversation, in the order of its questions.</summary>
+        static List<TurnStats> SavedStats(TcAgent.ChatHistory.Conversation c)
+        {
+            var list = new List<TurnStats>();
+            TurnStats st = null; int fails = 0;
+            long? L(Dictionary<string, object> d, string k)
+            {
+                if (d == null || !d.TryGetValue(k, out var v) || v == null) return null;
+                try { return Convert.ToInt64(v, CultureInfo.InvariantCulture); } catch { return null; }
+            }
+            foreach (var e in c.Entries)
+            {
+                switch (e.Type)
+                {
+                    case "question": st = new TurnStats { Backend = c.Backend }; fails = 0; list.Add(st); break;
+                    case "tool": if (st != null && e.Data != null && e.Data.TryGetValue("ok", out var ok) && ok is bool b && !b) fails++; break;
+                    case "stopped": if (st != null) st.Stopped = true; break;
+                    case "answer":
+                        if (st == null) break;
+                        var sec = L(e.Data, "seconds"); if (sec != null) st.Seconds = sec;
+                        st.Tools = (int?)L(e.Data, "tools"); st.Fails = (int?)L(e.Data, "fails") ?? fails;
+                        st.Model = e.S("model"); st.Effort = e.S("effort"); st.Backend = e.S("backend") ?? st.Backend;
+                        break;
+                    case "tokens":
+                        if (st == null) break;
+                        st.In = L(e.Data, "in"); st.Out = L(e.Data, "out"); st.CacheRead = L(e.Data, "cacheRead"); st.CacheWrite = L(e.Data, "cacheWrite");
+                        st.Context = L(e.Data, "context"); st.Window = L(e.Data, "window");
+                        if (e.Data.TryGetValue("cost", out var co) && co != null) try { st.Cost = Convert.ToDouble(co, CultureInfo.InvariantCulture); } catch { }
+                        if (e.Data.TryGetValue("tools", out var tl) && tl is System.Collections.IEnumerable items && !(tl is string))
+                            foreach (var x in items.OfType<IDictionary<string, object>>())
+                                st.Results.Add(new KeyValuePair<string, int>(x.TryGetValue("name", out var n) ? Convert.ToString(n) : "tool", (int)(L(new Dictionary<string, object>(x), "chars") ?? 0)));
+                        break;
+                }
+            }
+            return list;
+        }
+
+        /// <summary>The figure of a finished answer: resting the mouse on it shows the statistics of its question.</summary>
+        void SetFinishedFigure(FrameworkElement avatar, TurnStats st)
+        {
+            if (avatar == null || st == null) return;
+            var grid = new Grid { MaxWidth = 360 };
+            var tip = new ToolTip { Template = CloudTemplate, Content = grid, Placement = PlacementMode.Top, HasDropShadow = false, BorderBrush = DimBrush };
+            tip.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            tip.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            tip.Opened += (s, e) => FillStats(grid, st);
+            FillStats(grid, st);
+            avatar.ToolTip = tip;
+            ToolTipService.SetShowDuration(avatar, int.MaxValue);
+            ToolTipService.SetInitialShowDelay(avatar, 250);
+        }
+
+        static void FillStats(Grid g, TurnStats st)
+        {
+            var lines = new List<KeyValuePair<string, string>>();
+            void Line(string k, string v) { if (!string.IsNullOrEmpty(v)) lines.Add(new KeyValuePair<string, string>(k, v)); }
+            string Time(double s) => s < 60 ? $"{s:0} s" : $"{(int)(s / 60)} min {s % 60:00} s";
+            if (st.Seconds != null) Line("Time", Time(st.Seconds.Value) + (st.Stopped ? " (stopped)" : ""));
+            if (st.Tools != null) Line("Tool calls", $"{st.Tools}" + (st.Fails > 0 ? $" ({st.Fails} failed)" : ""));
+            Line("Agent", string.Join(" · ", new[] { st.Backend, st.Model, st.Effort }.Where(x => !string.IsNullOrEmpty(x))));
+            if (st.In != null || st.Out != null)
+            {
+                Line("Tokens", $"{K(st.In)} in · {K(st.Out)} out");
+                if (st.CacheRead != null || st.CacheWrite != null) Line("Cache", $"{K(st.CacheRead)} read · {K(st.CacheWrite)} written");
+            }
+            if (st.Cost != null) Line("Cost", "$" + st.Cost.Value.ToString(st.Cost.Value < 0.1 ? "0.0000" : "0.00", CultureInfo.InvariantCulture));
+            if (st.Context != null)
+                Line("Context", (st.Window > 0 ? $"{Math.Min(100, 100.0 * st.Context.Value / st.Window.Value):0} % ({K(st.Context)} of {K(st.Window)} tokens)" : K(st.Context) + " tokens") + " at the end");
+            var big = st.Results.GroupBy(r => r.Key).Select(x => new KeyValuePair<string, int>(x.Key, x.Sum(r => r.Value))).OrderByDescending(x => x.Value).Take(3).ToList();
+            if (big.Count > 0 && big[0].Value > 0) Line("Largest results", string.Join(", ", big.Where(x => x.Value > 0).Select(x => $"{x.Key} {K(x.Value)} chars")));
+            var none = st.In == null && st.Out == null && st.Context == null;
+            FillCloud(g, "This answer", lines, none ? "No token numbers: the backend did not report them." : null);
         }
     }
 

@@ -190,6 +190,7 @@ elseif (-not $Uninstall) {
     Remove-Item $cto, $resFile -ErrorAction SilentlyContinue
 
     Copy-Item "$here\TcAgentBridge.pkgdef" $out -Force
+    Copy-Item "$here\TcAgentBridge.imagemanifest", "$here\TcAgentFigure.16.png", "$here\TcAgentFigure.32.png" $out -Force     # the TcAgent figure (menu, chat tab)
     Copy-Item "$here\..\LICENSE" "$out\LICENSE.txt" -Force
     Copy-Item "$here\..\docs\img\icon.png" "$out\icon.png" -Force
     Write-ShellManifest "$here\extension.vsixmanifest" "$out\extension.vsixmanifest"

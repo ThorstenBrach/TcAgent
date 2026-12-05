@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menu commands of TcAgentBridge: View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge, Tools > Format ST code (TcAgent), Condition at the cursor, Rewrite condition,
+<!-- Menu commands of TcAgentBridge (each with an icon - a moniker, themed by VS): View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge, Tools > Format ST code (TcAgent), Condition at the cursor, Rewrite condition,
      the submenu Tools > TcAgent logs (open a read-only snapshot of a log file or the log folder, LogMenu.cs),
      and Export ST ... / Import ST ... in TwinCAT's PLC context menus, in the group of "Export/Import PLCopenXML..." (StMenu.cs).
      Compiled to Menus.ctmenu (resource of TcAgentBridge.dll): by the VS SDK build (TcAgentBridge.csproj, build-vsix.ps1)
@@ -8,6 +8,8 @@
 <CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable">
   <Extern href="stdidcmd.h" />
   <Extern href="vsshlids.h" />
+  <!-- icons: images of the VS image catalog (KnownImageIds) and the TcAgent figure (TcAgentBridge.imagemanifest) -->
+  <Include href="KnownImageIds.vsct" />
   <Commands package="guidTcAgentBridgePkg">
     <!-- Tools > TcAgent logs: after the TcAgent entries of the Tools menu -->
     <Menus>
@@ -26,72 +28,96 @@
     <Buttons>
       <Button guid="guidTcAgentCmdSet" id="cmdidTcUnitTests" priority="0x0100" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+        <Icon guid="ImageCatalogGuid" id="TestSuite" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>TcUnit Tests</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidChat" priority="0x0101" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+        <Icon guid="guidTcAgentImages" id="TcAgentFigure" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>TcAgent Chat</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidKnowledge" priority="0x0102" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_WNDO_OTRWNDWS1" />
+        <Icon guid="ImageCatalogGuid" id="Library" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>TcAgent Knowledge</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidFormat" priority="0x0100" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="FormatDocument" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Format ST code (TcAgent)</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidFormatSettings" priority="0x0101" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="SettingsFile" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Formatter settings (TcAgent) ...</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidSettings" priority="0x0102" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="Settings" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>TcAgent settings ...</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidCondition" priority="0x0103" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="ConditionalRule" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Condition at the cursor (TcAgent)</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidConditionWindow" priority="0x0104" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="Refactoring" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Rewrite condition (TcAgent) ...</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidLogToday" priority="0x0100" type="Button">
         <Parent guid="guidTcAgentCmdSet" id="grpLogs" />
+        <Icon guid="ImageCatalogGuid" id="Log" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Open TcAgent log (today)</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidLogBridge" priority="0x0101" type="Button">
         <Parent guid="guidTcAgentCmdSet" id="grpLogs" />
+        <Icon guid="ImageCatalogGuid" id="EventLog" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Open bridge log</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidLogIdeExits" priority="0x0102" type="Button">
         <Parent guid="guidTcAgentCmdSet" id="grpLogs" />
+        <Icon guid="ImageCatalogGuid" id="LogError" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Open IDE exits</ButtonText>
         </Strings>
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidLogFolder" priority="0x0103" type="Button">
         <Parent guid="guidTcAgentCmdSet" id="grpLogs" />
+        <Icon guid="ImageCatalogGuid" id="FolderOpened" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <Strings>
           <ButtonText>Open log folder</ButtonText>
         </Strings>
@@ -101,6 +127,8 @@
            them where the selection is not code of a PLC project. -->
       <Button guid="guidTcAgentCmdSet" id="cmdidStExport" priority="0x0120" type="Button">
         <Parent guid="guidTwinCatPlcCmdSet" id="IDG_TC_PlcOpenXML" />
+        <Icon guid="ImageCatalogGuid" id="Export" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <CommandFlag>DefaultInvisible</CommandFlag>
         <CommandFlag>DynamicVisibility</CommandFlag>
         <Strings>
@@ -109,6 +137,8 @@
       </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidStImport" priority="0x0125" type="Button">
         <Parent guid="guidTwinCatPlcCmdSet" id="IDG_TC_PlcOpenXML" />
+        <Icon guid="ImageCatalogGuid" id="Import" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
         <CommandFlag>DefaultInvisible</CommandFlag>
         <CommandFlag>DynamicVisibility</CommandFlag>
         <Strings>
@@ -136,6 +166,10 @@
       <IDSymbol name="cmdidLogBridge" value="0x0113" />
       <IDSymbol name="cmdidLogIdeExits" value="0x0114" />
       <IDSymbol name="cmdidLogFolder" value="0x0115" />
+    </GuidSymbol>
+    <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
+    <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">
+      <IDSymbol name="TcAgentFigure" value="1" />
     </GuidSymbol>
     <!-- TwinCAT PLC package command set (TwinCAT XAE Plc, same in TcXaeShell and VS 2022, 4026): group of Export/Import PLCopenXML -->
     <GuidSymbol name="guidTwinCatPlcCmdSet" value="{3b11520b-7e70-4008-a6cf-b60ae84e12b1}">

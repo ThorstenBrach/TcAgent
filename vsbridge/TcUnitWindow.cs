@@ -41,6 +41,7 @@ namespace TcAgentBridge
         public TcUnitPane() : base(null)
         {
             Caption = "TcUnit Tests";
+            ChatPane.SetIcon(this, ChatPane.CatalogImages, 3100);     // KnownImageIds.TestSuite, as in the menu
             Content = new TcUnitControl();
         }
 

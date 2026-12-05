@@ -31,9 +31,28 @@ namespace TcAgentBridge
     [Guid("e5e9685c-14eb-4e4d-b470-61f48dba2b20")]
     public sealed class ChatPane : ToolWindowPane
     {
+        internal static readonly Guid FigureImages = new Guid("5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10"), CatalogImages = new Guid("ae27a6b0-e345-4288-96df-5eaf394ee369");
+
+        /// <summary>The image on the tab of a TcAgent window: the TcAgent figure (TcAgentBridge.imagemanifest) or an image of the
+        /// VS image catalog (KnownImageIds). Set by reflection: the XAE Shell build has no reference to the ImageMoniker type.</summary>
+        internal static void SetIcon(ToolWindowPane pane, Guid images, int id)
+        {
+            try
+            {
+                var p = typeof(ToolWindowPane).GetProperty("BitmapImageMoniker");
+                if (p == null) return;
+                var m = Activator.CreateInstance(p.PropertyType);
+                p.PropertyType.GetField("Guid").SetValue(m, images);
+                p.PropertyType.GetField("Id").SetValue(m, id);
+                p.SetValue(pane, m);
+            }
+            catch { }
+        }
+
         public ChatPane() : base(null)
         {
             Caption = "TcAgent Chat";
+            SetIcon(this, FigureImages, 1);              // the TcAgent figure on the tab (TcAgentBridge.imagemanifest)
             Content = new ChatControl();
         }
     }
@@ -852,7 +871,9 @@ namespace TcAgentBridge
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
-                FlushAgent(); cur = null; busy = false; SetWorking(null); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
+                var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
+                FlushAgent(); cur = null; busy = false; SetWorking(null);
+                SetFinishedFigure(figure, CurrentStats((DateTime.Now - turnStart).TotalSeconds)); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);
                 status.Text = doneText ?? status.Text;
