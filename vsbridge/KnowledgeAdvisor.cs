@@ -66,11 +66,11 @@ namespace TcAgentBridge
                 Sep,
                 A("Copy order", "Copy the order (the prompt for an agent; several: one order with all of them)", () => { try { Clipboard.SetText(Order(SelectedAdvices)); status.Text = "Copied."; } catch (Exception ex) { Error(ex.Message); } }, Sel),
                 A("Refresh", "Read the advice again", LoadAdvice) };
-            // the short columns first: in a narrow window the finding is cut, not the state
-            Columns(adviceList, ("Time", 115, nameof(Line.C1)), ("State", 75, nameof(Line.C6)), ("Rating", 95, "!" + nameof(Line.C5)), ("Kind", 200, nameof(Line.C2)),
+            // the tile of its kind first, like in every other tab (internal#496); then the short columns: in a narrow window
+            // the finding is cut, not the state
+            Columns(adviceList, ("Kind", 200, nameof(Line.C2)), ("Time", 115, nameof(Line.C1)), ("State", 75, nameof(Line.C6)), ("Rating", 95, "!" + nameof(Line.C5)),
                     ("Confidence", 80, nameof(Line.C4)), ("Finding", 700, nameof(Line.C3)));
-            // the tile of its kind in the Kind column (internal#496)
-            IconColumn(adviceList, 3, nameof(Line.C2));
+            IconColumn(adviceList, 0, nameof(Line.C2));
             adviceList.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Delete && Sel()) { DeleteAdvice(); e.Handled = true; } };
             adviceList.ContextMenu = MenuOf(acts);
             adviceList.SelectionChanged += (s, e) => { ShowAdvice(); ShowAdviceHead(); UpdateGates(); };

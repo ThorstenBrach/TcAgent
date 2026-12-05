@@ -18,7 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   with the tile at 64×64, the name and a description. A platform can name its own icon in its `platform.md`
   (`icon`, `iconDark`, `iconBackground` – the same checks and fallback as a plugin icon; `knowledge json` gives them).
   Files, Sources and Reference get a search that works like the one of Modules (Ctrl+F, several words must all match,
-  Esc clears). (TcAgent-internal#496)
+  Esc clears). The tile is always in the first column of a list (in Advisor the column Kind comes first).
+  (TcAgent-internal#496)
 - **Knowledge window, Modules: search.** A search box at the top of the tab (Ctrl+F) filters the module and the plugin
   list while you type – by id, name, description and tool names, case-insensitive, several words must all match.
   ✕ or Esc clears it, a list without hits says so, and the filter stays when the lists are read again. It only hides
