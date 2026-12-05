@@ -2345,7 +2345,7 @@ namespace TcAgentBridge
             if (sourceName == null) cols.Add(("Source", 110, nameof(Line.C3)));
             cols.AddRange(new (string, double, string)[] { ("State", 160, "!" + nameof(Line.C4)), ("License", 110, nameof(Line.C5)), ("Warning", 78, nameof(Line.C6)), ("Description", 300, nameof(Line.C7)) });
             Columns(list, cols.ToArray());
-            IconColumn(list, 1);
+            IconColumn(list, 1, size: 18);     // the size of the tiles in the plugin install dialog
             var grid = (GridView)list.View;
             // the warning: its reason as the tooltip of the cell
             var warn = new FrameworkElementFactory(typeof(TextBlock));

@@ -221,18 +221,21 @@ namespace TcAgentBridge
             var toolList = tools.Select(x => (Name: x.Key, Cls: (x.Value?.ToString() ?? "").ToLowerInvariant()))
                                 .OrderBy(x => Array.IndexOf(order, x.Cls) is int i && i >= 0 ? i : 9).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToList();
             var counts = string.Join(" · ", toolList.GroupBy(x => x.Cls).Select(g => $"{g.Count()} {(g.Key is "read" or "write" or "runtime" ? g.Key : "undeclared")}"));
-            body.Children.Add(SectionHead($"Tools ({toolList.Count})", toolList.Count > 0 ? counts : null));
+            // a section that folds like the kinds of the knowledge (open by default), one tool per row
+            var toolRows = new StackPanel { Margin = new Thickness(26, 2, 0, 4), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Left };     // the badges in one column beside the names
+            var toolHead = (Panel)SectionHead($"Tools ({toolList.Count})", toolList.Count > 0 ? counts : null);
+            toolHead.Margin = new Thickness(0);
+            body.Children.Add(new Expander { Header = toolHead, Content = toolRows, IsExpanded = true, Margin = new Thickness(0, 8, 0, 2) });
             if (toolList.Count == 0)
-                body.Children.Add(TileText(TcAgent.KnowledgeIconCatalog.Tool(null), "None declared - every tool counts as changing and is confirmed before each call"));
+                toolRows.Children.Add(TileText(TcAgent.KnowledgeIconCatalog.Tool(null), "None declared - every tool counts as changing and is confirmed before each call"));
             else
             {
-                var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(2, 0, 0, 0) };
+                var grid = toolRows;
                 foreach (var (tn, cls) in toolList)
                 {
                     var c = TcAgent.KnowledgeIconCatalog.Tool(cls);
                     grid.Children.Add(TileText(c, tn, 18, c.Description, ClassBadge(c, cls is "read" or "write" or "runtime" ? cls : "undeclared")));
                 }
-                body.Children.Add(grid);
             }
 
             // Knowledge: per platform the kinds it brings, the box in the section head

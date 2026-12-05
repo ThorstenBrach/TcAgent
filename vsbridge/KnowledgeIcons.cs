@@ -391,12 +391,15 @@ namespace TcAgentBridge
             {
                 Children.Clear();
                 if (!(DataContext is Line l)) return;
-                var tile = Tile(l.Icon as IconTile, 32);
+                // Tag: the property, optionally "@size" (a smaller tile in a dense list, e.g. "C1@20")
+                var tag = (Tag as string ?? "").Split('@');
+                var size = tag.Length > 1 && double.TryParse(tag[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var sz) ? sz : 32;
+                var tile = Tile(l.Icon as IconTile, size);
                 tile.Margin = new Thickness(0, 0, 8, 0);
                 SetDock(tile, Dock.Left);
                 Children.Add(tile);
                 var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-                text.Children.Add(new TextBlock { Text = Text(l, Tag as string), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                text.Children.Add(new TextBlock { Text = Text(l, tag[0]), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
                 var d = l.Sub ?? S(l.D, "description");
                 if (!string.IsNullOrWhiteSpace(d))
                     text.Children.Add(new TextBlock { Text = d, Opacity = 0.7, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
@@ -405,8 +408,9 @@ namespace TcAgentBridge
         }
 
         /// <summary>The name column of a list (index col) shows the tile, the text of prop and the description of the line.</summary>
-        static void IconColumn(ListView l, int col, string prop = nameof(Line.C1))
+        static void IconColumn(ListView l, int col, string prop = nameof(Line.C1), double size = 32)
         {
+            if (size != 32) prop += "@" + size.ToString(CultureInfo.InvariantCulture);
             if (!(l.View is GridView g) || col >= g.Columns.Count) return;
             var c = g.Columns[col];
             c.DisplayMemberBinding = null;
