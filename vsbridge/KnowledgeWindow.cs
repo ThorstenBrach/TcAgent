@@ -304,6 +304,7 @@ namespace TcAgentBridge
                     var box = new FrameworkElementFactory(typeof(CheckBox));
                     box.SetBinding(ToggleButton.IsCheckedProperty, new Binding(col.Prop.Substring(1)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
                     box.SetValue(FocusableProperty, false);
+                    box.SetBinding(MarginProperty, new Binding { Path = new PropertyPath(TickIndentProperty), RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ListView), 1) });
                     box.SetBinding(IsEnabledProperty, new Binding(nameof(Line.Can)));
                     c.CellTemplate = new DataTemplate { VisualTree = box };
                 }

@@ -158,6 +158,14 @@ namespace TcAgentBridge
                 container.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(GroupItem)) { VisualTree = panel }));
                 l.GroupStyle.Add(new GroupStyle { ContainerStyle = container });
             }
+            // the round arrow of a group head takes a gutter before the tick boxes: the boxes and tiles of the lines move right by
+            // it, so they stand under the box and the tile of the head
+            var indent = on && ticks ? TickGutter : 0;
+            if (GetTickIndent(l).Left != indent && l.View is GridView gv && gv.Columns.FirstOrDefault(c => c.CellTemplate != null && !sortable.ContainsKey(c)) is GridViewColumn tickCol)
+            {
+                tickCol.Width = (double.IsNaN(tickCol.Width) ? tickCol.ActualWidth : tickCol.Width) - GetTickIndent(l).Left + indent;
+                SetTickIndent(l, new Thickness(indent, 0, 0, 0));
+            }
             if (l.ItemsSource == null) return;
             var view = CollectionViewSource.GetDefaultView(l.ItemsSource);
             using (view.DeferRefresh())
@@ -166,6 +174,14 @@ namespace TcAgentBridge
                 if (on) view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(Line.C2)));
             }
         }
+
+        const double TickGutter = 23;      // the round arrow of a group head and its gap
+
+        /// <summary>The space before the tick box in the lines of a list (GroupByKind with ticks: the gutter of the round arrow).</summary>
+        public static readonly DependencyProperty TickIndentProperty =
+            DependencyProperty.RegisterAttached("TickIndent", typeof(Thickness), typeof(KnowledgeControl), new FrameworkPropertyMetadata(new Thickness(0), FrameworkPropertyMetadataOptions.Inherits));
+        public static Thickness GetTickIndent(DependencyObject o) => (Thickness)o.GetValue(TickIndentProperty);
+        public static void SetTickIndent(DependencyObject o, Thickness v) => o.SetValue(TickIndentProperty, v);
 
         static T Ancestor<T>(DependencyObject o) where T : DependencyObject
         {
@@ -331,7 +347,7 @@ namespace TcAgentBridge
             return p;
         }
 
-        /// <summary>The head of a group of GroupByKind: an arrow that folds the group (a click on the head does the same), the
+        /// <summary>The head of a group of GroupByKind: the round arrow of an Expander that folds the group (a click on the head does the same), the
         /// box that ticks the shown lines of the kind that can be ticked (half filled: some of them; it follows every tick of a
         /// line), the tile and the name of the kind, the number of its lines.</summary>
         public sealed class KindGroupHead : ContentControl
@@ -340,8 +356,9 @@ namespace TcAgentBridge
                 DependencyProperty.Register(nameof(Expanded), typeof(bool), typeof(KindGroupHead), new PropertyMetadata(true));
             public bool Expanded { get => (bool)GetValue(ExpandedProperty); set => SetValue(ExpandedProperty, value); }
 
-            readonly TextBlock arrow = new TextBlock { FontFamily = GlyphFont, FontSize = 10, Width = 16, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 };
-            readonly CheckBox box = new CheckBox { Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0), Visibility = Visibility.Collapsed };
+            // the round arrow of the sections of the Install plugin dialog: an Expander without header and content (themed like them)
+            readonly Expander arrow = new Expander { Focusable = false, VerticalAlignment = VerticalAlignment.Center, IsExpanded = true, Margin = new Thickness(0, 0, 4, 0), Cursor = Cursors.Arrow };
+            readonly CheckBox box = new CheckBox { Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 15, 0), Visibility = Visibility.Collapsed };
             readonly ContentControl kind = new ContentControl { Focusable = false };
             CollectionViewGroup group; ListView list; KindGroups options;
             readonly List<Line> watched = new List<Line>();
@@ -354,7 +371,7 @@ namespace TcAgentBridge
                 Cursor = Cursors.Hand;
                 SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                row.Children.Add(box); row.Children.Add(arrow); row.Children.Add(kind);     // the box in the column of the boxes of the lines, the tile above theirs
+                row.Children.Add(arrow); row.Children.Add(box); row.Children.Add(kind);     // the box above the boxes of the lines, the tile above theirs (TickIndent)
                 Content = row;
                 box.Cursor = Cursors.Arrow;
                 box.Click += (s, e) =>
@@ -364,7 +381,9 @@ namespace TcAgentBridge
                     foreach (var x in lines) x.On = on;
                     Refresh();     // the click goes on to the list: it counts the ticks again
                 };
-                MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject o && Ancestor<CheckBox>(o) == box) return; Toggle(); e.Handled = true; };
+                MouseLeftButtonUp += (s, e) => { if (e.OriginalSource is DependencyObject o && (Ancestor<CheckBox>(o) == box || Ancestor<Expander>(o) == arrow)) return; Toggle(); e.Handled = true; };
+                arrow.Expanded += (s, e) => Fold(true);
+                arrow.Collapsed += (s, e) => Fold(false);
                 DataContextChanged += (s, e) => Bind();
                 Loaded += (s, e) => Bind();     // also a new icon size (Overview) while it was not shown
                 Unloaded += (s, e) => Unwatch();
@@ -374,16 +393,19 @@ namespace TcAgentBridge
 
             List<Line> Tickable() => group?.Items.OfType<Line>().Where(x => x.Can).ToList() ?? new List<Line>();
 
-            void Toggle()
+            void Toggle() => arrow.IsExpanded = !arrow.IsExpanded;
+
+            void Fold(bool open)
             {
-                Expanded = !Expanded;
+                if (Expanded == open) { ShowArrow(); return; }
+                Expanded = open;
                 if (options != null && group?.Name != null) { if (Expanded) options.Folded.Remove(group.Name.ToString()); else options.Folded.Add(group.Name.ToString()); }
                 ShowArrow();
             }
 
             void ShowArrow()
             {
-                arrow.Text = Expanded ? "\uE70D" : "\uE76C";     // chevron down / right
+                if (arrow.IsExpanded != Expanded) arrow.IsExpanded = Expanded;
                 ToolTip = (Expanded ? "Fold" : "Unfold") + " this kind";
                 System.Windows.Automation.AutomationProperties.SetName(this, (group?.Name?.ToString() ?? "") + (Expanded ? ", expanded" : ", collapsed"));
             }
@@ -400,8 +422,6 @@ namespace TcAgentBridge
                 Expanded = options == null || !options.Folded.Contains(group.Name?.ToString() ?? "");
                 ShowArrow();
                 box.Visibility = options?.Ticks == true ? Visibility.Visible : Visibility.Collapsed;
-                arrow.Width = options?.Ticks == true ? 11 : 16;
-                arrow.TextAlignment = options?.Ticks == true ? TextAlignment.Right : TextAlignment.Left;
                 foreach (var x in group.Items.OfType<Line>()) { x.PropertyChanged += Changed; watched.Add(x); }
                 Refresh();
             }
