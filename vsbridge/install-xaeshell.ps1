@@ -147,7 +147,7 @@ elseif (-not $Uninstall) {
                    'Microsoft.VisualStudio.Shell.Interop.8.0', 'Microsoft.VisualStudio.Shell.Interop.10.0', 'Microsoft.VisualStudio.Shell.Interop.11.0',
                    'Microsoft.VisualStudio.OLE.Interop',
                    'Microsoft.VisualStudio.Threading', 'Microsoft.VisualStudio.Validation', 'Microsoft.VisualStudio.Shell.Immutable.10.0',
-                   'Microsoft.VisualStudio.Shell.Immutable.11.0', 'Microsoft.VisualStudio.Imaging', 'EnvDTE', 'EnvDTE80',
+                   'Microsoft.VisualStudio.Shell.Immutable.11.0', 'Microsoft.VisualStudio.Imaging', 'Microsoft.VisualStudio.ImageCatalog', 'EnvDTE', 'EnvDTE80',
                    'PresentationFramework', 'PresentationCore', 'WindowsBase', 'System.Xaml', 'System.Web.Extensions', 'System.Windows.Forms',
                    'System.Drawing', 'System.Core', 'System', 'System.IO.Compression', 'System.IO.Compression.FileSystem') {
         if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }

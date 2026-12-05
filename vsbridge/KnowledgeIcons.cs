@@ -1,0 +1,460 @@
+// TcAgent Knowledge - the icons of the Modules tab (internal#491): every module and plugin as an app icon - a rounded tile
+// like on a phone, 32x32 DIP in the lists and 64x64 DIP in the details of the selected one.
+//
+//   Built-in modules  a white glyph (Segoe Fluent Icons / Segoe MDL2 Assets, vector: sharp at every DPI) on a tile of the
+//                     module's colour (Modules.cs: Icon key and Color). A module without them gets the default tile.
+//   Plugins           "icon" / "iconDark" of the plugin.json (Plugins.cs checks them: inside the plugin folder, SVG or PNG,
+//                     at most 64 KB), drawn for the current DPI. An image that fills the square (an app icon of its own) is
+//                     clipped to the rounded tile; a transparent or monochrome one is drawn smaller on a tile of the colour
+//                     "iconBackground" (neutral without it) and themed against it by the VS image service, so a dark glyph
+//                     turns light. iconDark is used on dark themes. Without an icon: a puzzle piece on the neutral tile.
+//   Off / locked      the tile is grey and half transparent.
+//   High Contrast     no colours: the tile is an outline and the glyph in the text colour of the theme.
+//
+// The lists are filled again when the VS theme, High Contrast or the DPI changes, so the tiles follow without reopening.
+// SVG: a simple subset is drawn (path, rect, circle, ellipse, line, polyline, polygon, g with transform, fill, stroke,
+// opacity, viewBox, currentColor); gradients, text, filters and <use> are not - use PNG for such icons.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Xml;
+using Microsoft.VisualStudio.PlatformUI;
+
+namespace TcAgentBridge
+{
+    public sealed partial class KnowledgeControl
+    {
+        /// <summary>What a tile shows: a glyph or an image on a coloured rounded square.</summary>
+        public sealed class IconTile
+        {
+            public string Glyph;          // a character of the icon font (built-in modules, defaults)
+            public ImageSource Image;     // a plugin's own image
+            public bool Full;             // the image fills the square (an app icon): clipped to the tile, no colour behind it
+            public Color Back;            // the tile colour
+            public bool Grey, HighContrast;
+        }
+
+        // the icon keys of Modules.cs → glyphs of Segoe Fluent Icons (Windows 11) / Segoe MDL2 Assets (Windows 10)
+        static readonly Dictionary<string, string> Glyphs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["core"] = "\uE950", ["code"] = "\uE943", ["test"] = "\uE9D5", ["runtime"] = "\uE768", ["io"] = "\uE839", ["motion"] = "\uE7AD",
+            ["hmi"] = "\uE7F4", ["scope"] = "\uE9D2", ["safety"] = "\uEA18", ["docs"] = "\uE8A5", ["knowledge"] = "\uE736",
+            ["packages"] = "\uE7B8", ["system"] = "\uE713", ["module"] = "\uECAA", ["plugin"] = "\uEA86",
+        };
+        static readonly FontFamily GlyphFont = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        static readonly Color DefaultModuleColor = Hex("#5F6B78").Value, DefaultPluginColor = Hex("#5D6B7A").Value;
+
+        static Color? Hex(string s)
+        {
+            if (s == null || !Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$")) return null;
+            return Color.FromRgb(Convert.ToByte(s.Substring(1, 2), 16), Convert.ToByte(s.Substring(3, 2), 16), Convert.ToByte(s.Substring(5, 2), 16));
+        }
+
+        bool iconsWatched;
+
+        /// <summary>Fills the lists again when the theme, High Contrast or the DPI changes.</summary>
+        void WatchIconTheme()
+        {
+            if (iconsWatched) return;
+            iconsWatched = true;
+            void Again() => Dispatcher.BeginInvoke(new Action(() => { pluginIcons.Clear(); FillModules(); }));
+            VSColorTheme.ThemeChanged += e => Again();
+            SystemParameters.StaticPropertyChanged += (s, e) => { if (e.PropertyName == nameof(SystemParameters.HighContrast)) Again(); };
+        }
+
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            if (modData != null) { pluginIcons.Clear(); FillModules(); }
+        }
+
+        /// <summary>The tile of a built-in module: its glyph on its colour (the defaults for an unknown key or colour).</summary>
+        public static IconTile ModuleTile(string key, string color, bool grey, bool highContrast) => new IconTile
+        {
+            Glyph = key != null && Glyphs.TryGetValue(key, out var g) ? g : Glyphs["module"],
+            Back = Hex(color) ?? DefaultModuleColor, Grey = grey, HighContrast = highContrast
+        };
+
+        readonly Dictionary<string, IconTile> pluginIcons = new Dictionary<string, IconTile>();
+
+        /// <summary>The tile of a plugin of the list (cached per file, theme, DPI and state). why: why its image is not shown.</summary>
+        IconTile PluginIconOf(Dictionary<string, object> p, bool grey, out string why)
+        {
+            why = S(p, "iconWarning");
+            var bg = ThemeBackground();
+            var scale = DpiScaleOf(moduleList);
+            string light = S(p, "icon"), dark = S(p, "iconDark"), back = S(p, "iconBackground");
+            var key = string.Join("|", light, dark, back, Stamp(light), Stamp(dark), bg, grey, scale, SystemParameters.HighContrast);
+            if (pluginIcons.TryGetValue(key, out var cached) && cached.Image != null) return cached;
+            var t = PluginTile(light, dark, back, grey, bg, SystemParameters.HighContrast, scale, out var drawWhy);
+            if (drawWhy != null) why = drawWhy;
+            else pluginIcons[key] = t;
+            return t;
+        }
+
+        static long Stamp(string f) { try { return f == null ? 0 : File.GetLastWriteTimeUtc(f).Ticks; } catch { return 0; } }
+
+        /// <summary>The tile of a plugin: its image for the theme (iconDark on a dark window) and DPI, or the puzzle piece.
+        /// why: why the image cannot be drawn (then the puzzle piece).</summary>
+        public static IconTile PluginTile(string light, string dark, string background, bool grey, Color window, bool highContrast, double scale, out string why)
+        {
+            why = null;
+            var t = new IconTile { Glyph = Glyphs["plugin"], Back = Hex(background) ?? DefaultPluginColor, Grey = grey, HighContrast = highContrast };
+            if (light == null && dark == null) return t;
+            try
+            {
+                var darkWindow = ImageThemingUtilities.IsDark(window);
+                var file = darkWindow && dark != null ? dark : light ?? dark;
+                var px = Math.Max(32, (int)Math.Ceiling(64 * scale));          // enough for the 64 DIP tile of the details
+                var raw = LoadIcon(file, px);
+                var grayBias = Color.FromArgb(0x80, 0xFF, 0xFF, 0xFF);
+                t.Full = !highContrast && Covers(raw);
+                // an app icon keeps its colours (only greyed); a glyph is themed against what is behind it: the tile, or in
+                // High Contrast the window
+                var behind = t.Full ? Colors.White : highContrast ? window : t.Back;
+                var img = ImageThemingUtilities.GetOrCreateThemedBitmapSource(raw, behind, !grey, grayBias, highContrast);
+                img.Freeze();
+                t.Image = img;
+                t.Glyph = null;
+            }
+            catch (Exception ex) { why = "the icon cannot be drawn: " + ex.Message; }
+            return t;
+        }
+
+        /// <summary>Does the image fill its square (an app icon of its own)? 80 % of its pixels nearly opaque.</summary>
+        static bool Covers(BitmapSource b)
+        {
+            int w = b.PixelWidth, h = b.PixelHeight, stride = w * 4;
+            var px = new byte[stride * h];
+            b.CopyPixels(px, stride, 0);
+            int opaque = 0;
+            for (int i = 3; i < px.Length; i += 4) if (px[i] >= 230) opaque++;
+            return opaque >= 0.8 * w * h;
+        }
+
+        static Color ThemeBackground()
+        {
+            try { var c = VSColorTheme.GetThemedColor(EnvironmentColors.ToolWindowBackgroundColorKey); return Color.FromArgb(0xFF, c.R, c.G, c.B); }
+            catch { return Colors.White; }
+        }
+
+        static double DpiScaleOf(Visual v)
+        {
+            try { var d = VisualTreeHelper.GetDpi(v); return d.DpiScaleX > 0 ? d.DpiScaleX : 1; } catch { return 1; }
+        }
+
+        static Color Lighter(Color c, double k) =>
+            Color.FromRgb((byte)(c.R + (255 - c.R) * k), (byte)(c.G + (255 - c.G) * k), (byte)(c.B + (255 - c.B) * k));
+
+        static Color Grey(Color c)
+        {
+            var l = (byte)(0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B);
+            return Color.FromRgb(l, l, l);
+        }
+
+        /// <summary>A tile of size x size DIP (32 in the lists, 64 in the details).</summary>
+        public static FrameworkElement Tile(IconTile t, double size)
+        {
+            var b = new Border
+            {
+                Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.22), SnapsToDevicePixels = true,
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left
+            };
+            if (t == null) return b;
+            RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality);
+            if (t.HighContrast)
+            {
+                // no colours: an outline in the text colour (inherited from the list or the details)
+                b.Background = Brushes.Transparent;
+                b.BorderThickness = new Thickness(Math.Max(1, size / 32));
+                b.SetBinding(Border.BorderBrushProperty, new Binding("(" + nameof(TextElement) + "." + nameof(TextElement.Foreground) + ")") { RelativeSource = RelativeSource.Self });
+            }
+            else if (t.Image != null && t.Full)
+            {
+                b.Background = new ImageBrush(t.Image) { Stretch = Stretch.UniformToFill };
+            }
+            else
+            {
+                var c = t.Grey ? Grey(t.Back) : t.Back;
+                // a light top edge, like the gloss of an app icon
+                b.Background = new LinearGradientBrush(Lighter(c, 0.12), c, 90);
+                b.BorderBrush = new SolidColorBrush(Color.FromArgb(0x30, 0x00, 0x00, 0x00));
+                b.BorderThickness = new Thickness(size >= 48 ? 1 : 0.5);
+            }
+            if (t.Grey) b.Opacity = 0.5;
+            if (t.Image != null && !(t.Full && !t.HighContrast))
+            {
+                var img = new Image { Source = t.Image, Width = size * 0.625, Height = size * 0.625, Stretch = Stretch.Uniform,
+                                      HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                b.Child = img;
+            }
+            else if (t.Image == null)
+            {
+                var g = new TextBlock
+                {
+                    Text = t.Glyph, FontFamily = GlyphFont, FontSize = size * 0.56, HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Center
+                };
+                if (!t.HighContrast) g.Foreground = Brushes.White;
+                TextOptions.SetTextRenderingMode(g, TextRenderingMode.Grayscale);
+                b.Child = g;
+            }
+            return b;
+        }
+
+        /// <summary>An icon file as a px x px Bgra32 bitmap (aspect ratio kept, centered).</summary>
+        internal static BitmapSource LoadIcon(string file, int px)
+        {
+            var info = new FileInfo(file);
+            if (!info.Exists) throw new Exception("file not found");
+            if (info.Length > 64 * 1024) throw new Exception("larger than 64 KB");
+            Drawing drawing;
+            Rect box;
+            if (file.EndsWith(".svg", StringComparison.OrdinalIgnoreCase)) drawing = Svg.Read(File.ReadAllBytes(file), out box);
+            else
+            {
+                var bmp = new BitmapImage();
+                using (var s = new MemoryStream(File.ReadAllBytes(file)))
+                {
+                    bmp.BeginInit(); bmp.CacheOption = BitmapCacheOption.OnLoad; bmp.StreamSource = s; bmp.EndInit();
+                }
+                bmp.Freeze();
+                box = new Rect(0, 0, bmp.PixelWidth, bmp.PixelHeight);
+                drawing = new ImageDrawing(bmp, box);
+            }
+            if (box.Width <= 0 || box.Height <= 0) throw new Exception("the image has no size");
+            var dv = new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(dv, BitmapScalingMode.HighQuality);
+            using (var dc = dv.RenderOpen())
+            {
+                var k = px / Math.Max(box.Width, box.Height);
+                dc.PushTransform(new TranslateTransform((px - box.Width * k) / 2, (px - box.Height * k) / 2));
+                dc.PushTransform(new ScaleTransform(k, k));
+                dc.PushTransform(new TranslateTransform(-box.X, -box.Y));
+                dc.PushClip(new RectangleGeometry(box));
+                dc.DrawDrawing(drawing);
+            }
+            var rtb = new RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32);
+            rtb.Render(dv);
+            var bgra = new FormatConvertedBitmap(rtb, PixelFormats.Bgra32, null, 0);
+            var copy = new WriteableBitmap(bgra);
+            copy.Freeze();
+            return copy;
+        }
+
+        /// <summary>A cell of the name column: the tile (32x32), the name and below it the description.</summary>
+        public sealed class IconCell : DockPanel
+        {
+            public IconCell() { DataContextChanged += (s, e) => Build(); Margin = new Thickness(0, 3, 0, 3); }
+
+            void Build()
+            {
+                Children.Clear();
+                if (!(DataContext is Line l)) return;
+                var tile = Tile(l.Icon as IconTile, 32);
+                tile.Margin = new Thickness(0, 0, 8, 0);
+                SetDock(tile, Dock.Left);
+                Children.Add(tile);
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                text.Children.Add(new TextBlock { Text = l.C1, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                var d = S(l.D, "description");
+                if (!string.IsNullOrWhiteSpace(d))
+                    text.Children.Add(new TextBlock { Text = d, Opacity = 0.7, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis });
+                Children.Add(text);
+            }
+        }
+
+        /// <summary>The name column of a list (index col) shows the tile, the name and the description of the line.</summary>
+        static void IconColumn(ListView l, int col)
+        {
+            if (!(l.View is GridView g) || col >= g.Columns.Count) return;
+            var c = g.Columns[col];
+            c.DisplayMemberBinding = null;
+            c.CellTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(IconCell)) };
+        }
+
+        /// <summary>A small SVG reader: the shapes of a monochrome or flat icon as a WPF drawing (see the header).</summary>
+        internal static class Svg
+        {
+            static readonly Regex Number = new Regex(@"[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?", RegexOptions.Compiled);
+
+            public static Drawing Read(byte[] bytes, out Rect box)
+            {
+                var doc = new XmlDocument { XmlResolver = null };
+                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+                using (var r = XmlReader.Create(new MemoryStream(bytes), settings)) doc.Load(r);
+                var root = doc.DocumentElement;
+                if (root == null || root.LocalName != "svg") throw new Exception("not an SVG file");
+                var vb = Numbers(root.GetAttribute("viewBox"));
+                box = vb.Count == 4 ? new Rect(vb[0], vb[1], vb[2], vb[3])
+                                    : new Rect(0, 0, Length(root.GetAttribute("width")) ?? 16, Length(root.GetAttribute("height")) ?? 16);
+                var group = new DrawingGroup();
+                Walk(root, new Style(), group);
+                if (group.Children.Count == 0) throw new Exception("the SVG draws nothing this reader knows (path, rect, circle, ellipse, line, polyline, polygon)");
+                group.Freeze();
+                return group;
+            }
+
+            sealed class Style
+            {
+                public string Fill = "black", Stroke = "none", FillRule = "nonzero", Cap = "butt", Join = "miter", Color = "black";
+                public double StrokeWidth = 1, FillOpacity = 1, StrokeOpacity = 1;
+                public Style Copy() => (Style)MemberwiseClone();
+            }
+
+            static void Walk(XmlElement e, Style parent, DrawingGroup into)
+            {
+                var st = parent.Copy();
+                var attrs = e.Attributes.Cast<XmlAttribute>().Where(a => a.NamespaceURI == "" || a.NamespaceURI == e.NamespaceURI)
+                             .ToDictionary(a => a.LocalName, a => a.Value, StringComparer.Ordinal);
+                foreach (var decl in (attrs.TryGetValue("style", out var css) ? css : "").Split(';'))
+                {
+                    var i = decl.IndexOf(':');
+                    if (i > 0) attrs[decl.Substring(0, i).Trim()] = decl.Substring(i + 1).Trim();
+                }
+                string A(string k) => attrs.TryGetValue(k, out var v) ? v.Trim() : null;
+                if (A("display") == "none" || A("visibility") == "hidden") return;
+                if (A("color") is string col) st.Color = col;
+                if (A("fill") is string f) st.Fill = f;
+                if (A("stroke") is string s) st.Stroke = s;
+                if (A("fill-rule") is string fr) st.FillRule = fr;
+                if (A("stroke-linecap") is string lc) st.Cap = lc;
+                if (A("stroke-linejoin") is string lj) st.Join = lj;
+                if (Length(A("stroke-width")) is double sw) st.StrokeWidth = sw;
+                if (Length(A("fill-opacity")) is double fo) st.FillOpacity = fo;
+                if (Length(A("stroke-opacity")) is double so) st.StrokeOpacity = so;
+                var g = new DrawingGroup();
+                if (Length(A("opacity")) is double op) g.Opacity = op;
+                if (A("transform") is string tr) g.Transform = new MatrixTransform(Transform(tr));
+                switch (e.LocalName)
+                {
+                    case "svg": case "g": case "a":
+                        foreach (var child in e.ChildNodes.OfType<XmlElement>()) Walk(child, st, g);
+                        break;
+                    default:
+                        var geo = Shape(e.LocalName, A, st.FillRule == "evenodd");
+                        if (geo == null) return;
+                        var fill = MakeBrush(st.Fill, st.FillOpacity, st.Color);
+                        var strokeBrush = MakeBrush(st.Stroke, st.StrokeOpacity, st.Color);
+                        var pen = strokeBrush == null || st.StrokeWidth <= 0 ? null : new Pen(strokeBrush, st.StrokeWidth)
+                        {
+                            StartLineCap = Cap(st.Cap), EndLineCap = Cap(st.Cap), DashCap = Cap(st.Cap),
+                            LineJoin = st.Join == "round" ? PenLineJoin.Round : st.Join == "bevel" ? PenLineJoin.Bevel : PenLineJoin.Miter
+                        };
+                        if (fill == null && pen == null) return;
+                        g.Children.Add(new GeometryDrawing(fill, pen, geo));
+                        break;
+                }
+                if (g.Children.Count > 0) into.Children.Add(g);
+            }
+
+            static PenLineCap Cap(string c) => c == "round" ? PenLineCap.Round : c == "square" ? PenLineCap.Square : PenLineCap.Flat;
+
+            static Geometry Shape(string name, Func<string, string> a, bool evenOdd)
+            {
+                double N(string k, double d = 0) => Length(a(k)) ?? d;
+                switch (name)
+                {
+                    case "path":
+                        var d = a("d");
+                        return string.IsNullOrWhiteSpace(d) ? null : Geometry.Parse((evenOdd ? "F0 " : "F1 ") + d);
+                    case "rect":
+                        double w = N("width"), h = N("height");
+                        if (w <= 0 || h <= 0) return null;
+                        double rx = Length(a("rx")) ?? Length(a("ry")) ?? 0, ry = Length(a("ry")) ?? rx;
+                        return new RectangleGeometry(new Rect(N("x"), N("y"), w, h), Math.Min(rx, w / 2), Math.Min(ry, h / 2));
+                    case "circle":
+                        return N("r") <= 0 ? null : new EllipseGeometry(new Point(N("cx"), N("cy")), N("r"), N("r"));
+                    case "ellipse":
+                        return N("rx") <= 0 || N("ry") <= 0 ? null : new EllipseGeometry(new Point(N("cx"), N("cy")), N("rx"), N("ry"));
+                    case "line":
+                        return new LineGeometry(new Point(N("x1"), N("y1")), new Point(N("x2"), N("y2")));
+                    case "polyline":
+                    case "polygon":
+                        var p = Numbers(a("points"));
+                        if (p.Count < 4) return null;
+                        var sb = new System.Text.StringBuilder(evenOdd ? "F0 M" : "F1 M");
+                        for (int i = 0; i + 1 < p.Count; i += 2) sb.Append(i == 2 ? " L" : " ").Append(F(p[i])).Append(',').Append(F(p[i + 1]));
+                        if (name == "polygon") sb.Append(" Z");
+                        return Geometry.Parse(sb.ToString());
+                    default: return null;     // defs, title, text, use, gradients, ...: not drawn
+                }
+            }
+
+            static string F(double d) => d.ToString("R", CultureInfo.InvariantCulture);
+
+            static Brush MakeBrush(string value, double opacity, string current)
+            {
+                if (string.IsNullOrEmpty(value) || value == "none" || value == "transparent") return null;
+                if (value == "currentColor") value = current == "currentColor" ? "black" : current;
+                Color c;
+                if (value.StartsWith("url(", StringComparison.Ordinal)) c = Color.FromRgb(0x80, 0x80, 0x80);     // a gradient or pattern: grey
+                else if (value.StartsWith("rgb", StringComparison.OrdinalIgnoreCase))
+                {
+                    var n = Number.Matches(value).Cast<Match>().Select(m => m.Value).ToList();
+                    var pct = value.Contains('%');
+                    byte B(int i) => i < n.Count ? (byte)Math.Max(0, Math.Min(255, double.Parse(n[i], CultureInfo.InvariantCulture) * (pct ? 2.55 : 1))) : (byte)0;
+                    c = Color.FromRgb(B(0), B(1), B(2));
+                    if (n.Count > 3) opacity *= double.Parse(n[3], CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    var v = value;
+                    if (Regex.IsMatch(v, "^#[0-9a-fA-F]{3}$")) v = "#" + string.Concat(v.Substring(1).Select(ch => new string(ch, 2)));
+                    try { c = (Color)ColorConverter.ConvertFromString(v); }
+                    catch { c = Colors.Black; }
+                }
+                var b = new SolidColorBrush(c) { Opacity = Math.Max(0, Math.Min(1, opacity)) };
+                b.Freeze();
+                return b;
+            }
+
+            static List<double> Numbers(string s) =>
+                string.IsNullOrEmpty(s) ? new List<double>() : Number.Matches(s).Cast<Match>().Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToList();
+
+            /// <summary>A length or number ("16", "16px", "0.5"); percent and other units count as missing.</summary>
+            static double? Length(string s)
+            {
+                if (string.IsNullOrWhiteSpace(s)) return null;
+                s = s.Trim();
+                if (s.EndsWith("px", StringComparison.Ordinal)) s = s.Substring(0, s.Length - 2);
+                return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : (double?)null;
+            }
+
+            /// <summary>An SVG transform list as one matrix (the rightmost is applied first).</summary>
+            static Matrix Transform(string s)
+            {
+                var m = Matrix.Identity;
+                foreach (Match t in Regex.Matches(s, @"(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)"))
+                {
+                    var n = Numbers(t.Groups[2].Value);
+                    double V(int i, double d = 0) => i < n.Count ? n[i] : d;
+                    var x = Matrix.Identity;
+                    switch (t.Groups[1].Value)
+                    {
+                        case "matrix": if (n.Count == 6) x = new Matrix(n[0], n[1], n[2], n[3], n[4], n[5]); break;
+                        case "translate": x.Translate(V(0), V(1)); break;
+                        case "scale": x.Scale(V(0, 1), V(1, V(0, 1))); break;
+                        case "rotate": x.RotateAt(V(0), V(1), V(2)); break;
+                        case "skewX": x.Skew(V(0), 0); break;
+                        case "skewY": x.Skew(0, V(0)); break;
+                    }
+                    m = Matrix.Multiply(x, m);
+                }
+                return m;
+            }
+        }
+    }
+}

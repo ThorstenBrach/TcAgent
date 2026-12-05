@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **Knowledge window: app icons for modules and plugins.** The tab **Modules** shows every module and plugin like an
+  app: a tile with rounded corners (32×32 in the lists, next to the name and the description; 64×64 at the top of the
+  details of the selected one). Built-in modules have a white symbol on a colour of their own; a plugin declares its icon
+  with the new optional `plugin.json` fields `icon`, `iconDark` (a relative SVG or PNG file in the plugin folder, at most
+  64 KB, PNG at least 64×64, 128×128 recommended) and `iconBackground` (the tile colour behind a transparent symbol),
+  otherwise it gets a puzzle piece. A full app icon becomes the tile; a symbol is themed against the tile colour.
+  Switched-off, locked or not ready entries have a grey tile; High Contrast shows outlines without colour. An invalid icon never
+  blocks a plugin: the default icon is shown and the reason logged (also in `plugins`, `plugins inspect` and the
+  plugin's details). `TcAgent.exe modules --json` and `plugins --json` give the icon. See docs/PLUGINS.md.
 - **Plugin packages (`.tcap`): install, update, uninstall and pass on a plugin as one file.** A package is a ZIP with
   `plugin.json` at its root (no `..`, no absolute paths, no `.git`). In the Knowledge window, tab **Modules**:
   **Install plugin …** (or drop the file on the tab) shows name, version, command, tools with their class and the hash,

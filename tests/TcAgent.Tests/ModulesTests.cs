@@ -212,6 +212,139 @@ public sealed class ModulesTests : IDisposable
         Assert.Equal(h2, Plugins.HashOf(p));                 // .git does not count
     }
 
+    // ------------------------------------------------------------------ icons (internal#491)
+    [Fact]
+    public void EveryBuiltInModuleHasItsOwnIconKey()
+    {
+        Assert.All(Modules.All, d => Assert.False(string.IsNullOrWhiteSpace(d.Icon), d.Id + " has no icon key"));
+        Assert.Equal(Modules.All.Count, Modules.All.Select(d => d.Icon).Distinct().Count());
+        Assert.DoesNotContain(Modules.All, d => d.Icon is Modules.DefaultIcon or Modules.PluginIcon);
+        var s = Modules.Effective(Sln, new[] { ("alpha", "Alpha", "", 1) });
+        Assert.Equal("io", St(s, "io").Icon);
+        Assert.Equal(Modules.PluginIcon, St(s, "plugin:alpha").Icon);
+    }
+
+    // WCAG contrast of white on a colour "#RRGGBB"
+    static double WhiteContrast(string hex)
+    {
+        double Lin(int i) { var c = Convert.ToInt32(hex.Substring(1 + 2 * i, 2), 16) / 255.0; return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+        var l = 0.2126 * Lin(0) + 0.7152 * Lin(1) + 0.0722 * Lin(2);
+        return 1.05 / (l + 0.05);
+    }
+
+    [Fact]
+    public void EveryBuiltInModuleHasItsOwnTileColourWithReadableWhiteGlyph()
+    {
+        Assert.All(Modules.All, d => Assert.Matches("^#[0-9A-F]{6}$", d.Color ?? ""));
+        Assert.Equal(Modules.All.Count, Modules.All.Select(d => d.Color).Distinct().Count());
+        foreach (var c in Modules.All.Select(d => d.Color).Append(Modules.DefaultColor).Append(Modules.PluginColor))
+            Assert.True(WhiteContrast(c) >= 4.5, $"{c}: white glyph contrast {WhiteContrast(c):0.00} < 4.5");
+        var s = Modules.Effective(Sln, new[] { ("alpha", "Alpha", "", 1) });
+        Assert.Equal(Modules.All.Single(d => d.Id == "io").Color, St(s, "io").Color);
+        Assert.Equal(Modules.PluginColor, St(s, "plugin:alpha").Color);
+    }
+
+    [Theory]
+    [InlineData("\"#1e88e5\"", "#1E88E5", false)]
+    [InlineData("\"#FFF\"", null, true)]
+    [InlineData("\"blue\"", null, true)]
+    [InlineData("\"#12345G\"", null, true)]
+    [InlineData("12", null, true)]
+    [InlineData(null, null, false)]
+    public void PluginIconBackgroundIsAColourOrFallsBack(string value, string expected, bool warns)
+    {
+        Write(@"user\plugins\platform-a-tools\icon.svg", Svg);
+        var p = IconPlugin("\"icon.svg\"", extra: value == null ? "" : ", \"iconBackground\": " + value);
+        Assert.Equal("ready", p.Status);
+        Assert.NotNull(p.Icon);
+        Assert.Equal(expected, p.IconBackground);
+        Assert.Equal(warns, p.IconWarning?.Contains("iconBackground") == true);
+    }
+
+    static byte[] Png(int w, int h)
+    {
+        var b = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R', 0, 0, 0, 0, 0, 0, 0, 0, 8, 6, 0, 0, 0 };
+        b[18] = (byte)(w >> 8); b[19] = (byte)w; b[22] = (byte)(h >> 8); b[23] = (byte)h;
+        return b;
+    }
+
+    const string Svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\"><path d=\"M2 2h12v12H2z\" fill=\"currentColor\"/></svg>";
+
+    Plugins.Plugin IconPlugin(string icon, string iconDark = null, string extra = "")
+    {
+        extra = (icon != null ? ", \"icon\": " + icon : "") + (iconDark != null ? ", \"iconDark\": " + iconDark : "") + extra;
+        Plugin("user", "platform-a-tools", extra: extra);
+        return Plugins.Found(null).Single(p => p.Id == "platform-a-tools");
+    }
+
+    [Fact]
+    public void PluginIconsValidAreResolvedToTheirFiles()
+    {
+        Write(@"user\plugins\platform-a-tools\icons\icon.svg", Svg);
+        File.WriteAllBytes(Path.Combine(User, @"plugins\platform-a-tools\icon-dark.png"), Png(128, 128));
+        var p = IconPlugin("\"icons/icon.svg\"", "\"icon-dark.png\"");
+        Assert.Equal("ready", p.Status);
+        Assert.Null(p.IconWarning);
+        Assert.Equal(Path.Combine(User, @"plugins\platform-a-tools\icons\icon.svg"), p.Icon);
+        Assert.Equal(Path.Combine(User, @"plugins\platform-a-tools\icon-dark.png"), p.IconDark);
+        // the icon is part of the content: a changed icon is another plugin for an approval or the company's list
+        var before = Plugins.HashOf(p.Folder);
+        Write(@"user\plugins\platform-a-tools\icons\icon.svg", Svg.Replace("M2 2", "M3 3"));
+        Assert.NotEqual(before, Plugins.HashOf(p.Folder));
+    }
+
+    [Fact]
+    public void PluginWithoutIconGetsTheDefaultWithoutWarning()
+    {
+        var p = IconPlugin(null);
+        Assert.Equal("ready", p.Status);
+        Assert.Null(p.Icon);
+        Assert.Null(p.IconDark);
+        Assert.Null(p.IconWarning);
+    }
+
+    [Theory]
+    [InlineData("\"../outside.svg\"", "\"..\" is not allowed")]
+    [InlineData("\"sub/../../outside.svg\"", "\"..\" is not allowed")]
+    [InlineData("\"C:/Windows/icon.svg\"", "absolute path")]
+    [InlineData("\"/icon.svg\"", "absolute path")]
+    [InlineData("\"\\\\\\\\server\\\\share\\\\icon.svg\"", "absolute path")]   // a UNC path
+    [InlineData("\"https://example.com/icon.svg\"", "URL")]
+    [InlineData("\"missing.svg\"", "not found")]
+    [InlineData("\"icon.gif\"", "SVG or PNG only")]
+    [InlineData("\"fake.png\"", "not a PNG file")]
+    [InlineData("\"small.png\"", "at least 64x64")]
+    [InlineData("\"page.svg\"", "not an SVG file")]
+    [InlineData("\"broken.svg\"", "not a valid SVG file")]
+    [InlineData("\"large.svg\"", "larger than 64 KB")]
+    [InlineData("42", "is not a text")]
+    public void InvalidPluginIconFallsBackAndNeverBlocksThePlugin(string icon, string why)
+    {
+        Write(@"user\outside.svg", Svg);
+        Write(@"user\plugins\platform-a-tools\icon.gif", "GIF89a");
+        Write(@"user\plugins\platform-a-tools\fake.png", Svg);
+        File.WriteAllBytes(Path.Combine(User, "plugins", "platform-a-tools", "small.png"), Png(32, 32));
+        Write(@"user\plugins\platform-a-tools\page.svg", "<html><body/></html>");
+        Write(@"user\plugins\platform-a-tools\broken.svg", "<svg><path></svg>");
+        Write(@"user\plugins\platform-a-tools\large.svg", Svg.Replace("</svg>", "<!--" + new string('x', 70 * 1024) + "--></svg>"));
+        var p = IconPlugin(icon);
+        Assert.Equal("ready", p.Status);
+        Assert.Null(p.Icon);
+        Assert.NotNull(p.IconWarning);
+        Assert.Contains(why, p.IconWarning);
+        Assert.StartsWith("\"icon\"", p.IconWarning);
+    }
+
+    [Fact]
+    public void InvalidDarkIconKeepsTheLightOne()
+    {
+        Write(@"user\plugins\platform-a-tools\icon.svg", Svg);
+        var p = IconPlugin("\"icon.svg\"", "\"../dark.svg\"");
+        Assert.NotNull(p.Icon);
+        Assert.Null(p.IconDark);
+        Assert.Contains("\"iconDark\"", p.IconWarning);
+    }
+
     [Fact]
     public void ExamplePluginRunsAndCallsTcAgentThroughTheHost()
     {

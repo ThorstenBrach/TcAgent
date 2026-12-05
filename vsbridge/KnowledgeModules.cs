@@ -8,6 +8,8 @@
 //            approved for exactly its content. Approve … shows what runs; only a mouse click on Approve approves (like the
 //            gate card in the chat: no Enter, no keyboard, no UI automation - an agent cannot approve a plugin here).
 //
+// Every module and plugin shows its icon left of its name (KnowledgeIcons.cs).
+//
 // The window does no work itself: TcAgent.exe modules --json / enable / disable, plugins --json / approve / revoke.
 //
 // SPDX-License-Identifier: MIT
@@ -36,6 +38,7 @@ namespace TcAgentBridge
         readonly TextBlock pluginsHeading = Heading("");
         readonly StackPanel moduleDetail = new StackPanel { Margin = new Thickness(8, 6, 8, 6) };
         Dictionary<string, object> modData, plugData;
+        readonly Dictionary<string, string> iconWarnings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // plugin:<id> → why its icon is not shown
         FrameworkElement modulesPage;
         bool modulesLoading, modulesAgain;
 
@@ -73,8 +76,11 @@ namespace TcAgentBridge
             scope.Children.Add(Label("Ticks change the setting for"));
             scope.Children.Add(forMe); scope.Children.Add(forProject);
             foreach (var r in new[] { forMe, forProject }) { r.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey); r.Click += (s, e) => { FillModules(); UpdateGates(); }; }
-            Columns(moduleList, ("", 30, "?" + nameof(Line.On)), ("Module", 210, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Set by", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
-            Columns(pluginList, ("", 30, "?" + nameof(Line.On)), ("Plugin", 210, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Level", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
+            Columns(moduleList, ("", 30, "?" + nameof(Line.On)), ("Module", 340, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Set by", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
+            Columns(pluginList, ("", 30, "?" + nameof(Line.On)), ("Plugin", 340, nameof(Line.C1)), ("Tools", 50, nameof(Line.C2)), ("Level", 130, nameof(Line.C3)), ("State", 300, "!" + nameof(Line.C4)));
+            // the icon of every module and plugin left of its name (KnowledgeIcons.cs)
+            IconColumn(moduleList, 1); IconColumn(pluginList, 1);
+            WatchIconTheme();
             foreach (var l in new[] { moduleList, pluginList })
             {
                 l.ContextMenu = MenuOf(acts);
@@ -176,8 +182,14 @@ namespace TcAgentBridge
             if (m != null && B(m, "locked")) why = $"Locked by the {S(m, "by") ?? "company"} level - only that level can change it.";
             else if (m != null && !can && why == null) why = S(m, "reason");
             var by = S(m, "by");
+            // the icon: greyed out when the module or plugin is off, locked or not ready (the core is always on)
+            string iconWhy = null;
+            var grey = m == null || (!B(m, "core") && (!on || B(m, "locked")));
+            var icon = p != null ? PluginIconOf(p, grey, out iconWhy) : ModuleTile(S(m, "icon") ?? S(m, "id"), S(m, "color"), grey, SystemParameters.HighContrast);
+            if (iconWhy != null) iconWarnings[id] = iconWhy; else iconWarnings.Remove(id);
             return new Line
             {
+                Icon = icon, IconGrey = grey,
                 D = p ?? m, C1 = p != null ? (S(p, "name") ?? S(p, "id")) + (S(p, "version") is string v ? "  " + v : "") : S(m, "name"),
                 C2 = p != null ? (p.TryGetValue("tools", out var t) && t is Dictionary<string, object> td ? td.Count : 0).ToString(CultureInfo.InvariantCulture) : S(m, "tools"),
                 C3 = p != null ? S(p, "level") : by == null ? "–" : by == "user" ? "me" : by + (B(m, "locked") ? " 🔒" : ""),
@@ -219,6 +231,7 @@ namespace TcAgentBridge
         void ShowModule()
         {
             moduleDetail.Children.Clear();
+            moduleDetail.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);   // the tile outline in High Contrast
             var l = SelectedModule;
             if (l == null)
             {
@@ -227,9 +240,21 @@ namespace TcAgentBridge
             }
             var d = l.D;
             var plugin = d.ContainsKey("folder");
+            // the app icon large (64x64) with the name as the heading, then the description
+            var head = new DockPanel { Margin = new Thickness(0, 2, 0, 8) };
+            var tile = Tile(l.Icon as IconTile, 64);
+            tile.Margin = new Thickness(0, 0, 12, 0);
+            DockPanel.SetDock(tile, Dock.Left);
+            head.Children.Add(tile);
+            var heading = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var title = Words(l.C1, true);
-            title.FontSize = 14;
-            moduleDetail.Children.Add(title);
+            title.FontSize = 16;
+            heading.Children.Add(title);
+            var sub = Words((plugin ? "plugin " + S(d, "id") : "module " + S(d, "id")) + " · " + l.C4);
+            sub.Opacity = 0.7;
+            heading.Children.Add(sub);
+            head.Children.Add(heading);
+            moduleDetail.Children.Add(head);
             moduleDetail.Children.Add(Words(S(d, "description") ?? ""));
             void Kv(string k, string v)
             {
@@ -249,6 +274,8 @@ namespace TcAgentBridge
                 Kv("Runs", S(d, "command"));
                 Kv("Level", S(d, "level"));
                 Kv("Folder", UserPath(S(d, "folder")));
+                Kv("Icon", (S(d, "icon") is string ic ? Path.GetFileName(ic) + (S(d, "iconDark") is string icd ? ", dark theme " + Path.GetFileName(icd) : "") : "the default plugin icon") +
+                           (iconWarnings.TryGetValue("plugin:" + S(d, "id"), out var iw) ? " - not shown: " + iw : ""));
                 Kv("sha256", S(d, "hash"));
             }
             else

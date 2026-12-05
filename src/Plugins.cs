@@ -34,6 +34,10 @@ public static class Plugins
     public sealed class Plugin
     {
         public string Id, Name, Description, Version, Command, Folder, Level, Hash, Status = "ready", Reason;
+        // "icon" / "iconDark" of the plugin.json: the full path of a valid file, null without one or when it was refused
+        // (IconWarning says why - the plugin still loads, the window shows the default plugin icon)
+        public string Icon, IconDark, IconWarning;
+        public string IconBackground;           // "iconBackground": the tile colour "#RRGGBB" behind a transparent icon, null = neutral
         public List<string> Args = new();
         public Dictionary<string, ToolClass?> Tools = new(StringComparer.OrdinalIgnoreCase);
         public int TimeoutSec = 600;
@@ -121,6 +125,84 @@ public static class Plugins
                 p.Tools[name] = c;
             }
         if ((p.Prefix + "x").Length + p.Tools.Keys.DefaultIfEmpty("").Max(k => k.Length) > 64) throw new Exception("id + tool name longer than 64 characters");
+        // the icon never makes a plugin invalid: a refused one is a warning and the default icon
+        var folder = Path.GetDirectoryName(Path.GetFullPath(file))!;
+        var warnings = new List<string>();
+        p.Icon = IconFile(folder, o["icon"], "icon", warnings);
+        p.IconDark = IconFile(folder, o["iconDark"], "iconDark", warnings);
+        p.IconBackground = IconColor(o["iconBackground"], warnings);
+        p.IconWarning = warnings.Count == 0 ? null : string.Join("; ", warnings);
+        if (p.IconWarning != null) Log.Info($"Plugin {p.Id}: {p.IconWarning} - the default plugin icon is shown");
+    }
+
+    /// <summary>The smallest PNG icon (pixels): the 32 DIP tile at 200 %.</summary>
+    public const int MinPngPixels = 64;
+
+    /// <summary>The largest icon file of a plugin (bytes).</summary>
+    public const int MaxIconBytes = 64 * 1024;
+
+    /// <summary>The full path of an icon of the plugin.json ("icon", "iconDark"), or null (none, or refused - with a warning):
+    /// a relative path inside the plugin folder (no absolute path, no "..", no URL), an SVG with an svg root or a PNG of at
+    /// least 64x64 pixels, at most 64 KB. The file is part of the plugin folder and so of its sha256.</summary>
+    internal static string IconFile(string folder, JsonNode value, string field, List<string> warnings)
+    {
+        if (value == null) return null;
+        string Refuse(string why) { warnings.Add($"\"{field}\" {why}"); return null; }
+        if (value is not JsonValue v || !v.TryGetValue<string>(out var rel)) return Refuse("is not a text (a path relative to the plugin folder)");
+        rel = rel.Trim();
+        if (rel.Length == 0) return null;
+        if (rel.Contains("://") || rel.StartsWith("data:", StringComparison.OrdinalIgnoreCase)) return Refuse($"'{rel}': a URL is not allowed - a file in the plugin folder");
+        if (Path.IsPathRooted(rel) || rel.Contains(':') || rel.StartsWith("\\") || rel.StartsWith("/"))
+            return Refuse($"'{rel}': an absolute path is not allowed - a path relative to the plugin folder");
+        if (rel.Split('/', '\\').Any(s => s == "..")) return Refuse($"'{rel}': \"..\" is not allowed - the icon must be inside the plugin folder");
+        var root = Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(root, rel));
+        if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return Refuse($"'{rel}' is outside the plugin folder");
+        var ext = Path.GetExtension(full).ToLowerInvariant();
+        if (ext is not (".svg" or ".png")) return Refuse($"'{rel}': SVG or PNG only");
+        var fi = new FileInfo(full);
+        if (!fi.Exists) return Refuse($"'{rel}' not found");
+        if (fi.LinkTarget != null) return Refuse($"'{rel}' is a link - a plain file in the plugin folder");
+        if (fi.Length > MaxIconBytes) return Refuse($"'{rel}' is larger than {MaxIconBytes / 1024} KB ({fi.Length / 1024} KB)");
+        try
+        {
+            var bytes = File.ReadAllBytes(full);
+            var why = ext == ".png" ? CheckPng(bytes) : CheckSvg(bytes);
+            return why == null ? full : Refuse($"'{rel}': {why}");
+        }
+        catch (Exception ex) { return Refuse($"'{rel}' not readable: {ex.Message}"); }
+    }
+
+    /// <summary>"iconBackground": a colour "#RRGGBB" (the tile behind a transparent icon), or null - none, or refused with a warning.</summary>
+    internal static string IconColor(JsonNode value, List<string> warnings)
+    {
+        if (value == null) return null;
+        var s = value is JsonValue v && v.TryGetValue<string>(out var t) ? t.Trim() : null;
+        if (s != null && Regex.IsMatch(s, "^#[0-9A-Fa-f]{6}$")) return s.ToUpperInvariant();
+        warnings.Add($"\"iconBackground\" '{value.ToJsonString().Trim('"')}': a colour \"#RRGGBB\" - the neutral tile is used");
+        return null;
+    }
+
+    static string CheckPng(byte[] b)
+    {
+        byte[] sig = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        if (b.Length < 24 || !b.AsSpan(0, 8).SequenceEqual(sig) || Encoding.ASCII.GetString(b, 12, 4) != "IHDR") return "not a PNG file";
+        int w = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19], h = (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23];
+        return w < MinPngPixels || h < MinPngPixels ? $"{w}x{h} pixels - at least {MinPngPixels}x{MinPngPixels} (128x128 recommended; it is scaled down, also for 200 % DPI)" : null;
+    }
+
+    static string CheckSvg(byte[] b)
+    {
+        try
+        {
+            var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null };
+            using var r = System.Xml.XmlReader.Create(new MemoryStream(b), settings);
+            r.MoveToContent();
+            if (r.LocalName != "svg") return $"not an SVG file (root <{r.LocalName}>)";
+            while (r.Read()) { }                      // the whole file must be well-formed
+            return null;
+        }
+        catch (Exception ex) { return "not a valid SVG file: " + ex.Message.Split('\n')[0].Trim(); }
     }
 
     /// <summary>SHA-256 over the relative paths and contents of all files of the plugin folder (without .git) - an approval
@@ -428,7 +510,8 @@ public static class Plugins
                     ["plugins"] = new JsonArray(found.Select(p => (JsonNode)new JsonObject
                     {
                         ["id"] = p.Id, ["name"] = p.Name, ["description"] = p.Description, ["version"] = p.Version, ["level"] = p.Level, ["folder"] = p.Folder,
-                        ["status"] = p.Status, ["reason"] = p.Reason, ["hash"] = p.Hash, ["command"] = string.Join(" ", new[] { p.Command }.Concat(p.Args)),
+                        ["status"] = p.Status, ["reason"] = p.Reason, ["hash"] = p.Hash,
+                        ["icon"] = p.Icon, ["iconDark"] = p.IconDark, ["iconBackground"] = p.IconBackground, ["iconWarning"] = p.IconWarning, ["command"] = string.Join(" ", new[] { p.Command }.Concat(p.Args)),
                         ["tools"] = new JsonObject(p.Tools.Select(t => KeyValuePair.Create(p.Prefix + t.Key, (JsonNode)(t.Value switch
                         {
                             ToolClass.Read => "read", ToolClass.RuntimeWrite => "runtime", _ => "write"
@@ -440,7 +523,8 @@ public static class Plugins
             }
             if (found.Count == 0) Console.WriteLine("No plugins. Folders: " + string.Join(", ", Modules.Levels(dir).Select(l => Path.Combine(l.Root, "plugins"))));
             foreach (var p in found)
-                Console.WriteLine($"{p.Id,-20} {p.Status,-15} {p.Level,-8} {p.Version,-8} {p.Tools.Count} declared tool(s)  {p.Folder}" + (p.Reason != null ? "\n    " + p.Reason : ""));
+                Console.WriteLine($"{p.Id,-20} {p.Status,-15} {p.Level,-8} {p.Version,-8} {p.Tools.Count} declared tool(s)  {p.Folder}" + (p.Reason != null ? "\n    " + p.Reason : "") +
+                                  (p.IconWarning != null ? "\n    icon: " + p.IconWarning + " - the default icon is shown" : ""));
             return Cli.Ok;
         }
         catch (Exception ex) { Console.Error.WriteLine("Error: " + ex.Message); Console.Error.WriteLine("TcAgent.exe help shows the usage."); return Cli.Usage; }
