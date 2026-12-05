@@ -179,7 +179,7 @@ namespace TcAgentBridge
         /// <summary>Columns the user drags wider and narrower at the separators of the header, and to another place by their header
         /// (the tick box column without a header stays first); wider than the list: a horizontal scroll bar. Every column keeps its minimum
         /// (mins: header and width; others 40); fill takes the width the other columns leave (reserve: the scroll bar) until it
-        /// is dragged itself - a double-click on its separator lets it fill again. key: the widths are kept per user in
+        /// is dragged itself, and at least as wide as its longest text (the scroll bar reaches its end) - a double-click on its separator lets it fill again. key: the widths are kept per user in
         /// knowledge-window.json ("columns": widths and order) and come back the next time.</summary>
         static void ResizableColumns(ListView l, GridViewColumn fill, string key, double reserve, params (string Header, double Min)[] mins)
         {
@@ -213,13 +213,41 @@ namespace TcAgentBridge
                 try { w = Convert.ToDouble(v, System.Globalization.CultureInfo.InvariantCulture); } catch { continue; }
                 if (w > 0 && !double.IsNaN(w) && !double.IsInfinity(w)) { c.Width = Math.Max(Min(c), w); if (c == fill) fillFixed = true; }
             }
+            // the longest text of the fill column over all items (not only the lines on screen), so the horizontal scroll bar
+            // reaches the end of it; measured again when the items change
+            object textOf = null; int textCount = -1; double textWidth = 0;
+            double ContentWidth()
+            {
+                var path = sortable.TryGetValue(fill, out var si) ? si.Prop : (fill.DisplayMemberBinding as Binding)?.Path?.Path;
+                if (string.IsNullOrEmpty(path) || l.Items.Count == 0) return 0;
+                if (ReferenceEquals(textOf, l.ItemsSource) && textCount == l.Items.Count) return textWidth;
+                textOf = l.ItemsSource; textCount = l.Items.Count; textWidth = 0;
+                try
+                {
+                    var face = new Typeface(l.FontFamily, l.FontStyle, l.FontWeight, l.FontStretch);
+                    var dpi = VisualTreeHelper.GetDpi(l).PixelsPerDip;
+                    System.Reflection.PropertyInfo prop = null;
+                    foreach (var item in l.Items)
+                    {
+                        if (item == null) continue;
+                        if (prop == null || prop.DeclaringType != item.GetType()) prop = item.GetType().GetProperty(path);
+                        var text = prop?.GetValue(item) as string;
+                        if (string.IsNullOrEmpty(text)) continue;
+                        textWidth = Math.Max(textWidth, new FormattedText(text, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, l.FontSize, Brushes.Black, dpi).WidthIncludingTrailingWhitespace);
+                    }
+                    textWidth = Math.Min(4000, Math.Ceiling(textWidth) + 16);      // the padding of the cell
+                }
+                catch { textWidth = 0; }
+                return textWidth;
+            }
             void Fit()
             {
                 if (fillFixed || l.ActualWidth <= 0) return;
                 var was = busy; busy = true;
-                try { fill.Width = Math.Max(Min(fill), l.ActualWidth - g.Columns.Where(c => c != fill).Sum(c => c.ActualWidth) - reserve); }
+                try { fill.Width = Math.Max(Math.Max(Min(fill), ContentWidth()), l.ActualWidth - g.Columns.Where(c => c != fill).Sum(c => c.ActualWidth) - reserve); }
                 finally { busy = was; }
             }
+            ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => l.Dispatcher.BeginInvoke(new Action(Fit), System.Windows.Threading.DispatcherPriority.Background);
             // the widths go to the file shortly after the last change (a drag changes the width at every step)
             var store = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
             store.Tick += (s, e) =>
@@ -313,7 +341,7 @@ namespace TcAgentBridge
             public bool Expanded { get => (bool)GetValue(ExpandedProperty); set => SetValue(ExpandedProperty, value); }
 
             readonly TextBlock arrow = new TextBlock { FontFamily = GlyphFont, FontSize = 10, Width = 16, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8 };
-            readonly CheckBox box = new CheckBox { Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0), Visibility = Visibility.Collapsed };
+            readonly CheckBox box = new CheckBox { Focusable = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0), Visibility = Visibility.Collapsed };
             readonly ContentControl kind = new ContentControl { Focusable = false };
             CollectionViewGroup group; ListView list; KindGroups options;
             readonly List<Line> watched = new List<Line>();
@@ -325,8 +353,8 @@ namespace TcAgentBridge
                 Background = Brushes.Transparent;     // the whole head takes the click
                 Cursor = Cursors.Hand;
                 SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                var row = new StackPanel { Orientation = Orientation.Horizontal };
-                row.Children.Add(arrow); row.Children.Add(box); row.Children.Add(kind);
+                var row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                row.Children.Add(box); row.Children.Add(arrow); row.Children.Add(kind);     // the box in the column of the boxes of the lines, the tile above theirs
                 Content = row;
                 box.Cursor = Cursors.Arrow;
                 box.Click += (s, e) =>
@@ -372,6 +400,8 @@ namespace TcAgentBridge
                 Expanded = options == null || !options.Folded.Contains(group.Name?.ToString() ?? "");
                 ShowArrow();
                 box.Visibility = options?.Ticks == true ? Visibility.Visible : Visibility.Collapsed;
+                arrow.Width = options?.Ticks == true ? 11 : 16;
+                arrow.TextAlignment = options?.Ticks == true ? TextAlignment.Right : TextAlignment.Left;
                 foreach (var x in group.Items.OfType<Line>()) { x.PropertyChanged += Changed; watched.Add(x); }
                 Refresh();
             }
