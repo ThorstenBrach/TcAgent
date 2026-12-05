@@ -11,6 +11,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
@@ -108,13 +109,82 @@ namespace TcAgentBridge
             return r == null ? "This TcAgent.exe has no shared command." : S(r, "error");
         }
 
+        // a pasted or typed path: surrounding quotes (Explorer's "Copy as path") and %VARIABLES% are taken, a trailing \ is dropped
+        internal static string FolderFromInput(string text)
+        {
+            var t = (text ?? "").Trim();
+            if (t.Length >= 2 && t[0] == '"' && t[t.Length - 1] == '"') t = t.Substring(1, t.Length - 2).Trim();
+            if (t.Length == 0 || t.IndexOfAny(new[] { '\r', '\n' }) >= 0) return null;
+            t = Environment.ExpandEnvironmentVariables(t);
+            return t.Length > 3 ? t.TrimEnd('\\') : t;     // "C:\" stays as it is
+        }
+
+        // the folder from the clipboard when it holds the path of a folder that exists, otherwise null
+        static string ClipboardFolder()
+        {
+            try
+            {
+                if (!Clipboard.ContainsText()) return null;
+                var f = FolderFromInput(Clipboard.GetText());
+                return f != null && Directory.Exists(f) ? Path.GetFullPath(f).TrimEnd('\\') : null;
+            }
+            catch { return null; }
+        }
+
+        // Share a folder: a path field on top (filled from the clipboard), Browse … for the folder tree; null = cancelled
+        static string AskFolder()
+        {
+            var w = Dialog("Share a folder", 520, 200);
+            w.MinHeight = 0; w.SizeToContent = SizeToContent.Height; w.ResizeMode = ResizeMode.NoResize;
+            var sp = new StackPanel { Margin = new Thickness(14, 12, 14, 10) };
+            sp.Children.Add(new TextBlock { Text = "Folder the agent may read: paste or type the path, or browse.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
+            var row = new DockPanel();
+            var browse = CardButton("Browse …");
+            browse.Margin = new Thickness(6, 0, 0, 0);
+            DockPanel.SetDock(browse, Dock.Right);
+            var path = new TextBox { Padding = new Thickness(3, 2, 3, 2), VerticalContentAlignment = VerticalAlignment.Center, ToolTip = "Folder path, e.g. copied with \"Copy as path\" in Explorer" };
+            AutomationProperties.SetName(path, "Folder path");
+            row.Children.Add(browse); row.Children.Add(path);
+            sp.Children.Add(row);
+            var hint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0), Foreground = Brushes.IndianRed, Visibility = Visibility.Collapsed };
+            sp.Children.Add(hint);
+            path.TextChanged += (s, e) => hint.Visibility = Visibility.Collapsed;
+            browse.Click += (s, e) =>
+            {
+                var start = FolderFromInput(path.Text);
+                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder the agent may read" })
+                {
+                    if (start != null && Directory.Exists(start)) dlg.SelectedPath = start;
+                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) { path.Text = dlg.SelectedPath; path.CaretIndex = path.Text.Length; }
+                }
+                path.Focus();
+            };
+            string answer = null;
+            var ok = CardButton("OK", true);
+            ok.IsDefault = true; ok.MinWidth = 76;
+            ok.Click += (s, e) =>
+            {
+                var f = FolderFromInput(path.Text);
+                if (f == null) { hint.Text = "Enter the path of a folder."; hint.Visibility = Visibility.Visible; path.Focus(); return; }
+                if (!Directory.Exists(f)) { hint.Text = File.Exists(f) ? "This is a file. Enter the path of a folder." : "This folder does not exist or cannot be reached."; hint.Visibility = Visibility.Visible; path.Focus(); return; }
+                answer = Path.GetFullPath(f);
+                w.Close();
+            };
+            var cancel = CardButton("Cancel");
+            cancel.IsCancel = true; cancel.Margin = new Thickness(0); cancel.MinWidth = 76;
+            cancel.Click += (s, e) => w.Close();
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            bar.Children.Add(ok); bar.Children.Add(cancel);
+            sp.Children.Add(bar);
+            w.Content = sp;
+            w.Loaded += (s, e) => { path.Text = ClipboardFolder() ?? ""; path.Focus(); path.SelectAll(); };
+            w.ShowDialog();
+            return answer;
+        }
+
         internal async void ShareFolder(string folder = null)
         {
-            if (folder == null)
-            {
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder the agent may read" })
-                    if (dlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return; else folder = dlg.SelectedPath;
-            }
+            if (folder == null && (folder = AskFolder()) == null) return;
             folder = folder.TrimEnd('\\');
             var sln = TcUnitControl.SolutionPath();
             // the check of the server first: a drive or the user profile never reaches the question

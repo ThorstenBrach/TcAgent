@@ -7,6 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ## [Unreleased]
 
 ### Added
+- **TcAgent Chat: paste a folder path when sharing a folder.** *Attach … > Share a folder …* (and ⋯ > Shared folders >
+  Add) now opens a small dialog with a path field on top. If the clipboard holds the path of an existing folder, it is
+  filled in, so Enter is enough; quotes from Explorer's *Copy as path* and `%VARIABLES%` are accepted. **Browse …**
+  still opens the folder tree, starting at the typed path. A path that does not exist gets a hint, the dialog stays open.
 - **Plugin packages (`.tcap`): install, update, uninstall and pass on a plugin as one file.** A package is a ZIP with
   `plugin.json` at its root (no `..`, no absolute paths, no `.git`). In the Knowledge window, tab **Modules**:
   **Install plugin …** (or drop the file on the tab) shows name, version, command, tools with their class and the hash,
