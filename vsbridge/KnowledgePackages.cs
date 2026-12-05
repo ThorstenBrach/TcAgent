@@ -178,6 +178,12 @@ namespace TcAgentBridge
             // ------------------------------------------------ middle (scrolled): tools, knowledge, details
             var body = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
             var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            // a click on the arrow of a section focuses its toggle, and the focus scrolls the whole section into view - the button
+            // moves away under the mouse and the click does not fold it: no scrolling for the toggle of a section
+            body.AddHandler(FrameworkElement.RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((s, e) =>     // below the scroll viewer: its own handler comes first
+            {
+                if (e.OriginalSource is System.Windows.Controls.Primitives.ToggleButton t && Ancestor<Expander>(t) is Expander) e.Handled = true;
+            }));
             var frame = new Border { Child = scroll, BorderThickness = new Thickness(0, 1, 0, 1), Padding = new Thickness(0, 6, 0, 6) };
             frame.SetResourceReference(Border.BorderBrushProperty, Microsoft.VisualStudio.PlatformUI.EnvironmentColors.ToolWindowBorderBrushKey);
             root.Children.Add(frame);

@@ -367,6 +367,9 @@ namespace TcAgentBridge
             {
                 Focusable = false;
                 Margin = new Thickness(2, 8, 0, 3);
+                // a click on the arrow focuses its toggle, and the list scrolls it into view - the arrow moves away under the
+                // mouse and the click does not fold the group: the head asks for no scrolling
+                AddHandler(RequestBringIntoViewEvent, new RequestBringIntoViewEventHandler((s, e) => e.Handled = true));
                 Background = Brushes.Transparent;     // the whole head takes the click
                 Cursor = Cursors.Hand;
                 SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
