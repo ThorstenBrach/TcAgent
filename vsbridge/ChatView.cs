@@ -405,16 +405,17 @@ namespace TcAgentBridge
             input.SetResourceReference(TextBoxBase.CaretBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
         }
 
-        double BubbleMax => Math.Max(200, scroller.ActualWidth - 60);
+        // the user's bubble: the width of the chat less the left indent and the picture with the tip (ChatBubbles.cs)
+        double BubbleMax => Math.Max(160, scroller.ActualWidth - 60 - AvatarSize - TailWidth);
 
         void UpdateBubbleWidths()
         {
-            foreach (var b in msgs.Children.OfType<Border>()) if (b.Tag as string == "user") b.MaxWidth = BubbleMax;
+            foreach (var b in Bubbles()) if (b.Tag as string == "user") b.MaxWidth = BubbleMax;
         }
 
         void AddMessage(UIElement e)
         {
-            msgs.Children.Add(e);
+            msgs.Children.Add(Speaker(e));      // answers and cards from the figure, the user's messages from the user's picture
             while (msgs.Children.Count > MaxMessages) msgs.Children.RemoveAt(0);
             ShowEmptyState();
             ScrollDown();
@@ -454,7 +455,7 @@ namespace TcAgentBridge
             AddMessage(new Border
             {
                 Tag = "user", HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = BubbleMax, Margin = new Thickness(40, 6, 0, 6),
-                Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(10, 10, 2, 10), Background = UserBubble, Child = panel
+                Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(10), Background = UserBubble, Child = panel
             });
             scroller.ScrollToEnd();
         }
@@ -518,7 +519,7 @@ namespace TcAgentBridge
             AddMessage(new Border
             {
                 Tag = "agent", DataContext = m, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 16, 6),
-                Padding = new Thickness(10, 6, 10, 8), CornerRadius = new CornerRadius(10, 10, 10, 2), Background = AgentBubble, Child = panel
+                Padding = new Thickness(10, 6, 10, 8), CornerRadius = new CornerRadius(10), Background = AgentBubble, Child = panel
             });
             cur = m;
         }
@@ -694,7 +695,7 @@ namespace TcAgentBridge
         // the answer that holds the call (an earlier one): drawn again for "details"
         void RenderOwner(ToolCall c)
         {
-            foreach (var b in msgs.Children.OfType<Border>())
+            foreach (var b in Bubbles())
                 if (b.DataContext is AgentMsg m && m.Raw.ToString().Contains("#" + c.Id)) { Render(m); return; }
         }
 

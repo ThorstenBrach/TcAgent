@@ -106,7 +106,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **TcAgent Chat** – a tool window with backend selection (Claude Code, GitHub Copilot, Gemini CLI, Codex CLI), each with a
   dot for its state: ● ready (green), ◐ starting or working, ● error (red, the reason in the tooltip and the status line).
   An empty chat shows suggestions to click (they go into the input, edit them and press Enter). Your prompts on the right,
-  the agent's answers on the left with **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
+  as speech bubbles from your picture (the Windows account picture, else your initials), the agent's answers and cards on
+  the left as speech bubbles from the TcAgent figure, which pulses with a blue ring while the agent works; answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
   the first line of its result and the time; **details** shows its parameters and result, and a call that writes code
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
   The input shows "Ask … about this solution", above it a chip with the editor context that goes with the question

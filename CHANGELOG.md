@@ -39,6 +39,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   opens a menu with headings and the current choice ticked. Prompts, Attach and Send are flat, Send is a symbol and Stop
   takes its place while the agent works. The empty chat shows the TcAgent figure as a faded symbol in the colors of the
   theme; **About TcAgent** shows the logo.
+- **TcAgent Chat: answers as speech bubbles from the TcAgent figure.** Every answer and every card of the agent (question,
+  permission, confirmation, refactoring) comes from the figure on the left, the tip of the bubble at its mouth; while the
+  agent works, the figure of the running answer pulses with a blue ring. Your messages come from your picture on the
+  right: the Windows account picture, or your initials in a coloured circle if there is none (the grey placeholder of
+  Windows counts as none). Visual Studio offers no way for an extension to read its account picture.
 - **TcAgent Chat: tokens and context fill.** A ring in the input row shows how full the context window is; its tooltip the
   tokens of the last question and of the conversation, a click the details per question, a chart and the tools with the
   largest results. Only what the backend reports (Claude Code: usage, cost and window size of its result messages; ACP:
