@@ -12,7 +12,8 @@
 //   stale        busy.<pid>.txt, reload.<pid>.json   when that process no longer runs
 //   removed      removed\plugins\<id>-<version>-<time> 90 days (uninstalled plugins, backups of replaced ones; PluginPackages.cs)
 // Never touched: backups, the knowledge files of the user level, settings, the audit log, sources, plugins, workflow runs
-// (they keep themselves). Deleting goes to the recycle bin unless --permanent (a pipeline).
+// (they keep themselves), and the window layouts of the extension (bridge\formatter-window.json, bridge\knowledge-window.json).
+// Deleting goes to the recycle bin unless --permanent (a pipeline).
 //
 // Once a day the extension cleans the safe areas in the background (Auto); chats and TcUnit runs only on request.
 //

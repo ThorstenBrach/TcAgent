@@ -18,7 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   with the tile at 64×64, the name and a description. A platform can name its own icon in its `platform.md`
   (`icon`, `iconDark`, `iconBackground` – the same checks and fallback as a plugin icon; `knowledge json` gives them).
   Files, Sources and Reference get a search that works like the one of Modules (Ctrl+F, several words must all match,
-  Esc clears). (TcAgent-internal#496)
+  Esc clears). The tile is always in the first column of a list (in Advisor the column Kind comes first).
+  (TcAgent-internal#496)
 - **Knowledge window, Modules: search.** A search box at the top of the tab (Ctrl+F) filters the module and the plugin
   list while you type – by id, name, description and tool names, case-insensitive, several words must all match.
   ✕ or Esc clears it, a list without hits says so, and the filter stays when the lists are read again. It only hides
@@ -134,6 +135,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   longer counts as newer.
 
 ### Changed
+- **Knowledge window: splitter between the two lists.** Sources (sources / installed items), Platforms (this project /
+  all platforms), Modules (modules / plugins), Reference (sources / search and hits) and Storage (areas / per project)
+  get a splitter between the upper and the lower area, like the one above the details. Every area keeps a minimum
+  height, so none can vanish. The split of every tab with a splitter (also Files, Feedback, Advisor, Backups) is kept
+  in `%LOCALAPPDATA%\TcAgent\bridge\knowledge-window.json` and comes back after a restart of the IDE; a double-click
+  on a splitter goes back to the default split. (TcAgent-internal#499)
 - **VSIX: TcAgent logo as icon in the Extension Manager.** The colourful logo of the About page replaces the blue
   "Tc" tile (VS 2022 VSIX and XAE Shell package; also the icon of the own windows and dialogs).
 - **Documentation:** the README no longer calls the XAE Shell package a preview and names the XAE Shell in the

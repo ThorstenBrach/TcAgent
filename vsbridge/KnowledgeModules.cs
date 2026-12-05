@@ -109,8 +109,11 @@ namespace TcAgentBridge
             pluginsEmpty = plugins.Children.OfType<TextBlock>().FirstOrDefault();
             var detail = new ScrollViewer { Content = moduleDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             LoadModules();
-            modulesPage = Rows((h, AutoH, 0), (bar, AutoH, 0), (search, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 120), (pluginsHeading, AutoH, 0), (plugins, Star(1.2), 60),
-                               (Splitter(), AutoH, 0), (detail, Star(1.6), 60));
+            // the modules, the plugins and the details with a splitter between each (internal#499); the plugin heading sits in
+            // the star row of the plugins, never as an Auto row right after a splitter
+            var pluginsArea = Rows((pluginsHeading, AutoH, 0), (plugins, Star(1), 60));
+            modulesPage = Remember(Rows((h, AutoH, 0), (bar, AutoH, 0), (search, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 90), (Splitter(), AutoH, 0),
+                                        (pluginsArea, Star(1.2), 85), (Splitter(), AutoH, 0), (detail, Star(1.6), 60)), "modules");
             AllowPackageDrop(modulesPage);      // a .tcap dropped on the tab: the install dialog (KnowledgePackages.cs)
             return modulesPage;
         }

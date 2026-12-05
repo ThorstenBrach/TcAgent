@@ -209,6 +209,42 @@ public sealed class KnowledgeIconCatalogTests : IDisposable
         Assert.Contains("(Splitter(), AutoH, 0), (detail, Star(3), 120)", window);
     }
 
+    // ------------------------------------------------------------------ splitters between the two lists (internal#499)
+    // Every splitter of the Knowledge window sits between two star rows with a minimum height, so a drag can never shrink an
+    // area to 0 - and every page with a splitter keeps its split per tab (Remember). The five tabs with two lists have one.
+    [Fact]
+    public void EverySplitterSitsBetweenTwoStarRowsWithAMinimum()
+    {
+        var repo = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(Here())!, "..", ".."));
+        var files = Directory.GetFiles(Path.Combine(repo, "vsbridge"), "Knowledge*.cs");
+        Assert.NotEmpty(files);
+        var between = new System.Text.RegularExpressions.Regex(@"\(\s*\w+,\s*Star\([\d.]+\),\s*(?<min1>\d+)\s*\),\s*\(Splitter\(\),\s*AutoH,\s*0\),\s*" +
+                                                               @"(?<next>\(\s*\w+,\s*Star\([\d.]+\),\s*(?<min2>\d+)\s*\))");
+        int splitters = 0, checkedOnes = 0;
+        var bad = new List<string>();
+        foreach (var f in files)
+        {
+            var text = File.ReadAllText(f);
+            splitters += System.Text.RegularExpressions.Regex.Matches(text, @"\(Splitter\(\),\s*AutoH,\s*0\)").Count;
+            // overlapping: the row after one splitter can be the row before the next one
+            for (var m = between.Match(text); m.Success; m = between.Match(text, m.Groups["next"].Index))
+            {
+                checkedOnes++;
+                if (int.Parse(m.Groups["min1"].Value) < 50 || int.Parse(m.Groups["min2"].Value) < 50) bad.Add(Path.GetFileName(f) + ": " + m.Value);
+            }
+        }
+        Assert.True(splitters > 0);
+        Assert.True(splitters == checkedOnes, $"{splitters - checkedOnes} splitter(s) not between two star rows (element, Star(n), minimum)");
+        Assert.True(bad.Count == 0, "a row next to a splitter with a minimum below 50: " + string.Join(" | ", bad));
+
+        // the tabs with two lists, and every page with a splitter keeps its split
+        var all = string.Concat(files.Select(File.ReadAllText));
+        foreach (var tab in new[] { "sources", "platforms", "modules", "reference", "storage", "files", "feedback", "advisor", "backups" })
+            Assert.Matches(@"Remember\(Rows\([^;]*\(Splitter\(\), AutoH, 0\)[^;]*\), """ + tab + @"""\);", all);
+        // Platforms and Modules have two splitters each
+        Assert.Equal(splitters, System.Text.RegularExpressions.Regex.Matches(all, @"Remember\(Rows\(").Count + 2);
+    }
+
     static string Here([System.Runtime.CompilerServices.CallerFilePath] string f = "") => f;
 
     static byte[] Png(int w, int h)

@@ -502,6 +502,61 @@ namespace TcAgentBridge
             return s;
         }
 
+        // ------------------------------------------------------------------ split positions (internal#499)
+        // A page with splitters keeps its split per tab: the heights of its star rows go to
+        // %LOCALAPPDATA%\TcAgent\bridge\knowledge-window.json when a splitter was dragged and come back when the page is built
+        // again (next IDE start). Only star rows are stored - never an Auto row next to a splitter (see FeedbackPage) - and
+        // every row keeps its minimum, so no area can disappear. A double-click on a splitter goes back to the default split.
+        static string SplitsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "bridge", "knowledge-window.json");
+
+        static Dictionary<string, object> ReadSplits()
+        {
+            try
+            {
+                if (File.Exists(SplitsFile) && new JavaScriptSerializer().DeserializeObject(File.ReadAllText(SplitsFile)) is Dictionary<string, object> d
+                    && d.TryGetValue("splits", out var s) && s is Dictionary<string, object> splits) return splits;
+            }
+            catch { }
+            return new Dictionary<string, object>();
+        }
+
+        static void WriteSplit(string tab, IList<double> heights)
+        {
+            try
+            {
+                var splits = ReadSplits();
+                if (heights == null) splits.Remove(tab);
+                else splits[tab] = heights.Select(h => Math.Round(h, 1)).ToArray();
+                Directory.CreateDirectory(Path.GetDirectoryName(SplitsFile));
+                File.WriteAllText(SplitsFile, new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["splits"] = splits }) + "\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        /// <summary>Keeps the split of a page (its star rows) per tab - restored now, stored after each drag of one of its splitters.</summary>
+        static Grid Remember(Grid page, string tab)
+        {
+            var stars = page.RowDefinitions.Where(r => r.Height.IsStar).ToList();
+            var defaults = stars.Select(r => r.Height).ToList();
+            try
+            {
+                if (ReadSplits().TryGetValue(tab, out var v) && v is IEnumerable e && !(v is string))
+                {
+                    var saved = e.Cast<object>().Select(x => { try { return Convert.ToDouble(x, CultureInfo.InvariantCulture); } catch { return 0d; } }).ToList();
+                    if (saved.Count == stars.Count && saved.All(x => x > 0 && !double.IsNaN(x) && !double.IsInfinity(x)))
+                        for (int i = 0; i < stars.Count; i++) stars[i].Height = Star(saved[i]);
+                }
+            }
+            catch { }
+            foreach (var s in page.Children.OfType<GridSplitter>())
+            {
+                s.ToolTip = "Drag to change the heights - double-click: the default split";
+                s.DragCompleted += (o, e) => WriteSplit(tab, stars.Select(r => r.ActualHeight).ToList());
+                s.MouseDoubleClick += (o, e) => { for (int i = 0; i < stars.Count; i++) stars[i].Height = defaults[i]; WriteSplit(tab, null); e.Handled = true; };
+            }
+            return page;
+        }
+
         // rows that share the height of a page: (element, height, minimum)
         static Grid Rows(params (UIElement Element, GridLength Height, double Min)[] parts)
         {
@@ -858,7 +913,7 @@ namespace TcAgentBridge
             dp.Children.Add(head); dp.Children.Add(detailKv); dp.Children.Add(exp);
             var detailView = new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels.");
-            effectivePage = Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70));
+            effectivePage = Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files");
             ShowEntry();
             return effectivePage;
         }
@@ -919,7 +974,6 @@ namespace TcAgentBridge
             var head2 = new DockPanel();
             DockPanel.SetDock(global, Dock.Right); head2.Children.Add(global); head2.Children.Add(installedHeading);
             var srcList = WithEmpty(sourceList, "No source yet - \"New …\" adds a Git repository with skills, workflows, rules or lessons; \"Browse and install …\" shows what it offers.");
-            srcList.MaxHeight = 170;
             var instList = WithEmpty(installedList, "Nothing installed from a source yet - \"Browse and install …\" above.");
             sourceList.MouseDoubleClick += (s, e) => OpenUrlOrFolder(Src("url"));
             installedList.MouseDoubleClick += (s, e) => OpenInEditor(Inst("path"));
@@ -937,8 +991,11 @@ namespace TcAgentBridge
             var search = new DockPanel { Margin = new Thickness(8, 2, 8, 2) };
             search.Children.Add(TabSearch(sourceQuery, "Search sources and installed items (Ctrl+F)", 360, FilterSources));
             ShowSource();
-            return sourcesPage = Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (tools1, AutoH, 0), (srcList, AutoH, 0), (head2, AutoH, 0), (tools2, AutoH, 0),
-                                      (instList, Star(1), 80), (sourceHead, AutoH, 0), (Output(sourceDetail), AutoH, 0));
+            // the sources and the installed items with a splitter between them (internal#499); toolbars inside their star rows
+            var sourcesArea = Rows((tools1, AutoH, 0), (srcList, Star(1), 60));
+            var installedArea = Rows((head2, AutoH, 0), (tools2, AutoH, 0), (instList, Star(1), 60));
+            return sourcesPage = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
+                                               (installedArea, Star(2), 125), (sourceHead, AutoH, 0), (Output(sourceDetail), AutoH, 0)), "sources");
         }
 
         void OpenInEditor(string path)
@@ -1067,8 +1124,8 @@ namespace TcAgentBridge
             var list = WithEmpty(backupList, "No backup yet - they are made automatically before every change, or now with \"" + BackupLabel + "\".");
             LoadBackups();
             // head and contents in one row below the splitter (see FeedbackPage)
-            return backupsPage = Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0),
-                                      (Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50)), Star(1), 50));
+            var detail = Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50));
+            return backupsPage = Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups");
         }
 
         // ------------------------------------------------------------------ load
@@ -2764,8 +2821,12 @@ namespace TcAgentBridge
             var list = WithEmpty(platformList, "No platform defined - \"New …\" creates one (a name, the libraries and terms that detect it).");
             var detailView = new ScrollViewer { Content = platformDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             ShowPlatform();
-            return platformsPage = Rows((platformInfo, AutoH, 0), (decide, AutoH, 0), (h, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 80),
-                                        (Splitter(), AutoH, 0), (detailView, Star(1.2), 60));
+            // this project (its platforms and libraries) above, all platforms below, the selected one at the bottom - a splitter
+            // between each (internal#499); a long list of libraries scrolls in its own area
+            var projectArea = Rows((new ScrollViewer { Content = platformInfo, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Star(1), 24), (decide, AutoH, 0));
+            var platformsArea = Rows((h, AutoH, 0), (tools, AutoH, 0), (list, Star(1), 60));
+            return platformsPage = Remember(Rows((projectArea, Star(0.8), 70), (Splitter(), AutoH, 0), (platformsArea, Star(2), 125),
+                                                 (Splitter(), AutoH, 0), (detailView, Star(1.2), 60)), "platforms");
         }
 
         // the selected platform (internal#496): its tile 64x64, name, description, detection and its icon
@@ -3029,8 +3090,11 @@ namespace TcAgentBridge
             var filterRow = new DockPanel { Margin = new Thickness(8, 0, 8, 2) };
             filterRow.Children.Add(TabSearch(docsFilter, "Filter the sources (Ctrl+F)", 320, () => { FilterList(docsList, docsFilter.Text, LineTexts); ShowDoc(); }));
             ShowDoc();
-            return docsPage = Rows((tools, AutoH, 0), (docsInfo, AutoH, 0), (filterRow, AutoH, 0), (list, Star(3), 80), (docsHead, AutoH, 0), (search, AutoH, 0),
-                                   (docsHitsHeading, AutoH, 0), (hits, Star(2), 70));
+            // the sources with the head of the selected one above, the search and its hits below - a splitter between (internal#499)
+            var sourcesArea = Rows((list, Star(1), 70), (docsHead, AutoH, 0));
+            var searchArea = Rows((search, AutoH, 0), (docsHitsHeading, AutoH, 0), (hits, Star(1), 60));
+            return docsPage = Remember(Rows((tools, AutoH, 0), (docsInfo, AutoH, 0), (filterRow, AutoH, 0), (sourcesArea, Star(3), 80), (Splitter(), AutoH, 0),
+                                            (searchArea, Star(2), 125)), "reference");
         }
 
         // folders are counted with a time limit (network shares) - in the background
@@ -3395,7 +3459,7 @@ namespace TcAgentBridge
             // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
             // height when dragged (0 = the tile never shows again, internal#496)
             var detail = Rows((feedbackHead, AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(1), 80));
-            return feedbackPage = Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120));
+            return feedbackPage = Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback");
         }
 
         // the selected report (internal#496): the tile of its type 64x64, id, status and summary - one report only
