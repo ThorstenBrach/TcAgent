@@ -485,7 +485,8 @@ several words must all match. ✕ or **Esc** clears it; it only hides lines and 
 **Install plugin …** (or dropping a `.tcap` file on the tab) installs a plugin package for you or for this project: the
 dialog shows what the package runs and its tools, and only a mouse click on *Install* installs – that click approves
 exactly this content. A higher version replaces the installed one (the old one is kept in `removed\plugins`);
-**Uninstall** moves a plugin of your or the project level there; **Pack plugin …** writes a plugin as a `.tcap` file to pass
+**Uninstall** moves a plugin of your or the project level there (a running plugin is stopped first; if its folder is
+still in use, it moves at the next start); **Pack plugin …** writes a plugin as a `.tcap` file to pass
 on. Details: [docs/PLUGINS.md](PLUGINS.md#plugin-packages-tcap).
 
 <p><img src="img/knowledge/plugin-install.png" width="750" alt="Install plugin: name, version, origin, the command it starts, tools and SHA-256"></p>

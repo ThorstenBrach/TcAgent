@@ -173,7 +173,7 @@ namespace TcAgentBridge
             if (p == null) return;
             if (!Uninstallable(p)) { Hint($"\"{S(p, "name") ?? S(p, "id")}\" is on the {S(p, "level")} level - it can only be switched off here."); return; }
             if (!Confirm("Uninstall plugin", $"Uninstall \"{S(p, "name") ?? S(p, "id")}\" {S(p, "version")} ({(S(p, "level") == "user" ? "for me" : "this project")})?",
-                         $"The folder moves to %LOCALAPPDATA%\\TcAgent\\removed\\plugins and is deleted there after 90 days.\n{S(p, "folder")}", "Uninstall", true)) return;
+                         $"A running plugin is stopped first. The folder moves to %LOCALAPPDATA%\\TcAgent\\removed\\plugins and is deleted there after 90 days.\n{S(p, "folder")}", "Uninstall", true)) return;
             RunPlugins($"plugins uninstall {Quote(S(p, "id"))} --level {S(p, "level")}", "Uninstalling", null);
         }
 

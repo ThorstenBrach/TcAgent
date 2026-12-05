@@ -1743,7 +1743,9 @@ namespace TcAgentBridge
                     var err = p.StandardError.ReadToEndAsync();
                     var o = p.StandardOutput.ReadToEnd();
                     p.WaitForExit(120_000);
-                    return (p.ExitCode == 0, (o + " " + err.Result).Trim());
+                    // the hint on the usage is for someone at the command line - in a window it only confuses
+                    var text = string.Join("\n", (o + " " + err.Result).Split('\n').Where(l => l.Trim() != "TcAgent.exe help shows the usage."));
+                    return (p.ExitCode == 0, text.Trim());
                 }
             }
             catch (Exception ex) { return (false, ex.Message); }

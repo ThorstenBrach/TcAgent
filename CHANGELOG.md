@@ -111,6 +111,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
   one marked.
 
 ### Fixed
+- **Uninstalling or updating a plugin while it runs.** TcAgent now stops the plugin in the running servers and retries;
+  a folder still in use moves to `removed\plugins` at the next start. Errors in the Knowledge window no longer end with
+  the command line usage hint. (TcAgent-internal#504)
 - **TcAgent Chat: the row under the input wraps in a narrow window** instead of cutting off the pickers and Send:
   Prompts and Attach stay on the left, the rest moves to a new line at the right end, Send is always last.
 - **Disabled PLC projects no longer count for the platform.** The libraries and terms of a PLC project that is

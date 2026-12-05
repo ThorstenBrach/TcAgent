@@ -87,6 +87,8 @@ public static class Plugins
             {
                 var f = Path.Combine(d, "plugin.json");
                 if (!File.Exists(f)) continue;
+                // being uninstalled or replaced (PluginPackages.cs): not a plugin any more - finish the move if the folder is free now
+                if (File.Exists(Path.Combine(d, PluginPackages.UninstallMarker))) { PluginPackages.FinishPending(d); continue; }
                 var p = new Plugin { Folder = d, Level = l.Name, Id = Path.GetFileName(d).ToLowerInvariant(), Name = Path.GetFileName(d) };
                 list.Add(p);
                 try { ReadManifest(p, f); }
