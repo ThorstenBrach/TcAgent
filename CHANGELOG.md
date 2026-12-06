@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- **Sounds in the TcAgent Chat.** When the agent waits for you, the chat plays a chime and a short spoken notice: "The agent has a question." (question cards, `tc_ask_user`, manual steps / OIL dialogs) or "The agent needs your confirmation." (permission, gate and refactoring cards); after a turn of more than 60 s "Task complete." if the IDE is not in front. A speaker icon in the top bar of the chat (and **⋯ > Sounds**) switches between off, only when Visual Studio / the XAE Shell is not in focus (the default) and always; **⋯ > Sounds > Play test sound** tries it. The mode is saved as `"soundMode"` in `chat-backends.json`. Pre-rendered English voice files ship with the extension (`sounds\`, Kokoro-82M, Apache-2.0, see `THIRD-PARTY-NOTICES.md` and `sounds\SOUNDS-LICENSE.md`); the voice follows the answer language and falls back to English, so more languages are a folder of WAV files. Quips of the agent character have their files and an API, but nothing plays them yet.
 - **install, uninstall and update by double-click.** Each release gets `install-vsix.cmd`, `uninstall-vsix.cmd` and `update-vsix.cmd` next to the `.vsix` (they use the `VSIXInstaller.exe` of Visual Studio 2022; update removes the installed version first and then installs the package; with no argument they take the newest `TcAgent-<version>.vsix` in their folder). The XAE Shell ZIP has `install.cmd`, `uninstall.cmd` and `update.cmd`, which call `install-xaeshell.ps1`.
 
 ## [0.59.0] – 2026-12-06

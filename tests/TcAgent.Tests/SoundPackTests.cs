@@ -1,0 +1,135 @@
+// Tests for the sound pack of the chat notices (vsbridge/SoundPack.cs): sounds.json, the language of the voice with its
+// fallback to English, the sound mode and the shipped files.
+//
+// SPDX-License-Identifier: MIT
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using TcAgentBridge;
+using Xunit;
+
+namespace TcAgent.Tests;
+
+public sealed class SoundPackTests
+{
+    static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+    static string Sounds => Path.Combine(Repo(), "vsbridge", "sounds");
+
+    // the extension deserializes with JavaScriptSerializer into dictionaries - the same shape here
+    static object Plain(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => e.EnumerateObject().ToDictionary(p => p.Name, p => Plain(p.Value)),
+        JsonValueKind.Array => e.EnumerateArray().Select(Plain).ToArray(),
+        JsonValueKind.String => e.GetString(),
+        JsonValueKind.Number => e.GetDecimal(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null
+    };
+
+    static SoundPack Parse(string json) => SoundPack.FromJson((Dictionary<string, object>)Plain(JsonDocument.Parse(json).RootElement));
+
+    [Fact]
+    public void The_shipped_sounds_json_names_existing_files()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal("chime.wav", pack.Chime);
+        Assert.Equal("en", pack.FallbackLanguage);
+        foreach (var ev in new[] { "question", "confirmation", "done" }) Assert.True(pack.Events.ContainsKey(ev), ev);
+        Assert.NotEmpty(pack.Quips);
+        Assert.NotNull(pack.ChimePath(Sounds));
+        foreach (var e in pack.Events.Values.Concat(pack.Quips.Values))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(e.Text), e.File);
+            Assert.True(File.Exists(Path.Combine(Sounds, "en", e.File)), e.File);
+        }
+        Assert.True(File.Exists(Path.Combine(Sounds, "SOUNDS-LICENSE.md")));
+    }
+
+    [Fact]
+    public void Sounds_json_accepts_the_short_form_and_skips_entries_without_a_file()
+    {
+        var pack = Parse("""{ "events": { "question": "q.wav", "confirmation": { "text": "no file" }, "done": { "file": "d.wav" } }, "quips": 5 }""");
+        Assert.Equal("q.wav", pack.Events["QUESTION"].File);
+        Assert.False(pack.Events.ContainsKey("confirmation"));
+        Assert.Equal("d.wav", pack.Events["done"].File);
+        Assert.Empty(pack.Quips);
+        Assert.Equal("en", pack.FallbackLanguage);
+        Assert.Null(pack.Chime);
+    }
+
+    [Theory]
+    [InlineData(null, "de-DE", "de")]          // missing: the language of Windows
+    [InlineData("", "fr-FR", "fr")]
+    [InlineData("request", "de-AT", "de")]     // the language of the question: the voice uses the language of Windows
+    [InlineData("de", "en-US", "de")]
+    [InlineData("pt-BR", "en-US", "pt")]
+    [InlineData("zh-Hans-CN", "en-US", "zh")]
+    [InlineData("??", "it-IT", "it")]         // nonsense: the language of Windows
+    [InlineData(null, null, "en")]
+    public void The_voice_follows_the_answer_language_as_a_neutral_language(string answer, string windows, string expected) =>
+        Assert.Equal(expected, SoundPack.LanguageOf(answer, windows));
+
+    [Fact]
+    public void A_missing_language_or_file_falls_back_to_English()
+    {
+        var root = Path.Combine("C:", "pack");
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Path.Combine(root, "en", "question.wav"), Path.Combine(root, "en", "done.wav"), Path.Combine(root, "de", "question.wav"), Path.Combine(root, "chime.wav")
+        };
+        var pack = new SoundPack { Chime = "chime.wav" };
+        var question = new SoundEntry { File = "question.wav" };
+        var done = new SoundEntry { File = "done.wav" };
+        Assert.Equal(Path.Combine(root, "de", "question.wav"), pack.VoicePath(root, "de", question, files.Contains));
+        Assert.Equal(Path.Combine(root, "en", "done.wav"), pack.VoicePath(root, "de", done, files.Contains));          // file missing in de
+        Assert.Equal(Path.Combine(root, "en", "question.wav"), pack.VoicePath(root, "fr", question, files.Contains));  // no fr folder
+        Assert.Null(pack.VoicePath(root, "de", new SoundEntry { File = "nothing.wav" }, files.Contains));
+        Assert.Null(pack.VoicePath(root, "de", new SoundEntry { File = @"..\..\evil.wav" }, _ => true));               // never out of the pack
+        Assert.Null(pack.VoicePath(root, "..", question, p => p.Contains("..")));
+        Assert.Equal(Path.Combine(root, "chime.wav"), pack.ChimePath(root, files.Contains));
+        Assert.Null(new SoundPack().ChimePath(root, _ => true));
+    }
+
+    [Fact]
+    public void The_fallback_language_of_the_pack_comes_before_English()
+    {
+        var root = Path.Combine("C:", "pack");
+        var files = new HashSet<string> { Path.Combine(root, "de", "q.wav"), Path.Combine(root, "en", "q.wav") };
+        var pack = Parse("""{ "fallbackLanguage": "DE" }""");
+        Assert.Equal(Path.Combine(root, "de", "q.wav"), pack.VoicePath(root, "fr", new SoundEntry { File = "q.wav" }, files.Contains));
+    }
+
+    [Fact]
+    public void The_sound_mode_defaults_to_unfocused_and_cycles_off_unfocused_always()
+    {
+        Assert.Equal(SoundMode.Unfocused, SoundPack.ParseMode(null));
+        Assert.Equal(SoundMode.Unfocused, SoundPack.ParseMode("whatever"));
+        Assert.Equal(SoundMode.Off, SoundPack.ParseMode(" OFF "));
+        Assert.Equal(SoundMode.Always, SoundPack.ParseMode("always"));
+        foreach (var m in new[] { SoundMode.Off, SoundMode.Unfocused, SoundMode.Always })
+            Assert.Equal(m, SoundPack.ParseMode(SoundPack.ModeName(m)));
+        Assert.Equal(SoundMode.Unfocused, SoundPack.Next(SoundMode.Off));
+        Assert.Equal(SoundMode.Always, SoundPack.Next(SoundMode.Unfocused));
+        Assert.Equal(SoundMode.Off, SoundPack.Next(SoundMode.Always));
+    }
+
+    [Theory]
+    [InlineData("off", false, false)]
+    [InlineData("off", true, false)]
+    [InlineData("unfocused", false, true)]
+    [InlineData("unfocused", true, false)]
+    [InlineData("always", false, true)]
+    [InlineData("always", true, true)]
+    public void A_notice_plays_per_mode_and_focus(string mode, bool ideFocused, bool plays) =>
+        Assert.Equal(plays, SoundPack.ShouldPlay(SoundPack.ParseMode(mode), ideFocused));
+
+    [Fact]
+    public void The_sound_pack_ships_with_the_extension()
+    {
+        var csproj = File.ReadAllText(Path.Combine(Repo(), "vsbridge", "TcAgentBridge.csproj"));
+        Assert.Contains("<Content Include=\"sounds\\**\\*\" IncludeInVSIX=\"true\"", csproj);
+        var notices = File.ReadAllText(Path.Combine(Repo(), "THIRD-PARTY-NOTICES.md"));
+        Assert.Contains("Kokoro-82M", notices);
+        Assert.Contains("SOUNDS-LICENSE.md", notices);
+    }
+}

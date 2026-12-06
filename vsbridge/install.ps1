@@ -25,7 +25,7 @@ if (-not $isAdmin) {
 }
 if (Get-Process devenv -ErrorAction SilentlyContinue) { throw "Visual Studio is still running - please close it" }
 New-Item -ItemType Directory -Force -Path $target | Out-Null
-Copy-Item "$here\bin\*" $target -Force
+Copy-Item "$here\bin\*" $target -Recurse -Force      # -Recurse: the folder "sounds" (chat notices) with its files
 Write-Host "Copied to $target"
 Write-Host "devenv /updateconfiguration ..."
 Start-Process (Join-Path $ide 'devenv.exe') -ArgumentList '/updateconfiguration' -Wait

@@ -187,6 +187,7 @@ namespace TcAgentBridge
         void SetAnswerLanguage(string value)
         {
             answerLanguage = value;
+            ChatSounds.Use(ChatSounds.Mode, value);        // the voice follows the answer language (ChatSounds.cs)
             try
             {
                 if (!File.Exists(SettingsFile)) return;            // setup-clients.ps1 writes the full template later
@@ -448,6 +449,7 @@ namespace TcAgentBridge
             // the local model comes along by itself once OpenCode is installed - also when chat-backends.json was written before
             else if (!backends.Any(IsOpenCode) && OpenCodeInstalled()) backends.Add(defaults.First(x => x.Key == "opencode"));
             preferred = Math.Max(0, backends.FindIndex(x => x.Key == def));
+            UpdateSoundButton();           // "soundMode" may have changed in the file (ChatSoundsView.cs)
         }
 
         // ------------------------------------------------------------------ Send
@@ -922,6 +924,7 @@ namespace TcAgentBridge
             }
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
+            if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // "Task complete." after a long turn (ChatSounds.cs)
             if (answer.Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
         }
 

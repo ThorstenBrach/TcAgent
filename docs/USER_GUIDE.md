@@ -124,7 +124,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   *Chat history* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
-  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, Settings, Shared folders,
+  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
   New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
@@ -149,6 +149,24 @@ work without the extension. The extension runs **inside** the IDE process and ad
   rewrite it (a hint only, nothing is blocked).
 
   <img src="img/chat/answer-language.png" width="540" alt="The menu of the chat with the answer languages">
+- **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
+  question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
+  permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more
+  than 60 seconds it says *"Task complete."* if the IDE is not in front. The speaker icon left of **⋯** shows the mode and
+  changes it with a click (also **⋯ > Sounds**):
+  - **Off** (crossed-out speaker) – never.
+  - **Only when Visual Studio is not in focus** (speaker with one wave, the default) – only if the window in front
+    belongs to another program; the same for the XAE Shell.
+  - **Always** (speaker with three waves) – on every question and confirmation in the chat, also while you work in the IDE.
+
+  **⋯ > Sounds > Play test sound** plays the question notice whatever the mode. The mode is saved as `"soundMode"`
+  (`off`, `unfocused`, `always`) in `chat-backends.json`. The voice follows the answer language; a language without its
+  own files speaks English. The files are pre-rendered WAV files next to the extension (no text-to-speech at runtime, no
+  network): `sounds\sounds.json` (event → file and text), `sounds\chime.wav` and `sounds\<language>\*.wav`.
+  **Adding a language:** put WAV files with the same names (PCM 16 bit, mono) into a folder named after the language
+  (`sounds\de\question.wav`, …; in the source `vsbridge\sounds\`) and record their source and licence in
+  `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a commercial product. Files missing in the new
+  folder still play in English.
 
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per
@@ -2479,7 +2497,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

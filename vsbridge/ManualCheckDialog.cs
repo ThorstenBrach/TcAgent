@@ -58,6 +58,7 @@ namespace TcAgentBridge
             }).ToList();
             var defaults = L(req, "fields").OfType<Dictionary<string, object>>().Select(f => S(f, "default") ?? "").ToList();
             var result = new Dictionary<string, object> { ["answered"] = false, ["reason"] = "closed" };
+            ChatSounds.Notify("question");     // the step waits for the user - a notice per the sound mode (ChatSounds.cs)
 
             var win = new Window
             {

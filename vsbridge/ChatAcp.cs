@@ -345,6 +345,7 @@ namespace TcAgentBridge
             if (stop == "cancelled") SystemLine("⊘ Stopped by you.");
             else if (stop != "end_turn") SystemLine($"{be.Name} stopped: {stop}", true);
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Acp.Usage != null ? " · " + s.Acp.Usage : "");
+            if (stop == "end_turn") ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // "Task complete." after a long turn (ChatSounds.cs)
             if (answer.Trim().Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
         }
 

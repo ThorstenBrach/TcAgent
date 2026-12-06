@@ -12,12 +12,15 @@ the following third-party components. Their license texts follow below.
 | Adobe Glyph List, Zapf Dingbats Glyph List (embedded in PdfPig) | mapping PDF glyph names to characters | BSD-3-Clause – Adobe Systems Incorporated |
 | Adobe Core 14 AFM files (embedded in PdfPig) | metrics of the 14 standard PDF fonts | Adobe AFM license (below) |
 | TcUnit (`thirdparty\TcUnit\<version>\TcUnit.library`, unchanged) | PLC unit test framework, installed into the TwinCAT library repository only when missing or older (`tc_library action=ensure_tcunit`, `tcunit ensure`) | MIT – Jakob Sagatowski and contributors |
+| Voice files of the chat notices (`sounds\<language>\*.wav`), rendered offline with Kokoro-82M | spoken notices in the TcAgent Chat (question, confirmation, done, quips) | Apache License 2.0 – Kokoro-82M model and voices; details per file in `sounds\SOUNDS-LICENSE.md` |
 
 **Not included in the package:**
 
 * **EnvDTE / Visual Studio automation assemblies** – loaded at runtime from the user's own Visual Studio installation.
 * **TwinCAT Automation Interface interop** – generated on the user's machine from the local TwinCAT installation.
 * Packages used only to compile the Visual Studio extension (Visual Studio SDK, VSSDK build tools) are not redistributed.
+* **Kokoro-82M / kokoro-onnx** – the text-to-speech model and its ONNX runner were used only to render the voice files
+  offline; no TTS engine or model ships with TcAgent.
 
 ---
 
@@ -379,3 +382,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+## Kokoro-82M (voice files of the chat notices)
+
+Source: https://huggingface.co/hexgrad/Kokoro-82M - model and voices under the Apache License 2.0 (text in the PdfPig
+section above). The English voice files in `sounds\en\` were rendered offline with Kokoro-82M v1.0 (voice `am_fenrir`)
+through kokoro-onnx (https://github.com/thewh1teagle/kokoro-onnx, MIT License; a render tool only, not shipped). The chime
+(`sounds\chime.wav`) is own work under the license of TcAgent. Engine, model, voice, render settings and the licence of every
+file of the sound pack: `sounds\SOUNDS-LICENSE.md` (in the source: `vsbridge\sounds\SOUNDS-LICENSE.md`). No real person's
+voice is cloned or imitated.

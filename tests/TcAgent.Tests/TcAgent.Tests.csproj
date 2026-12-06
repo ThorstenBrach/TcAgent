@@ -78,6 +78,8 @@
     <Compile Include="..\..\src\RegisteredVersion.cs" Link="src\RegisteredVersion.cs" />
     <Compile Include="..\..\src\ToolArgs.cs" Link="src\ToolArgs.cs" />
     <Compile Include="..\..\src\TcUnitEvents.cs" Link="src\TcUnitEvents.cs" />
+    <!-- the sound pack of the chat notices: pure logic of the VS extension, no WPF -->
+    <Compile Include="..\..\vsbridge\SoundPack.cs" Link="vsbridge\SoundPack.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
