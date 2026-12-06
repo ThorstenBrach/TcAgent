@@ -7,6 +7,9 @@ All commands are in **PowerShell**. Steps that need administrator rights say so 
 
 1. Close Visual Studio. Double-click `TcAgent-<version>.vsix` (from the releases, or built with `build-vsix.ps1`).
    It installs per user – no administrator rights.
+   Or, once it is listed there, install **TcAgent** from the Visual Studio Marketplace: *Extensions > Manage Extensions*,
+   search "TcAgent" (same package and same extension, so either way updates the other). The XAE Shell cannot install
+   from the Marketplace – it keeps the ZIP package ([Only the XAE Shell](#only-the-xae-shell-no-visual-studio-2022)).
 2. Start Visual Studio 2022 with a TwinCAT solution. On first start TcAgent
    * copies itself to `%LOCALAPPDATA%\TcAgent\app\<version>\` (a stable path for the AI clients),
    * generates the Automation Interface interop from your local TwinCAT installation (`%LOCALAPPDATA%\TcAgent\lib\`),

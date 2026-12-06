@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- **Visual Studio Marketplace.** The package is prepared for a listing in the Visual Studio Marketplace (publisher ThorstenBrach): author, getting started guide, release notes and tags in the manifest, `marketplace/publishManifest.json` with the overview page `marketplace/overview.md`, and the optional release step `tools/publish-marketplace.ps1` (VsixPublisher, token only from an environment variable). The extension identity stays the same, so installed copies update. The XAE Shell keeps the ZIP package.
+
 ### Fixed
 
 - Knowledge window, Platforms: "Delete" deletes the platform copy a plugin package installed (%LOCALAPPDATA%\TcAgent\platforms\<id>) instead of offering to detach a connected source folder (TCAGENT_PLATFORMS) of the same name.

@@ -1,12 +1,15 @@
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
-    <Identity Id="TcAgentBridge.86c8609c" Version="0.58.0" Language="en-US" Publisher="TcAgent" />
+    <Identity Id="TcAgentBridge.86c8609c" Version="0.58.0" Language="en-US" Publisher="Thorsten Brach" />
     <DisplayName>TcAgent - TwinCAT 3 for AI coding agents</DisplayName>
     <Description xml:space="preserve">Lets AI coding agents (Claude, GitHub Copilot, Gemini, Codex) work in the TwinCAT 3 IDE: read and write PLC code, check and build, navigate, look up library APIs, configure I/O and tasks, control the runtime. Includes an in-IDE chat window and inline questions (Ctrl+Shift+Q).</Description>
     <MoreInfo>https://github.com/ThorstenBrach/TcAgent</MoreInfo>
     <License>LICENSE.txt</License>
+    <GettingStartedGuide>https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md</GettingStartedGuide>
+    <ReleaseNotes>https://github.com/ThorstenBrach/TcAgent/blob/main/CHANGELOG.md</ReleaseNotes>
     <Icon>icon.png</Icon>
-    <Tags>TwinCAT, Beckhoff, PLC, MCP, AI, Agent, Claude, Copilot</Tags>
+    <PreviewImage>icon.png</PreviewImage>
+    <Tags>TwinCAT, TwinCAT 3, Beckhoff, PLC, Structured Text, IEC 61131-3, TcUnit, MCP, AI, Agent, Claude, Copilot</Tags>
   </Metadata>
   <Installation AllUsers="false">
     <InstallationTarget Version="[17.0,18.0)" Id="Microsoft.VisualStudio.Community"><ProductArchitecture>amd64</ProductArchitecture></InstallationTarget>
