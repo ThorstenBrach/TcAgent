@@ -119,6 +119,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
   Drag the splitter above the input to make the input taller or lower (the height is kept; a double-click gives the
   input its own height back); in a narrow window the row under the input wraps onto a second line.
+
+  <img src="img/chat/answer-stats.png" width="480" alt="The statistics cloud on the figure of a finished answer">
+
   The input shows "Ask … about this solution", above it a chip with the editor context that goes with the question
   (📄 MAIN · line 12 – **×** sends the next question without it) and the attachments; below it the keys: Enter sends,
   Shift+Enter makes a new line, ↑/↓ brings back earlier prompts (kept across sessions), Esc stops the answer while the
@@ -137,7 +140,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   merged by teams in several countries. When a text the agent saves does not look like English, TcAgent tells the agent to
   rewrite it (a hint only, nothing is blocked).
 
-  <img src="img/chat/answer-language.png" width="400" alt="The menu of the chat with the answer languages">
+  <img src="img/chat/answer-language.png" width="540" alt="The menu of the chat with the answer languages">
 
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per
@@ -234,6 +237,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   numbers are saved with the conversation: a conversation shown again (the last one, or **Earlier conversations** >
   **Continue**) brings its statistics back; conversations saved before this version have none. Next to
   it, **Balanced** is a preview of the coming token profile (lean / balanced / max quality): greyed out, without effect.
+
+  <img src="img/chat/tokens.png" width="440" alt="The tokens of a conversation: per question, a chart and the tools with the largest results">
+
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
   model. Its model drop-down lists the local models first, with what the server reports in grey (loaded, context size);
