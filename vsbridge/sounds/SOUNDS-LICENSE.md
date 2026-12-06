@@ -1,11 +1,12 @@
 # TcAgent sounds – sources and licences
 
-Layout: `sounds/chime.wav`, `sounds/<language>/<file>.wav` (e.g. `en`, later `de`), `sounds/sounds.json` (event -> file, text).
+Layout: `sounds/chime.wav`, `sounds/<language>/<file>.wav` (e.g. `en`, `de`), `sounds/sounds.json` (event -> file, text).
 A missing language or file falls back to `en`. Format: WAV, PCM 16 bit, mono, 24 kHz.
 
 | Files | Source | Licence |
 |---|---|---|
 | `chime.wav` | synthesised with ffmpeg (two sine tones) | own work, same licence as TcAgent |
+| `de/*.wav` | German voice files: generated with a commercial TTS service by the maintainer | service, voice and licence: TO FILL IN before release |
 | `en/*.wav` | Kokoro-82M v1.0 (int8 ONNX, voice `am_fenrir`) via kokoro-onnx, rendered offline | Kokoro model and voices: Apache-2.0; kokoro-onnx: MIT |
 
 No TTS engine ships with TcAgent. No real person's voice is cloned or imitated.

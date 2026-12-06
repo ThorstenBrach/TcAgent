@@ -15,6 +15,7 @@
     "coffee":      { "file": "quip-coffee.wav",      "text": "Coffee? I'll wait here." },
     "progress":    { "file": "quip-progress.wav",    "text": "Three errors fewer. We're making progress." },
     "it-compiles": { "file": "quip-it-compiles.wav", "text": "It compiles. I won't ask how." },
-    "late":        { "file": "quip-late.wav",        "text": "It's getting late. The PLC never sleeps, but you should." }
+    "late":        { "file": "quip-late.wav",        "text": "It's getting late. The PLC never sleeps, but you should." },
+    "only-god":    { "file": "quip-only-god.wav",    "text": "When you wrote this, only you and God knew what it does. Now only God knows." }
   }
 }

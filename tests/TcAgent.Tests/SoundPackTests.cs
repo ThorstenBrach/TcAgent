@@ -35,7 +35,8 @@ public sealed class SoundPackTests
         Assert.Equal("chime.wav", pack.Chime);
         Assert.Equal("en", pack.FallbackLanguage);
         foreach (var ev in new[] { "question", "confirmation", "done" }) Assert.True(pack.Events.ContainsKey(ev), ev);
-        Assert.NotEmpty(pack.Quips);
+        Assert.Equal(9, pack.Quips.Count);
+        Assert.Equal("quip-only-god.wav", pack.Quips["only-god"].File);
         Assert.NotNull(pack.ChimePath(Sounds));
         foreach (var e in pack.Events.Values.Concat(pack.Quips.Values))
         {
@@ -43,6 +44,19 @@ public sealed class SoundPackTests
             Assert.True(File.Exists(Path.Combine(Sounds, "en", e.File)), e.File);
         }
         Assert.True(File.Exists(Path.Combine(Sounds, "SOUNDS-LICENSE.md")));
+    }
+
+    [Fact]
+    public void The_German_pack_has_every_file_and_German_resolves_to_it()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        foreach (var e in pack.Events.Values.Concat(pack.Quips.Values))
+        {
+            Assert.True(File.Exists(Path.Combine(Sounds, "de", e.File)), "de/" + e.File);
+            Assert.Equal(Path.Combine(Sounds, "de", e.File), pack.VoicePath(Sounds, SoundPack.LanguageOf("de", "en-US"), e));
+        }
+        Assert.Equal(Path.Combine(Sounds, "de", "question.wav"), pack.VoicePath(Sounds, SoundPack.LanguageOf(null, "de-DE"), pack.Events["question"]));
+        Assert.Contains("de/*.wav", File.ReadAllText(Path.Combine(Sounds, "SOUNDS-LICENSE.md")));
     }
 
     [Fact]

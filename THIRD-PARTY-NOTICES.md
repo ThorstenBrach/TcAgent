@@ -12,7 +12,7 @@ the following third-party components. Their license texts follow below.
 | Adobe Glyph List, Zapf Dingbats Glyph List (embedded in PdfPig) | mapping PDF glyph names to characters | BSD-3-Clause – Adobe Systems Incorporated |
 | Adobe Core 14 AFM files (embedded in PdfPig) | metrics of the 14 standard PDF fonts | Adobe AFM license (below) |
 | TcUnit (`thirdparty\TcUnit\<version>\TcUnit.library`, unchanged) | PLC unit test framework, installed into the TwinCAT library repository only when missing or older (`tc_library action=ensure_tcunit`, `tcunit ensure`) | MIT – Jakob Sagatowski and contributors |
-| Voice files of the chat notices (`sounds\<language>\*.wav`), rendered offline with Kokoro-82M | spoken notices in the TcAgent Chat (question, confirmation, done, quips) | Apache License 2.0 – Kokoro-82M model and voices; details per file in `sounds\SOUNDS-LICENSE.md` |
+| Voice files of the chat notices (`sounds\<language>\*.wav`), English rendered offline with Kokoro-82M, German with a commercial TTS service | spoken notices in the TcAgent Chat (question, confirmation, done, quips) | English (`en`): Apache License 2.0 – Kokoro-82M model and voices; German (`de`): commercial TTS service, licence to be filled in before release; details per file in `sounds\SOUNDS-LICENSE.md` |
 
 **Not included in the package:**
 
