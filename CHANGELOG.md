@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+
+- Knowledge window, Platforms: "Delete" deletes the platform copy a plugin package installed (%LOCALAPPDATA%\TcAgent\platforms\<id>) instead of offering to detach a connected source folder (TCAGENT_PLATFORMS) of the same name.
+- Knowledge window, Platforms: a user platform whose folder is named other than its platform.md name can be deleted (was "This platform has no folder of its own to delete").
+- Knowledge window: deleting files in a connected platform folder (TCAGENT_PLATFORMS) warns that this is the source itself, not an installed copy.
+
+
 ## [0.58.0] – 2026-12-06
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (knowledge and configuration files always in English).

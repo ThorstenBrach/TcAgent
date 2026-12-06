@@ -173,6 +173,23 @@ public static partial class Cli
 
     static double R(double v) => Math.Round(v, 2);
 
+    /// <summary>The platform.md of the user's own folder of a platform: %LOCALAPPDATA%\TcAgent\platforms\&lt;name&gt;, else a
+    /// folder there whose platform.md gives that name (a folder named other than its platform).</summary>
+    static IEnumerable<string> UserPlatformFiles(string name)
+    {
+        var dir = Path.Combine(KnowledgeLayers.UserRoot, "platforms");
+        yield return Path.Combine(dir, name, "platform.md");
+        if (!Directory.Exists(dir)) yield break;
+        foreach (var d in Directory.GetDirectories(dir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+        {
+            var f = Path.Combine(d, "platform.md");
+            if (!File.Exists(f)) continue;
+            string n = null;
+            try { KnowledgeLayers.ParseFrontMatter(File.ReadAllText(f)).Top.TryGetValue("name", out n); } catch { }
+            if (string.Equals(n?.Trim(), name, StringComparison.OrdinalIgnoreCase)) yield return f;
+        }
+    }
+
     internal static JsonObject KnowledgeJson(string dir)
     {
         var pi = KnowledgeLayers.Platforms(dir);
@@ -280,7 +297,9 @@ public static partial class Cli
             ["roots"] = new JsonArray(d.Roots.Select(x => (JsonNode)x).ToArray()),
             ["icon"] = d.Icon, ["iconDark"] = d.IconDark, ["iconBackground"] = d.IconBackground, ["iconWarning"] = d.IconWarning,
             ["notCounted"] = pi.NotCounted.TryGetValue(d.Name, out var nc) ? nc : null,       // only in a disabled PLC project (internal#498)
-            ["file"] = d.Roots.Select(r => Path.Combine(r, "platform.md")).Concat(new[] { Path.Combine(KnowledgeLayers.UserRoot, "platforms", d.Name, "platform.md") }).FirstOrDefault(File.Exists)
+            // the user's own folder first (a copy a plugin package installed): deleting the platform deletes that copy, not a
+            // connected source folder (TCAGENT_PLATFORMS) - that one is only detached
+            ["file"] = UserPlatformFiles(d.Name).Concat(d.Roots.Select(r => Path.Combine(r, "platform.md"))).FirstOrDefault(File.Exists)
         }).ToArray());
         o["platformConfigured"] = pi.Configured;
         o["libraries"] = new JsonArray(KnowledgeLayers.ReferencedLibraries(dir).Select(x => (JsonNode)x).ToArray());

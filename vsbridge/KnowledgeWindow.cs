@@ -1681,6 +1681,12 @@ namespace TcAgentBridge
             var plugins = sel.Select(x => S(LayerOf(x.D), "fromPlugin")).Where(x => x != null).Distinct().ToList();
             var comesBack = plugins.Count == 0 ? "" : $"\n\nInstalled by the plugin {string.Join(", ", plugins)}: a packaged file comes back with its next update - " +
                                                      "switch it off instead (Switch off ▾) to keep it away.";
+            // a connected platform folder (TCAGENT_PLATFORMS) is the source itself, not an installed copy
+            var sources = ConnectedPlatforms().Select(r => r.TrimEnd('\\'))
+                          .Where(r => sel.Any(x => (S(x.D, "path") ?? "").StartsWith(r + "\\", StringComparison.OrdinalIgnoreCase))).ToList();
+            if (sources.Count > 0)
+                comesBack += "\n\nCAUTION: this is your connected platform folder (TCAGENT_PLATFORMS) - the source itself, no installed copy:\n" +
+                             string.Join("\n", sources) + "\nThe files are deleted there.";
             if (sel.Count > 1)
             {
                 await RunBatch("Delete", $"Delete these {sel.Count} files (skills and workflows: their folders)?\n\nThe levels are backed up first (Backups tab).{comesBack}", sel,
