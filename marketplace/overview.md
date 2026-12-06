@@ -3,9 +3,9 @@
 Let Claude, GitHub Copilot, Gemini or ChatGPT/Codex work **inside your running TwinCAT 3 IDE**: read and write PLC code,
 check and build, navigate, look up library APIs, configure I/O and tasks, run TcUnit tests and control the runtime.
 
-![One prompt: device manual, I/O, driver FB, TcUnit tests, HMI](https://raw.githubusercontent.com/ThorstenBrach/TcAgent/main/docs/img/tcagent-demo.gif)
+![One prompt: the agent writes a function block, builds with 0 errors and runs TcUnit tests](https://raw.githubusercontent.com/ThorstenBrach/TcAgent/main/docs/img/tcagent-demo.gif)
 
-*The animation is a generated visualization of the workflow.*
+*Real screen recording in Visual Studio 2022 with TcAgent 0.58, waiting time sped up. [Full video (60 s)](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/img/tcagent-demo.mp4)*
 
 ## What you get
 
