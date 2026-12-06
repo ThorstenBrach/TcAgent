@@ -120,6 +120,8 @@ namespace TcAgentBridge
             scroll.SetValue(UIElement.FocusableProperty, false);
             scroll.SetValue(ScrollViewer.HorizontalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
             scroll.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Auto);
+            // scrolling by lines or by pixels as the list says (GroupByKind: by pixels while grouped)
+            scroll.SetValue(ScrollViewer.CanContentScrollProperty, new TemplateBindingExtension(ScrollViewer.CanContentScrollProperty));
             scroll.SetValue(Control.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
             scroll.AppendChild(new FrameworkElementFactory(typeof(ItemsPresenter)));
             border.AppendChild(scroll);
@@ -166,6 +168,9 @@ namespace TcAgentBridge
                 tickCol.Width = (double.IsNaN(tickCol.Width) ? tickCol.ActualWidth : tickCol.Width) - GetTickIndent(l).Left + indent;
                 SetTickIndent(l, new Thickness(indent, 0, 0, 0));
             }
+            // grouped: scroll by pixels - scrolling by items counts whole groups, so one kind taller than the list (a source
+            // that offers only skills) gave no vertical scroll bar at all, and several kinds jumped a whole kind per step (internal#529)
+            ScrollViewer.SetCanContentScroll(l, !on);
             if (l.ItemsSource == null) return;
             var view = CollectionViewSource.GetDefaultView(l.ItemsSource);
             using (view.DeferRefresh())
