@@ -451,7 +451,7 @@ of its kind), name, level, state and where it comes from.
 
 <p><img src="img/knowledge/install.png" width="900" alt="Browse and install: what a source offers, with kind, license and scripts"><br><em>Browse and install: what a source offers, with kind, license and scripts</em></p>
 
-<p><img src="img/knowledge/context-menu.png" width="900" alt="The context menu shows the same actions as the toolbar"><br><em>The context menu shows the same actions as the toolbar</em></p>
+<p><img src="img/knowledge/context-menu.png" width="221" alt="The context menu shows the same actions as the toolbar"><br><em>The context menu shows the same actions as the toolbar</em></p>
 
 ### Platforms
 
