@@ -1,8 +1,8 @@
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
   <Metadata>
     <Identity Id="TcAgentBridge.86c8609c" Version="0.58.0" Language="en-US" Publisher="Thorsten Brach" />
-    <DisplayName>TcAgent - TwinCAT 3 for AI coding agents</DisplayName>
-    <Description xml:space="preserve">Lets AI coding agents (Claude, GitHub Copilot, Gemini, Codex) work in the TwinCAT 3 IDE: read and write PLC code, check and build, navigate, look up library APIs, configure I/O and tasks, control the runtime. Includes an in-IDE chat window and inline questions (Ctrl+Shift+Q).</Description>
+    <DisplayName>TcAgent - your AI agent for TwinCAT 3</DisplayName>
+    <Description xml:space="preserve">Your AI agent for TwinCAT 3, from the idea to the running machine: Claude, GitHub Copilot, Gemini or Codex work in the TwinCAT 3 IDE and in your CI pipeline - specify, write and check PLC code, build, run TcUnit tests, configure and link I/O, commission and control the runtime, by your rules. Includes an in-IDE chat window and inline questions (Ctrl+Shift+Q).</Description>
     <MoreInfo>https://github.com/ThorstenBrach/TcAgent</MoreInfo>
     <License>LICENSE.txt</License>
     <GettingStartedGuide>https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md</GettingStartedGuide>

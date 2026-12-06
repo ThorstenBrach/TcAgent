@@ -1,7 +1,7 @@
-# TcAgent – TwinCAT 3 for AI coding agents
+# TcAgent – your AI agent for TwinCAT 3
 
-Let Claude, GitHub Copilot, Gemini or ChatGPT/Codex work **inside your running TwinCAT 3 IDE**: read and write PLC code,
-check and build, navigate, look up library APIs, configure I/O and tasks, run TcUnit tests and control the runtime.
+**From the idea to the running machine.** Claude, GitHub Copilot, Gemini or ChatGPT/Codex work **inside your running TwinCAT 3 IDE**
+and in your CI pipeline: specify, write and check PLC code, build, test with TcUnit, configure and link I/O, commission and control the runtime – by your rules.
 
 ![One prompt: the agent writes a function block, builds with 0 errors and runs TcUnit tests](https://raw.githubusercontent.com/ThorstenBrach/TcAgent/main/docs/img/tcagent-demo.gif)
 

@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/img/logo.png" width="128" alt="TcAgent"></p>
 
-<h1 align="center">TcAgent – TwinCAT 3 for AI coding agents</h1>
+<h1 align="center">TcAgent – your AI agent for TwinCAT 3</h1>
 
 <p align="center">
-Let Claude, GitHub Copilot, Gemini or ChatGPT/Codex work <b>inside your running TwinCAT 3 IDE</b>:<br>
-read and write PLC code, check and build, navigate, look up library APIs, configure I/O and tasks, control the runtime.
+<b>From the idea to the running machine.</b> Claude, GitHub Copilot, Gemini or ChatGPT/Codex work <b>inside your running TwinCAT 3 IDE</b>
+and in your CI pipeline: specify, write and check PLC code, build, test with TcUnit, configure and link I/O, commission and control the runtime – by your rules.
 </p>
 
 <p align="center">

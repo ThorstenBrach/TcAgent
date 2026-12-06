@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Changed
 
 - README and Marketplace page: the generated demo animation is replaced by a real screen recording (VS 2022, TcAgent 0.58: one prompt, spec and plan confirmed, function block, build with 0 errors, 5 TcUnit tests passed).
+- New product line in README, Marketplace page and VSIX: TcAgent – your AI agent for TwinCAT 3, from the idea to the running machine (instead of 'TwinCAT 3 for AI coding agents'); demo video end card updated.
 
 ### Fixed
 

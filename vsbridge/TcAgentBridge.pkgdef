@@ -1,7 +1,7 @@
 [$RootKey$\InstalledProducts\TcAgentBridge]
 @="TcAgentBridge"
 "PID"="0.21.7"
-"ProductDetails"="TcAgent - TwinCAT 3 for AI coding agents"
+"ProductDetails"="TcAgent - your AI agent for TwinCAT 3"
 [$RootKey$\Packages\{86c8609c-4aac-4e7e-95e6-6b96179a3c4f}]
 @="TcAgentBridge.BridgePackage"
 "InprocServer32"="$WinDir$\SYSTEM32\MSCOREE.DLL"
