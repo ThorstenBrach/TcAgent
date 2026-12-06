@@ -97,16 +97,22 @@ Copy-Item "$here\vsbridge\install-xaeshell.ps1" $pkg
 TcAgent $version for the TwinCAT XAE Shell - for a PC without Visual Studio 2022.
 
 1. Close the XAE Shell. Extract this ZIP into a folder of its own (Explorer: right-click the ZIP > Properties > Unblock first).
-2. In that folder, in PowerShell:  powershell -ExecutionPolicy Bypass -File .\install-xaeshell.ps1
-   (confirm the administrator prompt - the extension goes into the shell's folder under Program Files)
+2. In that folder double-click install.cmd
+   (or in PowerShell:  powershell -ExecutionPolicy Bypass -File .\install-xaeshell.ps1)
+   and confirm the administrator prompt - the extension goes into the shell's folder under Program Files.
 3. Start the XAE Shell: TcAgent sets itself up and asks whether the AI clients should be set up.
-   View > Other Windows > TcAgent Chat. Remove it again: install-xaeshell.ps1 -Uninstall
+   View > Other Windows > TcAgent Chat. Remove it again: uninstall.cmd (install-xaeshell.ps1 -Uninstall).
+   update.cmd removes the installed version first and then installs this package.
 
 Details: docs/INSTALLATION.md, section "Only the XAE Shell".
 "@ | Set-Content "$pkg\README.txt" -Encoding UTF8
+# double-click files for people who do not use PowerShell (they call install-xaeshell.ps1)
+foreach ($c in 'install', 'uninstall', 'update') { Copy-Item "$here\vsbridge\setup\$c-xaeshell.cmd" "$pkg\$c.cmd" }
 $shellZip = Join-Path $here "bin\TcAgent-XaeShell-$version.zip"
 if (Test-Path $shellZip) { Remove-Item $shellZip -Force }
 Compress-Archive -Path "$pkg\*" -DestinationPath $shellZip
+# release assets next to the .vsix: install-vsix.cmd, uninstall-vsix.cmd, update-vsix.cmd (VSIXInstaller of Visual Studio 2022)
+foreach ($c in 'install', 'uninstall', 'update') { Copy-Item "$here\vsbridge\setup\$c-vsix.cmd" (Join-Path $here "bin\$c-vsix.cmd") -Force }
 Write-Host "XAE Shell package: $shellZip ($((Get-ChildItem $pkg -Directory -Filter 'bridge-vs*' | ForEach-Object Name) -join ', '))"
 # 4) the developer build too, when there is one: AI clients registered from the source folder (setup-clients.ps1) start
 #    bin\publish\TcAgent.exe - without this they kept running the old version after a new VSIX was installed

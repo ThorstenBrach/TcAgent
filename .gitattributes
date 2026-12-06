@@ -1,3 +1,5 @@
 # Shell scripts and git hooks must keep LF line endings, also in a Windows checkout (core.autocrlf=true).
 *.sh        text eol=lf
 .githooks/* text eol=lf
+# cmd.exe needs CRLF in batch files (labels and goto break with LF)
+*.cmd       text eol=crlf

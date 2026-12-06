@@ -6,7 +6,9 @@ All commands are in **PowerShell**. Steps that need administrator rights say so 
 ## Quick install (recommended): VSIX
 
 1. Close Visual Studio. Double-click `TcAgent-<version>.vsix` (from the releases, or built with `build-vsix.ps1`).
-   It installs per user – no administrator rights.
+   It installs per user – no administrator rights. Without a double-click: put `install-vsix.cmd` from the release
+   next to the `.vsix` and double-click it (`uninstall-vsix.cmd` removes TcAgent, `update-vsix.cmd` removes it and
+   installs the package; both use the `VSIXInstaller.exe` of Visual Studio 2022).
    Or, once it is listed there, install **TcAgent** from the Visual Studio Marketplace: *Extensions > Manage Extensions*,
    search "TcAgent" (same package and same extension, so either way updates the other). The XAE Shell cannot install
    from the Marketplace – it keeps the ZIP package ([Only the XAE Shell](#only-the-xae-shell-no-visual-studio-2022)).
@@ -68,7 +70,7 @@ Since 0.49 TcAgent is meant to work on a PC that has the TwinCAT XAE Shell alone
    Without Unblock every file keeps the mark "downloaded from the internet" and the shell does not load the extension -
    the script then stops and says so (up to 0.50.0 it installed anyway: see Troubleshooting). Unblock only a ZIP you
    downloaded from the TcAgent releases yourself.
-2. In that folder, in PowerShell:
+2. In that folder double-click **install.cmd** - or in PowerShell:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install-xaeshell.ps1
@@ -83,7 +85,8 @@ Since 0.49 TcAgent is meant to work on a PC that has the TwinCAT XAE Shell alone
 
 Update: the TcAgent Chat in the XAE Shell offers new versions too - **What's new … > Download** fetches the ZIP and checks it,
 **Install …** closes the shell, runs `install-xaeshell.ps1` (administrator prompt) and starts the shell again. By hand: the same
-steps as above with the ZIP of the new version. Remove: `install-xaeshell.ps1 -Uninstall`.
+steps as above with the ZIP of the new version, or **update.cmd** from it (removes the installed version, then installs
+the package). Remove: **uninstall.cmd** (`install-xaeshell.ps1 -Uninstall`).
 
 How it works without Visual Studio: `TcAgent.exe` is built against the automation interface EnvDTE 8.0, which the 32-bit
 shell brings along (Visual Studio 2022 offers a newer, compatible one), and it finds it in the shell's folder.
