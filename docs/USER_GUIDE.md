@@ -111,16 +111,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   Your prompts on the right,
   as speech bubbles from your picture (the Windows account picture, else your initials), the agent's answers and cards on
-  the left as speech bubbles from the TcAgent figure, from whose hat small thought bubbles rise while the agent works (rest the mouse on that figure: a thought cloud shows
-  what it does now, the time, the tool calls and failures, backend, model and effort, the context fill and a running
-  workflow; on the figure of a finished answer it shows the statistics of that question - time, tool calls, model,
-  tokens, cache, cost, context fill and the largest tool results); answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
+  the left as speech bubbles from the TcAgent figure (see *The TcAgent figure* below); answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
   the first line of its result and the time; **details** shows its parameters and result, and a call that writes code
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
   Drag the splitter above the input to make the input taller or lower (the height is kept; a double-click gives the
   input its own height back); in a narrow window the row under the input wraps onto a second line.
-
-  <img src="img/chat/answer-stats.png" width="480" alt="The statistics cloud on the figure of a finished answer">
 
   The input shows "Ask … about this solution", above it a chip with the editor context that goes with the question
   (📄 MAIN · line 12 – **×** sends the next question without it) and the attachments; below it the keys: Enter sends,
@@ -133,6 +128,19 @@ work without the extension. The extension runs **inside** the IDE process and ad
   New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
+- **The TcAgent figure** – every answer of the agent comes from the small figure on the left. While the agent works,
+  small thought bubbles rise from its hat (an animation that stops when the answer is done). Rest the mouse on the
+  figure:
+  - **while the agent works**, a thought cloud shows the current data and updates every second: what it does now (the
+    running tool call), the time, the tool calls and failures, backend, model and effort, the context fill and a running
+    workflow;
+  - **on the figure of a finished answer**, the cloud shows the history of that question: time, tool calls (failed ones
+    counted), backend, model and effort, tokens, cache, cost, context fill at the end and the largest tool results. It is
+    saved with the conversation, so an earlier conversation shown again has it too.
+
+  <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
+  <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;
+  <img src="img/chat/figure-stats.png" width="390" alt="The cloud with the statistics of a finished answer">
 - **Answer language** – **⋯ > Answer language**: the language of Windows (the default), the language of the question, or one
   of the languages of your Windows user. It also holds for the prepared prompts, which are written in English. Code and
   identifiers stay as they are. **Knowledge files are always English**, whatever the answer language: lessons, skills,
