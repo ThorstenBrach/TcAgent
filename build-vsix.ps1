@@ -3,11 +3,15 @@
 # On first start of Visual Studio the extension copies TcAgent to %LOCALAPPDATA%\TcAgent\app\<version>\, generates the
 # Automation Interface interop from the local TwinCAT installation and, after asking, registers TcAgent in the AI clients.
 #
-#   powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1
+#   powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1             # development / test build
+#   powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1 -Release    # the package for a release (adds release guards)
 #
 # Requirements on the BUILD machine: .NET 8 SDK, Visual Studio 2022, TwinCAT 3.1 XAE (for the interop at compile time).
+param([switch]$Release)   # release build: guards that only warn in a development build fail it
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+# release guard: every shipped audio file needs a documented licence (vsbridge\sounds\SOUNDS-LICENSE.md, no 'TO FILL IN')
+& "$here\tools\check-audio-licences.ps1" -Release:$Release
 # the built-in knowledge is the submodule knowledge\ (TcAgent_Knowledge): without it the package would have no skills
 if (-not (Test-Path "$here\knowledge\prompts")) { throw "knowledge\ is empty - run: git submodule update --init" }
 Set-Location $here
