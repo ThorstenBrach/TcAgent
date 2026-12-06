@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+
+## [0.59.0] – 2026-12-06
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). First version for the Visual Studio Marketplace.
+
 ### Added
 
 - **Visual Studio Marketplace.** The package is prepared for a listing in the Visual Studio Marketplace (publisher ThorstenBrach): author, getting started guide, release notes and tags in the manifest, `marketplace/publishManifest.json` with the overview page `marketplace/overview.md`, and the optional release step `tools/publish-marketplace.ps1` (VsixPublisher, token only from an environment variable). The extension identity stays the same, so installed copies update. The XAE Shell keeps the ZIP package.
@@ -1611,7 +1616,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.55.0...v0.56.0
