@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.58.0] – 2026-12-06
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (knowledge and configuration files always in English).
+
 ### Added
 - **Install straight from Check for updates.** *What's new …* has *Download and install …*: one click downloads the
   release, checks it against SHA256SUMS.txt and goes on to the install question (close, install, restart). When GitHub
@@ -1591,7 +1595,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.57.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.58.0...HEAD
+[0.58.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.56.0...v0.57.0
 [0.56.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.55.0...v0.56.0
 [0.55.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.54.0...v0.55.0
