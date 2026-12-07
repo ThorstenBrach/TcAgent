@@ -159,6 +159,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
     belongs to another program; the same for the XAE Shell.
   - **Always** (speaker with three waves) – on every question and confirmation in the chat, also while you work in the IDE.
 
+  <img src="img/chat/sounds-menu.png" width="300" alt="The Sounds menu of the chat: the three modes, the voice characters with Random and Custom, Play test sound and Sound settings">
+
   **⋯ > Sounds > Play test sound** plays the question notice whatever the mode. The mode is saved as `"soundMode"`
   (`off`, `unfocused`, `always`) in `chat-backends.json`. The voice follows the answer language (English and German ship);
   a language without its own files speaks English. The files are pre-rendered WAV files next to the extension (no
@@ -194,6 +196,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
   OK saves, Cancel changes nothing.
+
+  <img src="img/chat/sound-settings.png" width="620" alt="The Sound settings dialog: language, mode, taskbar flash, pause, character, the listen grid with a row per character, work sound and the agent quips">
 
   **Language of the dialog and the voice** – at the top, *Sprache / Language* picks the language with the same choices
   as **⋯ > Answer language** (language of Windows, language of the question, the installed languages). The dialog
@@ -285,7 +289,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   <img src="img/chat/about.png" width="420" alt="About TcAgent: author, license, versions, components and the switches of the daily checks">
 
-- **The ⋯ menu** of the chat: what to send, the answer language, **Settings …** (every setting and the target
+- **The ⋯ menu** of the chat: what to send, the answer language, **Sounds**, **Settings …** (every setting and the target
   systems, see [The TcAgent settings window](#the-tcagent-settings-window)), shared folders, a new chat, the other windows,
   setup and help.
 
