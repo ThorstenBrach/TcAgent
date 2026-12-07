@@ -124,7 +124,9 @@ Buttons can be reached with Tab.
 - **Language:** German or English, by the answer language of the TcAgent Chat (without one: the language of Windows) -
   German when it is German, English for every other language. The same rule as for the texts the agent writes to the
   person (the question about the specification). Implemented in the Formatter settings and Format ST code
-  (`vsbridge/FormatSettings.cs`, `T(en, de)`); the other windows are English for now and follow. Keys, file names and
+  (`vsbridge/FormatSettings.cs`, `T(en, de)`) and in the Sound settings, the **⋯ > Sounds** menu and the speaker icon
+  through the string table `vsbridge/UiText.cs` (`UiText.Get(key, language)`, English and German per key - new windows
+  use it); the other windows are English for now and follow. Keys, file names and
   values in files (`formatting.json`, `preserve`) stay as they are; the window shows them in plain words.
 - Texts short, the action before the explanation; plain words over jargon ("Source @ version", "newer in the source",
   kinds as words like "Coding rules", values like "keep as written" instead of `preserve`); the same terms as in the

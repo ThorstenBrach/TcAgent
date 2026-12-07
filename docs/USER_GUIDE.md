@@ -170,7 +170,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   default, *"The agent has a question."*), **Serious** (*"I have a question about your current task."*), **Funny**
   (*"Umm... boss? Quick question for you."*) or **Sarcastic** (*"I hate to interrupt you doing absolutely nothing... but
   I have a question."*). The tooltip of the speaker icon names the character, and **Play test sound** plays the question
-  notice of the chosen character. The choice is saved as `"voiceCharacter"` (`normal`, `serious`, `funny`, `sarcastic`)
+  notice of the chosen character. The choice is saved as `"voiceCharacter"` (`normal`, `serious`, `funny`, `sarcastic`, `random`, `custom`)
   in `chat-backends.json`. It is the first step of a configurable agent character; later character presets may map onto
   these voices. **Custom** is your own profile: a character per notice, e.g. the question funny, the confirmation serious
   and done sarcastic; saved as `"voiceCharacter": "custom"` and `"voiceCustom": { "question": "funny", "confirmation":
@@ -2561,7 +2561,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `flashMode` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalMinutes`, `flashMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

@@ -164,7 +164,9 @@ streams into the chat window. **Conditions and values in the code** – **Ctrl+A
 a logic diagram (Inline-Logic-View), **Alt+click** on a variable (or **Ctrl+Alt+T**) opens the Inline-Scope. **TcAgent Chat** – a tool window with backend selection (Claude Code, Copilot CLI,
 Gemini CLI, Codex CLI); the editor context is sent along automatically. Your prompts on the right, the agent's answers on
 the left, ↑/↓ brings back earlier prompts, and documents (manuals, data sheets, screenshots, long texts) can be pasted or
-dropped into the input box for the agent to use. **Any MCP client** – Claude Desktop, Copilot agent mode in Visual Studio,
+dropped into the input box for the agent to use. When a card waits for you while the IDE is in the background, an
+optional chime with a spoken notice (four voice characters or Random, English and German) and a flashing taskbar button
+tell you. **Any MCP client** – Claude Desktop, Copilot agent mode in Visual Studio,
 or a CLI in your terminal use the very same tools.
 
 | Client | How it is connected |

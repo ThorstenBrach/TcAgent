@@ -13,7 +13,8 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
   Codex CLI get tools for the TwinCAT Automation Interface. On first start TcAgent asks whether it should register itself
   in the clients it finds; every changed config file is backed up.
 * **TcAgent Chat** in Visual Studio (*View > Other Windows > TcAgent Chat*) and the **inline question** in the editor
-  (**Ctrl+Shift+Q**): ask about the object, line or selection you are working on.
+  (**Ctrl+Shift+Q**): ask about the object, line or selection you are working on. A chime with a spoken notice (optional,
+  English and German) and a flashing taskbar button tell you when the agent waits for you.
 * **PLC code:** read, change (optionally as a diff to approve), create POUs, methods, properties, DUTs and GVLs; SFC step
   chains as text; the whole project as plain-text `.st` files for reviews and Git diffs.
 * **Check and build:** "check all objects" without generating code, a real build before activation, compiler and runtime
