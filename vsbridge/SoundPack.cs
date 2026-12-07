@@ -210,14 +210,35 @@ namespace TcAgentBridge
             return list;
         }
 
-        /// <summary>One character at random; next(n) gives a number from 0 to n-1 (injected for the tests).</summary>
+        // a shuffle bag: every character once per round in a random order; a new round never starts with the last one
+        readonly List<string> bag = new List<string>();
+        string lastRandom;
+
+        /// <summary>The next character of "Random": a shuffle bag over RandomChoices - each character once per round, the
+        /// round shuffled anew when it is empty, and its first one never the last one played, so the same character never
+        /// speaks twice in a row (with at least two characters). next(n) gives a number from 0 to n-1 (injected for the tests).</summary>
         public string PickRandom(Func<int, int> next = null)
         {
-            var list = RandomChoices();
-            int i;
-            if (next != null) i = next(list.Count);
-            else lock (random) i = random.Next(list.Count);
-            return list[Math.Max(0, Math.Min(list.Count - 1, i))];
+            int Next(int n)
+            {
+                if (next != null) return Math.Max(0, Math.Min(n - 1, next(n)));
+                lock (random) return random.Next(n);
+            }
+            lock (bag)
+            {
+                var choices = RandomChoices();
+                bag.RemoveAll(c => !choices.Contains(c));       // the pack changed: only its characters
+                if (bag.Count == 0)
+                {
+                    bag.AddRange(choices);
+                    for (var i = bag.Count - 1; i > 0; i--) { var j = Next(i + 1); var t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+                    if (bag.Count > 1 && bag[0] == lastRandom) { var j = 1 + Next(bag.Count - 1); var t = bag[0]; bag[0] = bag[j]; bag[j] = t; }
+                }
+                var pick = bag[0];
+                bag.RemoveAt(0);
+                lastRandom = pick;
+                return pick;
+            }
         }
 
         /// <summary>The three notices in the order of the menu and the dialog.</summary>

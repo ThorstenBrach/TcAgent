@@ -541,20 +541,23 @@ public sealed class SoundPackTests
         Assert.Equal(all, pack.RandomChoices());
         Assert.DoesNotContain("random", all);
         Assert.DoesNotContain("custom", all);
-        // every index gives a real character, so every character can be picked
-        Assert.Equal(all, Enumerable.Range(0, all.Count).Select(i => pack.CharacterFor("question", "random", null, n => i)).ToList());
-        // the real random source: never random or custom, and all characters show up
-        var seen = new HashSet<string>();
-        for (var i = 0; i < 2000; i++)
-        {
-            var c = pack.CharacterFor("done", "random", null);
-            Assert.Contains(c, all);
-            seen.Add(c);
-        }
-        Assert.Equal(all.OrderBy(x => x), seen.OrderBy(x => x));
         // the pick resolves its file through the usual chain
-        Assert.Equal(Path.Combine(Sounds, "de", "funny", "question.wav"),
-                     pack.VoicePath(Sounds, "de", pack.Events["question"], character: pack.CharacterFor("question", "random", null, n => all.IndexOf("funny"))));
+        var picked = pack.CharacterFor("question", "random", null);
+        Assert.Equal(Path.Combine(Sounds, "de", picked, "question.wav"), pack.VoicePath(Sounds, "de", pack.Events["question"], character: picked));
+    }
+
+    [Fact]
+    public void Random_is_a_shuffle_bag_every_character_once_per_round_never_twice_in_a_row()
+    {
+        var all = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json"))).Characters.Select(c => c.Key).OrderBy(x => x).ToList();
+        Assert.True(all.Count >= 2);
+        foreach (var source in new Func<int, int>[] { null, n => 0, n => n - 1 })     // the real random source and two extreme ones
+        {
+            var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+            var picks = Enumerable.Range(0, 100 * all.Count).Select(_ => pack.CharacterFor("done", "random", null, source)).ToList();
+            for (var i = 1; i < picks.Count; i++) Assert.NotEqual(picks[i - 1], picks[i]);
+            for (var r = 0; r < 100; r++) Assert.Equal(all, picks.Skip(r * all.Count).Take(all.Count).OrderBy(x => x).ToList());
+        }
     }
 
     [Fact]

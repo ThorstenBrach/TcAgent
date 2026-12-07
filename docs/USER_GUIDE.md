@@ -175,7 +175,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   these voices. **Custom** is your own profile: a character per notice, e.g. the question funny, the confirmation serious
   and done sarcastic; saved as `"voiceCharacter": "custom"` and `"voiceCustom": { "question": "funny", "confirmation":
   "serious", "done": "sarcastic" }` (a notice without a choice speaks normal). **Random** speaks every notice in the
-  voice of a character picked at random (Normal, Serious, Funny or Sarcastic – each notice picks anew, with the usual
+  voice of a character picked at random (Normal, Serious, Funny or Sarcastic – each character once per round in a shuffled order, never the same one twice in a row, with the usual
   language fallback of that character); saved as `"voiceCharacter": "random"`. In **Sound settings** its row in the grid
   plays a random line.
 
