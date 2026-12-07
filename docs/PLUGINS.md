@@ -220,10 +220,10 @@ A package may bring the knowledge of the platform its tools are made for: one fo
 the root of the package, in the standard platform layout ([KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md)):
 
 ```
-nexeed-0.2.0.tcap
+platform-a-0.2.0.tcap
 ├── plugin.json, README.md, LICENSE, bin\...
 └── platforms/
-    └── nexeed-controlplus/           the platform id: lower-case letters, digits and '-'
+    └── platform-a/                   the platform id: lower-case letters, digits and '-'
         ├── platform.md               required (name, if given, = the folder name; detect-libraries / detect-terms)
         ├── knowledge/  coding-rules/  risk-rules/  lessons/  prompts/
         └── skills/<name>/SKILL.md    workflows/<name>/WORKFLOW.md
@@ -259,9 +259,9 @@ version, hash, time, the files of the package) in the platform folder says which
   the platform –
   ```
   ---
-  name: nexeed-controlplus
+  name: platform-a
   metadata:
-    tcagent-repository: https://git.example.com/automation/nexeed-controlplus.git
+    tcagent-repository: https://git.example.com/automation/platform-a.git
     tcagent-ref: main
   ---
   ```
@@ -278,8 +278,8 @@ version, hash, time, the files of the package) in the platform folder says which
     GitLab the push goes to a new branch `tcagent/<user>-<time>` and names the link for the pull request (GitHub), never
     directly to the main branch.
   - **A file share is enough** – no Git server needed. `tcagent-repository` also takes a UNC path
-    (`\\server\share\nexeed-controlplus.git`), a drive path (`D:\Repos\x.git`, also with `/`), a path with spaces and
-    `file:///…`. Put a bare repository there (`git init --bare \\server\share\nexeed-controlplus.git`, then push the
+    (`\\server\share\platform-a.git`), a drive path (`D:\Repos\x.git`, also with `/`), a path with spaces and
+    `file:///…`. Put a bare repository there (`git init --bare \\server\share\platform-a.git`, then push the
     platform into it). A file share has no pull requests: **Push** goes directly to the tracked branch (fast-forward);
     when it is rejected because someone else pushed first, **Pull & Merge**, then Push again. The Files tab says so in
     the Push tooltip. When Git refuses the share because it belongs to another user ("dubious ownership"), the message

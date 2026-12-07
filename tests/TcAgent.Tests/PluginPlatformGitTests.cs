@@ -298,8 +298,8 @@ public sealed class PluginPlatformGitTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"\\server\share\nexeed-controlplus.git", false)]
-    [InlineData("//server/share/nexeed-controlplus.git", false)]
+    [InlineData(@"\\server\share\platform-a.git", false)]
+    [InlineData("//server/share/platform-a.git", false)]
     [InlineData("file:///D:/Repos/x.git", false)]
     [InlineData(@"D:\Repos\x.git", false)]
     [InlineData("D:/Repos/x.git", false)]
@@ -314,8 +314,8 @@ public sealed class PluginPlatformGitTests : IDisposable
     [Fact]
     public void A_unc_repository_address_is_accepted_in_a_package()
     {
-        using var p = PluginPackages.Open(Pack("1.0.0", @"\\server\share\nexeed-controlplus.git"), null);
-        Assert.Equal(@"\\server\share\nexeed-controlplus.git", Assert.Single(p.Platforms).Repository);
+        using var p = PluginPackages.Open(Pack("1.0.0", @"\\server\share\platform-a.git"), null);
+        Assert.Equal(@"\\server\share\platform-a.git", Assert.Single(p.Platforms).Repository);
     }
 
     [Fact]
