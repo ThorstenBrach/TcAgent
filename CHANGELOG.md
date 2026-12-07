@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+
+## [0.60.0] – 2026-12-07
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). Sound and voice notices in the TcAgent Chat.
+
 ### Added
 
 - **Sounds in the TcAgent Chat.** When the agent waits for you, the chat plays a chime and a short spoken notice: "The agent has a question." (question cards, `tc_ask_user`, manual steps / OIL dialogs) or "The agent needs your confirmation." (permission, gate and refactoring cards); after a turn of more than 60 s "The agent has completed the task." if the IDE is not in front. A speaker icon in the top bar of the chat (and **⋯ > Sounds**) switches between off, only when Visual Studio / the XAE Shell is not in focus (the default) and always; **⋯ > Sounds > Play test sound** tries it. The mode is saved as `"soundMode"` in `chat-backends.json`. Pre-rendered voice files in English and German ship with the extension (`sounds\`, generated with ElevenLabs under a paid subscription, see `THIRD-PARTY-NOTICES.md` and `sounds\SOUNDS-LICENSE.md`); the voice follows the answer language and falls back to English. Quips of the agent character have an API; their files ship as a teaser (see below).
@@ -1636,7 +1641,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.59.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.60.0...HEAD
+[0.60.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.57.0...v0.58.0
 [0.57.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.56.0...v0.57.0
