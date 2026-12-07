@@ -1,14 +1,17 @@
 // TcAgent Chat - the dialog "Sound settings" (... > Sounds > Sound settings ..., right click on the speaker icon):
+//   language        "Sprache / Language": the answer language of the chat (Windows / language of the question / an
+//                   installed language) - changes the dialog live (texts, lines, previews); OK writes chat-backends.json
+//                   "answerLanguage", the same setting as ... > Answer language, so the agent answers in it too
 //   mode            off / only when the IDE is not in focus / always       chat-backends.json "soundMode"
 //   pause           seconds between equal notices (0 = none, default 10)   "soundCooldownSeconds"
 //   character       Normal / Serious / Funny / Sarcastic / Custom          "voiceCharacter"
 //   Custom          a character per notice (question, confirmation, done) "voiceCustom"
-//   listen          a grid: a row per character and Custom, a column per notice, a play button with the line in each cell;
-//                   "Play all" plays them one after the other
+//   listen          a grid: a row per character and Custom, a column per notice, a play button with the line in each cell
+//                   (the line in the voice language); "Play all" plays them one after the other
 //   work sound      a typing sound now and then while the agent works, interval, preview  "workSound", "workSoundIntervalMinutes" (#533)
 //   suggest         "Suggest a sound ..." opens a new GitHub issue with the fields of a sound wish (GitHubIssue.cs)
 //   agent quips     a teaser: the quips of sounds.json whose file is installed can be played, not switched on yet (#520)
-// Playback and the rules: ChatSounds.cs, SoundPack.cs.
+// The texts of the dialog: UiText.cs (German for German, else English). Playback and the rules: ChatSounds.cs, SoundPack.cs.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -23,280 +26,341 @@ namespace TcAgentBridge
 {
     public sealed partial class ChatControl
     {
-        static readonly string[] NoticeHeaders = { "Question", "Confirmation", "Done" };
+        static string NoticeHeader(string ev, string language) => UiText.Get("sounds.notice." + ev, language);
+
+        // the name of a voice language in the language of the texts ("German" / "Deutsch")
+        static string LanguageName(string tag, string uiLanguage)
+        {
+            try
+            {
+                var c = new CultureInfo(tag);
+                return UiText.UiLanguage(uiLanguage) == "de" ? c.TextInfo.ToTitleCase(c.NativeName) : c.EnglishName;
+            }
+            catch { return tag; }
+        }
 
         void ShowSoundSettings()
         {
-            var pack = ChatSounds.CurrentPack;
-            var w = Dialog("Sound settings", 780, 760);
-            var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
+            var w = Dialog(UiText.Get("sounds.title", ChatSounds.Language), 780, 760);
 
-            TextBlock Heading(string text, double top = 14)
-            {
-                var t = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, top, 0, 4) };
-                body.Children.Add(t);
-                return t;
-            }
-            TextBlock Hint(string text) => new TextBlock { Text = text, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
+            // the state of the dialog: kept when the language switch builds it again
+            var langSetting = answerLanguage;                      // null = Windows, "request" = language of the question, else a tag
+            var stMode = ChatSounds.Mode;
+            var stPause = ChatSounds.CooldownSeconds.ToString(CultureInfo.InvariantCulture);
+            var stCharacter = ChatSounds.Character;
+            var stCustom = ChatSounds.Custom;
+            var stWork = ChatSounds.WorkSound;
+            var stEvery = ChatSounds.WorkIntervalMinutes;
+            var sequence = false;                                  // "Play all" runs
+            Button playAllNow = null;
+            Action capture = null;                                 // reads the controls of the current build into the state
 
-            // ---------------------------------------------------------------- mode
-            Heading("When should the chat play a notice?", 0);
-            var modes = new Dictionary<SoundMode, RadioButton>();
-            var currentMode = ChatSounds.Mode;
-            foreach (var m in new[] { SoundMode.Off, SoundMode.Unfocused, SoundMode.Always })
+            void PlayAllEnded()
             {
-                var header = m == SoundMode.Off ? "Off" : m == SoundMode.Unfocused ? $"Only when {IdeName} is not in focus (default)" : "Always, also while I work in the IDE";
-                var rb = new RadioButton { Content = header, GroupName = "soundMode", IsChecked = m == currentMode, Margin = new Thickness(0, 2, 0, 2) };
-                modes[m] = rb;
-                body.Children.Add(rb);
+                sequence = false;
+                if (playAllNow != null) playAllNow.Content = UiText.Get("sounds.playall", ChatSounds.LanguageFor(langSetting));
             }
 
-            // ---------------------------------------------------------------- pause
-            Heading("Pause between equal notices");
-            var pauseRow = new StackPanel { Orientation = Orientation.Horizontal };
-            var pause = new TextBox { Text = ChatSounds.CooldownSeconds.ToString(CultureInfo.InvariantCulture), Width = 56, HorizontalContentAlignment = HorizontalAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center };
-            pauseRow.Children.Add(pause);
-            pauseRow.Children.Add(new TextBlock { Text = "seconds", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
-            body.Children.Add(pauseRow);
-            body.Children.Add(Hint($"After a question, confirmation or done notice the same kind stays silent for this time - the cards still appear. " +
-                                   $"0 = every card sounds. Default {SoundPack.DefaultCooldownSeconds} s, at most {SoundPack.MaxCooldownSeconds} s."));
+            void Build()
+            {
+                var pack = ChatSounds.CurrentPack;
+                var lang = ChatSounds.LanguageFor(langSetting);    // the voice language - and the language of the texts
+                string T(string key, params object[] args) => UiText.Get(key, lang, args);
+                w.Title = T("sounds.title");
+                var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
 
-            // ---------------------------------------------------------------- character
-            Heading("Character");
-            var characters = pack.Characters.Select(c => new KeyValuePair<string, string>(c.Key, pack.LabelOf(c.Key))).ToList();
-            var currentCharacter = ChatSounds.Character;
-            var charRadios = new Dictionary<string, RadioButton>();
-            var charRow = new WrapPanel();
-            foreach (var c in characters.Concat(new[] { new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, "Custom") }))
-            {
-                var tip = c.Key == SoundPack.CustomCharacterKey ? "Your own profile: pick a character for each notice below"
-                        : "\"" + pack.TextOf("question", c.Key) + "\"";
-                var rb = new RadioButton { Content = c.Value, GroupName = "voiceCharacter", IsChecked = c.Key == currentCharacter, Margin = new Thickness(0, 2, 18, 2), ToolTip = tip };
-                charRadios[c.Key] = rb;
-                charRow.Children.Add(rb);
-            }
-            body.Children.Add(charRow);
+                TextBlock Heading(string text, double top = 14)
+                {
+                    var t = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, top, 0, 4) };
+                    body.Children.Add(t);
+                    return t;
+                }
+                TextBlock Hint(string text) => new TextBlock { Text = text, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
 
-            // the profile "Custom": a character per notice
-            var custom = ChatSounds.Custom;
-            var customPanel = new Grid { Margin = new Thickness(20, 6, 0, 0) };
-            customPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            customPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
-            var combos = new Dictionary<string, ComboBox>();
-            for (var i = 0; i < SoundPack.Notices.Length; i++)
-            {
-                var ev = SoundPack.Notices[i];
-                customPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var label = new TextBlock { Text = NoticeHeaders[i], VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 10, 2) };
-                var combo = new ComboBox { Margin = new Thickness(0, 2, 0, 2), DisplayMemberPath = "Value", SelectedValuePath = "Key", ItemsSource = characters };
-                combo.SelectedValue = pack.CharacterFor(ev, SoundPack.CustomCharacterKey, custom);
-                Grid.SetRow(label, i); Grid.SetRow(combo, i); Grid.SetColumn(combo, 1);
-                customPanel.Children.Add(label); customPanel.Children.Add(combo);
-                combos[ev] = combo;
-            }
-            body.Children.Add(customPanel);
-            Dictionary<string, string> CustomNow() =>
-                combos.Where(kv => kv.Value.SelectedValue is string).ToDictionary(kv => kv.Key, kv => (string)kv.Value.SelectedValue, StringComparer.OrdinalIgnoreCase);
-            string CharacterNow() => charRadios.FirstOrDefault(kv => kv.Value.IsChecked == true).Key ?? currentCharacter;
+                // ------------------------------------------------------------ language (the general answer language)
+                var langRow = new StackPanel { Orientation = Orientation.Horizontal };
+                langRow.Children.Add(new TextBlock { Text = T("sounds.language"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                var langBox = new ComboBox { MinWidth = 220, VerticalAlignment = VerticalAlignment.Center };
+                void LangItem(string value, string label) => langBox.Items.Add(new ComboBoxItem { Content = label, Tag = value });
+                LangItem(null, T("sounds.language.windows", Title(WindowsLanguage)));
+                LangItem(AnswerRequest, T("sounds.language.question"));
+                var installed = InstalledLanguages();
+                foreach (var c in installed) LangItem(c.Name, Title(c));
+                // a setting the list does not offer (written by hand, "de-AT"): keep it as a choice of its own
+                if (!string.IsNullOrEmpty(langSetting) && langSetting != AnswerRequest && !installed.Any(c => string.Equals(c.Name, langSetting, StringComparison.OrdinalIgnoreCase)))
+                    LangItem(langSetting, langSetting);
+                langBox.SelectedItem = langBox.Items.Cast<ComboBoxItem>().FirstOrDefault(i => string.Equals(i.Tag as string ?? "", langSetting ?? "", StringComparison.OrdinalIgnoreCase));
+                langBox.SelectionChanged += (s, e) =>
+                {
+                    if (!(langBox.SelectedItem is ComboBoxItem item)) return;
+                    capture?.Invoke();
+                    langSetting = item.Tag as string;
+                    if (ChatSounds.IsPlaying) ChatSounds.StopPlaying();
+                    // build again after this event: texts, lines and previews in the new language
+                    Dispatcher.BeginInvoke(new Action(Build));
+                };
+                langRow.Children.Add(langBox);
+                body.Children.Add(langRow);
+                body.Children.Add(Hint(T("sounds.language.hint")));
+                var langName = LanguageName(lang, lang);
+                body.Children.Add(Hint(ChatSounds.HasLanguageFolderFor(lang) ? T("sounds.voice.language", langName, lang) : T("sounds.voice.nofiles", langName, lang)));
 
-            // ---------------------------------------------------------------- language
-            var lang = ChatSounds.Language;
-            string langName;
-            try { langName = new CultureInfo(lang).EnglishName; } catch { langName = lang; }
-            body.Children.Add(Hint(ChatSounds.HasLanguageFolder
-                ? $"Voice language: {langName} ({lang}) - follows the answer language of the chat."
-                : $"Voice language: {langName} ({lang}) has no voice files yet, so the notices speak English. The voice follows the answer language of the chat."));
+                // ------------------------------------------------------------ mode
+                Heading(T("sounds.mode.heading"));
+                var modes = new Dictionary<SoundMode, RadioButton>();
+                foreach (var m in new[] { SoundMode.Off, SoundMode.Unfocused, SoundMode.Always })
+                {
+                    var header = m == SoundMode.Off ? T("sounds.menu.off") : m == SoundMode.Unfocused ? T("sounds.mode.unfocused", IdeNameIn(lang)) : T("sounds.mode.always");
+                    var rb = new RadioButton { Content = header, GroupName = "soundMode", IsChecked = m == stMode, Margin = new Thickness(0, 2, 0, 2) };
+                    modes[m] = rb;
+                    body.Children.Add(rb);
+                }
 
-            // ---------------------------------------------------------------- listen
-            Heading("Listen");
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            for (var i = 0; i < 3; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            for (var i = 0; i < 3; i++)
-            {
-                var h = new TextBlock { Text = NoticeHeaders[i], Opacity = 0.8, Margin = new Thickness(4, 0, 4, 2) };
-                Grid.SetColumn(h, i + 1);
-                grid.Children.Add(h);
-            }
-            var info = new TextBlock { Opacity = 0.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-            var customCells = new Dictionary<string, TextBlock>();
-            void Played(bool ok)
-            {
-                info.Text = ok ? "" : ChatSounds.IsPlaying ? "A sound is playing - wait until it has ended." : "This sound file is missing (see the bridge log).";
-            }
-            Button Cell(string ev, string character, out TextBlock text)
-            {
-                text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
-                var inner = new DockPanel();
-                var glyph = new TextBlock { Text = "▶", Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Top };
-                DockPanel.SetDock(glyph, Dock.Left);
-                inner.Children.Add(glyph); inner.Children.Add(text);
-                var b = new Button { Content = inner, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(3) };
-                b.Click += (s, e) => Played(ChatSounds.PlayPreview(ev, character, CustomNow()));
-                return b;
-            }
-            var rows = characters.Concat(new[] { new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, "Custom") }).ToList();
-            foreach (var c in rows)
-            {
-                var r = grid.RowDefinitions.Count;
-                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var label = new TextBlock { Text = c.Value, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
-                Grid.SetRow(label, r);
-                grid.Children.Add(label);
-                for (var i = 0; i < 3; i++)
+                // ------------------------------------------------------------ pause
+                Heading(T("sounds.pause.heading"));
+                var pauseRow = new StackPanel { Orientation = Orientation.Horizontal };
+                var pause = new TextBox { Text = stPause, Width = 56, HorizontalContentAlignment = HorizontalAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center };
+                pauseRow.Children.Add(pause);
+                pauseRow.Children.Add(new TextBlock { Text = T("sounds.pause.seconds"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
+                body.Children.Add(pauseRow);
+                body.Children.Add(Hint(T("sounds.pause.hint", SoundPack.DefaultCooldownSeconds, SoundPack.MaxCooldownSeconds)));
+
+                // ------------------------------------------------------------ character
+                Heading(T("sounds.character.heading"));
+                var characters = pack.Characters.Select(c => new KeyValuePair<string, string>(c.Key, pack.LabelOf(c.Key, lang))).ToList();
+                var customLabel = T("sounds.character.custom");
+                var charRadios = new Dictionary<string, RadioButton>();
+                var charRow = new WrapPanel();
+                foreach (var c in characters.Concat(new[] { new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, customLabel) }))
+                {
+                    var tip = c.Key == SoundPack.CustomCharacterKey ? T("sounds.character.custom.tip") : "\"" + pack.TextOf("question", c.Key, lang) + "\"";
+                    var rb = new RadioButton { Content = c.Value, GroupName = "voiceCharacter", IsChecked = c.Key == stCharacter, Margin = new Thickness(0, 2, 18, 2), ToolTip = tip };
+                    charRadios[c.Key] = rb;
+                    charRow.Children.Add(rb);
+                }
+                body.Children.Add(charRow);
+
+                // the profile "Custom": a character per notice
+                var customPanel = new Grid { Margin = new Thickness(20, 6, 0, 0) };
+                customPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                customPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(180) });
+                var combos = new Dictionary<string, ComboBox>();
+                for (var i = 0; i < SoundPack.Notices.Length; i++)
                 {
                     var ev = SoundPack.Notices[i];
-                    var b = Cell(ev, c.Key, out var text);
-                    if (c.Key == SoundPack.CustomCharacterKey) customCells[ev] = text;
-                    else text.Text = pack.TextOf(ev, c.Key);
-                    b.ToolTip = c.Value + ", " + NoticeHeaders[i].ToLowerInvariant();
-                    Grid.SetRow(b, r); Grid.SetColumn(b, i + 1);
-                    grid.Children.Add(b);
+                    customPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var label = new TextBlock { Text = NoticeHeader(ev, lang), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 2, 10, 2) };
+                    var combo = new ComboBox { Margin = new Thickness(0, 2, 0, 2), DisplayMemberPath = "Value", SelectedValuePath = "Key", ItemsSource = characters };
+                    combo.SelectedValue = pack.CharacterFor(ev, SoundPack.CustomCharacterKey, stCustom);
+                    Grid.SetRow(label, i); Grid.SetRow(combo, i); Grid.SetColumn(combo, 1);
+                    customPanel.Children.Add(label); customPanel.Children.Add(combo);
+                    combos[ev] = combo;
                 }
-            }
-            body.Children.Add(grid);
-            void UpdateCustom()
-            {
-                var cu = CustomNow();
-                foreach (var ev in SoundPack.Notices)
-                {
-                    var ch = pack.CharacterFor(ev, SoundPack.CustomCharacterKey, cu);
-                    customCells[ev].Text = pack.LabelOf(ch) + ": " + pack.TextOf(ev, ch);
-                }
-                customPanel.Visibility = CharacterNow() == SoundPack.CustomCharacterKey ? Visibility.Visible : Visibility.Collapsed;
-            }
-            foreach (var cb in combos.Values) cb.SelectionChanged += (s, e) => UpdateCustom();
-            foreach (var rb in charRadios.Values) rb.Checked += (s, e) => UpdateCustom();
-            UpdateCustom();
+                body.Children.Add(customPanel);
+                Dictionary<string, string> CustomNow() =>
+                    combos.Where(kv => kv.Value.SelectedValue is string).ToDictionary(kv => kv.Key, kv => (string)kv.Value.SelectedValue, StringComparer.OrdinalIgnoreCase);
+                string CharacterNow() => charRadios.FirstOrDefault(kv => kv.Value.IsChecked == true).Key ?? stCharacter;
 
-            // ---------------------------------------------------------------- work sound (#533)
-            Heading("Work sound", 16);
-            var workRow = new StackPanel { Orientation = Orientation.Horizontal };
-            var workOn = new CheckBox { Content = "Play a typing sound now and then while the agent works", IsChecked = ChatSounds.WorkSound, VerticalAlignment = VerticalAlignment.Center };
-            workRow.Children.Add(workOn);
-            workRow.Children.Add(new TextBlock { Text = "every", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) });
-            var workEvery = new ComboBox { MinWidth = 52, VerticalAlignment = VerticalAlignment.Center };
-            foreach (var m in SoundPack.WorkIntervals) workEvery.Items.Add(m);
-            workEvery.SelectedItem = ChatSounds.WorkIntervalMinutes;
-            workRow.Children.Add(workEvery);
-            workRow.Children.Add(new TextBlock { Text = "minutes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) });
-            var workPlay = new Button { Content = "▶", Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Listen to the typing sound" };
-            workPlay.Click += (s, e) => Played(ChatSounds.PlayWorkPreview());
-            workRow.Children.Add(workPlay);
-            void WorkEnabled() => workEvery.IsEnabled = workOn.IsChecked == true;
-            workOn.Checked += (s, e) => WorkEnabled();
-            workOn.Unchecked += (s, e) => WorkEnabled();
-            WorkEnabled();
-            if (!ChatSounds.HasWorkSound) { workOn.IsEnabled = workPlay.IsEnabled = false; }
-            body.Children.Add(workRow);
-            body.Children.Add(Hint("While a turn of the agent runs, the first time after one interval. Follows the mode above; never while a card " +
-                                   "or a dialog waits for you, and a notice always comes first. Off by default."));
-
-            // ---------------------------------------------------------------- agent quips (teaser, #520)
-            var quipHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 4) };
-            quipHead.Children.Add(new TextBlock { Text = "Agent quips", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            quipHead.Children.Add(new Border
-            {
-                Background = CardBorder, CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                Child = new TextBlock { Text = "coming soon", Foreground = Brushes.White, FontSize = 11 }
-            });
-            body.Children.Add(quipHead);
-            body.Children.Add(new CheckBox { Content = "Let the agent drop a quip now and then", IsEnabled = false, IsChecked = false,
-                                             ToolTip = "Not available yet - the quips come with the agent character" });
-            var quips = ChatSounds.InstalledQuips();
-            if (quips.Count == 0) body.Children.Add(Hint("No quips installed yet."));
-            else
-            {
-                body.Children.Add(Hint("Listen to them now; the agent does not say them yet."));
-                // one quip per line, its text in the current language, wrapped (the dialog does not scroll sideways)
-                var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
-                foreach (var q in quips)
+                // ------------------------------------------------------------ listen
+                Heading(T("sounds.listen.heading"));
+                var grid = new Grid();
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                for (var i = 0; i < 3; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                for (var i = 0; i < 3; i++)
                 {
-                    var key = q.Key;
-                    var label = new TextBlock { Text = "▶ " + (string.IsNullOrWhiteSpace(q.Value) ? key : q.Value), TextWrapping = TextWrapping.Wrap };
-                    var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, HorizontalContentAlignment = HorizontalAlignment.Left,
-                                         Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 0, 4), ToolTip = key };
-                    b.Click += (s, e) => Played(ChatSounds.PlayQuipPreview(key));
-                    list.Children.Add(b);
+                    var h = new TextBlock { Text = NoticeHeader(SoundPack.Notices[i], lang), Opacity = 0.8, Margin = new Thickness(4, 0, 4, 2) };
+                    Grid.SetColumn(h, i + 1);
+                    grid.Children.Add(h);
                 }
-                body.Children.Add(list);
-            }
-            body.Children.Add(info);
-
-            // ---------------------------------------------------------------- buttons
-            var playAll = CardButton("Play all");
-            playAll.ToolTip = "Every notice of every character, one after the other, in the current language";
-            void PlayAllEnded() { playAll.Content = "Play all"; }
-            playAll.Click += (s, e) =>
-            {
-                if ((playAll.Content as string) == "Stop") { ChatSounds.StopPlaying(); return; }
-                var seq = rows.SelectMany(c => SoundPack.Notices.Select(ev => new KeyValuePair<string, string>(ev, c.Key))).ToList();
-                if (ChatSounds.PlaySequence(seq, CustomNow(), PlayAllEnded)) { playAll.Content = "Stop"; info.Text = ""; }
-                else Played(false);
-            };
-            var ok = CardButton("OK", true);
-            ok.IsDefault = true; ok.MinWidth = 76;
-            ok.Click += (s, e) =>
-            {
-                if (!int.TryParse(pause.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var secs) || secs < 0 || secs > SoundPack.MaxCooldownSeconds)
+                var info = new TextBlock { Opacity = 0.8, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+                var customCells = new Dictionary<string, TextBlock>();
+                void Played(bool ok)
                 {
-                    info.Text = $"The pause must be a whole number of seconds from 0 to {SoundPack.MaxCooldownSeconds}.";
-                    pause.Focus(); pause.SelectAll();
-                    return;
+                    info.Text = ok ? "" : ChatSounds.IsPlaying ? T("sounds.info.busy") : T("sounds.info.missing");
                 }
-                var mode = modes.First(kv => kv.Value.IsChecked == true).Key;
-                var character = CharacterNow();
-                var cu = CustomNow();
-                var typing = workOn.IsChecked == true;
-                var every = workEvery.SelectedItem is int wm ? wm : SoundPack.DefaultWorkIntervalMinutes;
-                var err = SaveSoundSettings(js =>
+                Button Cell(string ev, string character, out TextBlock text)
                 {
-                    js["soundMode"] = SoundPack.ModeName(mode);
-                    js["soundCooldownSeconds"] = secs;
-                    js["voiceCharacter"] = character;
-                    js["voiceCustom"] = cu.ToDictionary(kv => kv.Key, kv => (object)kv.Value);
-                    js["workSound"] = typing;
-                    js["workSoundIntervalMinutes"] = every;
+                    text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5 };
+                    var inner = new DockPanel();
+                    var glyph = new TextBlock { Text = "▶", Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Top };
+                    DockPanel.SetDock(glyph, Dock.Left);
+                    inner.Children.Add(glyph); inner.Children.Add(text);
+                    var b = new Button { Content = inner, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 3, 6, 3), Margin = new Thickness(3) };
+                    b.Click += (s, e) => Played(ChatSounds.PlayPreview(ev, character, CustomNow(), lang));
+                    return b;
+                }
+                var rows = characters.Concat(new[] { new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, customLabel) }).ToList();
+                foreach (var c in rows)
+                {
+                    var r = grid.RowDefinitions.Count;
+                    grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    var label = new TextBlock { Text = c.Value, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) };
+                    Grid.SetRow(label, r);
+                    grid.Children.Add(label);
+                    for (var i = 0; i < 3; i++)
+                    {
+                        var ev = SoundPack.Notices[i];
+                        var b = Cell(ev, c.Key, out var text);
+                        if (c.Key == SoundPack.CustomCharacterKey) customCells[ev] = text;
+                        else text.Text = pack.TextOf(ev, c.Key, lang);
+                        b.ToolTip = c.Value + ", " + NoticeHeader(ev, lang);
+                        Grid.SetRow(b, r); Grid.SetColumn(b, i + 1);
+                        grid.Children.Add(b);
+                    }
+                }
+                body.Children.Add(grid);
+                void UpdateCustom()
+                {
+                    var cu = CustomNow();
+                    foreach (var ev in SoundPack.Notices)
+                    {
+                        var ch = pack.CharacterFor(ev, SoundPack.CustomCharacterKey, cu);
+                        customCells[ev].Text = pack.LabelOf(ch, lang) + ": " + pack.TextOf(ev, ch, lang);
+                    }
+                    customPanel.Visibility = CharacterNow() == SoundPack.CustomCharacterKey ? Visibility.Visible : Visibility.Collapsed;
+                }
+                foreach (var cb in combos.Values) cb.SelectionChanged += (s, e) => UpdateCustom();
+                foreach (var rb in charRadios.Values) rb.Checked += (s, e) => UpdateCustom();
+                UpdateCustom();
+
+                // ------------------------------------------------------------ work sound (#533)
+                Heading(T("sounds.work.heading"), 16);
+                var workRow = new StackPanel { Orientation = Orientation.Horizontal };
+                var workOn = new CheckBox { Content = T("sounds.work.check"), IsChecked = stWork, VerticalAlignment = VerticalAlignment.Center };
+                workRow.Children.Add(workOn);
+                workRow.Children.Add(new TextBlock { Text = T("sounds.work.every"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) });
+                var workEvery = new ComboBox { MinWidth = 52, VerticalAlignment = VerticalAlignment.Center };
+                foreach (var m in SoundPack.WorkIntervals) workEvery.Items.Add(m);
+                workEvery.SelectedItem = stEvery;
+                workRow.Children.Add(workEvery);
+                workRow.Children.Add(new TextBlock { Text = T("sounds.work.minutes"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) });
+                var workPlay = new Button { Content = "▶", Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center, ToolTip = T("sounds.work.listen.tip") };
+                workPlay.Click += (s, e) => Played(ChatSounds.PlayWorkPreview());
+                workRow.Children.Add(workPlay);
+                void WorkEnabled() => workEvery.IsEnabled = workOn.IsChecked == true;
+                workOn.Checked += (s, e) => WorkEnabled();
+                workOn.Unchecked += (s, e) => WorkEnabled();
+                WorkEnabled();
+                if (!ChatSounds.HasWorkSound) { workOn.IsEnabled = workPlay.IsEnabled = false; }
+                body.Children.Add(workRow);
+                body.Children.Add(Hint(T("sounds.work.hint")));
+
+                // ------------------------------------------------------------ agent quips (teaser, #520)
+                var quipHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 4) };
+                quipHead.Children.Add(new TextBlock { Text = T("sounds.quips.heading"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                quipHead.Children.Add(new Border
+                {
+                    Background = CardBorder, CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = T("sounds.quips.soon"), Foreground = Brushes.White, FontSize = 11 }
                 });
-                ChatSounds.UseSettings(mode, secs, character, cu, typing, every);
-                UpdateSoundButton();
-                this.status.Text = err != null ? "Could not remember the sound settings: " + err
-                                 : "Sounds: " + SoundModeText(mode) + "; voice: " + ChatSounds.CharacterLabel + "; pause " + secs + " s.";
-                w.Close();
-            };
-            var cancel = CardButton("Cancel");
-            cancel.IsCancel = true; cancel.Margin = new Thickness(0); cancel.MinWidth = 76;
-            cancel.Click += (s, e) => w.Close();
-            w.Closed += (s, e) => { if (ChatSounds.IsPlaying) ChatSounds.StopPlaying(); };
+                body.Children.Add(quipHead);
+                body.Children.Add(new CheckBox { Content = T("sounds.quips.check"), IsEnabled = false, IsChecked = false, ToolTip = T("sounds.quips.check.tip") });
+                var quips = ChatSounds.InstalledQuips(lang);
+                if (quips.Count == 0) body.Children.Add(Hint(T("sounds.quips.none")));
+                else
+                {
+                    body.Children.Add(Hint(T("sounds.quips.hint")));
+                    // one quip per line, its text in the voice language, wrapped (the dialog does not scroll sideways)
+                    var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+                    foreach (var q in quips)
+                    {
+                        var key = q.Key;
+                        var label = new TextBlock { Text = "▶ " + (string.IsNullOrWhiteSpace(q.Value) ? key : q.Value), TextWrapping = TextWrapping.Wrap };
+                        var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, HorizontalContentAlignment = HorizontalAlignment.Left,
+                                             Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 0, 4), ToolTip = key };
+                        b.Click += (s, e) => Played(ChatSounds.PlayQuipPreview(key, lang));
+                        list.Children.Add(b);
+                    }
+                    body.Children.Add(list);
+                }
+                body.Children.Add(info);
 
-            var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(14, 6, 14, 12) };
-            playAll.MinWidth = 0; DockPanel.SetDock(playAll, Dock.Left); bar.Children.Add(playAll);
-            var suggest = CardButton("Suggest a sound …");
-            suggest.ToolTip = "Wish for a voice line, an effect or a character - opens a new issue on GitHub in the browser";
-            suggest.Click += (s, e) => SuggestSound(w);
-            suggest.MinWidth = 0; DockPanel.SetDock(suggest, Dock.Left); bar.Children.Add(suggest);
-            DockPanel.SetDock(cancel, Dock.Right); bar.Children.Add(cancel);
-            DockPanel.SetDock(ok, Dock.Right); bar.Children.Add(ok);
-            var root = new DockPanel();
-            DockPanel.SetDock(bar, Dock.Bottom);
-            root.Children.Add(bar);
-            root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-            w.Content = root;
+                capture = () =>
+                {
+                    stMode = modes.FirstOrDefault(kv => kv.Value.IsChecked == true).Key;
+                    stPause = pause.Text;
+                    stCharacter = CharacterNow();
+                    stCustom = CustomNow();
+                    stWork = workOn.IsChecked == true;
+                    stEvery = workEvery.SelectedItem is int wm ? wm : SoundPack.DefaultWorkIntervalMinutes;
+                };
+
+                // ------------------------------------------------------------ buttons
+                var playAll = CardButton(sequence ? T("sounds.stop") : T("sounds.playall"));
+                playAllNow = playAll;
+                playAll.ToolTip = T("sounds.playall.tip");
+                playAll.Click += (s, e) =>
+                {
+                    if (sequence) { ChatSounds.StopPlaying(); return; }
+                    var seq = rows.SelectMany(c => SoundPack.Notices.Select(ev => new KeyValuePair<string, string>(ev, c.Key))).ToList();
+                    if (ChatSounds.PlaySequence(seq, CustomNow(), PlayAllEnded, lang)) { sequence = true; playAll.Content = T("sounds.stop"); info.Text = ""; }
+                    else Played(false);
+                };
+                var ok = CardButton(T("common.ok"), true);
+                ok.IsDefault = true; ok.MinWidth = 76;
+                ok.Click += (s, e) =>
+                {
+                    if (!int.TryParse(pause.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var secs) || secs < 0 || secs > SoundPack.MaxCooldownSeconds)
+                    {
+                        info.Text = T("sounds.pause.invalid", SoundPack.MaxCooldownSeconds);
+                        pause.Focus(); pause.SelectAll();
+                        return;
+                    }
+                    capture();
+                    // the general answer language first (also the voice): the same setting as ... > Answer language
+                    if (!string.Equals(langSetting ?? "", answerLanguage ?? "", StringComparison.OrdinalIgnoreCase)) SetAnswerLanguage(langSetting);
+                    var err = SaveSoundSettings(js =>
+                    {
+                        js["soundMode"] = SoundPack.ModeName(stMode);
+                        js["soundCooldownSeconds"] = secs;
+                        js["voiceCharacter"] = stCharacter;
+                        js["voiceCustom"] = stCustom.ToDictionary(kv => kv.Key, kv => (object)kv.Value);
+                        js["workSound"] = stWork;
+                        js["workSoundIntervalMinutes"] = stEvery;
+                    });
+                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, stEvery);
+                    UpdateSoundButton();
+                    this.status.Text = err != null ? ST("sounds.status.save.failed", err)
+                                     : ST("sounds.status.saved", SoundModeText(stMode), ChatSounds.CharacterLabel, secs);
+                    w.Close();
+                };
+                var cancel = CardButton(T("common.cancel"));
+                cancel.IsCancel = true; cancel.Margin = new Thickness(0); cancel.MinWidth = 76;
+                cancel.Click += (s, e) => w.Close();
+
+                var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(14, 6, 14, 12) };
+                playAll.MinWidth = 0; DockPanel.SetDock(playAll, Dock.Left); bar.Children.Add(playAll);
+                var suggest = CardButton(T("sounds.suggest"));
+                suggest.ToolTip = T("sounds.suggest.tip");
+                suggest.Click += (s, e) => SuggestSound(w, lang);
+                suggest.MinWidth = 0; DockPanel.SetDock(suggest, Dock.Left); bar.Children.Add(suggest);
+                DockPanel.SetDock(cancel, Dock.Right); bar.Children.Add(cancel);
+                DockPanel.SetDock(ok, Dock.Right); bar.Children.Add(ok);
+                var root = new DockPanel();
+                DockPanel.SetDock(bar, Dock.Bottom);
+                root.Children.Add(bar);
+                root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
+                w.Content = root;
+            }
+
+            w.Closed += (s, e) => { if (ChatSounds.IsPlaying) ChatSounds.StopPlaying(); };
+            Build();
             w.ShowDialog();
         }
 
-        // a wish for a sound as a new issue on GitHub (GitHubIssue.cs) - the user checks the text in the browser and sends it
-        void SuggestSound(Window owner)
+        // a wish for a sound as a new issue on GitHub (GitHubIssue.cs) - the user checks the text in the browser and sends it;
+        // the issue text stays English (a public repository), the questions around it are in the language of the dialog
+        void SuggestSound(Window owner, string language)
         {
-            var body = GitHubIssue.SoundRequestBody(BridgePackage.BridgeVersion, ChatSounds.Language);
+            string T(string key, params object[] args) => UiText.Get(key, language, args);
+            var body = GitHubIssue.SoundRequestBody(BridgePackage.BridgeVersion, language);
             var link = GitHubIssue.Link("enhancement,sounds", "Sound request: ", body, out var tooLong);
             if (tooLong) { try { Clipboard.SetText(body); } catch { } }
-            if (MessageBox.Show(owner, "Open a new issue on GitHub in the browser?\n\nDescribe the sound you wish for there and send it yourself." +
-                                (tooLong ? "\n\nThe text is long: it is in the clipboard - paste it into the issue." : ""),
-                                "Suggest a sound", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+            if (MessageBox.Show(owner, T("sounds.suggest.ask") + (tooLong ? T("sounds.suggest.long") : ""),
+                                T("sounds.suggest.title"), MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true }); }
-            catch (Exception ex) { MessageBox.Show(owner, "Could not open the browser: " + ex.Message, "Suggest a sound", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { MessageBox.Show(owner, T("sounds.suggest.failed", ex.Message), T("sounds.suggest.title"), MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
     }
 }

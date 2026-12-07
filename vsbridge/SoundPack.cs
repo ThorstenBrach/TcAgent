@@ -2,7 +2,8 @@
 // plays, in which language, and the sound mode. Playback is in ChatSounds.cs. Linked into the unit tests.
 //
 // Layout of a sound pack (next to TcAgentBridge.dll):
-//   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text } },
+//   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text, texts: { "de": ... } } },
+//                                "characters": { key: { label, labels: { "de": ... }, texts: { notice: { text, texts: { "de": ... } } } } },
 //                                "quips": { key: { file, text, texts: { "de": ... } } } }   (text = English)
 //   sounds\chime.wav           played before every voice file
 //   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
@@ -49,7 +50,12 @@ namespace TcAgentBridge
     internal sealed class SoundCharacter
     {
         public string Key, Label;
+        /// <summary>The label in other languages (sounds.json "labels": { "de": "Seriös" }), neutral language -> label.</summary>
+        public readonly Dictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>What it says per notice, in English.</summary>
         public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>What it says per notice in other languages ("question": { "text": ..., "texts": { "de": ... } }): notice -> language -> text.</summary>
+        public readonly Dictionary<string, Dictionary<string, string>> Translations = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>The pause between equal notices: after a notice of one kind (question, confirmation, done) the same kind stays
@@ -272,19 +278,44 @@ namespace TcAgentBridge
 
         public SoundCharacter Find(string key) => Characters.Find(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>The label of a character for the menu and tooltips ("Funny"); the key with a capital if the pack has none.</summary>
-        public string LabelOf(string key)
+        /// <summary>The label of a character for the menu and tooltips ("Funny"; with a language its label there, "Lustig");
+        /// the key with a capital if the pack has none.</summary>
+        public string LabelOf(string key, string language = null)
         {
-            var l = Find(key ?? "")?.Label;
+            var c = Find(key ?? "");
+            if (c != null)
+                foreach (var lang in TextLanguages(language))
+                    if (c.Labels.TryGetValue(lang, out var ll) && !string.IsNullOrWhiteSpace(ll)) return ll;
+            var l = c?.Label;
             if (!string.IsNullOrWhiteSpace(l)) return l;
             return string.IsNullOrEmpty(key) ? "" : char.ToUpperInvariant(key[0]) + key.Substring(1);
         }
 
-        /// <summary>What a notice says in the voice of the character (tooltips, log); the text of the event if the character has none.</summary>
-        public string TextOf(string ev, string character)
+        /// <summary>What a notice says in the voice of the character (the dialog, tooltips, log) in a language: the text of
+        /// the character in that language, the fallback language of the pack, then English; the text of the event the same way
+        /// if the character has none. The language is the voice language (LanguageOf), so the line matches what is heard.</summary>
+        public string TextOf(string ev, string character, string language = null)
         {
-            if (Find(character ?? "") is SoundCharacter c && c.Texts.TryGetValue(ev ?? "", out var t) && !string.IsNullOrWhiteSpace(t)) return t;
-            return Events.TryGetValue(ev ?? "", out var e) ? e.Text : null;
+            var c = Find(character ?? "");
+            if (c != null && c.Translations.TryGetValue(ev ?? "", out var tr))
+                foreach (var lang in TextLanguages(language))
+                    if (tr.TryGetValue(lang, out var lt) && !string.IsNullOrWhiteSpace(lt)) return lt;
+            if (c != null && c.Texts.TryGetValue(ev ?? "", out var t) && !string.IsNullOrWhiteSpace(t)) return t;
+            if (!Events.TryGetValue(ev ?? "", out var e)) return null;
+            foreach (var lang in TextLanguages(language))
+                if (e.Texts.TryGetValue(lang, out var et) && !string.IsNullOrWhiteSpace(et)) return et;
+            return e.Text;
+        }
+
+        // the languages a text is looked up in before the English one: the language, then the fallback of the pack (none for
+        // English: English is the plain "text")
+        IEnumerable<string> TextLanguages(string language)
+        {
+            var a = Neutral(language);
+            if (a == DefaultLanguage) yield break;
+            if (a != null) yield return a;
+            var b = Neutral(FallbackLanguage);
+            if (b != null && b != DefaultLanguage && b != a) yield return b;
         }
 
         // ------------------------------------------------------------------ sound mode (chat-backends.json "soundMode")
@@ -397,8 +428,23 @@ namespace TcAgentBridge
                 if (kv.Value is IDictionary<string, object> v)
                 {
                     c.Label = Str(v, "label");
+                    if (v.TryGetValue("labels", out var lo) && lo is IDictionary<string, object> labels)
+                        foreach (var l in labels) if (l.Value is string ls && Neutral(l.Key) is string lang) c.Labels[lang] = ls;
+                    // "question": "English"  or  "question": { "text": "English", "texts": { "de": "Deutsch" } }
                     if (v.TryGetValue("texts", out var to) && to is IDictionary<string, object> texts)
-                        foreach (var t in texts) if (t.Value is string s) c.Texts[t.Key] = s;
+                        foreach (var t in texts)
+                        {
+                            if (t.Value is string s) { c.Texts[t.Key] = s; continue; }
+                            if (!(t.Value is IDictionary<string, object> tv)) continue;
+                            if (Str(tv, "text") is string en) c.Texts[t.Key] = en;
+                            if (tv.TryGetValue("texts", out var tro) && tro is IDictionary<string, object> tr)
+                                foreach (var x in tr)
+                                    if (x.Value is string xs && Neutral(x.Key) is string xl)
+                                    {
+                                        if (!c.Translations.TryGetValue(t.Key, out var per)) c.Translations[t.Key] = per = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                                        per[xl] = xs;
+                                    }
+                        }
                 }
                 else if (kv.Value is string label) c.Label = label;
                 into.Add(c);

@@ -4,41 +4,60 @@
   "fallbackLanguage": "en",
   "defaultCharacter": "normal",
   "events": {
-    "question":     { "file": "question.wav",     "text": "The agent has a question." },
-    "confirmation": { "file": "confirmation.wav", "text": "The agent needs your confirmation." },
-    "done":         { "file": "done.wav",         "text": "The agent has completed the task." }
+    "question":     { "file": "question.wav",     "text": "The agent has a question.",
+                      "texts": { "de": "Der Agent hat eine Frage." } },
+    "confirmation": { "file": "confirmation.wav", "text": "The agent needs your confirmation.",
+                      "texts": { "de": "Der Agent braucht deine Bestätigung." } },
+    "done":         { "file": "done.wav",         "text": "The agent has completed the task.",
+                      "texts": { "de": "Der Agent hat den Auftrag abgeschlossen." } }
   },
   "characters": {
     "normal": {
       "label": "Normal",
+      "labels": { "de": "Normal" },
       "texts": {
-        "question":     "The agent has a question.",
-        "confirmation": "The agent needs your confirmation.",
-        "done":         "The agent has completed the task."
+        "question":     { "text": "The agent has a question.",
+                          "texts": { "de": "Der Agent hat eine Frage." } },
+        "confirmation": { "text": "The agent needs your confirmation.",
+                          "texts": { "de": "Der Agent braucht deine Bestätigung." } },
+        "done":         { "text": "The agent has completed the task.",
+                          "texts": { "de": "Der Agent hat den Auftrag abgeschlossen." } }
       }
     },
     "serious": {
       "label": "Serious",
+      "labels": { "de": "Seriös" },
       "texts": {
-        "question":     "I have a question about your current task.",
-        "confirmation": "I need your approval before I can proceed.",
-        "done":         "Your task is complete."
+        "question":     { "text": "I have a question about your current task.",
+                          "texts": { "de": "Ich habe eine Frage zu deinem aktuellen Auftrag." } },
+        "confirmation": { "text": "I need your approval before I can proceed.",
+                          "texts": { "de": "Ich benötige deine Bestätigung, bevor ich fortfahren kann." } },
+        "done":         { "text": "Your task is complete.",
+                          "texts": { "de": "Dein Auftrag ist abgeschlossen." } }
       }
     },
     "funny": {
       "label": "Funny",
+      "labels": { "de": "Lustig" },
       "texts": {
-        "question":     "Umm... boss? Quick question for you.",
-        "confirmation": "I'm ready for the next step! You just need to press the magic button.",
-        "done":         "Ta-daa! Mission accomplished! Time for a coffee."
+        "question":     { "text": "Umm... boss? Quick question for you.",
+                          "texts": { "de": "Ähm... Chef? Ich hätte da mal eine Frage." } },
+        "confirmation": { "text": "I'm ready for the next step! You just need to press the magic button.",
+                          "texts": { "de": "Ich bin bereit für den nächsten Schritt! Du musst nur noch den magischen Knopf drücken." } },
+        "done":         { "text": "Ta-daa! Mission accomplished! Time for a coffee.",
+                          "texts": { "de": "Tadaaa! Auftrag erledigt! Zeit für einen Kaffee." } }
       }
     },
     "sarcastic": {
       "label": "Sarcastic",
+      "labels": { "de": "Sarkastisch" },
       "texts": {
-        "question":     "I hate to interrupt you doing absolutely nothing... but I have a question.",
-        "confirmation": "Now would be a good time to pretend you're in charge. I need your approval.",
-        "done":         "Done! You can go back to pretending you wrote it yourself."
+        "question":     { "text": "I hate to interrupt you doing absolutely nothing... but I have a question.",
+                          "texts": { "de": "Ich wollte dich ja eigentlich nicht beim Nichtstun stören... aber ich hätte da eine Frage." } },
+        "confirmation": { "text": "Now would be a good time to pretend you're in charge. I need your approval.",
+                          "texts": { "de": "Jetzt wäre der Moment, in dem du so tust, als hättest du hier die Kontrolle. Ich brauche deine Freigabe." } },
+        "done":         { "text": "Done! You can go back to pretending you wrote it yourself.",
+                          "texts": { "de": "Fertig! Du kannst wieder so tun, als hättest du das selbst programmiert." } }
       }
     }
   },

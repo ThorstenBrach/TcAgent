@@ -82,6 +82,8 @@
     <Compile Include="..\..\vsbridge\SoundPack.cs" Link="vsbridge\SoundPack.cs" />
     <!-- the link of a new GitHub issue (formatter wish, sound wish): pure, no WPF -->
     <Compile Include="..\..\vsbridge\GitHubIssue.cs" Link="vsbridge\GitHubIssue.cs" />
+    <!-- the string table of localised window texts (en, de): pure, no WPF -->
+    <Compile Include="..\..\vsbridge\UiText.cs" Link="vsbridge\UiText.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

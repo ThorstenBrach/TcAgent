@@ -185,7 +185,17 @@ work without the extension. The extension runs **inside** the IDE process and ad
   everything in one place: the mode, the pause, the character and the three choices of **Custom**, the voice language,
   and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
-  OK saves, Cancel changes nothing. The section **Agent quips** (*coming soon*) lists the 15 quips of the sound pack,
+  OK saves, Cancel changes nothing.
+
+  **Language of the dialog and the voice** – at the top, *Sprache / Language* picks the language with the same choices
+  as **⋯ > Answer language** (language of Windows, language of the question, the installed languages). The dialog
+  follows it at once: its texts (German for German, English for every other language), the lines in the grid, the
+  tooltips, the quips and the previews; the Custom row shows *"<character>: <line>"* in that language too
+  (e.g. *"Lustig: Ähm... Chef? Ich hätte da mal eine Frage."*). OK saves it as the general `"answerLanguage"` in
+  `chat-backends.json` – the same setting as **⋯ > Answer language**, so the agent also answers in it. The **⋯ > Sounds**
+  menu, the tooltip of the speaker icon, **Play test sound** and the bridge log use the voice language as well.
+
+  The section **Agent quips** (*coming soon*) lists the 15 quips of the sound pack,
   each with its text in the voice language, so you can listen to them; the agent does not say them yet, so their check
   box cannot be switched on. Without quip files it shows *"No quips installed yet."*
 
@@ -202,7 +212,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   **Adding a language or a character:** the notices of a character live in a sub-folder of the language,
   `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav` (WAV, PCM 16 bit, mono; in the source
   `vsbridge\sounds\`); the characters, their labels and texts are listed under `"characters"` in `sounds.json`
-  (`"defaultCharacter"` is the default). A notice is looked up in this order: `<language>\<character>\` →
+  (`"defaultCharacter"` is the default); a line is either the English text (`"question": "..."`) or
+  `"question": { "text": "...", "texts": { "de": "..." } }`, and `"labels": { "de": "Lustig" }` names the character in
+  another language. A line without a text in the voice language shows the English one. A notice is looked up in this order: `<language>\<character>\` →
   `en\<character>\` → `<language>\normal\` → `en\normal\` – so a missing file plays in English or in the normal voice.
   Record the source and licence of new files in `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a
   commercial product. Each new folder needs a row there, e.g. `de/*/*.wav` or `en/funny/*.wav`: `*` stays inside one

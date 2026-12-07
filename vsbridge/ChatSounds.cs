@@ -126,13 +126,27 @@ namespace TcAgentBridge
         internal static SoundPack CurrentPack => Pack();
 
         /// <summary>Whether the pack has a folder for the current language (else the voice speaks English).</summary>
-        internal static bool HasLanguageFolder { get { try { return Directory.Exists(Path.Combine(Root, Language)); } catch { return false; } } }
+        internal static bool HasLanguageFolder => HasLanguageFolderFor(Language);
+
+        /// <summary>Whether the pack has a folder for this voice language (the language switch of the dialog).</summary>
+        internal static bool HasLanguageFolderFor(string language)
+        {
+            try { return !string.IsNullOrEmpty(language) && Directory.Exists(Path.Combine(Root, language)); } catch { return false; }
+        }
 
         /// <summary>The voice character, resolved against the pack: a known key of sounds.json "characters", else its default.</summary>
         internal static string Character { get { Refresh(); string c; lock (gate) c = voiceCharacter; return Pack().CharacterOf(c); } }
 
-        /// <summary>The label of the current character for the menu and tooltips ("Serious").</summary>
-        internal static string CharacterLabel => Pack().LabelOf(Character);
+        /// <summary>The label of the current character for the menu and tooltips, in the language of the voice ("Serious", "Seriös").</summary>
+        internal static string CharacterLabel
+        {
+            get
+            {
+                var c = Character;
+                var lang = Language;
+                return c == SoundPack.CustomCharacterKey ? UiText.Get("sounds.character.custom", lang) : Pack().LabelOf(c, lang);
+            }
+        }
 
         /// <summary>The characters of the pack in their order: key and label.</summary>
         internal static IList<SoundCharacter> Characters => Pack().Characters;
@@ -176,6 +190,10 @@ namespace TcAgentBridge
         }
 
         internal static string Language { get { Refresh(); lock (gate) return SoundPack.LanguageOf(answerLanguage, WindowsLanguage); } }
+
+        /// <summary>The voice language a value of the answer language would give ("de", null = Windows, "request" = Windows):
+        /// the language switch of the dialog before it is saved.</summary>
+        internal static string LanguageFor(string answerLanguageSetting) => SoundPack.LanguageOf(answerLanguageSetting, WindowsLanguage);
 
         static SoundPack Pack()
         {
@@ -256,32 +274,33 @@ namespace TcAgentBridge
 
         /// <summary>A notice in the voice of a given character ("custom": the one picked for the notice), whatever the mode and
         /// the pause (the preview grid of the dialog). False if the file is missing or a sound plays.</summary>
-        internal static bool PlayPreview(string ev, string character, IDictionary<string, string> custom = null)
+        internal static bool PlayPreview(string ev, string character, IDictionary<string, string> custom = null, string language = null)
         {
             try
             {
                 var p = Pack();
                 var c = p.CharacterFor(ev, character, custom ?? Custom);
-                return Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, "preview " + ev, character: c, text: p.TextOf(ev, c));
+                var lang = language ?? Language;
+                return Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, "preview " + ev, character: c, text: p.TextOf(ev, c, lang), language: lang);
             }
             catch (Exception ex) { Log("sound preview: " + ex.Message); return false; }
         }
 
         /// <summary>A quip, whatever the mode (the teaser in the dialog); false if its file is missing or a sound plays.</summary>
-        internal static bool PlayQuipPreview(string key)
+        internal static bool PlayQuipPreview(string key, string language = null)
         {
-            try { return Play(Pack().Quips.TryGetValue(key ?? "", out var e) ? e : null, "quip preview " + key, chime: false); }
+            try { return Play(Pack().Quips.TryGetValue(key ?? "", out var e) ? e : null, "quip preview " + key, chime: false, language: language); }
             catch (Exception ex) { Log("quip preview " + key + ": " + ex.Message); return false; }
         }
 
         /// <summary>The quips of sounds.json whose file is there in the current language (or English): key and text in that language.</summary>
-        internal static List<KeyValuePair<string, string>> InstalledQuips()
+        internal static List<KeyValuePair<string, string>> InstalledQuips(string language = null)
         {
             var list = new List<KeyValuePair<string, string>>();
             try
             {
                 var p = Pack();
-                var lang = Language;
+                var lang = language ?? Language;
                 foreach (var kv in p.Quips)
                     if (p.VoicePath(Root, lang, kv.Value) != null) list.Add(new KeyValuePair<string, string>(kv.Key, kv.Value.TextIn(lang)));
             }
@@ -291,16 +310,18 @@ namespace TcAgentBridge
 
         /// <summary>Notices one after the other (the button "Play all" of the dialog): one chime, then each voice with a short
         /// gap; done runs on the UI thread at the end. False if nothing can play or a sound plays already. StopPlaying ends it.</summary>
-        internal static bool PlaySequence(IList<KeyValuePair<string, string>> noticeAndCharacter, IDictionary<string, string> custom, Action done = null)
+        internal static bool PlaySequence(IList<KeyValuePair<string, string>> noticeAndCharacter, IDictionary<string, string> custom, Action done = null,
+                                          string language = null)
         {
             try
             {
                 var p = Pack();
+                var lang = language ?? Language;
                 var files = new List<string>();
                 foreach (var nc in noticeAndCharacter)
                 {
                     var c = p.CharacterFor(nc.Key, nc.Value, custom);
-                    if (p.Events.TryGetValue(nc.Key ?? "", out var e) && p.VoicePath(Root, Language, e, character: c) is string f) files.Add(f);
+                    if (p.Events.TryGetValue(nc.Key ?? "", out var e) && p.VoicePath(Root, lang, e, character: c) is string f) files.Add(f);
                 }
                 if (files.Count == 0) return false;
                 if (p.ChimePath(Root) is string chime) files.Insert(0, chime);
@@ -411,18 +432,19 @@ namespace TcAgentBridge
                 Log($"sound {what}: left out - the same notice sounded less than {secs} s ago (again in {Math.Ceiling(wait.TotalSeconds)} s)");
                 return false;
             }
-            var played = Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, what, character: character, text: p.TextOf(ev, character));
+            var played = Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, what, character: character, text: p.TextOf(ev, character, Language));
             if (played && pause) cooldown.Played(ev);
             return played;
         }
 
-        // the chime, then the voice - on a background thread; dropped while another notice plays
-        static bool Play(SoundEntry entry, string what, bool chime = true, string character = null, string text = null)
+        // the chime, then the voice - on a background thread; dropped while another notice plays; language: the voice
+        // language (null = the current one); text: the line in that language for the log
+        static bool Play(SoundEntry entry, string what, bool chime = true, string character = null, string text = null, string language = null)
         {
             var p = Pack();
             var files = new List<string>();
             if (chime && p.ChimePath(Root) is string c) files.Add(c);
-            var voice = p.VoicePath(Root, Language, entry, character: character);
+            var voice = p.VoicePath(Root, language ?? Language, entry, character: character);
             if (voice != null) files.Add(voice);
             if (files.Count == 0) { Log("sound " + what + ": no file in " + Root); return false; }
             if (!Start(files, what, null, 0)) return false;

@@ -1,6 +1,7 @@
 // TcAgent Chat - the speaker icon in the top bar and the "Sounds" submenu of the "..." menu: the sound mode
 // (off / unfocused / always, chat-backends.json "soundMode"), the voice character (normal / serious / funny / sarcastic,
 // "voiceCharacter" - first step of the agent character, #520) and a test sound. The notices themselves: ChatSounds.cs.
+// The texts follow the language of the voice (German for German, else English; UiText.cs).
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -23,10 +24,19 @@ namespace TcAgentBridge
         // Segoe MDL2 Assets: Mute, Volume1 (one wave), Volume3 (three waves)
         static string SoundGlyph(SoundMode m) => m == SoundMode.Off ? "" : m == SoundMode.Unfocused ? "" : "";
 
-        static string SoundModeText(SoundMode m) =>
-            m == SoundMode.Off ? "off"
-            : m == SoundMode.Unfocused ? $"only when {IdeName} is not in focus"
-            : "always, on every question and confirmation in the chat";
+        // the texts of the sounds in the language of the voice (UiText.cs: German for German, else English)
+        static string ST(string key, params object[] args) => UiText.Get(key, ChatSounds.Language, args);
+
+        // the name of the IDE in a sentence of that language ("the XAE Shell" / "die XAE Shell")
+        static string IdeNameIn(string language) => UiText.Get(InXaeShell ? "ide.xae" : "ide.vs", language);
+
+        static string SoundModeText(SoundMode m, string language = null)
+        {
+            language = language ?? ChatSounds.Language;
+            return m == SoundMode.Off ? UiText.Get("sounds.modetext.off", language)
+                 : m == SoundMode.Unfocused ? UiText.Get("sounds.modetext.unfocused", language, IdeNameIn(language))
+                 : UiText.Get("sounds.modetext.always", language);
+        }
 
         static FrameworkElement SoundIcon(SoundMode m, double size) =>
             new TextBlock { Text = SoundGlyph(m), FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = size,
@@ -38,11 +48,13 @@ namespace TcAgentBridge
             soundButton.Click += (s, e) => SetSoundMode(SoundPack.Next(ChatSounds.Mode));
             // right click: the dialog with every setting and the previews
             var context = new ContextMenu();
-            var settings = new MenuItem { Header = "Sound settings …" };
+            var settings = new MenuItem();
             settings.Click += (s, e) => ShowSoundSettings();
-            var test = new MenuItem { Header = "Play test sound" };
-            test.Click += (s, e) => { if (!ChatSounds.PlayTest()) status.Text = "No test sound: the sound files are missing or a sound is playing (see the bridge log)."; };
+            var test = new MenuItem();
+            test.Click += (s, e) => { if (!ChatSounds.PlayTest()) status.Text = ST("sounds.status.test.failed"); };
             context.Items.Add(settings); context.Items.Add(test);
+            // in the language of the voice as it is when the menu opens
+            context.Opened += (s, e) => { settings.Header = ST("sounds.menu.settings"); test.Header = ST("sounds.menu.test"); };
             soundButton.ContextMenu = context;
             Action changed = () => Dispatcher.BeginInvoke(new Action(UpdateSoundButton));
             Loaded += (s, e) => { ChatSounds.ModeChanged -= changed; ChatSounds.ModeChanged += changed; UpdateSoundButton(); };
@@ -56,7 +68,7 @@ namespace TcAgentBridge
         {
             var m = ChatSounds.Mode;
             soundButton.Content = SoundIcon(m, 13);
-            soundButton.ToolTip = "Sounds: " + SoundModeText(m) + "; voice: " + ChatSounds.CharacterLabel + " (click to change the mode, right click for the sound settings)";
+            soundButton.ToolTip = ST("sounds.button.tip", SoundModeText(m), ChatSounds.CharacterLabel);
             AutomationProperties.SetName(soundButton, "Sounds: " + SoundPack.ModeName(m));
         }
 
@@ -64,34 +76,33 @@ namespace TcAgentBridge
         MenuItem SoundsMenu(Func<string, Action, string, bool?, MenuItem> item)
         {
             var current = ChatSounds.Mode;
-            var sounds = new MenuItem { Header = "Sounds", Icon = SoundIcon(current, 14),
-                                        ToolTip = "A short sound and spoken notice when the agent asks a question or needs your confirmation" };
+            var lang = ChatSounds.Language;         // the texts and the samples in the language of the voice
+            var pack = ChatSounds.CurrentPack;
+            var sounds = new MenuItem { Header = ST("sounds.menu"), Icon = SoundIcon(current, 14), ToolTip = ST("sounds.menu.tip") };
             foreach (var m in new[] { SoundMode.Off, SoundMode.Unfocused, SoundMode.Always })
             {
                 var mode = m;
-                var header = mode == SoundMode.Off ? "Off" : mode == SoundMode.Unfocused ? $"Only when {IdeName} is not in focus" : "Always";
-                sounds.Items.Add(item(header, () => SetSoundMode(mode), "Sounds: " + SoundModeText(mode), current == mode));
+                var header = mode == SoundMode.Off ? ST("sounds.menu.off") : mode == SoundMode.Unfocused ? ST("sounds.menu.unfocused", IdeNameIn(lang)) : ST("sounds.menu.always");
+                sounds.Items.Add(item(header, () => SetSoundMode(mode), ST("sounds.menu.mode.tip", SoundModeText(mode, lang)), current == mode));
             }
             // the voice character - the first step of the agent character (#520)
             sounds.Items.Add(new Separator());
-            sounds.Items.Add(new MenuItem { Header = "Character", IsEnabled = false, FontWeight = FontWeights.SemiBold });
+            sounds.Items.Add(new MenuItem { Header = ST("sounds.menu.character"), IsEnabled = false, FontWeight = FontWeights.SemiBold });
             var character = ChatSounds.Character;
             foreach (var c in ChatSounds.Characters)
             {
                 var key = c.Key;
-                var label = string.IsNullOrWhiteSpace(c.Label) ? key : c.Label;
-                c.Texts.TryGetValue("question", out var sample);
+                var label = pack.LabelOf(key, lang);
+                var sample = pack.TextOf("question", key, lang);
                 sounds.Items.Add(item(label, () => SetVoiceCharacter(key),
-                                      "Voice: " + label + (string.IsNullOrEmpty(sample) ? "" : " - \"" + sample + "\""), character == key));
+                                      ST("sounds.menu.voice.tip", label) + (string.IsNullOrEmpty(sample) ? "" : " – \"" + sample + "\""), character == key));
             }
-            sounds.Items.Add(item("Custom", () => SetVoiceCharacter(SoundPack.CustomCharacterKey),
-                                  "Your own profile: a character per notice (question, confirmation, done) - pick them in Sound settings …",
-                                  character == SoundPack.CustomCharacterKey));
+            sounds.Items.Add(item(ST("sounds.character.custom"), () => SetVoiceCharacter(SoundPack.CustomCharacterKey),
+                                  ST("sounds.menu.custom.tip"), character == SoundPack.CustomCharacterKey));
             sounds.Items.Add(new Separator());
-            sounds.Items.Add(item("Play test sound", () => { if (!ChatSounds.PlayTest()) status.Text = "No test sound: the sound files are missing or a sound is playing (see the bridge log)."; },
-                                  "Plays the notice for a question in the chosen character and the current language, whatever the mode", null));
-            sounds.Items.Add(item("Sound settings …", ShowSoundSettings,
-                                  "Mode, pause between equal notices, character and your own profile - and listen to every notice of every character", null));
+            sounds.Items.Add(item(ST("sounds.menu.test"), () => { if (!ChatSounds.PlayTest()) status.Text = ST("sounds.status.test.failed"); },
+                                  ST("sounds.menu.test.tip"), null));
+            sounds.Items.Add(item(ST("sounds.menu.settings"), ShowSoundSettings, ST("sounds.menu.settings.tip"), null));
             return sounds;
         }
 
@@ -126,10 +137,10 @@ namespace TcAgentBridge
                     settingsStamp = File.GetLastWriteTimeUtc(SettingsFile);     // our own change - nothing to reload
                 }
             }
-            catch (Exception ex) { status.Text = "Could not remember the voice character: " + ex.Message; }
+            catch (Exception ex) { status.Text = ST("sounds.status.character.failed", ex.Message); }
             ChatSounds.UseCharacter(key);
             UpdateSoundButton();
-            status.Text = "Voice character: " + ChatSounds.CharacterLabel + ".";
+            status.Text = ST("sounds.status.character", ChatSounds.CharacterLabel);
         }
 
         void SetSoundMode(SoundMode m)
@@ -146,10 +157,10 @@ namespace TcAgentBridge
                     settingsStamp = File.GetLastWriteTimeUtc(SettingsFile);     // our own change - nothing to reload
                 }
             }
-            catch (Exception ex) { status.Text = "Could not remember the sound mode: " + ex.Message; }
+            catch (Exception ex) { status.Text = ST("sounds.status.mode.failed", ex.Message); }
             ChatSounds.Use(m, answerLanguage);
             UpdateSoundButton();
-            status.Text = "Sounds: " + SoundModeText(m) + ".";
+            status.Text = ST("sounds.status.mode", SoundModeText(m));
         }
     }
 }
