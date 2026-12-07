@@ -92,16 +92,18 @@ namespace TcAgentBridge
     }
 
     /// <summary>The typing sound while the agent works (chat-backends.json "workSound", "workSoundIntervalMinutes"): while an
-    /// agent turn runs, at most one tick per interval, the first one interval after the turn started (or after the last answer
-    /// of the user). No tick while the agent waits for the user (a card, a manual step) or after the turn; a tick that cannot
-    /// play (another sound plays, the mode forbids it) is left out until the next interval. The clock is injected for the tests.</summary>
+    /// agent turn runs, at most one tick per interval of working time, the first one after one interval. The time a card or a
+    /// manual step waits for the user does not count - the clock pauses and goes on after the answer (it used to start anew,
+    /// so a turn with a card every minute never ticked). No tick after the turn; a tick that cannot play (another sound
+    /// plays, the mode forbids it) is left out until the next interval. The clock is injected for the tests.</summary>
     internal sealed class WorkSoundTimer
     {
         readonly Func<DateTime> now;
         readonly object gate = new object();
         readonly HashSet<object> turns = new HashSet<object>();
         int waits;
-        DateTime last;
+        DateTime since;         // start of the current working stretch (no card waits since then)
+        TimeSpan worked;        // working time of earlier stretches since the start or the last tick
 
         public WorkSoundTimer(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
 
@@ -116,7 +118,7 @@ namespace TcAgentBridge
         {
             lock (gate)
             {
-                if (turns.Count == 0) last = now();
+                if (turns.Count == 0) { since = now(); worked = TimeSpan.Zero; }
                 return turns.Add(chat ?? this) && turns.Count == 1;
             }
         }
@@ -124,22 +126,35 @@ namespace TcAgentBridge
         /// <summary>A turn of this chat has ended (also twice: harmless); true if no turn runs any more.</summary>
         public bool TurnEnded(object chat) { lock (gate) { turns.Remove(chat ?? this); return turns.Count == 0; } }
 
-        /// <summary>The agent waits for the user (a card, a manual step) - no tick until EndWait.</summary>
-        public void BeginWait() { lock (gate) waits++; }
+        /// <summary>The agent waits for the user (a card, a manual step) - no tick until EndWait; the clock pauses.</summary>
+        public void BeginWait()
+        {
+            lock (gate)
+            {
+                if (waits++ == 0) { var t = now(); if (t > since) worked += t - since; since = t; }
+            }
+        }
 
-        /// <summary>The user has answered: the interval starts again.</summary>
-        public void EndWait() { lock (gate) { waits = Math.Max(0, waits - 1); last = now(); } }
+        /// <summary>The user has answered: the clock goes on where it paused (an extra call is harmless).</summary>
+        public void EndWait()
+        {
+            lock (gate)
+            {
+                if (waits == 0) return;
+                if (--waits == 0) since = now();
+            }
+        }
 
-        /// <summary>Whether a tick is due now: a turn runs, nobody waits for the user and the interval has passed since the
-        /// start or the last tick. A due tick counts as done (played or left out) - call it once per check.</summary>
+        /// <summary>Whether a tick is due now: a turn runs, nobody waits for the user and one interval of working time has
+        /// passed since the start or the last tick. A due tick counts as done (played or left out) - call it once per check.</summary>
         public bool Due(TimeSpan interval)
         {
             lock (gate)
             {
                 if (turns.Count == 0 || waits > 0 || interval <= TimeSpan.Zero) return false;
                 var t = now();
-                if (t - last < interval) return false;
-                last = t;
+                if (worked + (t - since) < interval) return false;
+                since = t; worked = TimeSpan.Zero;
                 return true;
             }
         }

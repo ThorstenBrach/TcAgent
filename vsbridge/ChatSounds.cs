@@ -4,8 +4,8 @@
 //   done           a long agent turn (> 60 s) has ended while the IDE is not in focus
 //   quips          PlayQuip(key) - only the API and the files; when to say one belongs to the agent character
 //   work sound     a short typing sound every N minutes while an agent turn runs ("workSound", default off;
-//                  "workSoundIntervalMinutes" 1/2/3/5/10, default 3): first one interval after the start, never while the
-//                  agent waits for the user, per the sound mode; a notice stops it, a busy player leaves the tick out (#533)
+//                  "workSoundIntervalMinutes" 1/2/3/5/10, default 3): first one interval of working time after the start;
+//                  the time a card waits does not count, per the sound mode; a notice stops it, a busy player leaves the tick out (#533)
 // The sound mode (chat-backends.json "soundMode": off | unfocused | always, default unfocused) decides when; the language
 // follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": normal | serious | funny | sarcastic,
 // default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520);
@@ -431,9 +431,9 @@ namespace TcAgentBridge
             try
             {
                 if (!WorkSound || !work.Due(TimeSpan.FromMinutes(WorkIntervalMinutes))) return;
-                if (!SoundPack.ShouldPlay(Mode, IdeFocused())) return;
+                if (!SoundPack.ShouldPlay(Mode, IdeFocused())) { Log("work sound: left out - the IDE is in front (sound mode " + SoundPack.ModeName(Mode) + ")"); return; }
                 if (IsPlaying) { Log("work sound: left out - another sound plays"); return; }
-                PlayEffect(SoundPack.TypingEffect, "work sound");
+                if (PlayEffect(SoundPack.TypingEffect, "work sound")) Log("work sound: typing (every " + WorkIntervalMinutes + " min of work)");
             }
             catch (Exception ex) { Log("work sound: " + ex.Message); }
         }

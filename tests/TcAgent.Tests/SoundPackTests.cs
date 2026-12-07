@@ -166,23 +166,53 @@ public sealed class SoundPackTests
     }
 
     [Fact]
-    public void The_typing_waits_while_the_user_is_asked_and_counts_anew_after_the_answer()
+    public void The_typing_pauses_while_the_user_is_asked_and_goes_on_after_the_answer()
     {
         var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
         var work = new WorkSoundTimer(() => t);
         var every = TimeSpan.FromMinutes(1);
         work.TurnStarted("chat");
         t = t.AddSeconds(30);
-        work.BeginWait();                                       // a card
+        work.BeginWait();                                       // a card after 30 s of work
         t = t.AddMinutes(5);
         Assert.False(work.Due(every));                          // never while the card waits
         Assert.True(work.Waiting);
-        work.EndWait();                                         // answered: the interval starts again
+        work.EndWait();                                         // answered: the clock goes on at 30 s
         Assert.False(work.Due(every));
-        t = t.AddMinutes(1);
-        Assert.True(work.Due(every));
+        t = t.AddSeconds(29);
+        Assert.False(work.Due(every));
+        t = t.AddSeconds(1);
+        Assert.True(work.Due(every));                           // 30 s + 30 s of work - the wait did not count
         work.EndWait();                                         // an extra end is harmless
         Assert.False(work.Waiting);
+        t = t.AddSeconds(59);
+        Assert.False(work.Due(every));
+        t = t.AddSeconds(1);
+        Assert.True(work.Due(every));                           // every interval again
+    }
+
+    // the test turn of 07.12. (bridge.log, interval 1 min): cards at 15 s, 34 s and 87 s, each answered within seconds,
+    // the turn ran 117 s - with the old "start anew after every answer" no stretch reached 60 s and nothing ticked
+    [Fact]
+    public void A_turn_with_a_card_every_minute_still_ticks()
+    {
+        var t0 = new DateTime(2026, 12, 7, 21, 16, 3, DateTimeKind.Utc);
+        var t = t0;
+        var work = new WorkSoundTimer(() => t);
+        var every = TimeSpan.FromMinutes(1);
+        var ticks = new List<int>();
+        work.TurnStarted("chat");
+        var cards = new[] { (15, 31), (34, 39), (87, 90) };     // (shown, answered) in seconds after the start
+        for (var s = 0; s <= 117; s++)
+        {
+            t = t0.AddSeconds(s);
+            foreach (var (shown, answered) in cards) { if (s == shown) work.BeginWait(); if (s == answered) work.EndWait(); }
+            if (work.Due(every)) ticks.Add(s);
+        }
+        Assert.Equal(new[] { 81 }, ticks);                      // 15 + 3 + 42 s of work: one tick before the confirmation
+        Assert.True(work.TurnEnded("chat"));
+        t = t.AddMinutes(5);
+        Assert.False(work.Due(every));                          // stopped at the end of the turn
     }
 
     [Fact]

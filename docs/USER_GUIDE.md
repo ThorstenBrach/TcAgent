@@ -208,9 +208,10 @@ work without the extension. The extension runs **inside** the IDE process and ad
   box cannot be switched on. Without quip files it shows *"No quips installed yet."*
 
   **Work sound** – in the same dialog, *"Play a typing sound now and then while the agent works"* (off by default) plays a
-  short, quiet keyboard sound every 1, 2, 3 (default), 5 or 10 minutes while an agent turn runs – the first time one
-  interval after the start, so short answers stay silent. It follows the mode (off / not in focus / always), pauses while
-  a card or a manual step waits for you (the interval starts again after your answer), and a notice always comes first: a
+  short, quiet keyboard sound every 1, 2, 3 (default), 5 or 10 minutes of agent work while a turn runs – the first time
+  after one interval, so short answers stay silent. It follows the mode (off / not in focus / always), pauses while a card
+  or a manual step waits for you (that time does not count; the clock goes on after your answer, so a turn with many
+  cards still ticks), and a notice always comes first: a
   notice stops the typing, and a tick while another sound plays is left out. ▶ plays it. Saved as `"workSound"` and
   `"workSoundIntervalMinutes"` in `chat-backends.json`.
 

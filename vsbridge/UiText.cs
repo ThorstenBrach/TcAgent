@@ -109,10 +109,10 @@ namespace TcAgentBridge
             Add("sounds.work.every", "every", "alle");
             Add("sounds.work.minutes", "minutes", "Minuten");
             Add("sounds.work.listen.tip", "Listen to the typing sound", "Tippgeräusch anhören");
-            Add("sounds.work.hint", "While a turn of the agent runs, the first time after one interval. Follows the mode above; never while a card " +
-                                    "or a dialog waits for you, and a notice always comes first. Off by default.",
-                                    "Während der Agent arbeitet, das erste Mal nach einem Intervall. Folgt dem Modus oben; nie, während eine Karte " +
-                                    "oder ein Dialog auf dich wartet, und ein Hinweis hat immer Vorrang. Standardmäßig aus.");
+            Add("sounds.work.hint", "While a turn of the agent runs, the first time after one interval of work. Follows the mode above; the time a card " +
+                                    "or a dialog waits for you does not count, and a notice always comes first. Off by default.",
+                                    "Während der Agent arbeitet, das erste Mal nach einem Intervall Arbeit. Folgt dem Modus oben; die Zeit, in der eine Karte " +
+                                    "oder ein Dialog auf dich wartet, zählt nicht mit, und ein Hinweis hat immer Vorrang. Standardmäßig aus.");
             Add("sounds.quips.heading", "Agent quips", "Sprüche des Agenten");
             Add("sounds.quips.soon", "coming soon", "demnächst");
             Add("sounds.quips.check", "Let the agent drop a quip now and then", "Den Agenten ab und zu einen Spruch machen lassen");
