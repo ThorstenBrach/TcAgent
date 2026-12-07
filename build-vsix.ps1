@@ -137,6 +137,11 @@ Compress-Archive -Path "$pkg\*" -DestinationPath $shellZip
 Assert-PackageContent $shellZip $looseContent
 # release assets next to the .vsix: install-vsix.cmd, uninstall-vsix.cmd, update-vsix.cmd (VSIXInstaller of Visual Studio 2022)
 foreach ($c in 'install', 'uninstall', 'update') { Copy-Item "$here\vsbridge\setup\$c-vsix.cmd" (Join-Path $here "bin\$c-vsix.cmd") -Force }
+# SHA256SUMS of every release asset (part of each release; check: sha256sum -c SHA256SUMS), "<lowercase sha256>  <file>"
+$assets = @($vsix, $shellZip) + ('install', 'uninstall', 'update' | ForEach-Object { Join-Path $here "bin\$_-vsix.cmd" })
+$sums = foreach ($a in $assets) { (Get-FileHash $a -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + (Split-Path $a -Leaf) }
+[IO.File]::WriteAllText((Join-Path $here 'bin\SHA256SUMS'), ($sums -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
+Write-Host "Checksums: $(Join-Path $here 'bin\SHA256SUMS')"
 Write-Host "XAE Shell package: $shellZip ($((Get-ChildItem $pkg -Directory -Filter 'bridge-vs*' | ForEach-Object Name) -join ', '))"
 # 4) the developer build too, when there is one: AI clients registered from the source folder (setup-clients.ps1) start
 #    bin\publish\TcAgent.exe - without this they kept running the old version after a new VSIX was installed
