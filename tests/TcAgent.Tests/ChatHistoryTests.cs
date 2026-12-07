@@ -160,4 +160,16 @@ public sealed class ChatHistoryTests : IDisposable
         Assert.Equal("4f1c2b9e-0000-1111-2222-333344445555", c.SessionId);
         Assert.Contains("Asked: Fix the 2 compiler errors as well? -> Yes", ChatHistory.Format(c));
     }
+
+    [Fact]
+    public void Open_folder_marks_the_selected_file_or_shows_the_folder()
+    {
+        var folder = ChatHistory.FolderFor(Sln);
+        Assert.Null(ChatHistory.ExplorerArgs(folder, null));                       // no folder yet: nothing (and nothing created)
+        Assert.False(Directory.Exists(folder));
+        var f = Conversation(T0);
+        Assert.Equal("/select,\"" + f + "\"", ChatHistory.ExplorerArgs(folder, f));
+        Assert.Equal("\"" + folder + "\"", ChatHistory.ExplorerArgs(folder, null)); // no selection: the folder
+        Assert.Equal("\"" + folder + "\"", ChatHistory.ExplorerArgs(folder, Path.Combine(folder, "gone.jsonl")));
+    }
 }

@@ -162,7 +162,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   it; the chat says "↻ Continues the agent's session"); if that session is gone, the summary is used. The agent reads
   more with `tc_chat_history` (read, list, search) – with every AI client. **⋯ > Earlier conversations …** lists the
   saved conversations of the solution: **Read** shows one as text, **Continue** takes it up again (with the agent's own
-  session if it is still there), **Delete …** removes one, **Open folder** shows the file in the Explorer. Kept: 90 days and the last 50 conversations per solution.
+  session if it is still there), **Delete …** removes one, **Open folder** shows the folder of the saved conversations in the Explorer with the selected file marked (without a selection the folder). Kept: 90 days and the last 50 conversations per solution.
   **⋯ > Delete chat history of this solution** removes them; `"saveHistory": false` in `chat-backends.json` switches the
   history off.
 

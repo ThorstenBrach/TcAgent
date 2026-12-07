@@ -193,6 +193,15 @@ namespace TcAgent
             return Directory.GetFiles(folder, "*.jsonl").OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal).ToList();
         }
 
+        /// <summary>The arguments for explorer.exe that show the folder of the conversations: the file marked when it exists,
+        /// otherwise the folder itself; null when the folder does not exist (nothing is created).</summary>
+        public static string ExplorerArgs(string folder, string selectedFile)
+        {
+            if (!string.IsNullOrEmpty(selectedFile) && File.Exists(selectedFile)) return "/select,\"" + selectedFile + "\"";
+            if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder)) return "\"" + folder + "\"";
+            return null;
+        }
+
         static DateTime LastWrite(string f) { try { return File.GetLastWriteTime(f); } catch { return DateTime.MinValue; } }
 
         public static Conversation Load(string file)

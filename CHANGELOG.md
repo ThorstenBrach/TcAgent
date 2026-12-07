@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Added
 
 - **install, uninstall and update by double-click.** Each release gets `install-vsix.cmd`, `uninstall-vsix.cmd` and `update-vsix.cmd` next to the `.vsix` (they use the `VSIXInstaller.exe` of Visual Studio 2022; update removes the installed version first and then installs the package; with no argument they take the newest `TcAgent-<version>.vsix` in their folder). The XAE Shell ZIP has `install.cmd`, `uninstall.cmd` and `update.cmd`, which call `install-xaeshell.ps1`.
+- **TcAgent Chat, Earlier conversations: Open folder** shows the folder of the saved conversations of this solution in the Explorer with the selected conversation's file marked; without a selection the folder itself, and nothing is created when there is no folder yet. (TcAgent-internal#477)
 
 ## [0.59.0] – 2026-12-06
 
