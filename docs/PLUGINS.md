@@ -209,7 +209,8 @@ TcAgent.exe plugins uninstall <id> [--level user|project] [--solution <sln>]
 servers read the plugins again within seconds (like `TcAgent.exe reload`). If the plugin is running, an uninstall or an
 update first has the running servers stop it and retries for a few seconds; if the folder is still in use after that,
 the plugin no longer runs and its folder moves to `removed\plugins` at the next start (an update then reports the folder
-"in use" and keeps the old version). Every install and
+"in use" and keeps the old version). If an install with `--force` (or an update) fails after the old version went to
+`removed\plugins`, the old version is put back; if that fails too, the error names the backup folder to move back. Every install and
 uninstall is written to the audit log. The example plugin is in [plugins/todo-finder](plugins/todo-finder) and as a
 package in [plugins/todo-finder-1.0.0.tcap](plugins/todo-finder-1.0.0.tcap).
 

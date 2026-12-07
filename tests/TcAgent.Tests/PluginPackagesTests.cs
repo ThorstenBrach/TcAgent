@@ -67,6 +67,7 @@ public sealed class PluginPackagesTests : IDisposable
         Environment.SetEnvironmentVariable("TCAGENT_PLATFORMS", oldPlatforms);
         KnowledgeLayers.UserRootOverride = KnowledgeLayers.BuiltInRootOverride = null;
         PluginPackages.RetryDelaysMs = defaultDelays;
+        PluginPackages.BeforeCopyForTests = null;
         try { Directory.Delete(dir, true); } catch { }
     }
 
@@ -483,5 +484,80 @@ public sealed class PluginPackagesTests : IDisposable
         var p = Plugins.Found(null).Single();
         Assert.Equal("1.0.0", p.Version);
         Assert.Equal("ready", p.Status);
+    }
+
+    // internal#525: a forced install that fails after the old version went to removed\plugins puts it back
+    [Fact]
+    public void A_failed_forced_install_restores_the_previous_version()
+    {
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        PluginPackages.BeforeCopyForTests = _ => throw new IOException("disk full");
+        var ex = Assert.Throws<Exception>(() => PluginPackages.Install(Pack("line-check", "1.0.0", "x"), "user", null, true));
+        Assert.Contains("disk full", ex.Message);
+        Assert.Contains("previous version 1.0.0 was restored to " + r.Folder, ex.Message);
+        Assert.DoesNotContain("still in use", ex.Message);
+        var p = Plugins.Found(null).Single();
+        Assert.Equal("1.0.0", p.Version);
+        Assert.Equal("ready", p.Status);
+        Assert.Equal(r.Plugin.Hash, p.Hash);                                   // the old content, not a part of the new one
+        Assert.Empty(Directory.GetDirectories(Path.Combine(User, "removed", "plugins")));
+    }
+
+    [Fact]
+    public void A_failed_install_whose_restore_fails_says_where_the_backup_is()
+    {
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        FileStream held = null;
+        PluginPackages.BeforeCopyForTests = t =>
+        {
+            Directory.CreateDirectory(t);
+            held = new FileStream(Path.Combine(t, "partial.txt"), FileMode.Create, FileAccess.Write, FileShare.None);   // blocks the clean-up
+            throw new IOException("copy broke");
+        };
+        Exception ex;
+        try { ex = Assert.Throws<Exception>(() => PluginPackages.Install(Pack("line-check", "1.1.0"), "user", null, false)); }
+        finally { held?.Dispose(); }
+        var backup = Directory.GetDirectories(Path.Combine(User, "removed", "plugins")).Single();
+        Assert.Contains("copy broke", ex.Message);
+        Assert.Contains("restoring the previous version 1.0.0 failed too", ex.Message);
+        Assert.Contains("Its backup is " + backup, ex.Message);
+        Assert.Contains("move the backup folder back to " + r.Folder, ex.Message);
+        Assert.True(File.Exists(Path.Combine(backup, "plugin.json")));
+    }
+
+    [Fact]
+    public async Task An_update_finds_the_old_version_a_running_server_moved_away()
+    {
+        // a server of an older TcAgent finishes the marked folder itself (FinishPending) while the install waits for it
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        PluginPackages.RetryDelaysMs = Enumerable.Repeat(100, 20).ToArray();
+        var removed = Path.Combine(User, "removed", "plugins");
+        var held = Hold(Path.Combine(r.Folder, "server.py"));
+        var serverMove = Task.Run(async () =>
+        {
+            while (!File.Exists(Path.Combine(r.Folder, PluginPackages.UninstallMarker))) await Task.Delay(20);
+            held.Dispose();
+            Directory.CreateDirectory(removed);
+            Directory.Move(r.Folder, Path.Combine(removed, $"line-check-1.0.0-{DateTime.Now:yyyyMMdd-HHmmss}"));
+        });
+        var up = PluginPackages.Install(Pack("line-check", "1.1.0"), "user", null, true);
+        await serverMove;
+        Assert.Equal("1.1.0", Plugins.Found(null).Single().Version);
+        Assert.Equal(Directory.GetDirectories(removed).Single(), up.Backup);
+        Assert.False(File.Exists(Path.Combine(up.Backup, PluginPackages.UninstallMarker)));
+    }
+
+    [Fact]
+    public void A_running_server_leaves_a_folder_marked_by_an_update_to_the_installer()
+    {
+        var r = PluginPackages.Install(Pack("line-check", "1.0.0"), "user", null, false);
+        var marker = Path.Combine(r.Folder, PluginPackages.UninstallMarker);
+        File.WriteAllText(marker, "update " + DateTime.Now.ToString("o"));
+        Assert.Empty(Plugins.Found(null));                                     // stopped, but not moved
+        Assert.True(Directory.Exists(r.Folder));
+        File.SetLastWriteTime(marker, DateTime.Now.AddHours(-1));             // the installer ended without removing it
+        Assert.Empty(Plugins.Found(null));
+        Assert.False(File.Exists(marker));
+        Assert.Equal("ready", Plugins.Found(null).Single().Status);
     }
 }
