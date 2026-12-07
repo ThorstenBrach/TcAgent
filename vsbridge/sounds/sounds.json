@@ -42,5 +42,36 @@
       }
     }
   },
-  "quips": {}
+  "quips": {
+    "refactor-landmark":        { "file": "quip-refactor-landmark.wav",        "text": "I would refactor this – but I'm not sure if it's a protected historical landmark.",
+                                  "texts": { "de": "Ich würde das ja refaktorieren – aber ich bin mir nicht sicher, ob das unter Denkmalschutz steht." } },
+    "only-god-asking":          { "file": "quip-only-god-asking.wav",          "text": "When you wrote this code, only you and God knew what it did – now even God is asking questions.",
+                                  "texts": { "de": "Als du das programmiert hast, wussten nur du und Gott, was es tut – mittlerweile hat Gott auch nachgefragt." } },
+    "three-fixed-two-new":      { "file": "quip-three-fixed-two-new.wav",      "text": "I fixed three bugs – introduced two new ones – mathematically speaking, that's a success.",
+                                  "texts": { "de": "Ich habe drei Fehler behoben – zwei neue sind dazugekommen – rein mathematisch ein Erfolg." } },
+    "code-works-surprised":     { "file": "quip-code-works-surprised.wav",     "text": "The code actually works – I'm just as surprised as you are.",
+                                  "texts": { "de": "Der Code funktioniert – das hat mich jetzt auch ein bisschen überrascht." } },
+    "approval-blame-ai":        { "file": "quip-approval-blame-ai.wav",        "text": "I need your approval – wouldn't want anyone blaming the AI again.",
+                                  "texts": { "de": "Ich brauche deine Freigabe – nicht dass es nachher wieder heißt, die KI war schuld." } },
+    "question-tried-not-to":    { "file": "quip-question-tried-not-to.wav",    "text": "I have a question – and believe me, I really tried not to ask.",
+                                  "texts": { "de": "Ich habe da eine Frage – und glaub mir, ich habe wirklich versucht, sie nicht stellen zu müssen." } },
+    "spaghetti-buffet":         { "file": "quip-spaghetti-buffet.wav",         "text": "This isn't spaghetti code anymore – this is an all-you-can-eat Italian buffet.",
+                                  "texts": { "de": "Das ist kein Spaghetticode mehr – das ist ein italienisches Familienbuffet." } },
+    "understood-code-regret":   { "file": "quip-understood-code-regret.wav",   "text": "I understand the code now – I wish I didn't.",
+                                  "texts": { "de": "Ich habe den Code verstanden – ich wünschte, ich hätte es nicht." } },
+    "mission-accomplished":     { "file": "quip-mission-accomplished.wav",     "text": "Mission accomplished – you can go back to pretending you wrote it yourself.",
+                                  "texts": { "de": "Auftrag abgeschlossen – du kannst wieder so tun, als hättest du das selbst programmiert." } },
+    "architecture-evolved":     { "file": "quip-architecture-evolved.wav",     "text": "Interesting architecture – was that intentional or did it just evolve like that?",
+                                  "texts": { "de": "Interessante Architektur – war das Absicht oder ist das historisch gewachsen?" } },
+    "comment-warned":           { "file": "quip-comment-warned.wav",           "text": "I found a comment warning against the exact thing you did on the next line.",
+                                  "texts": { "de": "Ich habe einen Kommentar gefunden, der vor genau dem warnt, was du danach gemacht hast." } },
+    "nicer-error-message":      { "file": "quip-nicer-error-message.wav",      "text": "I could fix this – or I could just make the error message look nicer.",
+                                  "texts": { "de": "Ich könnte das reparieren – ich könnte aber auch einfach die Fehlermeldung schöner machen." } },
+    "cause-in-front-of-screen": { "file": "quip-cause-in-front-of-screen.wav", "text": "Good news: I found the source of the problem. Bad news: it's probably sitting in front of the screen.",
+                                  "texts": { "de": "Die gute Nachricht: Ich habe die Ursache gefunden. Die schlechte Nachricht: Sie sitzt vermutlich vor dem Bildschirm." } },
+    "deleting-optimization":    { "file": "quip-deleting-optimization.wav",    "text": "I've given this a lot of thought – deleting things is technically a form of optimization.",
+                                  "texts": { "de": "Ich habe jetzt lange darüber nachgedacht – Löschen ist übrigens auch eine Form der Optimierung." } },
+    "tests-green-dont-touch":   { "file": "quip-tests-green-dont-touch.wav",   "text": "All tests are passing – please don't touch anything.",
+                                  "texts": { "de": "Alle Tests sind grün – bitte jetzt nichts mehr anfassen." } }
+  }
 }

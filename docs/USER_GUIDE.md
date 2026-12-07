@@ -185,9 +185,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   everything in one place: the mode, the pause, the character and the three choices of **Custom**, the voice language,
   and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
-  OK saves, Cancel changes nothing. The section **Agent quips** (*coming soon*) lists the quips of the sound pack so you
-  can listen to them; the agent does not say them yet, so their check box cannot be switched on. Without quip files it
-  shows *"No quips installed yet."*
+  OK saves, Cancel changes nothing. The section **Agent quips** (*coming soon*) lists the 15 quips of the sound pack,
+  each with its text in the voice language, so you can listen to them; the agent does not say them yet, so their check
+  box cannot be switched on. Without quip files it shows *"No quips installed yet."*
   **Adding a language or a character:** the notices of a character live in a sub-folder of the language,
   `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav` (WAV, PCM 16 bit, mono; in the source
   `vsbridge\sounds\`); the characters, their labels and texts are listed under `"characters"` in `sounds.json`
@@ -195,8 +195,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   `en\<character>\` → `<language>\normal\` → `en\normal\` – so a missing file plays in English or in the normal voice.
   Record the source and licence of new files in `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a
   commercial product. Each new folder needs a row there, e.g. `de/*/*.wav` or `en/funny/*.wav`: `*` stays inside one
-  folder, so `en/*.wav` does not cover `en/funny/`. Quips (`sounds\<language>\*.wav`, independent of the character) are
-  not shipped yet.
+  folder, so `en/*.wav` does not cover `en/funny/`. Quips (`sounds\<language>\quip-<key>.wav`, independent of the character) are
+  listed under `"quips"` in `sounds.json` with the English `"text"` and other languages in `"texts"`
+  (`{ "de": "..." }`).
 
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per

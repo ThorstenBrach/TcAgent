@@ -184,11 +184,14 @@ namespace TcAgentBridge
             else
             {
                 body.Children.Add(Hint("Listen to them now; the agent does not say them yet."));
-                var list = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
+                // one quip per line, its text in the current language, wrapped (the dialog does not scroll sideways)
+                var list = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
                 foreach (var q in quips)
                 {
                     var key = q.Key;
-                    var b = new Button { Content = "▶ " + (string.IsNullOrWhiteSpace(q.Value) ? key : q.Value), Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 6, 6), ToolTip = key };
+                    var label = new TextBlock { Text = "▶ " + (string.IsNullOrWhiteSpace(q.Value) ? key : q.Value), TextWrapping = TextWrapping.Wrap };
+                    var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Left, HorizontalContentAlignment = HorizontalAlignment.Left,
+                                         Padding = new Thickness(6, 2, 6, 2), Margin = new Thickness(0, 0, 0, 4), ToolTip = key };
                     b.Click += (s, e) => Played(ChatSounds.PlayQuipPreview(key));
                     list.Children.Add(b);
                 }

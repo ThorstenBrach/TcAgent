@@ -255,15 +255,16 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("quip preview " + key + ": " + ex.Message); return false; }
         }
 
-        /// <summary>The quips of sounds.json whose file is there in the current language (or English): key and text.</summary>
+        /// <summary>The quips of sounds.json whose file is there in the current language (or English): key and text in that language.</summary>
         internal static List<KeyValuePair<string, string>> InstalledQuips()
         {
             var list = new List<KeyValuePair<string, string>>();
             try
             {
                 var p = Pack();
+                var lang = Language;
                 foreach (var kv in p.Quips)
-                    if (p.VoicePath(Root, Language, kv.Value) != null) list.Add(new KeyValuePair<string, string>(kv.Key, kv.Value.Text));
+                    if (p.VoicePath(Root, lang, kv.Value) != null) list.Add(new KeyValuePair<string, string>(kv.Key, kv.Value.TextIn(lang)));
             }
             catch (Exception ex) { Log("quips: " + ex.Message); }
             return list;

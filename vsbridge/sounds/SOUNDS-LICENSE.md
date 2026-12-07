@@ -3,19 +3,23 @@
 Layout: `sounds/chime.wav`, `sounds/sounds.json` (event -> file, text; characters -> label, texts) and the voice
 characters `sounds/<language>/<character>/question.wav | confirmation.wav | done.wav` (`normal`, `serious`, `funny`,
 `sarcastic`; languages `en`, `de`). A notice resolves `<lang>/<character>/` -> `en/<character>/` -> `<lang>/normal/` ->
-`en/normal/`. Quips (`sounds/<language>/*.wav`) are not shipped yet.
+`en/normal/`. Quips: `sounds/<language>/quip-<key>.wav` (listed in `sounds.json` "quips", English "text" and a
+German "texts": { "de": ... }); for now only a listen-only teaser in the Sound settings.
 Format: WAV, PCM 16 bit, mono, 24 kHz.
 
 | Files | Source | Licence |
 |---|---|---|
 | `chime.wav` | synthesised with ffmpeg (two sine tones) | own work, same licence as TcAgent |
+| `de/quip-*.wav` | ElevenLabs text to speech, voice "Arthur Holm - German AI Voice Agent" (ElevenLabs Voice Library); model Eleven v4; generated 2026-12-07 by the maintainer | paid ElevenLabs subscription, plan Starter (active since 2026-12-07); ElevenLabs grants a commercial licence for content generated during a paid subscription (not for beta services) |
+| `en/quip-*.wav` | ElevenLabs text to speech, voice "Wyman - Conversational, Relaxed, Podcast" (ElevenLabs Voice Library); model Eleven v4; generated 2026-12-07 by the maintainer | paid ElevenLabs subscription, plan Starter (active since 2026-12-07); ElevenLabs grants a commercial licence for content generated during a paid subscription (not for beta services) |
 | `de/*/*.wav` | ElevenLabs text to speech, voice "Arthur Holm - German AI Voice Agent" (ElevenLabs Voice Library); model Eleven v4 (all characters); generated 2026-12-07 by the maintainer | paid ElevenLabs subscription, plan Starter (active since 2026-12-07); ElevenLabs grants a commercial licence for content generated during a paid subscription (not for beta services) |
 | `en/*/*.wav` | ElevenLabs text to speech, voice "Wyman - Conversational, Relaxed, Podcast" (ElevenLabs Voice Library); model Eleven v4 (all characters); generated 2026-12-07 by the maintainer | paid ElevenLabs subscription, plan Starter (active since 2026-12-07); ElevenLabs grants a commercial licence for content generated during a paid subscription (not for beta services) |
 
 No TTS engine ships with TcAgent. The voices are stock voices of the ElevenLabs Voice Library; TcAgent clones or imitates
 no real person's voice.
 
-Conversion: the ElevenLabs output was converted with ffmpeg to WAV, PCM 16 bit, mono, 24 kHz.
+Conversion: the ElevenLabs output was converted with ffmpeg to WAV, PCM 16 bit, mono, 24 kHz; the quips were also
+trimmed of leading and trailing silence and levelled to about -18.5 LUFS, like the character files.
 
 Adding a language or a character: put WAV files with the same names in `sounds/<language>/<character>/`, list the
 character in `sounds.json` and record the source and its licence here. The licence must allow redistribution in a

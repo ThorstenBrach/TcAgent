@@ -2,12 +2,14 @@
 // plays, in which language, and the sound mode. Playback is in ChatSounds.cs. Linked into the unit tests.
 //
 // Layout of a sound pack (next to TcAgentBridge.dll):
-//   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text } }, "quips": { ... } }
+//   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text } },
+//                                "quips": { key: { file, text, texts: { "de": ... } } } }   (text = English)
 //   sounds\chime.wav           played before every voice file
 //   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
 //                              the three notices in the voice of a character ("normal", "serious", "funny", "sarcastic"),
 //                              one folder per neutral language ("en", "de", ...)
-//   sounds\<language>\*.wav    quips (none shipped yet; they come with the agent character, #520)
+//   sounds\<language>\quip-*.wav  quips (a listen-only teaser in the Sound settings; the agent says them with the agent
+//                              character later, #520)
 // Resolution of a notice: <lang>\<character>\<file> -> <fallback>\<character>\<file> -> en\<character>\<file>
 //                         -> <lang>\normal\<file> -> <fallback>\normal\<file> -> en\normal\<file>
 //                         (fallback = "fallbackLanguage", normally en)
@@ -28,10 +30,16 @@ namespace TcAgentBridge
     /// <summary>When the chat plays a notice: never, only when the IDE is not in focus, or on every card.</summary>
     internal enum SoundMode { Off, Unfocused, Always }
 
-    /// <summary>One sound of the pack: the voice file and what it says.</summary>
+    /// <summary>One sound of the pack: the voice file and what it says (English; other languages in Texts).</summary>
     internal sealed class SoundEntry
     {
         public string File, Text;
+        /// <summary>What it says in other languages (sounds.json "texts": { "de": "..." }), neutral language -> text.</summary>
+        public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The text in a language, else the English "text".</summary>
+        public string TextIn(string language) =>
+            !string.IsNullOrEmpty(language) && Texts.TryGetValue(language, out var t) && !string.IsNullOrWhiteSpace(t) ? t : Text;
     }
 
     /// <summary>A voice character of the pack (sounds.json "characters"): its label and what it says per notice.
@@ -305,9 +313,12 @@ namespace TcAgentBridge
             if (!js.TryGetValue(key, out var o) || !(o is IDictionary<string, object> d)) return;
             foreach (var kv in d)
             {
-                // "question": { "file": "question.wav", "text": "..." }  or short  "question": "question.wav"
+                // "question": { "file": "question.wav", "text": "...", "texts": { "de": "..." } }  or short  "question": "question.wav"
                 var e = kv.Value is IDictionary<string, object> v ? new SoundEntry { File = Str(v, "file"), Text = Str(v, "text") }
                       : kv.Value is string s ? new SoundEntry { File = s } : null;
+                if (e != null && kv.Value is IDictionary<string, object> vt && vt.TryGetValue("texts", out var to) && to is IDictionary<string, object> texts)
+                    foreach (var t in texts)
+                        if (t.Value is string ts && Neutral(t.Key) is string lang) e.Texts[lang] = ts;
                 if (e != null && !string.IsNullOrWhiteSpace(e.File)) into[kv.Key] = e;
             }
         }

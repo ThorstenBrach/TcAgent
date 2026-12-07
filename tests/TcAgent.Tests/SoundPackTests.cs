@@ -35,7 +35,6 @@ public sealed class SoundPackTests
         Assert.Equal("chime.wav", pack.Chime);
         Assert.Equal("en", pack.FallbackLanguage);
         foreach (var ev in new[] { "question", "confirmation", "done" }) Assert.True(pack.Events.ContainsKey(ev), ev);
-        Assert.Empty(pack.Quips);                       // the quips come later with the agent character (#520)
         Assert.NotNull(pack.ChimePath(Sounds));
         foreach (var e in pack.Events.Values)
         {
@@ -62,7 +61,40 @@ public sealed class SoundPackTests
                      pack.VoicePath(Sounds, SoundPack.LanguageOf(null, "de-DE"), pack.Events["question"], character: pack.CharacterOf(null)));
     }
 
-    // the old voice files (no clean licence) are gone for good: only the chime and the character folders ship
+    // the quips: a listen-only teaser for now (#531), said by the agent with the agent character later (#520)
+    [Theory]
+    [InlineData("en")]
+    [InlineData("de")]
+    public void Every_language_has_every_quip_with_its_text(string language)
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal(15, pack.Quips.Count);
+        foreach (var q in pack.Quips)
+        {
+            Assert.Equal("quip-" + q.Key + ".wav", q.Value.File);
+            var file = Path.Combine(Sounds, language, q.Value.File);
+            Assert.True(File.Exists(file), language + "/" + q.Value.File);
+            Assert.Equal(file, pack.VoicePath(Sounds, language, q.Value));
+            Assert.False(string.IsNullOrWhiteSpace(q.Value.Text), q.Key);
+            Assert.True(language == "en" || q.Value.Texts.ContainsKey(language), q.Key + ": no " + language + " text");
+        }
+        Assert.StartsWith("Alle Tests sind grün", pack.Quips["tests-green-dont-touch"].TextIn("de"));
+        Assert.StartsWith("All tests are passing", pack.Quips["tests-green-dont-touch"].TextIn("en"));
+    }
+
+    [Fact]
+    public void A_quip_text_falls_back_to_english()
+    {
+        var pack = Parse("""{ "quips": { "a": { "file": "a.wav", "text": "Hello", "texts": { "DE": "Hallo", "x/y": "skipped", "fr": 5 } }, "b": "b.wav" } }""");
+        Assert.Equal("Hallo", pack.Quips["a"].TextIn("de"));
+        Assert.Equal("Hello", pack.Quips["a"].TextIn("fr"));
+        Assert.Equal("Hello", pack.Quips["a"].TextIn(null));
+        Assert.Single(pack.Quips["a"].Texts);
+        Assert.Null(pack.Quips["b"].TextIn("de"));
+    }
+
+    // the old voice files (no clean licence) are gone for good: only the chime, the character folders and the quips of
+    // sounds.json ship
     [Fact]
     public void The_pack_ships_no_voice_files_outside_the_character_folders()
     {
@@ -73,9 +105,10 @@ public sealed class SoundPackTests
                              .Select(f => Path.GetRelativePath(Sounds, f).Replace('\\', '/'))
                              .OrderBy(f => f, StringComparer.Ordinal).ToList();
         var expected = new[] { "de", "en" }
-            .SelectMany(l => pack.Characters.SelectMany(c => pack.Events.Values.Select(e => l + "/" + c.Key + "/" + e.File)))
+            .SelectMany(l => pack.Characters.SelectMany(c => pack.Events.Values.Select(e => l + "/" + c.Key + "/" + e.File))
+                                 .Concat(pack.Quips.Values.Select(q => l + "/" + q.File)))
             .Append("chime.wav").OrderBy(f => f, StringComparer.Ordinal).ToList();
-        Assert.Equal(25, expected.Count);
+        Assert.Equal(55, expected.Count);
         Assert.Equal(expected, audio);
     }
 
