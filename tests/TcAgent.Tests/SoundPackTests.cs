@@ -507,4 +507,27 @@ public sealed class SoundPackTests
         Assert.Equal(Path.Combine(Sounds, "de", "funny", "question.wav"),
                      pack.VoicePath(Sounds, "de", pack.Events["question"], character: pack.CharacterFor("question", "custom", custom)));
     }
+
+    // ------------------------------------------------------------------ taskbar flash ("flashMode", #417)
+    [Theory]
+    [InlineData(null, true)]               // missing: the default, flash while the IDE is not in front
+    [InlineData("unfocused", true)]
+    [InlineData(" OFF ", false)]
+    [InlineData("false", false)]
+    [InlineData("anything", true)]
+    public void FlashMode_is_on_unless_switched_off(string value, bool expected)
+    {
+        Assert.Equal(expected, SoundPack.ParseFlash(value));
+        Assert.False(SoundPack.ParseFlash(false));
+        Assert.True(SoundPack.ParseFlash(true));
+        Assert.Equal(expected, SoundPack.ParseFlash(SoundPack.FlashName(expected)));
+    }
+
+    [Fact]
+    public void The_taskbar_flashes_only_when_on_and_the_IDE_is_not_in_front()
+    {
+        Assert.True(SoundPack.ShouldFlash(true, ideFocused: false));
+        Assert.False(SoundPack.ShouldFlash(true, ideFocused: true));
+        Assert.False(SoundPack.ShouldFlash(false, ideFocused: false));
+    }
 }

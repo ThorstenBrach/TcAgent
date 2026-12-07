@@ -11,6 +11,9 @@
 // default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520);
 // "custom" picks the character per notice ("voiceCustom": { "question": "funny", ... }). Equal notices in a row sound once
 // per pause ("soundCooldownSeconds", default 10, 0 = no pause); the card always appears.
+// Taskbar flash (#417): a waiting card (question, confirmation) flashes the IDE window and its taskbar button while the
+// IDE is not in front, until it is activated or the card is answered ("flashMode": unfocused | off, default unfocused;
+// independent of the sound mode).
 // The dialog "Sound settings": ChatSoundsDialog.cs (previews of every character, the quips as a teaser).
 // The files and their rules: SoundPack.cs, sounds\sounds.json, sounds\SOUNDS-LICENSE.md.
 // Playback runs on a background thread, one notice at a time (a notice while one plays is dropped); never throws.
@@ -55,6 +58,8 @@ namespace TcAgentBridge
         static readonly WorkSoundTimer work = new WorkSoundTimer();
         static Timer workClock;             // checks every few seconds while a turn runs
         static volatile SoundPlayer effectPlayer;   // the effect that plays now - a notice stops it
+        static bool flash = true;           // "flashMode": flash the taskbar button for a waiting card (#417)
+        static IntPtr flashedWindow;        // the window that flashes now (stopped when the wait ends)
 
         /// <summary>Raised (any thread) when the mode changes, so the speaker icon of the chat follows.</summary>
         internal static event Action ModeChanged;
@@ -89,11 +94,12 @@ namespace TcAgentBridge
 
         /// <summary>The dialog "Sound settings" has saved: everything at once (the file is already written, if it exists).</summary>
         internal static void UseSettings(SoundMode newMode, int cooldownSecs, string character, IDictionary<string, string> custom,
-                                         bool workOn, int workMinutes)
+                                         bool workOn, int workMinutes, bool flashOn)
         {
             lock (gate)
             {
                 mode = newMode;
+                flash = flashOn;
                 workSound = workOn;
                 workIntervalMinutes = SoundPack.ParseWorkInterval(workMinutes);
                 cooldownSeconds = Math.Max(0, Math.Min(SoundPack.MaxCooldownSeconds, cooldownSecs));
@@ -103,6 +109,9 @@ namespace TcAgentBridge
             }
             RaiseModeChanged();
         }
+
+        /// <summary>Whether a waiting card flashes the taskbar button while the IDE is not in front ("flashMode", default on).</summary>
+        internal static bool Flash { get { Refresh(); lock (gate) return flash; } }
 
         /// <summary>Whether the typing sound plays now and then while the agent works ("workSound", default off).</summary>
         internal static bool WorkSound { get { Refresh(); lock (gate) return workSound; } }
@@ -172,6 +181,7 @@ namespace TcAgentBridge
                     cooldownSeconds = SoundPack.ParseCooldown(js != null && js.TryGetValue("soundCooldownSeconds", out var cd) ? cd : null);
                     workSound = SoundPack.ParseWorkSound(js != null && js.TryGetValue("workSound", out var ws) ? ws : null);
                     workIntervalMinutes = SoundPack.ParseWorkInterval(js != null && js.TryGetValue("workSoundIntervalMinutes", out var wi) ? wi : null);
+                    flash = SoundPack.ParseFlash(js != null && js.TryGetValue("flashMode", out var fm) ? fm : null);
                     after = mode;
                     characterChanged = !string.Equals(characterBefore, voiceCharacter, StringComparison.OrdinalIgnoreCase);
                 }
@@ -230,13 +240,54 @@ namespace TcAgentBridge
             catch { return false; }
         }
 
-        // ------------------------------------------------------------------ notices
-        /// <summary>A card for the user: "question" or "confirmation". Plays per the sound mode.</summary>
-        internal static void Notify(string ev)
+        // ------------------------------------------------------------------ taskbar flash (#417)
+        [StructLayout(LayoutKind.Sequential)]
+        struct FLASHWINFO { public uint cbSize; public IntPtr hwnd; public uint dwFlags; public uint uCount; public uint dwTimeout; }
+        [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FLASHWINFO info);
+        const uint FLASHW_STOP = 0, FLASHW_ALL = 3, FLASHW_TIMERNOFG = 12;
+
+        // the main window of the IDE (Visual Studio or the XAE Shell); the process's main window if WPF has none
+        static IntPtr IdeWindow()
         {
+            IntPtr h = IntPtr.Zero;
             try
             {
-                if (!SoundPack.ShouldPlay(Mode, IdeFocused())) return;
+                var app = System.Windows.Application.Current;
+                if (app != null)
+                    h = (IntPtr)app.Dispatcher.Invoke(new Func<IntPtr>(() =>
+                        app.MainWindow != null ? new System.Windows.Interop.WindowInteropHelper(app.MainWindow).Handle : IntPtr.Zero));
+            }
+            catch { }
+            if (h == IntPtr.Zero) try { h = Process.GetCurrentProcess().MainWindowHandle; } catch { }
+            return h;
+        }
+
+        static void FlashIde(bool start)
+        {
+            IntPtr h;
+            lock (gate) h = start ? IntPtr.Zero : flashedWindow;
+            if (start) h = IdeWindow();
+            if (h == IntPtr.Zero) return;
+            var info = new FLASHWINFO { hwnd = h, dwFlags = start ? FLASHW_ALL | FLASHW_TIMERNOFG : FLASHW_STOP };
+            info.cbSize = (uint)Marshal.SizeOf(info);
+            FlashWindowEx(ref info);
+            lock (gate) flashedWindow = start ? h : IntPtr.Zero;
+        }
+
+        // ------------------------------------------------------------------ notices
+        /// <summary>A card for the user: "question" or "confirmation". Flashes the taskbar button (if on and the IDE is not in
+        /// front, until it is activated) and plays per the sound mode.</summary>
+        internal static void Notify(string ev)
+        {
+            var focused = IdeFocused();
+            try
+            {
+                if (SoundPack.ShouldFlash(Flash, focused)) { FlashIde(true); Log("flash: " + ev + " waits - the taskbar button flashes until the IDE is activated"); }
+            }
+            catch (Exception ex) { Log("flash " + ev + ": " + ex.Message); }
+            try
+            {
+                if (!SoundPack.ShouldPlay(Mode, focused)) return;
                 PlayEvent(ev, ev, pause: true);
             }
             catch (Exception ex) { Log("sound " + ev + ": " + ex.Message); }
@@ -363,7 +414,12 @@ namespace TcAgentBridge
         internal static void WaitStarted() { work.BeginWait(); StopEffect(); }
 
         /// <summary>The user has answered: the interval of the typing sound starts again.</summary>
-        internal static void WaitEnded() => work.EndWait();
+        internal static void WaitEnded()
+        {
+            work.EndWait();
+            // the card is answered (or gone): the taskbar button stops flashing once nothing waits any more (#417)
+            try { if (!work.Waiting) FlashIde(false); } catch { }
+        }
 
         // every few seconds while a turn runs: a due tick plays the typing sound, unless it is off, the mode forbids it or
         // another sound plays (then it is left out until the next interval)

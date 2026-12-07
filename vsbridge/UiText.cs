@@ -97,6 +97,10 @@ namespace TcAgentBridge
             Add("sounds.listen.heading", "Listen", "Anhören");
             Add("sounds.info.busy", "A sound is playing - wait until it has ended.", "Gerade läuft ein Sound – warte, bis er zu Ende ist.");
             Add("sounds.info.missing", "This sound file is missing (see the bridge log).", "Diese Sounddatei fehlt (siehe Bridge-Log).");
+            Add("sounds.flash.check", "Flash the taskbar button when a card waits for an answer while {0} is not in front",
+                                      "Taskleistensymbol blinken lassen, wenn eine Karte auf eine Antwort wartet und {0} nicht im Vordergrund ist");
+            Add("sounds.flash.tip", "Silent, also with the sounds off: the window flashes until you activate it or the card is answered.",
+                                    "Lautlos, auch wenn die Sounds aus sind: Das Fenster blinkt, bis du es aktivierst oder die Karte beantwortet ist.");
             Add("sounds.work.heading", "Work sound", "Arbeitsgeräusch");
             Add("sounds.work.check", "Play a typing sound now and then while the agent works", "Ab und zu ein Tippgeräusch abspielen, während der Agent arbeitet");
             Add("sounds.work.every", "every", "alle");

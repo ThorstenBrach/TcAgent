@@ -337,6 +337,22 @@ namespace TcAgentBridge
         /// <summary>Whether a notice for the user plays: off never, always always, unfocused only if the IDE is not in front.</summary>
         public static bool ShouldPlay(SoundMode mode, bool ideFocused) => mode == SoundMode.Always || mode == SoundMode.Unfocused && !ideFocused;
 
+        // ------------------------------------------------------------------ taskbar flash (chat-backends.json "flashMode", #417)
+        /// <summary>"flashMode": "off" (also false) switches the taskbar flash off; anything else (and missing) is the default
+        /// "unfocused" - flash while the IDE is not in front.</summary>
+        public static bool ParseFlash(object value)
+        {
+            if (value is bool b) return b;
+            var s = (value as string ?? "").Trim();
+            return !(s.Equals("off", StringComparison.OrdinalIgnoreCase) || s.Equals("false", StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static string FlashName(bool on) => on ? "unfocused" : "off";
+
+        /// <summary>Whether a waiting card flashes the IDE window and its taskbar button: only when it is on and the IDE is
+        /// not in front (independent of the sound mode - the flash is silent).</summary>
+        public static bool ShouldFlash(bool flashOn, bool ideFocused) => flashOn && !ideFocused;
+
         // ------------------------------------------------------------------ language
         /// <summary>The language folder of the voice: the chat's answer language (chat-backends.json "answerLanguage"),
         /// missing or "request" = the display language of Windows; always the neutral language in lower case ("de-DE" -> "de").</summary>

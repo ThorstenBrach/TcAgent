@@ -3,6 +3,7 @@
 //                   installed language) - changes the dialog live (texts, lines, previews); OK writes chat-backends.json
 //                   "answerLanguage", the same setting as ... > Answer language, so the agent answers in it too
 //   mode            off / only when the IDE is not in focus / always       chat-backends.json "soundMode"
+//   flash           flash the taskbar button for a waiting card while the IDE is not in front  "flashMode" (#417)
 //   pause           seconds between equal notices (0 = none, default 10)   "soundCooldownSeconds"
 //   character       Normal / Serious / Funny / Sarcastic / Custom          "voiceCharacter"
 //   Custom          a character per notice (question, confirmation, done) "voiceCustom"
@@ -51,6 +52,7 @@ namespace TcAgentBridge
             var stCustom = ChatSounds.Custom;
             var stWork = ChatSounds.WorkSound;
             var stEvery = ChatSounds.WorkIntervalMinutes;
+            var stFlash = ChatSounds.Flash;
             var sequence = false;                                  // "Play all" runs
             Button playAllNow = null;
             Action capture = null;                                 // reads the controls of the current build into the state
@@ -115,6 +117,9 @@ namespace TcAgentBridge
                     modes[m] = rb;
                     body.Children.Add(rb);
                 }
+                // the silent part of the notice: the taskbar button flashes until the IDE is activated (#417)
+                var flashOn = new CheckBox { Content = T("sounds.flash.check", IdeNameIn(lang)), IsChecked = stFlash, Margin = new Thickness(0, 8, 0, 0), ToolTip = T("sounds.flash.tip") };
+                body.Children.Add(flashOn);
 
                 // ------------------------------------------------------------ pause
                 Heading(T("sounds.pause.heading"));
@@ -284,6 +289,7 @@ namespace TcAgentBridge
                     stCustom = CustomNow();
                     stWork = workOn.IsChecked == true;
                     stEvery = workEvery.SelectedItem is int wm ? wm : SoundPack.DefaultWorkIntervalMinutes;
+                    stFlash = flashOn.IsChecked == true;
                 };
 
                 // ------------------------------------------------------------ buttons
@@ -318,8 +324,9 @@ namespace TcAgentBridge
                         js["voiceCustom"] = stCustom.ToDictionary(kv => kv.Key, kv => (object)kv.Value);
                         js["workSound"] = stWork;
                         js["workSoundIntervalMinutes"] = stEvery;
+                        js["flashMode"] = SoundPack.FlashName(stFlash);
                     });
-                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, stEvery);
+                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, stEvery, stFlash);
                     UpdateSoundButton();
                     this.status.Text = err != null ? ST("sounds.status.save.failed", err)
                                      : ST("sounds.status.saved", SoundModeText(stMode), ChatSounds.CharacterLabel, secs);

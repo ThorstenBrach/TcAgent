@@ -176,6 +176,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and done sarcastic; saved as `"voiceCharacter": "custom"` and `"voiceCustom": { "question": "funny", "confirmation":
   "serious", "done": "sarcastic" }` (a notice without a choice speaks normal).
 
+  **Taskbar flash** – a question or confirmation card (also a manual step) flashes the Visual Studio window and its
+  taskbar button while the IDE is not in front, until you activate it or the card is answered; silent, so it also works
+  with the sounds off. On by default; **Sound settings** has the check box *"Flash the taskbar button when a card waits
+  for an answer …"*. Saved as `"flashMode"` (`unfocused`, `off`) in `chat-backends.json`.
+
   **Pause between equal notices** – when several cards of the same kind come one after the other, only the first one
   sounds; the same kind (question, confirmation or done) sounds again once the pause has passed since its last sound. The
   cards themselves always appear. Default 10 seconds, `0` = every card sounds; saved as `"soundCooldownSeconds"` in
@@ -2552,7 +2557,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `flashMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |
