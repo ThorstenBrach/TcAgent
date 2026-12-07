@@ -1809,7 +1809,13 @@ namespace TcAgentBridge
             var sln = TcUnitControl.SolutionPath();   // the IDE only answers on its own thread
             Busy(+1, what);
             try { return await System.Threading.Tasks.Task.Run(() => RunCli(args, sln)); }
-            finally { Busy(-1, null); }
+            finally
+            {
+                Busy(-1, null);
+                // the run is over: its "… …" must not stay when the caller writes no result (a cancelled dialog, an early return -
+                // internal#509); a result the caller writes next replaces "Ready.", the text of another run stays
+                if (what != null && status.Text == what + " …") status.Text = "Ready.";
+            }
         }
 
         void Busy(int delta, string what)

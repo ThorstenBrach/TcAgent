@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Fixed
 
 - VSIX and XAE Shell ZIP: `thirdparty\TcUnit\1.3.2\TcUnit.library` lies next to `TcAgent.exe` again, so `tc_library action=ensure_tcunit` / `tcunit ensure` finds it in an installed package (the single-file publish had packed it into the exe; only dev builds worked). The built-in knowledge, the TcUnit files and the PLC library TcAgent are now kept out of the single file, and `build-vsix.ps1` stops when a package lacks one of these files beside `TcAgent.exe`.
+- Knowledge window: the status line goes back to "Ready." when reading a package or another background run ends without a result. Before, "Reading the package …" stayed after the Install plugin dialog was cancelled, even on other tabs.
 
 ## [0.59.0] – 2026-12-06
 
