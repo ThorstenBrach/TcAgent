@@ -36,6 +36,14 @@ namespace TcAgentBridge
         void AddSoundButton(DockPanel top)
         {
             soundButton.Click += (s, e) => SetSoundMode(SoundPack.Next(ChatSounds.Mode));
+            // right click: the dialog with every setting and the previews
+            var context = new ContextMenu();
+            var settings = new MenuItem { Header = "Sound settings …" };
+            settings.Click += (s, e) => ShowSoundSettings();
+            var test = new MenuItem { Header = "Play test sound" };
+            test.Click += (s, e) => { if (!ChatSounds.PlayTest()) status.Text = "No test sound: the sound files are missing or a sound is playing (see the bridge log)."; };
+            context.Items.Add(settings); context.Items.Add(test);
+            soundButton.ContextMenu = context;
             Action changed = () => Dispatcher.BeginInvoke(new Action(UpdateSoundButton));
             Loaded += (s, e) => { ChatSounds.ModeChanged -= changed; ChatSounds.ModeChanged += changed; UpdateSoundButton(); };
             Unloaded += (s, e) => ChatSounds.ModeChanged -= changed;
@@ -48,7 +56,7 @@ namespace TcAgentBridge
         {
             var m = ChatSounds.Mode;
             soundButton.Content = SoundIcon(m, 13);
-            soundButton.ToolTip = "Sounds: " + SoundModeText(m) + "; voice: " + ChatSounds.CharacterLabel + " (click to change the mode)";
+            soundButton.ToolTip = "Sounds: " + SoundModeText(m) + "; voice: " + ChatSounds.CharacterLabel + " (click to change the mode, right click for the sound settings)";
             AutomationProperties.SetName(soundButton, "Sounds: " + SoundPack.ModeName(m));
         }
 
@@ -76,10 +84,32 @@ namespace TcAgentBridge
                 sounds.Items.Add(item(label, () => SetVoiceCharacter(key),
                                       "Voice: " + label + (string.IsNullOrEmpty(sample) ? "" : " - \"" + sample + "\""), character == key));
             }
+            sounds.Items.Add(item("Custom", () => SetVoiceCharacter(SoundPack.CustomCharacterKey),
+                                  "Your own profile: a character per notice (question, confirmation, done) - pick them in Sound settings …",
+                                  character == SoundPack.CustomCharacterKey));
             sounds.Items.Add(new Separator());
             sounds.Items.Add(item("Play test sound", () => { if (!ChatSounds.PlayTest()) status.Text = "No test sound: the sound files are missing or a sound is playing (see the bridge log)."; },
                                   "Plays the notice for a question in the chosen character and the current language, whatever the mode", null));
+            sounds.Items.Add(item("Sound settings …", ShowSoundSettings,
+                                  "Mode, pause between equal notices, character and your own profile - and listen to every notice of every character", null));
             return sounds;
+        }
+
+        /// <summary>Writes one or more sound settings to chat-backends.json. No file yet: setup-clients.ps1 writes the full
+        /// template later - the settings then last until the IDE closes. Returns the error, or null.</summary>
+        string SaveSoundSettings(Action<Dictionary<string, object>> change)
+        {
+            try
+            {
+                if (!File.Exists(SettingsFile)) return null;
+                var ser = new JavaScriptSerializer();
+                var js = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsFile)) ?? new Dictionary<string, object>();
+                change(js);
+                File.WriteAllText(SettingsFile, Indent(ser.Serialize(js)), new UTF8Encoding(false));
+                settingsStamp = File.GetLastWriteTimeUtc(SettingsFile);     // our own change - nothing to reload
+                return null;
+            }
+            catch (Exception ex) { return ex.Message; }
         }
 
         void SetVoiceCharacter(string key)

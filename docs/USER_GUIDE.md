@@ -172,7 +172,22 @@ work without the extension. The extension runs **inside** the IDE process and ad
   I have a question."*). The tooltip of the speaker icon names the character, and **Play test sound** plays the question
   notice of the chosen character. The choice is saved as `"voiceCharacter"` (`normal`, `serious`, `funny`, `sarcastic`)
   in `chat-backends.json`. It is the first step of a configurable agent character; later character presets may map onto
-  these voices.
+  these voices. **Custom** is your own profile: a character per notice, e.g. the question funny, the confirmation serious
+  and done sarcastic; saved as `"voiceCharacter": "custom"` and `"voiceCustom": { "question": "funny", "confirmation":
+  "serious", "done": "sarcastic" }` (a notice without a choice speaks normal).
+
+  **Pause between equal notices** – when several cards of the same kind come one after the other, only the first one
+  sounds; the same kind (question, confirmation or done) sounds again once the pause has passed since its last sound. The
+  cards themselves always appear. Default 10 seconds, `0` = every card sounds; saved as `"soundCooldownSeconds"` in
+  `chat-backends.json`. A notice left out this way is written to the bridge log.
+
+  **Sound settings** – **⋯ > Sounds > Sound settings …** or a right click on the speaker icon opens a dialog with
+  everything in one place: the mode, the pause, the character and the three choices of **Custom**, the voice language,
+  and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
+  done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
+  OK saves, Cancel changes nothing. The section **Agent quips** (*coming soon*) lists the quips of the sound pack so you
+  can listen to them; the agent does not say them yet, so their check box cannot be switched on. Without quip files it
+  shows *"No quips installed yet."*
   **Adding a language or a character:** the notices of a character live in a sub-folder of the language,
   `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav` (WAV, PCM 16 bit, mono; in the source
   `vsbridge\sounds\`); the characters, their labels and texts are listed under `"characters"` in `sounds.json`
@@ -2512,7 +2527,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `voiceCharacter` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

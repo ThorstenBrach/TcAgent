@@ -14,7 +14,8 @@
 // Quips are character independent for now: <lang>\<file> -> <fallback>\<file> -> en\<file>.
 //
 // The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else normal) is the
-// first step of the agent character (internal ticket #520); its presets may later map onto these characters.
+// first step of the agent character (internal ticket #520); its presets may later map onto these characters. "custom" picks
+// the character per notice ("voiceCustom"). SoundCooldown: the pause between equal notices ("soundCooldownSeconds").
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -41,6 +42,38 @@ namespace TcAgentBridge
         public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>The pause between equal notices: after a notice of one kind (question, confirmation, done) the same kind stays
+    /// silent until the pause has passed since its last sound. The cards still appear; only the sound is left out.
+    /// The clock is injected for the tests.</summary>
+    internal sealed class SoundCooldown
+    {
+        readonly Func<DateTime> now;
+        readonly Dictionary<string, DateTime> last = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        readonly object gate = new object();
+
+        public SoundCooldown(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
+
+        /// <summary>Whether a notice of this kind may sound now; remaining = how long it still has to wait (zero if it may).</summary>
+        public bool Allowed(string ev, TimeSpan pause, out TimeSpan remaining)
+        {
+            remaining = TimeSpan.Zero;
+            if (pause <= TimeSpan.Zero) return true;
+            lock (gate)
+            {
+                if (!last.TryGetValue(ev ?? "", out var t)) return true;
+                var wait = t + pause - now();
+                if (wait <= TimeSpan.Zero) return true;
+                remaining = wait;
+                return false;
+            }
+        }
+
+        /// <summary>A notice of this kind has sounded now.</summary>
+        public void Played(string ev) { lock (gate) last[ev ?? ""] = now(); }
+
+        public void Reset() { lock (gate) last.Clear(); }
+    }
+
     internal sealed class SoundPack
     {
         public const string DefaultLanguage = "en";
@@ -60,9 +93,77 @@ namespace TcAgentBridge
         public string CharacterOf(string setting)
         {
             var s = (setting ?? "").Trim().ToLowerInvariant();
-            if (s.Length > 0 && SafeName(s) && (Characters.Count == 0 || Find(s) != null)) return s;
-            var d = (DefaultCharacter ?? "").Trim().ToLowerInvariant();
-            return d.Length > 0 && SafeName(d) ? d : DefaultCharacterKey;
+            if (s == CustomCharacterKey) return s;
+            return Known(s) ?? PackDefault;
+        }
+
+        // a character of the pack (or any safe folder name if the pack lists none); null otherwise - never "custom"
+        string Known(string key)
+        {
+            var s = (key ?? "").Trim().ToLowerInvariant();
+            return s.Length > 0 && s != CustomCharacterKey && SafeName(s) && (Characters.Count == 0 || Find(s) != null) ? s : null;
+        }
+
+        string PackDefault
+        {
+            get
+            {
+                var d = (DefaultCharacter ?? "").Trim().ToLowerInvariant();
+                return d.Length > 0 && d != CustomCharacterKey && SafeName(d) ? d : DefaultCharacterKey;
+            }
+        }
+
+        // ------------------------------------------------------------------ the profile "Custom" (chat-backends.json "voiceCustom")
+        /// <summary>The choice "Custom": the user picks the character per notice ("voiceCustom": { "question": "funny", ... }).</summary>
+        public const string CustomCharacterKey = "custom";
+
+        /// <summary>The three notices in the order of the menu and the dialog.</summary>
+        public static readonly string[] Notices = { "question", "confirmation", "done" };
+
+        /// <summary>The character that speaks a notice: the setting, or with "custom" the character picked for this notice
+        /// (missing or unknown: the default of the pack, normally "normal").</summary>
+        public string CharacterFor(string ev, string setting, IDictionary<string, string> custom)
+        {
+            var c = CharacterOf(setting);
+            if (c != CustomCharacterKey) return c;
+            string picked = null;
+            if (custom != null && ev != null)
+                foreach (var kv in custom)
+                    if (string.Equals(kv.Key, ev, StringComparison.OrdinalIgnoreCase)) { picked = kv.Value; break; }
+            return Known(picked) ?? PackDefault;
+        }
+
+        /// <summary>Reads "voiceCustom" of chat-backends.json (already deserialized): notice -> character key; anything else is skipped.</summary>
+        public static Dictionary<string, string> ParseCustom(object value)
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (value is IDictionary<string, object> js)
+                foreach (var kv in js)
+                    if (Notices.Contains(kv.Key, StringComparer.OrdinalIgnoreCase) && kv.Value is string s && !string.IsNullOrWhiteSpace(s))
+                        d[kv.Key.ToLowerInvariant()] = s.Trim().ToLowerInvariant();
+            return d;
+        }
+
+        // ------------------------------------------------------------------ pause between equal notices (chat-backends.json "soundCooldownSeconds")
+        public const int DefaultCooldownSeconds = 10;
+        public const int MaxCooldownSeconds = 3600;
+
+        /// <summary>The pause in seconds: a number (also as text) from 0 (no pause) to 3600; missing or invalid: 10.</summary>
+        public static int ParseCooldown(object value)
+        {
+            double v;
+            switch (value)
+            {
+                case null: return DefaultCooldownSeconds;
+                case int i: v = i; break;
+                case long l: v = l; break;
+                case decimal m: v = (double)m; break;
+                case double d: v = d; break;
+                case string s when double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p): v = p; break;
+                default: return DefaultCooldownSeconds;
+            }
+            if (double.IsNaN(v) || v < 0) return DefaultCooldownSeconds;
+            return (int)Math.Min(MaxCooldownSeconds, Math.Round(v));
         }
 
         public SoundCharacter Find(string key) => Characters.Find(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase));

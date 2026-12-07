@@ -264,4 +264,89 @@ public sealed class SoundPackTests
         Assert.DoesNotContain("Kokoro", notices);
         Assert.Contains("SOUNDS-LICENSE.md", notices);
     }
+
+    // ------------------------------------------------------------------ pause between equal notices ("soundCooldownSeconds")
+    [Fact]
+    public void Equal_notices_sound_once_per_pause_and_each_kind_has_its_own_pause()
+    {
+        var now = new DateTime(2026, 12, 7, 20, 0, 0, DateTimeKind.Utc);
+        var cd = new SoundCooldown(() => now);
+        var pause = TimeSpan.FromSeconds(10);
+        Assert.True(cd.Allowed("question", pause, out _));
+        cd.Played("question");
+        now = now.AddSeconds(3);
+        Assert.False(cd.Allowed("question", pause, out var wait));                 // the second question card: silent
+        Assert.Equal(TimeSpan.FromSeconds(7), wait);
+        Assert.False(cd.Allowed("QUESTION", pause, out _));                       // case ignored
+        Assert.True(cd.Allowed("confirmation", pause, out _));                     // another kind sounds
+        now = now.AddSeconds(6.9);
+        Assert.False(cd.Allowed("question", pause, out _));
+        now = now.AddSeconds(0.1);                                                 // 10 s after the last sound
+        Assert.True(cd.Allowed("question", pause, out wait));
+        Assert.Equal(TimeSpan.Zero, wait);
+    }
+
+    [Fact]
+    public void A_left_out_notice_does_not_extend_the_pause_and_zero_means_no_pause()
+    {
+        var now = new DateTime(2026, 12, 7, 20, 0, 0, DateTimeKind.Utc);
+        var cd = new SoundCooldown(() => now);
+        var pause = TimeSpan.FromSeconds(10);
+        cd.Played("done");
+        now = now.AddSeconds(8);
+        Assert.False(cd.Allowed("done", pause, out _));                            // left out: not recorded as played
+        now = now.AddSeconds(2);
+        Assert.True(cd.Allowed("done", pause, out _));                             // so 10 s after the sound, not after the card
+        Assert.True(cd.Allowed("done", TimeSpan.Zero, out _));
+        cd.Played("done");
+        Assert.True(cd.Allowed("done", TimeSpan.Zero, out _));
+        cd.Reset();
+        Assert.True(cd.Allowed("done", pause, out _));
+    }
+
+    [Theory]
+    [InlineData(null, 10)]
+    [InlineData(0, 0)]
+    [InlineData(25, 25)]
+    [InlineData(-5, 10)]
+    [InlineData(99999, 3600)]
+    [InlineData("15", 15)]
+    [InlineData(" 2.6 ", 3)]
+    [InlineData("soon", 10)]
+    [InlineData(true, 10)]
+    public void The_pause_setting_is_read_with_a_default_of_10_seconds(object value, int expected) =>
+        Assert.Equal(expected, SoundPack.ParseCooldown(value));
+
+    [Fact]
+    public void The_pause_setting_also_reads_the_numbers_of_the_json_serializer()
+    {
+        Assert.Equal(12, SoundPack.ParseCooldown(12m));
+        Assert.Equal(12, SoundPack.ParseCooldown(12L));
+        Assert.Equal(12, SoundPack.ParseCooldown(12.0));
+    }
+
+    // ------------------------------------------------------------------ the profile "Custom" ("voiceCustom")
+    [Fact]
+    public void Custom_picks_the_character_per_notice_and_defaults_to_normal()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal("custom", pack.CharacterOf(" Custom "));
+        Assert.Equal("Custom", pack.LabelOf("custom"));
+        var custom = SoundPack.ParseCustom(new Dictionary<string, object>
+        {
+            ["question"] = "Funny", ["confirmation"] = "serious", ["done"] = "grumpy", ["other"] = "funny", ["x"] = 5
+        });
+        Assert.Equal(3, custom.Count);
+        Assert.Equal("funny", pack.CharacterFor("question", "custom", custom));
+        Assert.Equal("serious", pack.CharacterFor("confirmation", "custom", custom));
+        Assert.Equal("normal", pack.CharacterFor("done", "custom", custom));          // unknown character: normal
+        Assert.Equal("normal", pack.CharacterFor("done", "custom", null));            // nothing picked: normal
+        Assert.Equal("normal", pack.CharacterFor("question", "custom", new Dictionary<string, string> { ["question"] = "custom" }));   // never itself
+        Assert.Equal("sarcastic", pack.CharacterFor("question", "sarcastic", custom)); // not custom: the profile does not count
+        Assert.Empty(SoundPack.ParseCustom(null));
+        Assert.Empty(SoundPack.ParseCustom("funny"));
+        // the custom notice resolves through the usual chain
+        Assert.Equal(Path.Combine(Sounds, "de", "funny", "question.wav"),
+                     pack.VoicePath(Sounds, "de", pack.Events["question"], character: pack.CharacterFor("question", "custom", custom)));
+    }
 }

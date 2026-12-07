@@ -5,7 +5,10 @@
 //   quips          PlayQuip(key) - only the API and the files; when to say one belongs to the agent character
 // The sound mode (chat-backends.json "soundMode": off | unfocused | always, default unfocused) decides when; the language
 // follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": normal | serious | funny | sarcastic,
-// default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520).
+// default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520);
+// "custom" picks the character per notice ("voiceCustom": { "question": "funny", ... }). Equal notices in a row sound once
+// per pause ("soundCooldownSeconds", default 10, 0 = no pause); the card always appears.
+// The dialog "Sound settings": ChatSoundsDialog.cs (previews of every character, the quips as a teaser).
 // The files and their rules: SoundPack.cs, sounds\sounds.json, sounds\SOUNDS-LICENSE.md.
 // Playback runs on a background thread, one notice at a time (a notice while one plays is dropped); never throws.
 //
@@ -36,6 +39,10 @@ namespace TcAgentBridge
         static SoundMode mode = SoundMode.Unfocused;
         static string answerLanguage;
         static string voiceCharacter;       // the setting as written; Character resolves it against the pack
+        static Dictionary<string, string> voiceCustom = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static int cooldownSeconds = SoundPack.DefaultCooldownSeconds;
+        static readonly SoundCooldown cooldown = new SoundCooldown();
+        static volatile bool stopRequested; // "Stop" of the dialog: the sequence ends after the current file
         static DateTime settingsStamp;
         static SoundPack pack;
         static DateTime packStamp;
@@ -72,6 +79,38 @@ namespace TcAgentBridge
             RaiseModeChanged();         // the tooltip of the speaker icon names the character
         }
 
+        /// <summary>The dialog "Sound settings" has saved: everything at once (the file is already written, if it exists).</summary>
+        internal static void UseSettings(SoundMode newMode, int cooldownSecs, string character, IDictionary<string, string> custom)
+        {
+            lock (gate)
+            {
+                mode = newMode;
+                cooldownSeconds = Math.Max(0, Math.Min(SoundPack.MaxCooldownSeconds, cooldownSecs));
+                voiceCharacter = character;
+                voiceCustom = new Dictionary<string, string>(custom ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+                try { settingsStamp = File.Exists(SettingsFile) ? File.GetLastWriteTimeUtc(SettingsFile) : default; } catch { }
+            }
+            RaiseModeChanged();
+        }
+
+        /// <summary>The pause between equal notices in seconds (0 = none).</summary>
+        internal static int CooldownSeconds { get { Refresh(); lock (gate) return cooldownSeconds; } }
+
+        /// <summary>The characters of the profile "Custom" per notice (a copy; missing = normal).</summary>
+        internal static Dictionary<string, string> Custom
+        {
+            get { Refresh(); lock (gate) return new Dictionary<string, string>(voiceCustom, StringComparer.OrdinalIgnoreCase); }
+        }
+
+        /// <summary>The character that speaks this notice now: the chosen one, or with "Custom" the one picked for the notice.</summary>
+        internal static string CharacterFor(string ev) => Pack().CharacterFor(ev, Character, Custom);
+
+        /// <summary>The pack as it is now (sounds.json), for the dialog.</summary>
+        internal static SoundPack CurrentPack => Pack();
+
+        /// <summary>Whether the pack has a folder for the current language (else the voice speaks English).</summary>
+        internal static bool HasLanguageFolder { get { try { return Directory.Exists(Path.Combine(Root, Language)); } catch { return false; } } }
+
         /// <summary>The voice character, resolved against the pack: a known key of sounds.json "characters", else its default.</summary>
         internal static string Character { get { Refresh(); string c; lock (gate) c = voiceCharacter; return Pack().CharacterOf(c); } }
 
@@ -98,6 +137,8 @@ namespace TcAgentBridge
                     mode = SoundPack.ParseMode(js != null && js.TryGetValue("soundMode", out var m) ? m as string : null);
                     answerLanguage = js != null && js.TryGetValue("answerLanguage", out var al) ? al as string : null;
                     voiceCharacter = js != null && js.TryGetValue("voiceCharacter", out var vc) ? vc as string : null;
+                    voiceCustom = SoundPack.ParseCustom(js != null && js.TryGetValue("voiceCustom", out var cu) ? cu : null);
+                    cooldownSeconds = SoundPack.ParseCooldown(js != null && js.TryGetValue("soundCooldownSeconds", out var cd) ? cd : null);
                     after = mode;
                     characterChanged = !string.Equals(characterBefore, voiceCharacter, StringComparison.OrdinalIgnoreCase);
                 }
@@ -159,7 +200,7 @@ namespace TcAgentBridge
             try
             {
                 if (!SoundPack.ShouldPlay(Mode, IdeFocused())) return;
-                PlayEvent(ev, ev);
+                PlayEvent(ev, ev, pause: true);
             }
             catch (Exception ex) { Log("sound " + ev + ": " + ex.Message); }
         }
@@ -170,7 +211,7 @@ namespace TcAgentBridge
             try
             {
                 if (took < DoneAfter || Mode == SoundMode.Off || IdeFocused()) return;
-                PlayEvent("done", "done");
+                PlayEvent("done", "done", pause: true);
             }
             catch (Exception ex) { Log("sound done: " + ex.Message); }
         }
@@ -194,12 +235,80 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("test sound: " + ex.Message); return false; }
         }
 
-        // a notice (question, confirmation, done) in the voice of the chosen character
-        static bool PlayEvent(string ev, string what)
+        /// <summary>A notice in the voice of a given character ("custom": the one picked for the notice), whatever the mode and
+        /// the pause (the preview grid of the dialog). False if the file is missing or a sound plays.</summary>
+        internal static bool PlayPreview(string ev, string character, IDictionary<string, string> custom = null)
+        {
+            try
+            {
+                var p = Pack();
+                var c = p.CharacterFor(ev, character, custom ?? Custom);
+                return Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, "preview " + ev, character: c, text: p.TextOf(ev, c));
+            }
+            catch (Exception ex) { Log("sound preview: " + ex.Message); return false; }
+        }
+
+        /// <summary>A quip, whatever the mode (the teaser in the dialog); false if its file is missing or a sound plays.</summary>
+        internal static bool PlayQuipPreview(string key)
+        {
+            try { return Play(Pack().Quips.TryGetValue(key ?? "", out var e) ? e : null, "quip preview " + key, chime: false); }
+            catch (Exception ex) { Log("quip preview " + key + ": " + ex.Message); return false; }
+        }
+
+        /// <summary>The quips of sounds.json whose file is there in the current language (or English): key and text.</summary>
+        internal static List<KeyValuePair<string, string>> InstalledQuips()
+        {
+            var list = new List<KeyValuePair<string, string>>();
+            try
+            {
+                var p = Pack();
+                foreach (var kv in p.Quips)
+                    if (p.VoicePath(Root, Language, kv.Value) != null) list.Add(new KeyValuePair<string, string>(kv.Key, kv.Value.Text));
+            }
+            catch (Exception ex) { Log("quips: " + ex.Message); }
+            return list;
+        }
+
+        /// <summary>Notices one after the other (the button "Play all" of the dialog): one chime, then each voice with a short
+        /// gap; done runs on the UI thread at the end. False if nothing can play or a sound plays already. StopPlaying ends it.</summary>
+        internal static bool PlaySequence(IList<KeyValuePair<string, string>> noticeAndCharacter, IDictionary<string, string> custom, Action done = null)
+        {
+            try
+            {
+                var p = Pack();
+                var files = new List<string>();
+                foreach (var nc in noticeAndCharacter)
+                {
+                    var c = p.CharacterFor(nc.Key, nc.Value, custom);
+                    if (p.Events.TryGetValue(nc.Key ?? "", out var e) && p.VoicePath(Root, Language, e, character: c) is string f) files.Add(f);
+                }
+                if (files.Count == 0) return false;
+                if (p.ChimePath(Root) is string chime) files.Insert(0, chime);
+                Log($"sound play all: {files.Count} file(s)");
+                return Start(files, "play all", done, 350);
+            }
+            catch (Exception ex) { Log("sound play all: " + ex.Message); return false; }
+        }
+
+        /// <summary>Ends "Play all" after the file that plays now.</summary>
+        internal static void StopPlaying() => stopRequested = true;
+
+        internal static bool IsPlaying => Volatile.Read(ref playing) != 0;
+
+        // a notice (question, confirmation, done) in the voice of the chosen character; pause: equal notices wait for the pause
+        static bool PlayEvent(string ev, string what, bool pause = false)
         {
             var p = Pack();
-            var character = Character;
-            return Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, what, character: character, text: p.TextOf(ev, character));
+            var character = CharacterFor(ev);
+            var secs = CooldownSeconds;
+            if (pause && !cooldown.Allowed(ev, TimeSpan.FromSeconds(secs), out var wait))
+            {
+                Log($"sound {what}: left out - the same notice sounded less than {secs} s ago (again in {Math.Ceiling(wait.TotalSeconds)} s)");
+                return false;
+            }
+            var played = Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, what, character: character, text: p.TextOf(ev, character));
+            if (played && pause) cooldown.Played(ev);
+            return played;
         }
 
         // the chime, then the voice - on a background thread; dropped while another notice plays
@@ -211,19 +320,36 @@ namespace TcAgentBridge
             var voice = p.VoicePath(Root, Language, entry, character: character);
             if (voice != null) files.Add(voice);
             if (files.Count == 0) { Log("sound " + what + ": no file in " + Root); return false; }
-            if (Interlocked.CompareExchange(ref playing, 1, 0) != 0) return false;
+            if (!Start(files, what, null, 0)) return false;
             if (character != null) Log($"sound {what} ({character}): {voice ?? "chime only"} - \"{text}\"");
+            return true;
+        }
+
+        // plays the files one after the other on a background thread; one sound at a time (false if one plays already);
+        // gapMs: a pause between the voices of a sequence; done: on the UI thread at the end
+        static bool Start(List<string> files, string what, Action done, int gapMs)
+        {
+            if (Interlocked.CompareExchange(ref playing, 1, 0) != 0) return false;
+            stopRequested = false;
+            var ui = System.Windows.Application.Current?.Dispatcher;
             try
             {
                 var t = new Thread(() =>
                 {
                     try
                     {
-                        foreach (var f in files)
-                            using (var sp = new SoundPlayer(f)) sp.PlaySync();
+                        for (var i = 0; i < files.Count && !stopRequested; i++)
+                        {
+                            using (var sp = new SoundPlayer(files[i])) sp.PlaySync();
+                            if (gapMs > 0 && i > 0 && i < files.Count - 1) Thread.Sleep(gapMs);
+                        }
                     }
                     catch (Exception ex) { Log("sound " + what + ": " + ex.Message); }
-                    finally { Interlocked.Exchange(ref playing, 0); }
+                    finally
+                    {
+                        Interlocked.Exchange(ref playing, 0);
+                        if (done != null) try { ui?.BeginInvoke(done); } catch { }
+                    }
                 }) { IsBackground = true, Name = "TcAgent sound" };
                 t.Start();
                 return true;
