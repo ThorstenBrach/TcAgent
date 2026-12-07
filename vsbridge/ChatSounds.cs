@@ -4,7 +4,9 @@
 //   done           a long agent turn (> 60 s) has ended while the IDE is not in focus
 //   quips          PlayQuip(key) - only the API and the files; when to say one belongs to the agent character
 // The sound mode (chat-backends.json "soundMode": off | unfocused | always, default unfocused) decides when; the language
-// follows the chat's answer language. The files and their rules: SoundPack.cs, sounds\sounds.json, sounds\SOUNDS-LICENSE.md.
+// follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": serious | funny | sarcastic,
+// default serious) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520).
+// The files and their rules: SoundPack.cs, sounds\sounds.json, sounds\SOUNDS-LICENSE.md.
 // Playback runs on a background thread, one notice at a time (a notice while one plays is dropped); never throws.
 //
 // SPDX-License-Identifier: MIT
@@ -33,6 +35,7 @@ namespace TcAgentBridge
         static readonly object gate = new object();
         static SoundMode mode = SoundMode.Unfocused;
         static string answerLanguage;
+        static string voiceCharacter;       // the setting as written; Character resolves it against the pack
         static DateTime settingsStamp;
         static SoundPack pack;
         static DateTime packStamp;
@@ -58,23 +61,47 @@ namespace TcAgentBridge
             if (changed) RaiseModeChanged();
         }
 
+        /// <summary>The chat has changed the voice character (and saved it, if the file exists).</summary>
+        internal static void UseCharacter(string character)
+        {
+            lock (gate)
+            {
+                voiceCharacter = character;
+                try { settingsStamp = File.Exists(SettingsFile) ? File.GetLastWriteTimeUtc(SettingsFile) : default; } catch { }
+            }
+            RaiseModeChanged();         // the tooltip of the speaker icon names the character
+        }
+
+        /// <summary>The voice character, resolved against the pack: a known key of sounds.json "characters", else its default.</summary>
+        internal static string Character { get { Refresh(); string c; lock (gate) c = voiceCharacter; return Pack().CharacterOf(c); } }
+
+        /// <summary>The label of the current character for the menu and tooltips ("Serious").</summary>
+        internal static string CharacterLabel => Pack().LabelOf(Character);
+
+        /// <summary>The characters of the pack in their order: key and label.</summary>
+        internal static IList<SoundCharacter> Characters => Pack().Characters;
+
         static void Refresh()
         {
             try
             {
                 var t = File.Exists(SettingsFile) ? File.GetLastWriteTimeUtc(SettingsFile) : default;
                 SoundMode before, after;
+                bool characterChanged;
                 lock (gate)
                 {
                     if (t == settingsStamp || t == default) return;
                     settingsStamp = t;
                     var js = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsFile));
                     before = mode;
+                    var characterBefore = voiceCharacter;
                     mode = SoundPack.ParseMode(js != null && js.TryGetValue("soundMode", out var m) ? m as string : null);
                     answerLanguage = js != null && js.TryGetValue("answerLanguage", out var al) ? al as string : null;
+                    voiceCharacter = js != null && js.TryGetValue("voiceCharacter", out var vc) ? vc as string : null;
                     after = mode;
+                    characterChanged = !string.Equals(characterBefore, voiceCharacter, StringComparison.OrdinalIgnoreCase);
                 }
-                if (before != after) RaiseModeChanged();
+                if (before != after || characterChanged) RaiseModeChanged();
             }
             catch (Exception ex) { Log("could not read the sound settings: " + ex.Message); }
         }
@@ -132,7 +159,7 @@ namespace TcAgentBridge
             try
             {
                 if (!SoundPack.ShouldPlay(Mode, IdeFocused())) return;
-                Play(Pack().Events.TryGetValue(ev ?? "", out var e) ? e : null, ev);
+                PlayEvent(ev, ev);
             }
             catch (Exception ex) { Log("sound " + ev + ": " + ex.Message); }
         }
@@ -143,7 +170,7 @@ namespace TcAgentBridge
             try
             {
                 if (took < DoneAfter || Mode == SoundMode.Off || IdeFocused()) return;
-                Play(Pack().Events.TryGetValue("done", out var e) ? e : null, "done");
+                PlayEvent("done", "done");
             }
             catch (Exception ex) { Log("sound done: " + ex.Message); }
         }
@@ -160,22 +187,32 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("quip " + key + ": " + ex.Message); return false; }
         }
 
-        /// <summary>The "question" notice, whatever the mode (the menu item "Play test sound").</summary>
+        /// <summary>The "question" notice of the chosen character, whatever the mode (the menu item "Play test sound").</summary>
         internal static bool PlayTest()
         {
-            try { return Play(Pack().Events.TryGetValue("question", out var e) ? e : null, "test"); }
+            try { return PlayEvent("question", "test"); }
             catch (Exception ex) { Log("test sound: " + ex.Message); return false; }
         }
 
+        // a notice (question, confirmation, done) in the voice of the chosen character
+        static bool PlayEvent(string ev, string what)
+        {
+            var p = Pack();
+            var character = Character;
+            return Play(p.Events.TryGetValue(ev ?? "", out var e) ? e : null, what, character: character, text: p.TextOf(ev, character));
+        }
+
         // the chime, then the voice - on a background thread; dropped while another notice plays
-        static bool Play(SoundEntry entry, string what, bool chime = true)
+        static bool Play(SoundEntry entry, string what, bool chime = true, string character = null, string text = null)
         {
             var p = Pack();
             var files = new List<string>();
             if (chime && p.ChimePath(Root) is string c) files.Add(c);
-            if (p.VoicePath(Root, Language, entry) is string v) files.Add(v);
+            var voice = p.VoicePath(Root, Language, entry, character: character);
+            if (voice != null) files.Add(voice);
             if (files.Count == 0) { Log("sound " + what + ": no file in " + Root); return false; }
             if (Interlocked.CompareExchange(ref playing, 1, 0) != 0) return false;
+            if (character != null) Log($"sound {what} ({character}): {voice ?? "chime only"} - \"{text}\"");
             try
             {
                 var t = new Thread(() =>

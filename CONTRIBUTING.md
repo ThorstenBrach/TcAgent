@@ -67,7 +67,8 @@ Every change can be traced from the issue to the commit and to the version that 
 * **Release package:** build it with `build-vsix.ps1 -Release`. Release guards that only print a yellow warning in a
   development build (`build-vsix.ps1`, `build.ps1`) stop it: every shipped audio file needs a row with source and licence
   in `vsbridge/sounds/SOUNDS-LICENSE.md` and no `TO FILL IN` may be left there (`tools/check-audio-licences.ps1`;
-  `tools/publish-marketplace.ps1` runs the same check).
+  `tools/publish-marketplace.ps1` runs the same check). The patterns there are globs: `*` stays inside one folder, so
+  the voice character folders (`sounds/<language>/<character>/`) need their own row, e.g. `de/*/*.wav`.
 * **Releases:** the public issues resolved in a release are listed in its release text, and every done issue gets a
   comment with the commit hash(es) and the TcAgent version that contains them. `tools/release-tickets.ps1` does both
   (needs the GitHub CLI `gh`); it changes nothing without `-Apply`:

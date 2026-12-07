@@ -91,4 +91,34 @@ public sealed class AudioLicenceGuardTests : IDisposable
         Assert.Equal(0, exit);
         Assert.Contains("Audio licences: OK (3 file(s)", output);
     }
+
+    // voice characters live in sub-folders (sounds/<lang>/<character>/) and may come from another source: a top-level row
+    // such as `en/*.wav` must not cover them
+    [Fact]
+    public void Character_files_in_sub_folders_need_their_own_row()
+    {
+        if (!CanRun) return;
+        Directory.CreateDirectory(Path.Combine(dir, "en", "funny"));
+        File.WriteAllBytes(Path.Combine(dir, "en", "funny", "question.wav"), new byte[] { 1 });
+        Licence("| `de/*.wav` | TTS service, paid plan | commercial use allowed |");
+        var (exit, output) = Run(release: true);
+        Assert.NotEqual(0, exit);
+        Assert.Contains("en/funny/question.wav has no row", output);
+    }
+
+    [Theory]
+    [InlineData("`en/*/*.wav`")]
+    [InlineData("`en/funny/*.wav`")]
+    [InlineData("`**/funny/*.wav`")]
+    [InlineData("`EN/Funny/Question.wav`")]
+    public void Character_files_pass_with_a_sub_folder_pattern(string pattern)
+    {
+        if (!CanRun) return;
+        Directory.CreateDirectory(Path.Combine(dir, "en", "funny"));
+        File.WriteAllBytes(Path.Combine(dir, "en", "funny", "question.wav"), new byte[] { 1 });
+        Licence("| `de/*.wav` | TTS service, paid plan | commercial use allowed |\n| " + pattern + " | TTS service, voice Z | commercial use allowed |");
+        var (exit, output) = Run(release: true);
+        Assert.True(exit == 0, output);
+        Assert.Contains("Audio licences: OK (4 file(s)", output);
+    }
 }

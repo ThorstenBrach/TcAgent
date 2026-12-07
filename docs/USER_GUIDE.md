@@ -168,6 +168,20 @@ work without the extension. The extension runs **inside** the IDE process and ad
   `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a commercial product. Files missing in the new
   folder still play in English.
 
+  **Voice character** – **⋯ > Sounds > Character** picks how the agent speaks the three notices: **Serious** (the
+  default, *"I have a question about your current task."*), **Funny** (*"Umm... boss? Quick question for you."*) or
+  **Sarcastic** (*"I hate to interrupt you doing absolutely nothing... but I have a question."*). The tooltip of the
+  speaker icon names the character, and **Play test sound** plays the question notice of the chosen character. The
+  choice is saved as `"voiceCharacter"` (`serious`, `funny`, `sarcastic`) in `chat-backends.json`. It is the first step of
+  a configurable agent character; later character presets may map onto these voices.
+  **Adding characters or their files:** the notices of a character live in a sub-folder of the language,
+  `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav`; the characters, their labels and texts
+  are listed under `"characters"` in `sounds.json` (`"defaultCharacter"` is the default). A notice is looked up in this
+  order: `<language>\<character>\` → `en\<character>\` → `<language>\` → `en\` – so a character without its own files
+  plays the general files of the language. Quips (`sounds\<language>\quip-*.wav`) do not depend on the character. Each
+  new folder needs a row in `SOUNDS-LICENSE.md`, e.g. `de/*/*.wav` or `en/funny/*.wav`: there `*` stays inside one folder,
+  so `en/*.wav` does not cover `en/funny/`.
+
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per
   tool call (name, ✓/✗, first line of the result), the task list of the agent, your answers to its question cards, a stop
@@ -2497,7 +2511,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `voiceCharacter` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

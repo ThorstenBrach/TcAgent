@@ -2,10 +2,37 @@
   "version": 1,
   "chime": "chime.wav",
   "fallbackLanguage": "en",
+  "defaultCharacter": "serious",
   "events": {
     "question":     { "file": "question.wav",     "text": "The agent has a question." },
     "confirmation": { "file": "confirmation.wav", "text": "The agent needs your confirmation." },
     "done":         { "file": "done.wav",         "text": "Task complete." }
+  },
+  "characters": {
+    "serious": {
+      "label": "Serious",
+      "texts": {
+        "question":     "I have a question about your current task.",
+        "confirmation": "I need your approval before I can proceed.",
+        "done":         "Your task is complete."
+      }
+    },
+    "funny": {
+      "label": "Funny",
+      "texts": {
+        "question":     "Umm... boss? Quick question for you.",
+        "confirmation": "I'm ready for the next step! You just need to press the magic button.",
+        "done":         "Ta-daa! Mission accomplished! Time for a coffee."
+      }
+    },
+    "sarcastic": {
+      "label": "Sarcastic",
+      "texts": {
+        "question":     "I hate to interrupt you doing absolutely nothing... but I have a question.",
+        "confirmation": "Now would be a good time to pretend you're in charge. I need your approval.",
+        "done":         "Done! You can go back to pretending you wrote it yourself."
+      }
+    }
   },
   "quips": {
     "build-ok":    { "file": "quip-build-ok.wav",    "text": "Build successful. As expected." },

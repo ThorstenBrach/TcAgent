@@ -6,6 +6,9 @@
     Checks the sound pack (default vsbridge\sounds) against its licence file SOUNDS-LICENSE.md:
       * every audio file (.wav, .mp3, .ogg, .flac, .m4a) must match a row of the table "| Files | Source | Licence |"
         - the first cell holds one or more patterns in backticks, relative to the sound folder, e.g. `de/*.wav`;
+        - glob rules: `*` and `?` stay inside one folder, `**` spans folders. So `de/*.wav` covers only the top-level
+          German files; the voice characters need their own row, e.g. `de/*/*.wav` or `de/funny/*.wav` (each character
+          may come from a different source and licence). The first matching row counts;
       * no row and no line of the licence file may still contain the placeholder "TO FILL IN".
 
     Without -Release a problem is only printed as a yellow warning (developer builds keep working).
@@ -30,6 +33,22 @@ $audio = @(Get-ChildItem $Folder -Recurse -File -ErrorAction SilentlyContinue |
            Where-Object { $_.Extension -in '.wav', '.mp3', '.ogg', '.flac', '.m4a' })
 $problems = New-Object System.Collections.Generic.List[string]
 
+# a pattern of the licence file as a regex: * and ? within one folder, ** across folders, case ignored
+function ConvertTo-GlobRegex([string]$pattern) {
+    $rx = ''
+    for ($i = 0; $i -lt $pattern.Length; $i++) {
+        $ch = $pattern[$i]
+        if ($ch -eq '*' -and $i + 1 -lt $pattern.Length -and $pattern[$i + 1] -eq '*') {
+            $i++
+            if ($i + 1 -lt $pattern.Length -and $pattern[$i + 1] -eq '/') { $i++; $rx += '(?:.*/)?' } else { $rx += '.*' }
+        }
+        elseif ($ch -eq '*') { $rx += '[^/]*' }
+        elseif ($ch -eq '?') { $rx += '[^/]' }
+        else { $rx += [regex]::Escape([string]$ch) }
+    }
+    return '^' + $rx + '$'
+}
+
 if ($audio.Count -gt 0 -and -not (Test-Path $licence)) {
     $problems.Add("$licence is missing - $($audio.Count) audio file(s) without documented source and licence")
 } elseif (Test-Path $licence) {
@@ -37,7 +56,7 @@ if ($audio.Count -gt 0 -and -not (Test-Path $licence)) {
     # table rows: | `pattern` `pattern` | source | licence |
     $rows = foreach ($line in $lines) {
         if ($line -notmatch '^\s*\|(?<files>[^|]*)\|') { continue }
-        $patterns = @([regex]::Matches($Matches.files, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value.Replace('\', '/') })
+        $patterns = @([regex]::Matches($Matches.files, '`([^`]+)`') | ForEach-Object { ConvertTo-GlobRegex $_.Groups[1].Value.Replace('\', '/') })
         if ($patterns.Count) { [pscustomobject]@{ Patterns = $patterns; Line = $line } }
     }
     for ($i = 0; $i -lt $lines.Count; $i++) {
@@ -47,7 +66,7 @@ if ($audio.Count -gt 0 -and -not (Test-Path $licence)) {
     }
     foreach ($f in $audio) {
         $rel = $f.FullName.Substring($Folder.TrimEnd('\', '/').Length + 1).Replace('\', '/')
-        $row = $rows | Where-Object { $_.Patterns | Where-Object { $rel -like $_ } } | Select-Object -First 1
+        $row = $rows | Where-Object { $_.Patterns | Where-Object { $rel -match $_ } } | Select-Object -First 1
         if (-not $row) { $problems.Add("$rel has no row in $licence (source and licence undocumented)") }
     }
 }

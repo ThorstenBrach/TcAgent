@@ -113,6 +113,94 @@ public sealed class SoundPackTests
         Assert.Equal(Path.Combine(root, "de", "q.wav"), pack.VoicePath(root, "fr", new SoundEntry { File = "q.wav" }, files.Contains));
     }
 
+    // ------------------------------------------------------------------ voice characters (first step of the agent character, #520)
+    [Fact]
+    public void The_shipped_pack_has_three_characters_with_texts_and_serious_as_default()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal(new[] { "serious", "funny", "sarcastic" }, pack.Characters.Select(c => c.Key));
+        Assert.Equal(new[] { "Serious", "Funny", "Sarcastic" }, pack.Characters.Select(c => c.Label));
+        Assert.Equal("serious", pack.DefaultCharacter);
+        foreach (var c in pack.Characters)
+            foreach (var ev in new[] { "question", "confirmation", "done" })
+                Assert.False(string.IsNullOrWhiteSpace(c.Texts.GetValueOrDefault(ev)), c.Key + "/" + ev);
+        Assert.Equal("Umm... boss? Quick question for you.", pack.TextOf("question", "funny"));
+        Assert.Equal("Your task is complete.", pack.TextOf("done", "serious"));
+        Assert.Equal("Task complete.", pack.TextOf("done", "unknown"));         // no character: the text of the event
+        // until the character files exist, every character plays the current top-level files
+        foreach (var c in pack.Characters)
+            foreach (var ev in pack.Events.Values)
+                Assert.NotNull(pack.VoicePath(Sounds, "de", ev, character: c.Key));
+    }
+
+    [Theory]
+    [InlineData(null, "serious")]
+    [InlineData("", "serious")]
+    [InlineData(" FUNNY ", "funny")]
+    [InlineData("sarcastic", "sarcastic")]
+    [InlineData("grumpy", "serious")]          // unknown: the default of the pack
+    [InlineData(@"..\evil", "serious")]       // never a path
+    public void The_voice_character_setting_resolves_against_the_pack(string setting, string expected)
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal(expected, pack.CharacterOf(setting));
+    }
+
+    [Fact]
+    public void A_pack_without_characters_takes_any_folder_name_and_its_own_default()
+    {
+        var pack = Parse("""{ "defaultCharacter": "Calm", "characters": { "calm": "Calm", "loud": { "label": "Loud" }, "../x": "bad" } }""");
+        Assert.Equal(new[] { "calm", "loud" }, pack.Characters.Select(c => c.Key));
+        Assert.Equal("calm", pack.CharacterOf("serious"));
+        Assert.Equal("Loud", pack.LabelOf("loud"));
+        Assert.Equal("Robot", new SoundPack().LabelOf("robot"));
+        Assert.Equal("robot", new SoundPack().CharacterOf("robot"));               // no "characters": a folder is enough
+        Assert.Equal("serious", new SoundPack().CharacterOf(null));
+    }
+
+    [Fact]
+    public void A_notice_resolves_language_character_then_English_character_then_language_then_English()
+    {
+        var root = Path.Combine("C:", "pack");
+        var q = new SoundEntry { File = "question.wav" };
+        var pack = new SoundPack();
+        var all = new[]
+        {
+            Path.Combine(root, "de", "funny", "question.wav"),
+            Path.Combine(root, "en", "funny", "question.wav"),
+            Path.Combine(root, "de", "question.wav"),
+            Path.Combine(root, "en", "question.wav"),
+        };
+        Assert.Equal(all, pack.VoiceCandidates(root, "de", q, "funny"));
+        // take the files away one by one from the front: each next step of the chain answers
+        for (var i = 0; i < all.Length; i++)
+        {
+            var files = new HashSet<string>(all.Skip(i), StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(all[i], pack.VoicePath(root, "de", q, files.Contains, "funny"));
+        }
+        Assert.Null(pack.VoicePath(root, "de", q, _ => false, "funny"));
+        // English: no duplicate steps; no character: the old chain
+        Assert.Equal(new[] { Path.Combine(root, "en", "funny", "question.wav"), Path.Combine(root, "en", "question.wav") },
+                     pack.VoiceCandidates(root, "en", q, "funny"));
+        Assert.Equal(new[] { Path.Combine(root, "de", "question.wav"), Path.Combine(root, "en", "question.wav") },
+                     pack.VoiceCandidates(root, "de", q));
+        // a character is never a path out of the pack
+        Assert.Equal(new[] { Path.Combine(root, "de", "question.wav"), Path.Combine(root, "en", "question.wav") },
+                     pack.VoiceCandidates(root, "de", q, @"..\.."));
+    }
+
+    [Fact]
+    public void The_fallback_language_of_the_pack_also_holds_for_characters()
+    {
+        var root = Path.Combine("C:", "pack");
+        var pack = Parse("""{ "fallbackLanguage": "de" }""");
+        Assert.Equal(new[]
+        {
+            Path.Combine(root, "fr", "funny", "q.wav"), Path.Combine(root, "de", "funny", "q.wav"), Path.Combine(root, "en", "funny", "q.wav"),
+            Path.Combine(root, "fr", "q.wav"), Path.Combine(root, "de", "q.wav"), Path.Combine(root, "en", "q.wav"),
+        }, pack.VoiceCandidates(root, "fr", new SoundEntry { File = "q.wav" }, "funny"));
+    }
+
     [Fact]
     public void The_sound_mode_defaults_to_unfocused_and_cycles_off_unfocused_always()
     {

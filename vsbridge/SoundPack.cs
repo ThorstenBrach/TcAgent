@@ -5,12 +5,20 @@
 //   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text } }, "quips": { ... } }
 //   sounds\chime.wav           played before every voice file
 //   sounds\<language>\*.wav    the voice files, one folder per neutral language ("en", "de", ...)
-// A missing language folder or file falls back to the fallback language (English).
+//   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
+//                              the three notices in the voice of a character ("serious", "funny", "sarcastic")
+// Resolution of a notice: <lang>\<character>\<file> -> <fallback>\<character>\<file> -> en\<character>\<file>
+//                         -> <lang>\<file> -> <fallback>\<file> -> en\<file>   (fallback = "fallbackLanguage", normally en)
+// Quips are character independent for now: <lang>\<file> -> <fallback>\<file> -> en\<file>.
+//
+// The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else serious) is the
+// first step of the agent character (internal ticket #520); its presets may later map onto these characters.
 //
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace TcAgentBridge
 {
@@ -23,14 +31,54 @@ namespace TcAgentBridge
         public string File, Text;
     }
 
+    /// <summary>A voice character of the pack (sounds.json "characters"): its label and what it says per notice.
+    /// First step of the agent character (#520).</summary>
+    internal sealed class SoundCharacter
+    {
+        public string Key, Label;
+        public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
     internal sealed class SoundPack
     {
         public const string DefaultLanguage = "en";
+        public const string DefaultCharacterKey = "serious";
 
         public string Chime;
         public string FallbackLanguage = DefaultLanguage;
+        public string DefaultCharacter = DefaultCharacterKey;
         public readonly Dictionary<string, SoundEntry> Events = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, SoundEntry> Quips = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The characters in the order of sounds.json (the order of the menu).</summary>
+        public readonly List<SoundCharacter> Characters = new List<SoundCharacter>();
+
+        // ------------------------------------------------------------------ voice character (chat-backends.json "voiceCharacter")
+        /// <summary>The character of the setting if the pack knows it (case ignored), else the default character of the pack,
+        /// else "serious". A pack without "characters" takes any safe name, so a folder alone is enough.</summary>
+        public string CharacterOf(string setting)
+        {
+            var s = (setting ?? "").Trim().ToLowerInvariant();
+            if (s.Length > 0 && SafeName(s) && (Characters.Count == 0 || Find(s) != null)) return s;
+            var d = (DefaultCharacter ?? "").Trim().ToLowerInvariant();
+            return d.Length > 0 && SafeName(d) ? d : DefaultCharacterKey;
+        }
+
+        public SoundCharacter Find(string key) => Characters.Find(c => string.Equals(c.Key, key, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The label of a character for the menu and tooltips ("Funny"); the key with a capital if the pack has none.</summary>
+        public string LabelOf(string key)
+        {
+            var l = Find(key ?? "")?.Label;
+            if (!string.IsNullOrWhiteSpace(l)) return l;
+            return string.IsNullOrEmpty(key) ? "" : char.ToUpperInvariant(key[0]) + key.Substring(1);
+        }
+
+        /// <summary>What a notice says in the voice of the character (tooltips, log); the text of the event if the character has none.</summary>
+        public string TextOf(string ev, string character)
+        {
+            if (Find(character ?? "") is SoundCharacter c && c.Texts.TryGetValue(ev ?? "", out var t) && !string.IsNullOrWhiteSpace(t)) return t;
+            return Events.TryGetValue(ev ?? "", out var e) ? e.Text : null;
+        }
 
         // ------------------------------------------------------------------ sound mode (chat-backends.json "soundMode")
         public static SoundMode ParseMode(string value)
@@ -71,18 +119,26 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ files
-        /// <summary>The voice file in the language, else in the fallback language, else in English; null if there is none.</summary>
-        public string VoicePath(string root, string language, SoundEntry entry, Func<string, bool> exists = null)
+        /// <summary>The voice file: with a character first in its sub-folder (language, fallback language, English), then
+        /// without a character in the language, the fallback language, English; null if there is none.</summary>
+        public string VoicePath(string root, string language, SoundEntry entry, Func<string, bool> exists = null, string character = null)
         {
-            if (string.IsNullOrEmpty(entry?.File) || !SafeName(entry.File)) return null;
             exists = exists ?? System.IO.File.Exists;
-            foreach (var lang in new[] { language, FallbackLanguage, DefaultLanguage })
-            {
-                if (string.IsNullOrEmpty(lang) || !SafeName(lang)) continue;
-                var p = Path.Combine(root, lang, entry.File);
+            foreach (var p in VoiceCandidates(root, language, entry, character))
                 if (exists(p)) return p;
-            }
             return null;
+        }
+
+        /// <summary>The paths VoicePath tries, in this order.</summary>
+        public IEnumerable<string> VoiceCandidates(string root, string language, SoundEntry entry, string character = null)
+        {
+            if (string.IsNullOrEmpty(entry?.File) || !SafeName(entry.File)) yield break;
+            var langs = new List<string>();
+            foreach (var lang in new[] { language, FallbackLanguage, DefaultLanguage })
+                if (!string.IsNullOrEmpty(lang) && SafeName(lang) && !langs.Contains(lang, StringComparer.OrdinalIgnoreCase)) langs.Add(lang);
+            if (!string.IsNullOrEmpty(character) && SafeName(character))
+                foreach (var lang in langs) yield return Path.Combine(root, lang, character, entry.File);
+            foreach (var lang in langs) yield return Path.Combine(root, lang, entry.File);
         }
 
         /// <summary>The chime in the root folder of the pack; null if the pack has none.</summary>
@@ -105,9 +161,32 @@ namespace TcAgentBridge
             pack.Chime = Str(js, "chime");
             var fb = Str(js, "fallbackLanguage");
             if (!string.IsNullOrWhiteSpace(fb)) pack.FallbackLanguage = fb.Trim().ToLowerInvariant();
+            var dc = Str(js, "defaultCharacter");
+            if (!string.IsNullOrWhiteSpace(dc)) pack.DefaultCharacter = dc.Trim().ToLowerInvariant();
             Entries(js, "events", pack.Events);
             Entries(js, "quips", pack.Quips);
+            CharacterEntries(js, pack.Characters);
             return pack;
+        }
+
+        // "characters": { "funny": { "label": "Funny", "texts": { "question": "...", ... } }, ... }  or short  "funny": "Funny"
+        static void CharacterEntries(IDictionary<string, object> js, List<SoundCharacter> into)
+        {
+            if (!js.TryGetValue("characters", out var o) || !(o is IDictionary<string, object> d)) return;
+            foreach (var kv in d)
+            {
+                var key = (kv.Key ?? "").Trim().ToLowerInvariant();
+                if (key.Length == 0 || !SafeName(key) || into.Exists(c => c.Key == key)) continue;
+                var c = new SoundCharacter { Key = key };
+                if (kv.Value is IDictionary<string, object> v)
+                {
+                    c.Label = Str(v, "label");
+                    if (v.TryGetValue("texts", out var to) && to is IDictionary<string, object> texts)
+                        foreach (var t in texts) if (t.Value is string s) c.Texts[t.Key] = s;
+                }
+                else if (kv.Value is string label) c.Label = label;
+                into.Add(c);
+            }
         }
 
         static void Entries(IDictionary<string, object> js, string key, Dictionary<string, SoundEntry> into)
