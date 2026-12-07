@@ -26,6 +26,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+# release guard: no shipped audio without a documented licence (fails also in the dry run)
+& (Join-Path $PSScriptRoot 'check-audio-licences.ps1') -Release
 
 $vsix = Join-Path $root "bin\TcAgent-$Version.vsix"
 $manifest = Join-Path $root 'marketplace\publishManifest.json'

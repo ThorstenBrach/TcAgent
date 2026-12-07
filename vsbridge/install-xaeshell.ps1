@@ -81,6 +81,11 @@ function Invoke-Install {
     } else {
         New-Item -ItemType Directory -Force -Path $target | Out-Null
         Get-ChildItem $out -File | Copy-Item -Destination $target -Force
+        # the sound pack of the chat notices (ChatSounds.cs), next to the dll
+        if (Test-Path (Join-Path $out 'sounds')) {
+            Remove-Item (Join-Path $target 'sounds') -Recurse -Force -ErrorAction SilentlyContinue
+            Copy-Item (Join-Path $out 'sounds') (Join-Path $target 'sounds') -Recurse -Force
+        }
         Write-Host "Copied to $target"
         if (Test-Path (Join-Path $serverDir 'TcAgent.exe')) {
             # the extension finds the server in its own folder "tcagent" (as in the VSIX) and sets it up on the next start
@@ -200,6 +205,9 @@ elseif (-not $Uninstall) {
     Copy-Item "$here\TcAgentBridge.imagemanifest" $out -Force     # the TcAgent figure (menu, chat tab); its PNGs are in the dll
     Copy-Item "$here\..\LICENSE" "$out\LICENSE.txt" -Force
     Copy-Item "$here\..\docs\img\icon.png" "$out\icon.png" -Force
+    # the sound pack of the chat notices (ChatSounds.cs), next to the dll
+    Remove-Item "$out\sounds" -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item "$here\sounds" "$out\sounds" -Recurse -Force
     Write-ShellManifest "$here\extension.vsixmanifest" "$out\extension.vsixmanifest"
     Write-Host "Built: $out\TcAgentBridge.dll" -ForegroundColor Green
 

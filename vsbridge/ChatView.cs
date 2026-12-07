@@ -83,7 +83,7 @@ namespace TcAgentBridge
 
         FrameworkElement BuildView()
         {
-            // top bar: backend (short name and a status dot) | (version only if something is wrong) New chat, ⋯
+            // top bar: backend (short name and a status dot) | (version only if something is wrong) New chat, speaker, ⋯
             var top = new DockPanel { Margin = new Thickness(6, 6, 6, 2) };
             var menuGlyph = new Grid { Width = 24 };
             menuGlyph.Children.Add(new TextBlock { Text = "⋯", HorizontalAlignment = HorizontalAlignment.Center });
@@ -93,6 +93,7 @@ namespace TcAgentBridge
             menuButton.Click += (s, e) => ShowMenu(menuButton);
             DockPanel.SetDock(menuButton, Dock.Right);
             top.Children.Add(menuButton);
+            AddSoundButton(top);           // the sound mode (ChatSoundsView.cs)
             DockPanel.SetDock(clear, Dock.Right);
             top.Children.Add(clear);
             DockPanel.SetDock(versionLabel, Dock.Right);
@@ -347,6 +348,7 @@ namespace TcAgentBridge
             language.Items.Add(new Separator());
             foreach (var c in InstalledLanguages()) Language(Title(c), c.Name);
             menu.Items.Add(language);
+            menu.Items.Add(SoundsMenu((h, c, t, k) => Item(h, c, t, k)));     // ChatSoundsView.cs
             menu.Items.Add(Item("Settings …", () => { try { BridgePackage.Instance?.ShowSettings(); } catch { } },
                                 "Every setting of TcAgent and the target systems the agent may write to - saved settings take effect at once; Reload there reads changed files again", icon: 2767));
             menu.Items.Add(Item("Shared folders …", ShowSharedFolders, "Folders the agent may read without asking", icon: 2162));

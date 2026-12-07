@@ -124,7 +124,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   *Chat history* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
-  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, Settings, Shared folders,
+  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
   New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
@@ -149,6 +149,88 @@ work without the extension. The extension runs **inside** the IDE process and ad
   rewrite it (a hint only, nothing is blocked).
 
   <img src="img/chat/answer-language.png" width="540" alt="The menu of the chat with the answer languages">
+- **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
+  question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
+  permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more
+  than 60 seconds it says *"The agent has completed the task."* if the IDE is not in front. The speaker icon left of **⋯** shows the mode and
+  changes it with a click (also **⋯ > Sounds**):
+  - **Off** (crossed-out speaker) – never.
+  - **Only when Visual Studio is not in focus** (speaker with one wave, the default) – only if the window in front
+    belongs to another program; the same for the XAE Shell.
+  - **Always** (speaker with three waves) – on every question and confirmation in the chat, also while you work in the IDE.
+
+  **⋯ > Sounds > Play test sound** plays the question notice whatever the mode. The mode is saved as `"soundMode"`
+  (`off`, `unfocused`, `always`) in `chat-backends.json`. The voice follows the answer language (English and German ship);
+  a language without its own files speaks English. The files are pre-rendered WAV files next to the extension (no
+  text-to-speech at runtime, no network): `sounds\sounds.json` (event → file and text, characters), `sounds\chime.wav`
+  and `sounds\<language>\<character>\*.wav`. The voices were generated with ElevenLabs under a paid subscription (details
+  in `sounds\SOUNDS-LICENSE.md`).
+
+  **Voice character** – **⋯ > Sounds > Character** picks how the agent speaks the three notices: **Normal** (the
+  default, *"The agent has a question."*), **Serious** (*"I have a question about your current task."*), **Funny**
+  (*"Umm... boss? Quick question for you."*) or **Sarcastic** (*"I hate to interrupt you doing absolutely nothing... but
+  I have a question."*). The tooltip of the speaker icon names the character, and **Play test sound** plays the question
+  notice of the chosen character. The choice is saved as `"voiceCharacter"` (`normal`, `serious`, `funny`, `sarcastic`)
+  in `chat-backends.json`. It is the first step of a configurable agent character; later character presets may map onto
+  these voices. **Custom** is your own profile: a character per notice, e.g. the question funny, the confirmation serious
+  and done sarcastic; saved as `"voiceCharacter": "custom"` and `"voiceCustom": { "question": "funny", "confirmation":
+  "serious", "done": "sarcastic" }` (a notice without a choice speaks normal). **Random** speaks every notice in the
+  voice of a character picked at random (Normal, Serious, Funny or Sarcastic – each character once per round in a shuffled order, never the same one twice in a row, with the usual
+  language fallback of that character); saved as `"voiceCharacter": "random"`. In **Sound settings** its row in the grid
+  plays a random line.
+
+  **Taskbar flash** – a question or confirmation card (also a manual step) flashes the Visual Studio window and its
+  taskbar button while the IDE is not in front, until you activate it or the card is answered; silent, so it also works
+  with the sounds off. On by default; **Sound settings** has the check box *"Flash the taskbar button when a card waits
+  for an answer …"*. Saved as `"flashMode"` (`unfocused`, `off`) in `chat-backends.json`.
+
+  **Pause between equal notices** – when several cards of the same kind come one after the other, only the first one
+  sounds; the same kind (question, confirmation or done) sounds again once the pause has passed since its last sound. The
+  cards themselves always appear. Default 10 seconds, `0` = every card sounds; saved as `"soundCooldownSeconds"` in
+  `chat-backends.json`. A notice left out this way is written to the bridge log.
+
+  **Sound settings** – **⋯ > Sounds > Sound settings …** or a right click on the speaker icon opens a dialog with
+  everything in one place: the mode, the pause, the character and the three choices of **Custom**, the voice language,
+  and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
+  done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
+  OK saves, Cancel changes nothing.
+
+  **Language of the dialog and the voice** – at the top, *Sprache / Language* picks the language with the same choices
+  as **⋯ > Answer language** (language of Windows, language of the question, the installed languages). The dialog
+  follows it at once: its texts (German for German, English for every other language), the lines in the grid, the
+  tooltips, the quips and the previews; the Custom row shows *"<character>: <line>"* in that language too
+  (e.g. *"Lustig: Ähm... Chef? Ich hätte da mal eine Frage."*). OK saves it as the general `"answerLanguage"` in
+  `chat-backends.json` – the same setting as **⋯ > Answer language**, so the agent also answers in it. The **⋯ > Sounds**
+  menu, the tooltip of the speaker icon, **Play test sound** and the bridge log use the voice language as well.
+
+  The section **Agent quips** (*coming soon*) lists the 15 quips of the sound pack,
+  each with its text in the voice language, so you can listen to them; the agent does not say them yet, so their check
+  box cannot be switched on. Without quip files it shows *"No quips installed yet."*
+
+  **Work sound** – in the same dialog, *"Play a typing sound now and then while the agent works"* (off by default) plays a
+  short, quiet keyboard sound every 1, 2, 3 (default), 5 or 10 minutes of agent work while a turn runs – the first time
+  after one interval, so short answers stay silent. It follows the mode (off / not in focus / always), pauses while a card
+  or a manual step waits for you (that time does not count; the clock goes on after your answer, so a turn with many
+  cards still ticks), and a notice always comes first: a
+  notice stops the typing, and a tick while another sound plays is left out. ▶ plays it. Saved as `"workSound"` and
+  `"workSoundIntervalMinutes"` in `chat-backends.json`.
+
+  **Suggest a sound …** (bottom of the dialog) opens a new issue on GitHub in the browser with the fields of a sound
+  wish – what kind (voice line, effect or character), when it should play, example wording and language. You check the
+  text there and send it yourself; TcAgent sends nothing.
+  **Adding a language or a character:** the notices of a character live in a sub-folder of the language,
+  `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav` (WAV, PCM 16 bit, mono; in the source
+  `vsbridge\sounds\`); the characters, their labels and texts are listed under `"characters"` in `sounds.json`
+  (`"defaultCharacter"` is the default); a line is either the English text (`"question": "..."`) or
+  `"question": { "text": "...", "texts": { "de": "..." } }`, and `"labels": { "de": "Lustig" }` names the character in
+  another language. A line without a text in the voice language shows the English one. A notice is looked up in this order: `<language>\<character>\` →
+  `en\<character>\` → `<language>\normal\` → `en\normal\` – so a missing file plays in English or in the normal voice.
+  Record the source and licence of new files in `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a
+  commercial product. Each new folder needs a row there, e.g. `de/*/*.wav` or `en/funny/*.wav`: `*` stays inside one
+  folder, so `en/*.wav` does not cover `en/funny/`. Quips (`sounds\<language>\quip-<key>.wav`, independent of the character) are
+  listed under `"quips"` in `sounds.json` with the English `"text"` and other languages in `"texts"`
+  (`{ "de": "..." }`). Effects are independent of the language: `sounds\effects\*.wav`, listed under `"effects"`
+  (`"typing": { "file": "effects/work-typing.wav" }`), with a row `effects/*.wav` in `SOUNDS-LICENSE.md`.
 
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per
@@ -2479,7 +2561,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `flashMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

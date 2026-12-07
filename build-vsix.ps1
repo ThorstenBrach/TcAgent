@@ -3,11 +3,15 @@
 # On first start of Visual Studio the extension copies TcAgent to %LOCALAPPDATA%\TcAgent\app\<version>\, generates the
 # Automation Interface interop from the local TwinCAT installation and, after asking, registers TcAgent in the AI clients.
 #
-#   powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1
+#   powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1             # development / test build
+#   powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1 -Release    # the package for a release (adds release guards)
 #
 # Requirements on the BUILD machine: .NET 8 SDK, Visual Studio 2022, TwinCAT 3.1 XAE (for the interop at compile time).
+param([switch]$Release)   # release build: guards that only warn in a development build fail it
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
+# release guard: every shipped audio file needs a documented licence (vsbridge\sounds\SOUNDS-LICENSE.md, no 'TO FILL IN')
+& "$here\tools\check-audio-licences.ps1" -Release:$Release
 # the built-in knowledge is the submodule knowledge\ (TcAgent_Knowledge): without it the package would have no skills
 if (-not (Test-Path "$here\knowledge\prompts")) { throw "knowledge\ is empty - run: git submodule update --init" }
 Set-Location $here
@@ -99,6 +103,7 @@ New-Item -ItemType Directory -Force "$pkg\bridge-vs17" | Out-Null
 Copy-Item (Join-Path $built.DirectoryName 'TcAgentBridge.dll'), "$here\vsbridge\TcAgentBridge.pkgdef", "$here\vsbridge\extension.vsixmanifest" "$pkg\bridge-vs17"
 Copy-Item "$here\LICENSE" "$pkg\bridge-vs17\LICENSE.txt"; Copy-Item "$here\docs\img\icon.png" "$pkg\bridge-vs17\icon.png"
 Copy-Item "$here\vsbridge\TcAgentBridge.imagemanifest" "$pkg\bridge-vs17"
+Copy-Item "$here\vsbridge\sounds" "$pkg\bridge-vs17\sounds" -Recurse     # the sound pack of the chat notices (ChatSounds.cs)
 # VS 2017 base (32-bit shell): built against the shell of this PC, if one is installed here
 & "$here\vsbridge\install-xaeshell.ps1" -BuildOnly *>&1 | Out-Null
 $shellBuild = Join-Path $here 'vsbridge\bin-xaeshell'
@@ -107,6 +112,7 @@ if ((Test-Path "$shellBuild\TcAgentBridge.dll") -and $shellBase -and $shellBase 
     New-Item -ItemType Directory -Force "$pkg\bridge-vs$shellBase" | Out-Null
     Get-ChildItem $shellBuild -File | Copy-Item -Destination "$pkg\bridge-vs$shellBase"
     Copy-Item "$here\vsbridge\extension.vsixmanifest" "$pkg\bridge-vs$shellBase\extension.vsixmanifest" -Force
+    Copy-Item "$here\vsbridge\sounds" "$pkg\bridge-vs$shellBase\sounds" -Recurse
 } else { Write-Host "No 32-bit XAE Shell on this PC - the XAE Shell package has no extension for it (only bridge-vs17)" -ForegroundColor Yellow }
 Copy-Item "$stage\tcagent" "$pkg\tcagent" -Recurse
 Copy-Item "$here\vsbridge\install-xaeshell.ps1" $pkg

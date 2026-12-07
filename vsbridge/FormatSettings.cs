@@ -833,10 +833,8 @@ namespace TcAgentBridge
             body.AppendLine("What I would like instead:").AppendLine("```").AppendLine().AppendLine("```").AppendLine();
             body.AppendLine("### Context").AppendLine().AppendLine($"TcAgent {BridgeVersion}" + (settings.Count > 0 ? "; rules other than the default: " + string.Join(", ", settings) : "; default rules"));
             body.AppendLine().AppendLine("Please remove names of customers, plants or projects from the example before you send it.");
-            const string url = "https://github.com/ThorstenBrach/TcAgent/issues/new";
-            var full = url + "?labels=" + Uri.EscapeDataString("enhancement,formatter") + "&title=" + Uri.EscapeDataString("Formatter: ") + "&body=" + Uri.EscapeDataString(body.ToString());
-            bool tooLong = full.Length > 7500;
-            if (tooLong) { try { System.Windows.Forms.Clipboard.SetText(body.ToString()); } catch { } full = url + "?labels=" + Uri.EscapeDataString("enhancement,formatter") + "&title=" + Uri.EscapeDataString("Formatter: "); }
+            var full = GitHubIssue.Link("enhancement,formatter", "Formatter: ", body.ToString(), out var tooLong);
+            if (tooLong) { try { System.Windows.Forms.Clipboard.SetText(body.ToString()); } catch { } }
             var owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(x => x.IsActive) ?? Application.Current?.MainWindow;
             if (MessageBox.Show(owner, T("Open a new issue on GitHub in the browser?\n\nIt contains the example of the preview - check it there, remove names of customers or plants, and send it yourself.",
                                         "Ein neues Issue auf GitHub im Browser öffnen?\n\nEs enthält das Beispiel der Vorschau - prüfe es dort, entferne Namen von Kunden oder Anlagen und schicke es selbst ab.") +

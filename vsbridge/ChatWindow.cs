@@ -187,6 +187,7 @@ namespace TcAgentBridge
         void SetAnswerLanguage(string value)
         {
             answerLanguage = value;
+            ChatSounds.Use(ChatSounds.Mode, value);        // the voice follows the answer language (ChatSounds.cs)
             try
             {
                 if (!File.Exists(SettingsFile)) return;            // setup-clients.ps1 writes the full template later
@@ -448,6 +449,7 @@ namespace TcAgentBridge
             // the local model comes along by itself once OpenCode is installed - also when chat-backends.json was written before
             else if (!backends.Any(IsOpenCode) && OpenCodeInstalled()) backends.Add(defaults.First(x => x.Key == "opencode"));
             preferred = Math.Max(0, backends.FindIndex(x => x.Key == def));
+            UpdateSoundButton();           // "soundMode" may have changed in the file (ChatSoundsView.cs)
         }
 
         // ------------------------------------------------------------------ Send
@@ -851,6 +853,7 @@ namespace TcAgentBridge
             turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
             SetState(be, "working");
             turnClock.Start();
+            ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)
             bool failed = false;
             try
             {
@@ -868,6 +871,7 @@ namespace TcAgentBridge
             finally
             {
                 turnClock.Stop();
+                ChatSounds.WorkEnded(this);
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
@@ -922,6 +926,7 @@ namespace TcAgentBridge
             }
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
+            if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
             if (answer.Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
         }
 

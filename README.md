@@ -291,6 +291,8 @@ powershell -ExecutionPolicy Bypass -File .\vsbridge\install.ps1
 
 # or the installable package bin\TcAgent-<version>.vsix
 powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1
+# the same for a release: -Release fails on release blockers (e.g. audio without a documented licence)
+powershell -ExecutionPolicy Bypass -File .\build-vsix.ps1 -Release
 
 # unit tests (no TwinCAT needed)
 dotnet test tests\TcAgent.Tests

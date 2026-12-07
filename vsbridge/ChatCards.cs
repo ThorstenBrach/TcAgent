@@ -39,7 +39,8 @@ namespace TcAgentBridge
 
         // Shows a card (UI thread) and waits on the calling thread (the reader of the session) for its result.
         // build gets "done": call it with the result on a click; cancelled = result if the card is closed from outside.
-        T WaitForCard<T>(Func<Action<T>, Panel, FrameworkElement> build, T cancelled)
+        // sound = the notice for the user (ChatSounds.cs: "question" or "confirmation"), played per the sound mode.
+        T WaitForCard<T>(Func<Action<T>, Panel, FrameworkElement> build, T cancelled, string sound)
         {
             var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             FrameworkElement card = null;
@@ -76,9 +77,15 @@ namespace TcAgentBridge
                 var primary = body.Children.OfType<WrapPanel>().SelectMany(w => w.Children.OfType<Button>()).FirstOrDefault(b => b.Tag as string == "primary");
                 card.Dispatcher.BeginInvoke(new Action(() => primary?.Focus()), System.Windows.Threading.DispatcherPriority.Input);
             }));
-            var value = tcs.Task.Result;
-            lock (openCards) openCards.Remove(cancel);
-            return value;
+            ChatSounds.WaitStarted();          // no typing sound while the card waits for the user (#533)
+            try
+            {
+                ChatSounds.Notify(sound);      // on its own thread - the reader waits for the answer, not for the sound
+                var value = tcs.Task.Result;
+                lock (openCards) openCards.Remove(cancel);
+                return value;
+            }
+            finally { ChatSounds.WaitEnded(); }
         }
 
         // Esc on the card = the "no" button (Tag "no")
@@ -178,7 +185,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("\U0001F512 Permission", body);
-            }, "deny");
+            }, "deny", "confirmation");
 
         // ------------------------------------------------------------------ gate card
         /// <summary>TcAgent asks before a runtime action (TCAGENT_CONFIRM): the card in the chat instead of a Yes/No box. Call from a
@@ -242,7 +249,7 @@ namespace TcAgentBridge
                     if (e.Key == System.Windows.Input.Key.Escape && buttons.IsVisible) { Pick(false); e.Handled = true; }
                 };
                 return Card("⛔ Confirm - " + (tool.Length > 0 ? tool : "runtime action"), body);
-            }, false);
+            }, false, "confirmation");
 
         // ------------------------------------------------------------------ choice card
         /// <summary>A proposal of tc_refactor apply: the change with its diff, Apply / Apply all / Reject / Cancel. Call from a
@@ -270,7 +277,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("✎ " + (title ?? "Refactoring"), body);
-            }, "cancel");
+            }, "cancel", "confirmation");
 
         /// <summary>Question of the TcAgent tool tc_ask_user (any AI client): the same card. Call from a background thread.</summary>
         internal Dictionary<string, object> AskFromTool(Dictionary<string, object> input) => AskQuestions(input);
@@ -358,7 +365,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("❓ Question", body);
-            }, null);
+            }, null, "question");
         }
     }
 }

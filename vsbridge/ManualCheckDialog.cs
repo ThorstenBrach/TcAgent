@@ -58,6 +58,7 @@ namespace TcAgentBridge
             }).ToList();
             var defaults = L(req, "fields").OfType<Dictionary<string, object>>().Select(f => S(f, "default") ?? "").ToList();
             var result = new Dictionary<string, object> { ["answered"] = false, ["reason"] = "closed" };
+            ChatSounds.Notify("question");     // the step waits for the user - a notice per the sound mode (ChatSounds.cs)
 
             var win = new Window
             {
@@ -235,7 +236,9 @@ namespace TcAgentBridge
             };
             win.Closed += (s, e) => { clock.Stop(); lock (open) open.Remove(id); };
             lock (open) open[id] = win;
-            win.ShowDialog();
+            ChatSounds.WaitStarted();          // no typing sound while the step waits (#533)
+            try { win.ShowDialog(); }
+            finally { ChatSounds.WaitEnded(); }
             if (!done) result["reason"] = win.Tag as string ?? "closed";
             return result;
         }

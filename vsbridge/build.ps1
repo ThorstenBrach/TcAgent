@@ -85,4 +85,7 @@ Copy-Item "$here\TcAgentBridge.pkgdef", "$here\extension.vsixmanifest" $out -For
 Copy-Item "$here\TcAgentBridge.imagemanifest" $out -Force     # the TcAgent figure (menu, chat tab); its PNGs are in the dll
 Copy-Item "$here\..\LICENSE" "$out\LICENSE.txt" -Force
 Copy-Item "$here\..\docs\img\icon.png" "$out\icon.png" -Force
+# the sound pack of the chat notices (ChatSounds.cs), next to the dll
+Remove-Item "$out\sounds" -Recurse -Force -ErrorAction SilentlyContinue
+Copy-Item "$here\sounds" "$out\sounds" -Recurse -Force
 Write-Host "OK: $out\TcAgentBridge.dll  ($($refs.Count) references)" -ForegroundColor Green

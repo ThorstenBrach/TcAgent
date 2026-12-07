@@ -47,6 +47,8 @@
     <Resource Include="TcAgentFigure.32.png" />
     <!-- TcAgent itself (self-contained), staged by build-vsix.ps1 -->
     <Content Include="tcagent\**\*" IncludeInVSIX="true" />
+    <!-- the sound pack of the chat notices (ChatSounds.cs): sounds\sounds.json, chime.wav, sounds\<language>\*.wav, next to the dll -->
+    <Content Include="sounds\**\*" IncludeInVSIX="true" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Web.Extensions" />

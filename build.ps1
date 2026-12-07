@@ -20,6 +20,8 @@ if (-not (Test-Path $interop)) {
 }
 
 if ($InteropOnly) { return }
+# shipped audio without a documented licence: only a warning here, build-vsix.ps1 -Release fails on it
+& "$here\tools\check-audio-licences.ps1"
 
 # 2) Build into a fresh folder, then copy into bin\publish. AI clients registered to bin\publish\TcAgent.exe (Claude, the
 #    TcAgent Chat ...) keep its files open while they run, so a publish straight into the folder failed and left the old
