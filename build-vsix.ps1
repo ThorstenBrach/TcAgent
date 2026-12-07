@@ -44,6 +44,22 @@ Remove-Item "$stage\tcagent\knowledge\.git" -Force -ErrorAction SilentlyContinue
 # shipped PLC libraries (TcUnit with its MIT license) next to TcAgent.exe - tc_library action=ensure_tcunit / tcunit ensure
 if (-not (Test-Path "$stage\tcagent\thirdparty")) { Copy-Item "$here\thirdparty" "$stage\tcagent\thirdparty" -Recurse }
 if (-not (Test-Path "$stage\tcagent\thirdparty\TcUnit\LICENSE")) { throw "thirdparty\TcUnit\LICENSE missing - TcUnit may only be shipped with its license" }
+# every content file TcAgent reads from AppContext.BaseDirectory must lie loose next to TcAgent.exe: a single-file publish
+# packs content into the exe unless the csproj marks it ExcludeFromSingleFile - then e.g. TcUnit.library was missing (internal#534)
+$looseContent = foreach ($dir in 'knowledge', 'thirdparty', 'plc\library') {
+    Get-ChildItem "$here\$dir" -Recurse -File | Where-Object { $_.FullName -notmatch '\\knowledge\\\.git$' } |
+        ForEach-Object { $_.FullName.Substring($here.Length + 1) }
+}
+$missingLoose = @($looseContent | Where-Object { -not (Test-Path (Join-Path "$stage\tcagent" $_)) })
+if ($missingLoose) { throw "Not next to TcAgent.exe after the publish (packed into the single file? ExcludeFromSingleFile in TcAgent.csproj): $($missingLoose -join ', ')" }
+# checks a finished package (VSIX or ZIP): the files TcAgent needs at runtime as entries of their own beside tcagent/TcAgent.exe
+function Assert-PackageContent([string]$archive, [string[]]$files) {
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+    try { $entries = @($zip.Entries | ForEach-Object { [uri]::UnescapeDataString($_.FullName).Replace('\', '/') }) } finally { $zip.Dispose() }
+    $missing = @(@('TcAgent.exe') + $files | ForEach-Object { 'tcagent/' + $_.Replace('\', '/') } | Where-Object { $entries -notcontains $_ })
+    if ($missing) { throw "$(Split-Path $archive -Leaf) lacks: $($missing -join ', ')" }
+    Write-Host "Checked $(Split-Path $archive -Leaf): TcAgent.exe and $($files.Count) content files (e.g. thirdparty/TcUnit/1.3.2/TcUnit.library) as files of their own"
+}
 # the PLC library TcAgent (manual test steps) - tc_library action=ensure_tcagent / tcunit ensure --tcagent-lib
 if (-not (Test-Path "$stage\tcagent\plc\library")) { New-Item -ItemType Directory -Force "$stage\tcagent\plc" | Out-Null; Copy-Item "$here\plc\library" "$stage\tcagent\plc\library" -Recurse }
 if (-not (Get-ChildItem "$stage\tcagent\plc\library\TcAgent" -Recurse -Filter TcAgent.library -ErrorAction SilentlyContinue)) { throw "plc\library\TcAgent\<version>\TcAgent.library missing - save the PLC project plc\TcAgent as library first" }
@@ -72,6 +88,7 @@ if (-not $built) { throw "TcAgent.vsix of this build not found under vsbridge\bi
 Write-Host "Package: $($built.FullName)"
 $vsix = Join-Path $here "bin\TcAgent-$version.vsix"
 Copy-Item $built.FullName $vsix -Force
+Assert-PackageContent $vsix $looseContent
 
 # 3) package for a PC with the TwinCAT XAE Shell alone (no Visual Studio 2022 there): the extension prebuilt per shell base,
 #    the server and install-xaeshell.ps1 - the script installs it without compiling
@@ -111,6 +128,7 @@ foreach ($c in 'install', 'uninstall', 'update') { Copy-Item "$here\vsbridge\set
 $shellZip = Join-Path $here "bin\TcAgent-XaeShell-$version.zip"
 if (Test-Path $shellZip) { Remove-Item $shellZip -Force }
 Compress-Archive -Path "$pkg\*" -DestinationPath $shellZip
+Assert-PackageContent $shellZip $looseContent
 # release assets next to the .vsix: install-vsix.cmd, uninstall-vsix.cmd, update-vsix.cmd (VSIXInstaller of Visual Studio 2022)
 foreach ($c in 'install', 'uninstall', 'update') { Copy-Item "$here\vsbridge\setup\$c-vsix.cmd" (Join-Path $here "bin\$c-vsix.cmd") -Force }
 Write-Host "XAE Shell package: $shellZip ($((Get-ChildItem $pkg -Directory -Filter 'bridge-vs*' | ForEach-Object Name) -join ', '))"

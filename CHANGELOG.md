@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 - **install, uninstall and update by double-click.** Each release gets `install-vsix.cmd`, `uninstall-vsix.cmd` and `update-vsix.cmd` next to the `.vsix` (they use the `VSIXInstaller.exe` of Visual Studio 2022; update removes the installed version first and then installs the package; with no argument they take the newest `TcAgent-<version>.vsix` in their folder). The XAE Shell ZIP has `install.cmd`, `uninstall.cmd` and `update.cmd`, which call `install-xaeshell.ps1`.
 
+### Fixed
+
+- VSIX and XAE Shell ZIP: `thirdparty\TcUnit\1.3.2\TcUnit.library` lies next to `TcAgent.exe` again, so `tc_library action=ensure_tcunit` / `tcunit ensure` finds it in an installed package (the single-file publish had packed it into the exe; only dev builds worked). The built-in knowledge, the TcUnit files and the PLC library TcAgent are now kept out of the single file, and `build-vsix.ps1` stops when a package lacks one of these files beside `TcAgent.exe`.
+
 ## [0.59.0] – 2026-12-06
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). First version for the Visual Studio Marketplace.
