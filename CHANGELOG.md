@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 - **install, uninstall and update by double-click.** Each release gets `install-vsix.cmd`, `uninstall-vsix.cmd` and `update-vsix.cmd` next to the `.vsix` (they use the `VSIXInstaller.exe` of Visual Studio 2022; update removes the installed version first and then installs the package; with no argument they take the newest `TcAgent-<version>.vsix` in their folder). The XAE Shell ZIP has `install.cmd`, `uninstall.cmd` and `update.cmd`, which call `install-xaeshell.ps1`.
 
+### Fixed
+
+- `plugins install --force` (and an update) over a running plugin no longer leaves the plugin uninstalled when the install fails: a running TcAgent server moved the old folder to `removed\plugins` itself while the install waited for it, so the install then failed with a misleading "still in use (Could not find a part of the path ...)". Running servers now leave the folder of an update to the installer, the installer accepts a folder an older server moved away, and a failure after the backup puts the previous version back (or the error says where the backup is and how to restore it). (TcAgent-internal#525)
+
 ## [0.59.0] – 2026-12-06
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). First version for the Visual Studio Marketplace.

@@ -616,24 +616,61 @@ public static class PluginPackages
             if (!force && (vNew == null || vOld != null && vNew <= vOld))
                 throw new Exception($"'{p.Id}' {old?.Version ?? "(no version)"} is installed - the package has {p.Version ?? "no version"}. " +
                                     "Only a higher version replaces it; --force replaces it anyway (after a backup).");
-            backup = MoveAwayWhenFree(existing, p.Id, old?.Version, keepMarked: false);
+            backup = MoveAwayWhenFree(existing, p.Id, old?.Version, keepMarked: false, update: true);
         }
-        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        // the plugin folder is exactly the package, platforms/ included: its hash stays the package hash (approval, allow list)
-        CopyDir(pkg.Folder, target);
-        // confirming the install is the approval of exactly this content: needed on the project level
+        // the previous version is in removed\plugins now: a failure from here on puts it back (internal#525)
         var approved = false;
-        if (level == "project")
+        try
         {
-            if (Plugins.HashOf(target) != p.Hash) throw new Exception("the installed files differ from the package - not approved");
-            Plugins.Approve(p.Hash);
-            approved = true;
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            BeforeCopyForTests?.Invoke(target);
+            // the plugin folder is exactly the package, platforms/ included: its hash stays the package hash (approval, allow list)
+            CopyDir(pkg.Folder, target);
+            // confirming the install is the approval of exactly this content: needed on the project level
+            if (level == "project")
+            {
+                if (Plugins.HashOf(target) != p.Hash) throw new Exception("the installed files differ from the package - not approved");
+                Plugins.Approve(p.Hash);
+                approved = true;
+            }
+        }
+        catch (Exception ex) when (existing != null)
+        {
+            throw new Exception($"Installing '{p.Id}' {p.Version} failed: {ex.Message} - " + RestoreBackup(backup, existing, target, p.Id, replaced), ex);
         }
         Audit($"plugin install {p.Id} {p.Version} ({level}) sha256 {p.Hash}" + (replaced != null ? $", replaced {replaced}" : ""));
         var platforms = InstallPlatforms(pkg, level, knowledge, replaceKnowledge, knowledgeGit);
         // one reload for both: running servers read the plugins and the platforms again
         if (Live) try { Reload.Request(); } catch { }
         return new InstallResult(p, target, level, replaced, backup, approved) { Platforms = platforms };
+    }
+
+    /// <summary>Tests: runs after the previous version was moved away, before the package is copied (throw to make it fail).</summary>
+    internal static Action<string> BeforeCopyForTests;
+
+    /// <summary>After a failed install over an installed plugin: removes what was copied and moves the previous version back from
+    /// removed\plugins. Returns the sentence for the error: restored, or where the backup is and how to restore it.</summary>
+    static string RestoreBackup(string backup, string folder, string target, string id, string version)
+    {
+        if (backup == null || !Directory.Exists(backup))
+            return $"the previous version {version} was moved away by a running TcAgent server (to removed\\plugins\\{id}-{version}-<time> " +
+                   $"in its %LOCALAPPDATA%\\TcAgent) and could not be put back; install the package again, or move that folder back to {folder}.";
+        try
+        {
+            if (Directory.Exists(target)) DeleteTree(target);   // what was copied of the new version
+            Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+            Directory.Move(backup, folder);
+            try { File.Delete(Path.Combine(folder, UninstallMarker)); } catch { }
+            Audit($"plugin install {id}: failed, previous version {version} restored from {backup}");
+            if (Live) try { Reload.Request(); } catch { }
+            return $"the previous version {version} was restored to {folder}.";
+        }
+        catch (Exception ex)
+        {
+            Audit($"plugin install {id}: failed, restoring {backup} failed: {ex.Message}");
+            return $"restoring the previous version {version} failed too ({ex.Message}). Its backup is {backup}: close the AI clients " +
+                   $"that use TcAgent, delete {folder} if it exists and move the backup folder back to {folder} (or install the package again).";
+        }
     }
 
     // ------------------------------------------------------------------ uninstall
@@ -692,31 +729,62 @@ public static class PluginPackages
     /// and gives a plugin two seconds to end before it is killed. Tests set shorter ones.</summary>
     public static int[] RetryDelaysMs = { 250, 500, 1000, 1500, 2000, 2000, 2000, 2000, 2000 };
 
-    static bool InUse(Exception ex) => ex is IOException or UnauthorizedAccessException;
+    /// <summary>A file of the folder is open (sharing violation) or access is denied - not a path that does not exist.</summary>
+    static bool InUse(Exception ex) => ex is UnauthorizedAccessException or IOException and not (DirectoryNotFoundException or FileNotFoundException);
+
+    /// <summary>The marker an update writes starts with it: running servers stop the plugin but leave the move to the installer.</summary>
+    const string UpdateMarkerPrefix = "update ";
 
     /// <summary>MoveAway, and when the folder is in use: mark it, ask the running servers to reload (they stop the plugin) and try
     /// again. Returns null if the folder is still in use at the end and keepMarked is set (the move finishes later); without
-    /// keepMarked the marker is removed again (the plugin runs on) and an error says what to do.</summary>
-    static string MoveAwayWhenFree(string folder, string id, string version, bool keepMarked)
+    /// keepMarked the marker is removed again (the plugin runs on) and an error says what to do. update: the marker tells the
+    /// servers not to move the folder themselves. A folder that is gone meanwhile was moved by a running server (FinishPending of
+    /// an older TcAgent does that for every marked folder, internal#525): its backup in removed\plugins is returned (null: not found).</summary>
+    static string MoveAwayWhenFree(string folder, string id, string version, bool keepMarked, bool update = false)
     {
+        var started = DateTime.Now;
         try { return MoveAway(folder, id, version); }
         catch (Exception ex) when (InUse(ex)) { }
         var marker = Path.Combine(folder, UninstallMarker);
         var wasMarked = File.Exists(marker);   // an uninstall still pending stays one
-        try { File.WriteAllText(marker, DateTime.Now.ToString("o")); } catch { }
+        if (!wasMarked) try { File.WriteAllText(marker, (update ? UpdateMarkerPrefix : "") + DateTime.Now.ToString("o")); } catch { }
         if (Live) try { Reload.Request(); } catch { }
         Exception last = null;
         foreach (var ms in RetryDelaysMs)
         {
             Thread.Sleep(ms);
+            if (!Directory.Exists(folder)) return MovedByServer(id, version, started);
             try { return MoveAway(folder, id, version); }
             catch (Exception ex) when (InUse(ex)) { last = ex; }
+            catch (Exception) when (!Directory.Exists(folder)) { return MovedByServer(id, version, started); }
         }
         if (keepMarked) return null;
         if (!wasMarked) try { File.Delete(marker); } catch { }
         if (Live) try { Reload.Request(); } catch { }
         throw new Exception($"{folder} is still in use ({last?.Message}). The TcAgent servers did not stop the plugin in time - " +
-                            "close the AI clients that use TcAgent and try again.");
+                            "close the AI clients that use TcAgent and try again. Nothing was changed: the installed version stays.");
+    }
+
+    /// <summary>The backup a running server made of the plugin folder while the install or uninstall waited for it: the newest
+    /// removed\plugins\&lt;id&gt;-&lt;version&gt;-&lt;time&gt; since started. null if there is none (a server with another %LOCALAPPDATA%).</summary>
+    static string MovedByServer(string id, string version, DateTime started)
+    {
+        var prefix = $"{id}-{(string.IsNullOrEmpty(version) ? "0" : version)}-";
+        var since = started.AddSeconds(-2).ToString("yyyyMMdd-HHmmss");
+        try
+        {
+            if (!Directory.Exists(RemovedRoot)) return null;
+            var to = Directory.GetDirectories(RemovedRoot)
+                              .Select(d => (Dir: d, Name: Path.GetFileName(d)))
+                              .Where(x => x.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                                          && string.CompareOrdinal(x.Name[prefix.Length..], since) >= 0
+                                          && File.Exists(Path.Combine(x.Dir, "plugin.json")))
+                              .OrderByDescending(x => x.Name, StringComparer.Ordinal)
+                              .Select(x => x.Dir).FirstOrDefault();
+            if (to != null) try { File.Delete(Path.Combine(to, UninstallMarker)); } catch { }
+            return to;
+        }
+        catch { return null; }
     }
 
     /// <summary>Finishes the uninstall of marked plugin folders that were still in use (Plugins.Found calls it); quiet when a
@@ -725,7 +793,15 @@ public static class PluginPackages
     {
         try
         {
-            if (!File.Exists(Path.Combine(folder, UninstallMarker))) return;
+            var marker = Path.Combine(folder, UninstallMarker);
+            if (!File.Exists(marker)) return;
+            // an update waits for the folder: the installer moves it itself (moving it here made the install fail, internal#525);
+            // a marker left by an installer that ended without removing it is dropped after a while (the plugin runs again)
+            if (File.ReadAllText(marker).StartsWith(UpdateMarkerPrefix, StringComparison.Ordinal))
+            {
+                if (File.GetLastWriteTime(marker) < DateTime.Now.AddMinutes(-10)) File.Delete(marker);
+                return;
+            }
             string id = Path.GetFileName(folder).ToLowerInvariant(), version = null;
             try
             {
@@ -942,7 +1018,7 @@ public static class PluginPackages
                 }
                 var r = Install(arg, level, dir, force, knowledge, replaceKnowledge, knowledgeGit);
                 Console.WriteLine($"Installed: {r.Plugin.Id} {r.Plugin.Version} ({r.Level}) in {r.Folder}" +
-                                  (r.Replaced != null ? $"\n  replaced {r.Replaced} - backup: {r.Backup}" : "") +
+                                  (r.Replaced != null ? $"\n  replaced {r.Replaced} - backup: {r.Backup ?? "moved by a running TcAgent server to removed\\plugins in its %LOCALAPPDATA%\\TcAgent"}" : "") +
                                   (r.Approved ? "\n  approved for exactly this content (sha256 " + r.Plugin.Hash + ")" : "") +
                                   string.Concat(r.Platforms.Select(x => $"\n  platform {x.Id}: {x.Action}" + (x.Folder != null && x.Action != "kept" ? " in " + x.Folder : "") +
                                                                        (x.Backup != null ? ", backup: " + x.Backup : "") + (x.Reason != null ? " - " + x.Reason : ""))) +
