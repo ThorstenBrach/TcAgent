@@ -271,16 +271,15 @@ namespace TcAgentBridge
                 try { System.IO.File.Delete(c.File); convs.Remove(c); Fill(); } catch (Exception ex) { status.Text = "Could not delete: " + ex.Message; }
             };
             var folder = CardButton("Open folder");
-            folder.ToolTip = "Opens the folder with the saved conversations in the Explorer, the selected one marked";
+            folder.ToolTip = "Opens the folder with the saved conversations of this solution in the Explorer, the selected one marked";
             folder.Click += (s, e) =>
             {
                 try
                 {
-                    var f = Sel()?.File ?? files.FirstOrDefault();
-                    if (f != null && System.IO.File.Exists(f))
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + f + "\"") { UseShellExecute = false });
-                    else if (f != null && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(f)))
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + System.IO.Path.GetDirectoryName(f) + "\"") { UseShellExecute = false });
+                    var args = ChatHistory.ExplorerArgs(ChatHistory.FolderFor(dir), Sel()?.File);
+                    if (args != null)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = false });
+                    else status.Text = "The folder of the saved conversations does not exist.";
                 }
                 catch (Exception ex) { status.Text = "Could not open the folder: " + ex.Message; }
             };
