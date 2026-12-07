@@ -5,7 +5,7 @@
 //   mode            off / only when the IDE is not in focus / always       chat-backends.json "soundMode"
 //   flash           flash the taskbar button for a waiting card while the IDE is not in front  "flashMode" (#417)
 //   pause           seconds between equal notices (0 = none, default 10)   "soundCooldownSeconds"
-//   character       Normal / Serious / Funny / Sarcastic / Custom          "voiceCharacter"
+//   character       Normal / Serious / Funny / Sarcastic / Random / Custom "voiceCharacter" (Random: a character per notice at random, #531)
 //   Custom          a character per notice (question, confirmation, done) "voiceCustom"
 //   listen          a grid: a row per character and Custom, a column per notice, a play button with the line in each cell
 //                   (the line in the voice language); "Play all" plays them one after the other
@@ -134,11 +134,16 @@ namespace TcAgentBridge
                 Heading(T("sounds.character.heading"));
                 var characters = pack.Characters.Select(c => new KeyValuePair<string, string>(c.Key, pack.LabelOf(c.Key, lang))).ToList();
                 var customLabel = T("sounds.character.custom");
+                var randomLabel = T("sounds.character.random");
+                // the choices after the characters: Random (a character per notice at random) and Custom (your own profile)
+                var choices = new[] { new KeyValuePair<string, string>(SoundPack.RandomCharacterKey, randomLabel), new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, customLabel) };
                 var charRadios = new Dictionary<string, RadioButton>();
                 var charRow = new WrapPanel();
-                foreach (var c in characters.Concat(new[] { new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, customLabel) }))
+                foreach (var c in characters.Concat(choices))
                 {
-                    var tip = c.Key == SoundPack.CustomCharacterKey ? T("sounds.character.custom.tip") : "\"" + pack.TextOf("question", c.Key, lang) + "\"";
+                    var tip = c.Key == SoundPack.CustomCharacterKey ? T("sounds.character.custom.tip")
+                            : c.Key == SoundPack.RandomCharacterKey ? T("sounds.character.random.tip")
+                            : "\"" + pack.TextOf("question", c.Key, lang) + "\"";
                     var rb = new RadioButton { Content = c.Value, GroupName = "voiceCharacter", IsChecked = c.Key == stCharacter, Margin = new Thickness(0, 2, 18, 2), ToolTip = tip };
                     charRadios[c.Key] = rb;
                     charRow.Children.Add(rb);
@@ -195,7 +200,7 @@ namespace TcAgentBridge
                     b.Click += (s, e) => Played(ChatSounds.PlayPreview(ev, character, CustomNow(), lang));
                     return b;
                 }
-                var rows = characters.Concat(new[] { new KeyValuePair<string, string>(SoundPack.CustomCharacterKey, customLabel) }).ToList();
+                var rows = characters.Concat(choices).ToList();
                 foreach (var c in rows)
                 {
                     var r = grid.RowDefinitions.Count;
@@ -208,6 +213,7 @@ namespace TcAgentBridge
                         var ev = SoundPack.Notices[i];
                         var b = Cell(ev, c.Key, out var text);
                         if (c.Key == SoundPack.CustomCharacterKey) customCells[ev] = text;
+                        else if (c.Key == SoundPack.RandomCharacterKey) text.Text = T("sounds.character.random.line");     // ▶ plays a random line
                         else text.Text = pack.TextOf(ev, c.Key, lang);
                         b.ToolTip = c.Value + ", " + NoticeHeader(ev, lang);
                         Grid.SetRow(b, r); Grid.SetColumn(b, i + 1);

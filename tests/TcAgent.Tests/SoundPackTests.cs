@@ -530,4 +530,40 @@ public sealed class SoundPackTests
         Assert.False(SoundPack.ShouldFlash(true, ideFocused: true));
         Assert.False(SoundPack.ShouldFlash(false, ideFocused: false));
     }
+
+    // ------------------------------------------------------------------ the choice "Random" (#531)
+    [Fact]
+    public void Random_picks_only_real_characters_and_covers_all_of_them()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal("random", pack.CharacterOf(" Random "));
+        var all = pack.Characters.Select(c => c.Key).ToList();
+        Assert.Equal(all, pack.RandomChoices());
+        Assert.DoesNotContain("random", all);
+        Assert.DoesNotContain("custom", all);
+        // every index gives a real character, so every character can be picked
+        Assert.Equal(all, Enumerable.Range(0, all.Count).Select(i => pack.CharacterFor("question", "random", null, n => i)).ToList());
+        // the real random source: never random or custom, and all characters show up
+        var seen = new HashSet<string>();
+        for (var i = 0; i < 2000; i++)
+        {
+            var c = pack.CharacterFor("done", "random", null);
+            Assert.Contains(c, all);
+            seen.Add(c);
+        }
+        Assert.Equal(all.OrderBy(x => x), seen.OrderBy(x => x));
+        // the pick resolves its file through the usual chain
+        Assert.Equal(Path.Combine(Sounds, "de", "funny", "question.wav"),
+                     pack.VoicePath(Sounds, "de", pack.Events["question"], character: pack.CharacterFor("question", "random", null, n => all.IndexOf("funny"))));
+    }
+
+    [Fact]
+    public void Random_never_returns_reserved_keys_even_if_a_pack_lists_them()
+    {
+        var pack = Parse("""{ "characters": { "calm": "Calm", "random": "Random", "custom": "Custom", "loud": "Loud" } }""");
+        Assert.Equal(new[] { "calm", "loud" }, pack.RandomChoices());
+        for (var i = 0; i < 200; i++) Assert.Contains(pack.PickRandom(), new[] { "calm", "loud" });
+        Assert.Equal(new[] { "normal" }, new SoundPack().RandomChoices());       // no characters: the default
+        Assert.Equal("normal", new SoundPack().CharacterFor("question", "custom", new Dictionary<string, string> { ["question"] = "random" }));   // not per notice
+    }
 }

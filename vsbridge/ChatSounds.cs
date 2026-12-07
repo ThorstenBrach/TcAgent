@@ -9,7 +9,8 @@
 // The sound mode (chat-backends.json "soundMode": off | unfocused | always, default unfocused) decides when; the language
 // follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": normal | serious | funny | sarcastic,
 // default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520);
-// "custom" picks the character per notice ("voiceCustom": { "question": "funny", ... }). Equal notices in a row sound once
+// "custom" picks the character per notice ("voiceCustom": { "question": "funny", ... }); "random" a character at random for
+// every notice (#531). Equal notices in a row sound once
 // per pause ("soundCooldownSeconds", default 10, 0 = no pause); the card always appears.
 // Taskbar flash (#417): a waiting card (question, confirmation) flashes the IDE window and its taskbar button while the
 // IDE is not in front, until it is activated or the card is answered ("flashMode": unfocused | off, default unfocused;
@@ -128,7 +129,8 @@ namespace TcAgentBridge
             get { Refresh(); lock (gate) return new Dictionary<string, string>(voiceCustom, StringComparer.OrdinalIgnoreCase); }
         }
 
-        /// <summary>The character that speaks this notice now: the chosen one, or with "Custom" the one picked for the notice.</summary>
+        /// <summary>The character that speaks this notice now: the chosen one, with "Custom" the one picked for the notice, with
+        /// "Random" one picked at random (a new pick per call).</summary>
         internal static string CharacterFor(string ev) => Pack().CharacterFor(ev, Character, Custom);
 
         /// <summary>The pack as it is now (sounds.json), for the dialog.</summary>
@@ -153,7 +155,8 @@ namespace TcAgentBridge
             {
                 var c = Character;
                 var lang = Language;
-                return c == SoundPack.CustomCharacterKey ? UiText.Get("sounds.character.custom", lang) : Pack().LabelOf(c, lang);
+                return c == SoundPack.CustomCharacterKey ? UiText.Get("sounds.character.custom", lang)
+                     : c == SoundPack.RandomCharacterKey ? UiText.Get("sounds.character.random", lang) : Pack().LabelOf(c, lang);
             }
         }
 

@@ -1,6 +1,6 @@
 // TcAgent Chat - the speaker icon in the top bar and the "Sounds" submenu of the "..." menu: the sound mode
 // (off / unfocused / always, chat-backends.json "soundMode"), the voice character (normal / serious / funny / sarcastic,
-// "voiceCharacter" - first step of the agent character, #520) and a test sound. The notices themselves: ChatSounds.cs.
+// "voiceCharacter" - first step of the agent character, #520; also Random and Custom) and a test sound. The notices themselves: ChatSounds.cs.
 // The texts follow the language of the voice (German for German, else English; UiText.cs).
 //
 // SPDX-License-Identifier: MIT
@@ -97,6 +97,8 @@ namespace TcAgentBridge
                 sounds.Items.Add(item(label, () => SetVoiceCharacter(key),
                                       ST("sounds.menu.voice.tip", label) + (string.IsNullOrEmpty(sample) ? "" : " – \"" + sample + "\""), character == key));
             }
+            sounds.Items.Add(item(ST("sounds.character.random"), () => SetVoiceCharacter(SoundPack.RandomCharacterKey),
+                                  ST("sounds.character.random.tip"), character == SoundPack.RandomCharacterKey));
             sounds.Items.Add(item(ST("sounds.character.custom"), () => SetVoiceCharacter(SoundPack.CustomCharacterKey),
                                   ST("sounds.menu.custom.tip"), character == SoundPack.CustomCharacterKey));
             sounds.Items.Add(new Separator());

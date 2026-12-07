@@ -37,6 +37,9 @@ namespace TcAgentBridge
             Add("sounds.notice.confirmation", "Confirmation", "Bestätigung");
             Add("sounds.notice.done", "Done", "Fertig");
             Add("sounds.character.custom", "Custom", "Benutzerdefiniert");
+            Add("sounds.character.random", "Random", "Zufällig");
+            Add("sounds.character.random.tip", "Every notice in the voice of a character picked at random", "Jeder Hinweis in der Stimme eines zufällig gewählten Charakters");
+            Add("sounds.character.random.line", "A random character - ▶ plays one", "Ein zufälliger Charakter – ▶ spielt einen ab");
 
             // ---------------------------------------------------------------- the sound mode (menu, tooltip, status)
             Add("sounds.modetext.off", "off", "aus");

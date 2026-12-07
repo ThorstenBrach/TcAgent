@@ -20,7 +20,8 @@
 //
 // The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else normal) is the
 // first step of the agent character (internal ticket #520); its presets may later map onto these characters. "custom" picks
-// the character per notice ("voiceCustom"). SoundCooldown: the pause between equal notices ("soundCooldownSeconds").
+// the character per notice ("voiceCustom"); "random" picks one of the real characters of the pack for every notice (#531).
+// SoundCooldown: the pause between equal notices ("soundCooldownSeconds").
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -167,15 +168,15 @@ namespace TcAgentBridge
         public string CharacterOf(string setting)
         {
             var s = (setting ?? "").Trim().ToLowerInvariant();
-            if (s == CustomCharacterKey) return s;
+            if (s == CustomCharacterKey || s == RandomCharacterKey) return s;
             return Known(s) ?? PackDefault;
         }
 
-        // a character of the pack (or any safe folder name if the pack lists none); null otherwise - never "custom"
+        // a character of the pack (or any safe folder name if the pack lists none); null otherwise - never "custom" or "random"
         string Known(string key)
         {
             var s = (key ?? "").Trim().ToLowerInvariant();
-            return s.Length > 0 && s != CustomCharacterKey && SafeName(s) && (Characters.Count == 0 || Find(s) != null) ? s : null;
+            return s.Length > 0 && !Reserved(s) && SafeName(s) && (Characters.Count == 0 || Find(s) != null) ? s : null;
         }
 
         string PackDefault
@@ -183,7 +184,7 @@ namespace TcAgentBridge
             get
             {
                 var d = (DefaultCharacter ?? "").Trim().ToLowerInvariant();
-                return d.Length > 0 && d != CustomCharacterKey && SafeName(d) ? d : DefaultCharacterKey;
+                return d.Length > 0 && !Reserved(d) && SafeName(d) ? d : DefaultCharacterKey;
             }
         }
 
@@ -191,14 +192,43 @@ namespace TcAgentBridge
         /// <summary>The choice "Custom": the user picks the character per notice ("voiceCustom": { "question": "funny", ... }).</summary>
         public const string CustomCharacterKey = "custom";
 
+        // ------------------------------------------------------------------ the choice "Random" (#531)
+        /// <summary>The choice "Random": every notice in the voice of a character picked at random from the real characters
+        /// of the pack (never "custom" or "random"); each pick resolves its file through the usual fallback chain.</summary>
+        public const string RandomCharacterKey = "random";
+
+        // the keys of the choices that are not characters of their own
+        static bool Reserved(string key) => key == CustomCharacterKey || key == RandomCharacterKey;
+
+        static readonly Random random = new Random();
+
+        /// <summary>The characters "Random" picks from: the characters of the pack (in their order), else its default.</summary>
+        public List<string> RandomChoices()
+        {
+            var list = Characters.Select(c => c.Key).Where(k => !Reserved(k) && SafeName(k)).ToList();
+            if (list.Count == 0) list.Add(PackDefault);
+            return list;
+        }
+
+        /// <summary>One character at random; next(n) gives a number from 0 to n-1 (injected for the tests).</summary>
+        public string PickRandom(Func<int, int> next = null)
+        {
+            var list = RandomChoices();
+            int i;
+            if (next != null) i = next(list.Count);
+            else lock (random) i = random.Next(list.Count);
+            return list[Math.Max(0, Math.Min(list.Count - 1, i))];
+        }
+
         /// <summary>The three notices in the order of the menu and the dialog.</summary>
         public static readonly string[] Notices = { "question", "confirmation", "done" };
 
         /// <summary>The character that speaks a notice: the setting, or with "custom" the character picked for this notice
-        /// (missing or unknown: the default of the pack, normally "normal").</summary>
-        public string CharacterFor(string ev, string setting, IDictionary<string, string> custom)
+        /// (missing or unknown: the default of the pack, normally "normal"); with "random" one picked at random for this call.</summary>
+        public string CharacterFor(string ev, string setting, IDictionary<string, string> custom, Func<int, int> next = null)
         {
             var c = CharacterOf(setting);
+            if (c == RandomCharacterKey) return PickRandom(next);
             if (c != CustomCharacterKey) return c;
             string picked = null;
             if (custom != null && ev != null)
@@ -439,7 +469,7 @@ namespace TcAgentBridge
             foreach (var kv in d)
             {
                 var key = (kv.Key ?? "").Trim().ToLowerInvariant();
-                if (key.Length == 0 || !SafeName(key) || into.Exists(c => c.Key == key)) continue;
+                if (key.Length == 0 || !SafeName(key) || Reserved(key) || into.Exists(c => c.Key == key)) continue;
                 var c = new SoundCharacter { Key = key };
                 if (kv.Value is IDictionary<string, object> v)
                 {
