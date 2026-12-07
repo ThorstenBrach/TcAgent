@@ -1,5 +1,5 @@
 // TcAgent Chat - the speaker icon in the top bar and the "Sounds" submenu of the "..." menu: the sound mode
-// (off / unfocused / always, chat-backends.json "soundMode"), the voice character (serious / funny / sarcastic,
+// (off / unfocused / always, chat-backends.json "soundMode"), the voice character (normal / serious / funny / sarcastic,
 // "voiceCharacter" - first step of the agent character, #520) and a test sound. The notices themselves: ChatSounds.cs.
 //
 // SPDX-License-Identifier: MIT

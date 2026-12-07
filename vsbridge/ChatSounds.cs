@@ -4,8 +4,8 @@
 //   done           a long agent turn (> 60 s) has ended while the IDE is not in focus
 //   quips          PlayQuip(key) - only the API and the files; when to say one belongs to the agent character
 // The sound mode (chat-backends.json "soundMode": off | unfocused | always, default unfocused) decides when; the language
-// follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": serious | funny | sarcastic,
-// default serious) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520).
+// follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": normal | serious | funny | sarcastic,
+// default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520).
 // The files and their rules: SoundPack.cs, sounds\sounds.json, sounds\SOUNDS-LICENSE.md.
 // Playback runs on a background thread, one notice at a time (a notice while one plays is dropped); never throws.
 //

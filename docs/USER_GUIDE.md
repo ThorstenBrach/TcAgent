@@ -152,7 +152,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
   question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
   permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more
-  than 60 seconds it says *"Task complete."* if the IDE is not in front. The speaker icon left of **⋯** shows the mode and
+  than 60 seconds it says *"The agent has completed the task."* if the IDE is not in front. The speaker icon left of **⋯** shows the mode and
   changes it with a click (also **⋯ > Sounds**):
   - **Off** (crossed-out speaker) – never.
   - **Only when Visual Studio is not in focus** (speaker with one wave, the default) – only if the window in front
@@ -160,27 +160,28 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **Always** (speaker with three waves) – on every question and confirmation in the chat, also while you work in the IDE.
 
   **⋯ > Sounds > Play test sound** plays the question notice whatever the mode. The mode is saved as `"soundMode"`
-  (`off`, `unfocused`, `always`) in `chat-backends.json`. The voice follows the answer language; a language without its
-  own files speaks English. The files are pre-rendered WAV files next to the extension (no text-to-speech at runtime, no
-  network): `sounds\sounds.json` (event → file and text), `sounds\chime.wav` and `sounds\<language>\*.wav`.
-  **Adding a language:** put WAV files with the same names (PCM 16 bit, mono) into a folder named after the language
-  (`sounds\de\question.wav`, …; in the source `vsbridge\sounds\`) and record their source and licence in
-  `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a commercial product. Files missing in the new
-  folder still play in English.
+  (`off`, `unfocused`, `always`) in `chat-backends.json`. The voice follows the answer language (English and German ship);
+  a language without its own files speaks English. The files are pre-rendered WAV files next to the extension (no
+  text-to-speech at runtime, no network): `sounds\sounds.json` (event → file and text, characters), `sounds\chime.wav`
+  and `sounds\<language>\<character>\*.wav`. The voices were generated with ElevenLabs under a paid subscription (details
+  in `sounds\SOUNDS-LICENSE.md`).
 
-  **Voice character** – **⋯ > Sounds > Character** picks how the agent speaks the three notices: **Serious** (the
-  default, *"I have a question about your current task."*), **Funny** (*"Umm... boss? Quick question for you."*) or
-  **Sarcastic** (*"I hate to interrupt you doing absolutely nothing... but I have a question."*). The tooltip of the
-  speaker icon names the character, and **Play test sound** plays the question notice of the chosen character. The
-  choice is saved as `"voiceCharacter"` (`serious`, `funny`, `sarcastic`) in `chat-backends.json`. It is the first step of
-  a configurable agent character; later character presets may map onto these voices.
-  **Adding characters or their files:** the notices of a character live in a sub-folder of the language,
-  `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav`; the characters, their labels and texts
-  are listed under `"characters"` in `sounds.json` (`"defaultCharacter"` is the default). A notice is looked up in this
-  order: `<language>\<character>\` → `en\<character>\` → `<language>\` → `en\` – so a character without its own files
-  plays the general files of the language. Quips (`sounds\<language>\quip-*.wav`) do not depend on the character. Each
-  new folder needs a row in `SOUNDS-LICENSE.md`, e.g. `de/*/*.wav` or `en/funny/*.wav`: there `*` stays inside one folder,
-  so `en/*.wav` does not cover `en/funny/`.
+  **Voice character** – **⋯ > Sounds > Character** picks how the agent speaks the three notices: **Normal** (the
+  default, *"The agent has a question."*), **Serious** (*"I have a question about your current task."*), **Funny**
+  (*"Umm... boss? Quick question for you."*) or **Sarcastic** (*"I hate to interrupt you doing absolutely nothing... but
+  I have a question."*). The tooltip of the speaker icon names the character, and **Play test sound** plays the question
+  notice of the chosen character. The choice is saved as `"voiceCharacter"` (`normal`, `serious`, `funny`, `sarcastic`)
+  in `chat-backends.json`. It is the first step of a configurable agent character; later character presets may map onto
+  these voices.
+  **Adding a language or a character:** the notices of a character live in a sub-folder of the language,
+  `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav` (WAV, PCM 16 bit, mono; in the source
+  `vsbridge\sounds\`); the characters, their labels and texts are listed under `"characters"` in `sounds.json`
+  (`"defaultCharacter"` is the default). A notice is looked up in this order: `<language>\<character>\` →
+  `en\<character>\` → `<language>\normal\` → `en\normal\` – so a missing file plays in English or in the normal voice.
+  Record the source and licence of new files in `sounds\SOUNDS-LICENSE.md` – the licence must allow redistribution in a
+  commercial product. Each new folder needs a row there, e.g. `de/*/*.wav` or `en/funny/*.wav`: `*` stays inside one
+  folder, so `en/*.wav` does not cover `en/funny/`. Quips (`sounds\<language>\*.wav`, independent of the character) are
+  not shipped yet.
 
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per

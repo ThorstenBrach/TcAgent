@@ -4,14 +4,16 @@
 // Layout of a sound pack (next to TcAgentBridge.dll):
 //   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text } }, "quips": { ... } }
 //   sounds\chime.wav           played before every voice file
-//   sounds\<language>\*.wav    the voice files, one folder per neutral language ("en", "de", ...)
 //   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
-//                              the three notices in the voice of a character ("serious", "funny", "sarcastic")
+//                              the three notices in the voice of a character ("normal", "serious", "funny", "sarcastic"),
+//                              one folder per neutral language ("en", "de", ...)
+//   sounds\<language>\*.wav    quips (none shipped yet; they come with the agent character, #520)
 // Resolution of a notice: <lang>\<character>\<file> -> <fallback>\<character>\<file> -> en\<character>\<file>
-//                         -> <lang>\<file> -> <fallback>\<file> -> en\<file>   (fallback = "fallbackLanguage", normally en)
+//                         -> <lang>\normal\<file> -> <fallback>\normal\<file> -> en\normal\<file>
+//                         (fallback = "fallbackLanguage", normally en)
 // Quips are character independent for now: <lang>\<file> -> <fallback>\<file> -> en\<file>.
 //
-// The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else serious) is the
+// The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else normal) is the
 // first step of the agent character (internal ticket #520); its presets may later map onto these characters.
 //
 // SPDX-License-Identifier: MIT
@@ -42,7 +44,7 @@ namespace TcAgentBridge
     internal sealed class SoundPack
     {
         public const string DefaultLanguage = "en";
-        public const string DefaultCharacterKey = "serious";
+        public const string DefaultCharacterKey = "normal";
 
         public string Chime;
         public string FallbackLanguage = DefaultLanguage;
@@ -54,7 +56,7 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------------ voice character (chat-backends.json "voiceCharacter")
         /// <summary>The character of the setting if the pack knows it (case ignored), else the default character of the pack,
-        /// else "serious". A pack without "characters" takes any safe name, so a folder alone is enough.</summary>
+        /// else "normal". A pack without "characters" takes any safe name, so a folder alone is enough.</summary>
         public string CharacterOf(string setting)
         {
             var s = (setting ?? "").Trim().ToLowerInvariant();
@@ -119,8 +121,9 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ files
-        /// <summary>The voice file: with a character first in its sub-folder (language, fallback language, English), then
-        /// without a character in the language, the fallback language, English; null if there is none.</summary>
+        /// <summary>The voice file. With a character (a notice): its sub-folder in the language, the fallback language and
+        /// English, then the same for "normal". Without a character (a quip): the language folder itself, the fallback
+        /// language, English. Null if there is none.</summary>
         public string VoicePath(string root, string language, SoundEntry entry, Func<string, bool> exists = null, string character = null)
         {
             exists = exists ?? System.IO.File.Exists;
@@ -136,9 +139,16 @@ namespace TcAgentBridge
             var langs = new List<string>();
             foreach (var lang in new[] { language, FallbackLanguage, DefaultLanguage })
                 if (!string.IsNullOrEmpty(lang) && SafeName(lang) && !langs.Contains(lang, StringComparer.OrdinalIgnoreCase)) langs.Add(lang);
-            if (!string.IsNullOrEmpty(character) && SafeName(character))
-                foreach (var lang in langs) yield return Path.Combine(root, lang, character, entry.File);
-            foreach (var lang in langs) yield return Path.Combine(root, lang, entry.File);
+            if (character == null)
+            {
+                foreach (var lang in langs) yield return Path.Combine(root, lang, entry.File);
+                yield break;
+            }
+            var chars = new List<string>();
+            foreach (var c in new[] { character.Trim().ToLowerInvariant(), DefaultCharacterKey })
+                if (!string.IsNullOrEmpty(c) && SafeName(c) && !chars.Contains(c, StringComparer.OrdinalIgnoreCase)) chars.Add(c);
+            foreach (var c in chars)
+                foreach (var lang in langs) yield return Path.Combine(root, lang, c, entry.File);
         }
 
         /// <summary>The chime in the root folder of the pack; null if the pack has none.</summary>

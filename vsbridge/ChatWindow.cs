@@ -924,7 +924,7 @@ namespace TcAgentBridge
             }
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
-            if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // "Task complete." after a long turn (ChatSounds.cs)
+            if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
             if (answer.Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
         }
 

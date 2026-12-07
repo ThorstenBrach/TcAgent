@@ -31,13 +31,13 @@ public sealed class AudioLicenceGuardTests : IDisposable
     void Licence(string deRow) => File.WriteAllText(Path.Combine(dir, "SOUNDS-LICENSE.md"),
         "# Sounds\n\n| Files | Source | Licence |\n|---|---|---|\n| `chime.wav` | own | MIT |\n| `en/*.wav` | model X | Apache-2.0 |\n" + deRow + "\n");
 
-    (int Exit, string Output) Run(bool release)
+    (int Exit, string Output) Run(bool release, string folder = null)
     {
         var psi = new ProcessStartInfo(PowerShell)
         {
             RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
         };
-        foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Script, "-Folder", dir }) psi.ArgumentList.Add(a);
+        foreach (var a in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Script, "-Folder", folder ?? dir }) psi.ArgumentList.Add(a);
         if (release) psi.ArgumentList.Add("-Release");
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
@@ -120,5 +120,16 @@ public sealed class AudioLicenceGuardTests : IDisposable
         var (exit, output) = Run(release: true);
         Assert.True(exit == 0, output);
         Assert.Contains("Audio licences: OK (4 file(s)", output);
+    }
+
+    // the shipped sound pack: every audio file has its row; only the open fill-in (model of "normal", #532) may be left
+    [Fact]
+    public void Every_shipped_audio_file_has_a_licence_row()
+    {
+        if (!CanRun) return;
+        var (exit, output) = Run(release: false, folder: Path.Combine(Repo(), "vsbridge", "sounds"));
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("has no row", output);
+        Assert.DoesNotContain("is missing", output);
     }
 }

@@ -2,13 +2,21 @@
   "version": 1,
   "chime": "chime.wav",
   "fallbackLanguage": "en",
-  "defaultCharacter": "serious",
+  "defaultCharacter": "normal",
   "events": {
     "question":     { "file": "question.wav",     "text": "The agent has a question." },
     "confirmation": { "file": "confirmation.wav", "text": "The agent needs your confirmation." },
-    "done":         { "file": "done.wav",         "text": "Task complete." }
+    "done":         { "file": "done.wav",         "text": "The agent has completed the task." }
   },
   "characters": {
+    "normal": {
+      "label": "Normal",
+      "texts": {
+        "question":     "The agent has a question.",
+        "confirmation": "The agent needs your confirmation.",
+        "done":         "The agent has completed the task."
+      }
+    },
     "serious": {
       "label": "Serious",
       "texts": {
@@ -34,15 +42,5 @@
       }
     }
   },
-  "quips": {
-    "build-ok":    { "file": "quip-build-ok.wav",    "text": "Build successful. As expected." },
-    "zero-errors": { "file": "quip-zero-errors.wav", "text": "Zero errors. I'll pretend I'm not surprised." },
-    "tests-green": { "file": "quip-tests-green.wav", "text": "Your tests are green. Enjoy the moment." },
-    "still-here":  { "file": "quip-still-here.wav",  "text": "Still here. Just in case you need me." },
-    "coffee":      { "file": "quip-coffee.wav",      "text": "Coffee? I'll wait here." },
-    "progress":    { "file": "quip-progress.wav",    "text": "Three errors fewer. We're making progress." },
-    "it-compiles": { "file": "quip-it-compiles.wav", "text": "It compiles. I won't ask how." },
-    "late":        { "file": "quip-late.wav",        "text": "It's getting late. The PLC never sleeps, but you should." },
-    "only-god":    { "file": "quip-only-god.wav",    "text": "When you wrote this, only you and God knew what it does. Now only God knows." }
-  }
+  "quips": {}
 }
