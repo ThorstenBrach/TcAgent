@@ -188,6 +188,17 @@ work without the extension. The extension runs **inside** the IDE process and ad
   OK saves, Cancel changes nothing. The section **Agent quips** (*coming soon*) lists the 15 quips of the sound pack,
   each with its text in the voice language, so you can listen to them; the agent does not say them yet, so their check
   box cannot be switched on. Without quip files it shows *"No quips installed yet."*
+
+  **Work sound** – in the same dialog, *"Play a typing sound now and then while the agent works"* (off by default) plays a
+  short, quiet keyboard sound every 1, 2, 3 (default), 5 or 10 minutes while an agent turn runs – the first time one
+  interval after the start, so short answers stay silent. It follows the mode (off / not in focus / always), pauses while
+  a card or a manual step waits for you (the interval starts again after your answer), and a notice always comes first: a
+  notice stops the typing, and a tick while another sound plays is left out. ▶ plays it. Saved as `"workSound"` and
+  `"workSoundIntervalMinutes"` in `chat-backends.json`.
+
+  **Suggest a sound …** (bottom of the dialog) opens a new issue on GitHub in the browser with the fields of a sound
+  wish – what kind (voice line, effect or character), when it should play, example wording and language. You check the
+  text there and send it yourself; TcAgent sends nothing.
   **Adding a language or a character:** the notices of a character live in a sub-folder of the language,
   `sounds\<language>\<character>\question.wav`, `confirmation.wav`, `done.wav` (WAV, PCM 16 bit, mono; in the source
   `vsbridge\sounds\`); the characters, their labels and texts are listed under `"characters"` in `sounds.json`
@@ -197,7 +208,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   commercial product. Each new folder needs a row there, e.g. `de/*/*.wav` or `en/funny/*.wav`: `*` stays inside one
   folder, so `en/*.wav` does not cover `en/funny/`. Quips (`sounds\<language>\quip-<key>.wav`, independent of the character) are
   listed under `"quips"` in `sounds.json` with the English `"text"` and other languages in `"texts"`
-  (`{ "de": "..." }`).
+  (`{ "de": "..." }`). Effects are independent of the language: `sounds\effects\*.wav`, listed under `"effects"`
+  (`"typing": { "file": "effects/work-typing.wav" }`), with a row `effects/*.wav` in `SOUNDS-LICENSE.md`.
 
 - **Chat history** – the chat keeps every conversation per solution on this PC, never in the project or in Git:
   `%LOCALAPPDATA%\TcAgent\chats\<solution>-<hash>\`, one file per conversation with the questions, the answers, one line per

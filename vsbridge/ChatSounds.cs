@@ -3,6 +3,9 @@
 //   confirmation   a permission card, a gate card (activate, PLC start/stop, ADS write) or a refactoring proposal
 //   done           a long agent turn (> 60 s) has ended while the IDE is not in focus
 //   quips          PlayQuip(key) - only the API and the files; when to say one belongs to the agent character
+//   work sound     a short typing sound every N minutes while an agent turn runs ("workSound", default off;
+//                  "workSoundIntervalMinutes" 1/2/3/5/10, default 3): first one interval after the start, never while the
+//                  agent waits for the user, per the sound mode; a notice stops it, a busy player leaves the tick out (#533)
 // The sound mode (chat-backends.json "soundMode": off | unfocused | always, default unfocused) decides when; the language
 // follows the chat's answer language. The voice character (chat-backends.json "voiceCharacter": normal | serious | funny | sarcastic,
 // default normal) picks the sub-folder of the three notices - the first step of the agent character (internal ticket #520);
@@ -47,6 +50,11 @@ namespace TcAgentBridge
         static SoundPack pack;
         static DateTime packStamp;
         static int playing;                 // 1 while a notice plays
+        static bool workSound;              // "workSound": the typing sound while the agent works (default off)
+        static int workIntervalMinutes = SoundPack.DefaultWorkIntervalMinutes;
+        static readonly WorkSoundTimer work = new WorkSoundTimer();
+        static Timer workClock;             // checks every few seconds while a turn runs
+        static volatile SoundPlayer effectPlayer;   // the effect that plays now - a notice stops it
 
         /// <summary>Raised (any thread) when the mode changes, so the speaker icon of the chat follows.</summary>
         internal static event Action ModeChanged;
@@ -80,11 +88,14 @@ namespace TcAgentBridge
         }
 
         /// <summary>The dialog "Sound settings" has saved: everything at once (the file is already written, if it exists).</summary>
-        internal static void UseSettings(SoundMode newMode, int cooldownSecs, string character, IDictionary<string, string> custom)
+        internal static void UseSettings(SoundMode newMode, int cooldownSecs, string character, IDictionary<string, string> custom,
+                                         bool workOn, int workMinutes)
         {
             lock (gate)
             {
                 mode = newMode;
+                workSound = workOn;
+                workIntervalMinutes = SoundPack.ParseWorkInterval(workMinutes);
                 cooldownSeconds = Math.Max(0, Math.Min(SoundPack.MaxCooldownSeconds, cooldownSecs));
                 voiceCharacter = character;
                 voiceCustom = new Dictionary<string, string>(custom ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
@@ -92,6 +103,12 @@ namespace TcAgentBridge
             }
             RaiseModeChanged();
         }
+
+        /// <summary>Whether the typing sound plays now and then while the agent works ("workSound", default off).</summary>
+        internal static bool WorkSound { get { Refresh(); lock (gate) return workSound; } }
+
+        /// <summary>The minutes between two typing sounds ("workSoundIntervalMinutes": 1, 2, 3, 5 or 10; default 3).</summary>
+        internal static int WorkIntervalMinutes { get { Refresh(); lock (gate) return workIntervalMinutes; } }
 
         /// <summary>The pause between equal notices in seconds (0 = none).</summary>
         internal static int CooldownSeconds { get { Refresh(); lock (gate) return cooldownSeconds; } }
@@ -139,6 +156,8 @@ namespace TcAgentBridge
                     voiceCharacter = js != null && js.TryGetValue("voiceCharacter", out var vc) ? vc as string : null;
                     voiceCustom = SoundPack.ParseCustom(js != null && js.TryGetValue("voiceCustom", out var cu) ? cu : null);
                     cooldownSeconds = SoundPack.ParseCooldown(js != null && js.TryGetValue("soundCooldownSeconds", out var cd) ? cd : null);
+                    workSound = SoundPack.ParseWorkSound(js != null && js.TryGetValue("workSound", out var ws) ? ws : null);
+                    workIntervalMinutes = SoundPack.ParseWorkInterval(js != null && js.TryGetValue("workSoundIntervalMinutes", out var wi) ? wi : null);
                     after = mode;
                     characterChanged = !string.Equals(characterBefore, voiceCharacter, StringComparison.OrdinalIgnoreCase);
                 }
@@ -291,6 +310,91 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("sound play all: " + ex.Message); return false; }
         }
 
+        // ------------------------------------------------------------------ the typing sound while the agent works (#533)
+        /// <summary>A turn of this chat has started: the typing sound may tick now and then (if "workSound" is on).</summary>
+        internal static void WorkStarted(object chat)
+        {
+            try
+            {
+                if (!work.TurnStarted(chat)) return;
+                lock (gate)
+                {
+                    workClock?.Dispose();
+                    workClock = new Timer(_ => WorkTick(), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+                }
+            }
+            catch (Exception ex) { Log("work sound: " + ex.Message); }
+        }
+
+        /// <summary>A turn of this chat has ended (stopped, failed or answered): no more typing for it.</summary>
+        internal static void WorkEnded(object chat)
+        {
+            try
+            {
+                if (!work.TurnEnded(chat)) return;
+                lock (gate) { workClock?.Dispose(); workClock = null; }
+            }
+            catch (Exception ex) { Log("work sound: " + ex.Message); }
+        }
+
+        /// <summary>The agent waits for the user (a card, a manual step): no typing until WaitEnded; a typing sound that
+        /// plays now stops.</summary>
+        internal static void WaitStarted() { work.BeginWait(); StopEffect(); }
+
+        /// <summary>The user has answered: the interval of the typing sound starts again.</summary>
+        internal static void WaitEnded() => work.EndWait();
+
+        // every few seconds while a turn runs: a due tick plays the typing sound, unless it is off, the mode forbids it or
+        // another sound plays (then it is left out until the next interval)
+        static void WorkTick()
+        {
+            try
+            {
+                if (!WorkSound || !work.Due(TimeSpan.FromMinutes(WorkIntervalMinutes))) return;
+                if (!SoundPack.ShouldPlay(Mode, IdeFocused())) return;
+                if (IsPlaying) { Log("work sound: left out - another sound plays"); return; }
+                PlayEffect(SoundPack.TypingEffect, "work sound");
+            }
+            catch (Exception ex) { Log("work sound: " + ex.Message); }
+        }
+
+        /// <summary>The typing sound, whatever the mode (the ▶ of the dialog); false if its file is missing or a sound plays.</summary>
+        internal static bool PlayWorkPreview() => PlayEffect(SoundPack.TypingEffect, "work sound preview");
+
+        /// <summary>Whether the pack has the typing sound.</summary>
+        internal static bool HasWorkSound { get { try { return Pack().EffectPath(Root, SoundPack.TypingEffect) != null; } catch { return false; } } }
+
+        // an effect on a background thread, one sound at a time; a notice that comes meanwhile stops it (Start)
+        static bool PlayEffect(string key, string what)
+        {
+            var f = Pack().EffectPath(Root, key);
+            if (f == null) { Log(what + ": no file for effect '" + key + "' in " + Root); return false; }
+            if (Interlocked.CompareExchange(ref playing, 1, 0) != 0) return false;
+            try
+            {
+                var sp = new SoundPlayer(f);
+                effectPlayer = sp;
+                var t = new Thread(() =>
+                {
+                    try { sp.PlaySync(); }
+                    catch (Exception ex) { Log(what + ": " + ex.Message); }
+                    finally { effectPlayer = null; sp.Dispose(); Interlocked.Exchange(ref playing, 0); }
+                }) { IsBackground = true, Name = "TcAgent effect" };
+                t.Start();
+                return true;
+            }
+            catch (Exception ex) { effectPlayer = null; Interlocked.Exchange(ref playing, 0); Log(what + ": " + ex.Message); return false; }
+        }
+
+        // stops the effect that plays now and waits a moment until its thread has let go (notices win)
+        static void StopEffect()
+        {
+            var sp = effectPlayer;
+            if (sp == null) return;
+            try { sp.Stop(); } catch { }
+            for (var i = 0; i < 25 && Volatile.Read(ref playing) != 0; i++) Thread.Sleep(20);
+        }
+
         /// <summary>Ends "Play all" after the file that plays now.</summary>
         internal static void StopPlaying() => stopRequested = true;
 
@@ -330,6 +434,7 @@ namespace TcAgentBridge
         // gapMs: a pause between the voices of a sequence; done: on the UI thread at the end
         static bool Start(List<string> files, string what, Action done, int gapMs)
         {
+            if (effectPlayer != null) StopEffect();     // a notice never waits for the typing sound
             if (Interlocked.CompareExchange(ref playing, 1, 0) != 0) return false;
             stopRequested = false;
             var ui = System.Windows.Application.Current?.Dispatcher;

@@ -93,8 +93,132 @@ public sealed class SoundPackTests
         Assert.Null(pack.Quips["b"].TextIn("de"));
     }
 
-    // the old voice files (no clean licence) are gone for good: only the chime, the character folders and the quips of
-    // sounds.json ship
+    // ------------------------------------------------------------------ the typing sound while the agent works (#533)
+    [Fact]
+    public void The_shipped_pack_has_the_typing_sound()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal(Path.Combine(Sounds, "effects", "work-typing.wav"), pack.EffectPath(Sounds, SoundPack.TypingEffect));
+    }
+
+    [Fact]
+    public void An_effect_path_stays_inside_the_pack()
+    {
+        var pack = Parse("""{ "effects": { "a": { "file": "effects/a.wav" }, "b": "effects\\b.wav", "up": "../x.wav", "abs": "C:/x.wav", "empty": "effects//c.wav" } }""");
+        var root = Path.Combine(Path.GetTempPath(), "pack");
+        Assert.Equal(Path.Combine(root, "effects", "a.wav"), pack.EffectPath(root, "a", _ => true));
+        Assert.Equal(Path.Combine(root, "effects", "b.wav"), pack.EffectPath(root, "B", _ => true));
+        Assert.Null(pack.EffectPath(root, "up", _ => true));
+        Assert.Null(pack.EffectPath(root, "abs", _ => true));
+        Assert.Null(pack.EffectPath(root, "empty", _ => true));
+        Assert.Null(pack.EffectPath(root, "a", _ => false));        // file missing
+        Assert.Null(pack.EffectPath(root, "nothing", _ => true));
+    }
+
+    [Theory]
+    [InlineData(null, 3)]
+    [InlineData(1, 1)]
+    [InlineData(2, 2)]
+    [InlineData(5, 5)]
+    [InlineData(10, 10)]
+    [InlineData(4, 3)]          // not a choice
+    [InlineData(0, 3)]
+    [InlineData(-5, 3)]
+    [InlineData("5", 5)]
+    [InlineData("2.5", 3)]
+    [InlineData("often", 3)]
+    public void The_work_interval_is_one_of_the_choices(object? value, int expected)
+    {
+        Assert.Equal(expected, SoundPack.ParseWorkInterval(value is int i ? (decimal)i : value));    // JSON numbers come as decimal
+        Assert.Contains(expected, SoundPack.WorkIntervals);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData("true", true)]
+    [InlineData("on", true)]
+    [InlineData("yes please", false)]
+    public void The_work_sound_is_off_unless_switched_on(object? value, bool expected) => Assert.Equal(expected, SoundPack.ParseWorkSound(value));
+
+    [Fact]
+    public void The_typing_ticks_once_per_interval_only_while_a_turn_runs()
+    {
+        var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        var every = TimeSpan.FromMinutes(3);
+        Assert.False(work.Due(every));                          // no turn
+        var chat = new object();
+        Assert.True(work.TurnStarted(chat));
+        Assert.False(work.Due(every));                          // not at the start of the turn
+        t = t.AddMinutes(2).AddSeconds(59);
+        Assert.False(work.Due(every));
+        t = t.AddSeconds(1);
+        Assert.True(work.Due(every));                           // after one interval
+        Assert.False(work.Due(every));                          // once per interval
+        t = t.AddMinutes(3);
+        Assert.True(work.Due(every));
+        Assert.True(work.TurnEnded(chat));
+        t = t.AddMinutes(10);
+        Assert.False(work.Due(every));                          // the turn has ended
+        Assert.False(work.Working);
+    }
+
+    [Fact]
+    public void The_typing_waits_while_the_user_is_asked_and_counts_anew_after_the_answer()
+    {
+        var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        var every = TimeSpan.FromMinutes(1);
+        work.TurnStarted("chat");
+        t = t.AddSeconds(30);
+        work.BeginWait();                                       // a card
+        t = t.AddMinutes(5);
+        Assert.False(work.Due(every));                          // never while the card waits
+        Assert.True(work.Waiting);
+        work.EndWait();                                         // answered: the interval starts again
+        Assert.False(work.Due(every));
+        t = t.AddMinutes(1);
+        Assert.True(work.Due(every));
+        work.EndWait();                                         // an extra end is harmless
+        Assert.False(work.Waiting);
+    }
+
+    [Fact]
+    public void Two_chats_keep_the_typing_until_the_last_turn_ends()
+    {
+        var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        Assert.True(work.TurnStarted("a"));
+        Assert.False(work.TurnStarted("b"));                    // already running: the clock goes on
+        Assert.False(work.TurnStarted("a"));
+        Assert.False(work.TurnEnded("a"));
+        t = t.AddMinutes(2);
+        Assert.True(work.Due(TimeSpan.FromMinutes(2)));
+        Assert.True(work.TurnEnded("b"));
+        Assert.True(work.TurnEnded("b"));                       // twice: harmless
+    }
+
+    [Fact]
+    public void A_sound_request_opens_a_prefilled_issue_of_the_public_repository()
+    {
+        var body = GitHubIssue.SoundRequestBody("1.2.3", "de");
+        foreach (var field in new[] { "What kind of sound?", "voice line / effect / character", "When should it play?", "Example wording", "Language", "TcAgent 1.2.3; voice language: de" })
+            Assert.Contains(field, body);
+        var link = GitHubIssue.Link("enhancement,sounds", "Sound request: ", body, out var left);
+        Assert.False(left);
+        Assert.StartsWith("https://github.com/ThorstenBrach/TcAgent/issues/new?labels=enhancement%2Csounds&title=Sound%20request%3A%20&body=", link);
+        Assert.DoesNotContain("internal", link, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(body, Uri.UnescapeDataString(link.Substring(link.IndexOf("&body=", StringComparison.Ordinal) + 6)));
+
+        var longLink = GitHubIssue.Link("enhancement", "x", new string('a', 8000), out left);
+        Assert.True(left);                                      // too long: the body goes through the clipboard
+        Assert.DoesNotContain("&body=", longLink);
+    }
+
+    // the old voice files (no clean licence) are gone for good: only the chime, the character folders, the quips and the
+    // effects of sounds.json ship
     [Fact]
     public void The_pack_ships_no_voice_files_outside_the_character_folders()
     {
@@ -107,8 +231,9 @@ public sealed class SoundPackTests
         var expected = new[] { "de", "en" }
             .SelectMany(l => pack.Characters.SelectMany(c => pack.Events.Values.Select(e => l + "/" + c.Key + "/" + e.File))
                                  .Concat(pack.Quips.Values.Select(q => l + "/" + q.File)))
+            .Concat(pack.Effects.Values.Select(e => e.File))
             .Append("chime.wav").OrderBy(f => f, StringComparer.Ordinal).ToList();
-        Assert.Equal(55, expected.Count);
+        Assert.Equal(56, expected.Count);
         Assert.Equal(expected, audio);
     }
 

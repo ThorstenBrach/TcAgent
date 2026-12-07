@@ -8,6 +8,8 @@
 //   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
 //                              the three notices in the voice of a character ("normal", "serious", "funny", "sarcastic"),
 //                              one folder per neutral language ("en", "de", ...)
+//   sounds\effects\*.wav      effects, language independent ("effects": { "typing": { "file": "effects/work-typing.wav" } });
+//                              the typing sound while the agent works (#533)
 //   sounds\<language>\quip-*.wav  quips (a listen-only teaser in the Sound settings; the agent says them with the agent
 //                              character later, #520)
 // Resolution of a notice: <lang>\<character>\<file> -> <fallback>\<character>\<file> -> en\<character>\<file>
@@ -82,6 +84,60 @@ namespace TcAgentBridge
         public void Reset() { lock (gate) last.Clear(); }
     }
 
+    /// <summary>The typing sound while the agent works (chat-backends.json "workSound", "workSoundIntervalMinutes"): while an
+    /// agent turn runs, at most one tick per interval, the first one interval after the turn started (or after the last answer
+    /// of the user). No tick while the agent waits for the user (a card, a manual step) or after the turn; a tick that cannot
+    /// play (another sound plays, the mode forbids it) is left out until the next interval. The clock is injected for the tests.</summary>
+    internal sealed class WorkSoundTimer
+    {
+        readonly Func<DateTime> now;
+        readonly object gate = new object();
+        readonly HashSet<object> turns = new HashSet<object>();
+        int waits;
+        DateTime last;
+
+        public WorkSoundTimer(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
+
+        /// <summary>Whether an agent turn runs now (of any chat).</summary>
+        public bool Working { get { lock (gate) return turns.Count > 0; } }
+
+        /// <summary>Whether the agent waits for the user now.</summary>
+        public bool Waiting { get { lock (gate) return waits > 0; } }
+
+        /// <summary>A turn of this chat has started; the interval counts from now (true if it is the first running turn).</summary>
+        public bool TurnStarted(object chat)
+        {
+            lock (gate)
+            {
+                if (turns.Count == 0) last = now();
+                return turns.Add(chat ?? this) && turns.Count == 1;
+            }
+        }
+
+        /// <summary>A turn of this chat has ended (also twice: harmless); true if no turn runs any more.</summary>
+        public bool TurnEnded(object chat) { lock (gate) { turns.Remove(chat ?? this); return turns.Count == 0; } }
+
+        /// <summary>The agent waits for the user (a card, a manual step) - no tick until EndWait.</summary>
+        public void BeginWait() { lock (gate) waits++; }
+
+        /// <summary>The user has answered: the interval starts again.</summary>
+        public void EndWait() { lock (gate) { waits = Math.Max(0, waits - 1); last = now(); } }
+
+        /// <summary>Whether a tick is due now: a turn runs, nobody waits for the user and the interval has passed since the
+        /// start or the last tick. A due tick counts as done (played or left out) - call it once per check.</summary>
+        public bool Due(TimeSpan interval)
+        {
+            lock (gate)
+            {
+                if (turns.Count == 0 || waits > 0 || interval <= TimeSpan.Zero) return false;
+                var t = now();
+                if (t - last < interval) return false;
+                last = t;
+                return true;
+            }
+        }
+    }
+
     internal sealed class SoundPack
     {
         public const string DefaultLanguage = "en";
@@ -92,6 +148,10 @@ namespace TcAgentBridge
         public string DefaultCharacter = DefaultCharacterKey;
         public readonly Dictionary<string, SoundEntry> Events = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, SoundEntry> Quips = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Language independent effects (sounds.json "effects"): the file is a path inside the pack ("effects/x.wav").</summary>
+        public readonly Dictionary<string, SoundEntry> Effects = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The key of the typing sound in "effects".</summary>
+        public const string TypingEffect = "typing";
         /// <summary>The characters in the order of sounds.json (the order of the menu).</summary>
         public readonly List<SoundCharacter> Characters = new List<SoundCharacter>();
 
@@ -150,6 +210,42 @@ namespace TcAgentBridge
                     if (Notices.Contains(kv.Key, StringComparer.OrdinalIgnoreCase) && kv.Value is string s && !string.IsNullOrWhiteSpace(s))
                         d[kv.Key.ToLowerInvariant()] = s.Trim().ToLowerInvariant();
             return d;
+        }
+
+        // ------------------------------------------------------------------ the typing sound (chat-backends.json "workSound", "workSoundIntervalMinutes")
+        /// <summary>The choices of the interval in minutes (the dialog); 3 is the default.</summary>
+        public static readonly int[] WorkIntervals = { 1, 2, 3, 5, 10 };
+        public const int DefaultWorkIntervalMinutes = 3;
+
+        /// <summary>The interval in minutes: one of the choices (a number, also as text); anything else: 3.</summary>
+        public static int ParseWorkInterval(object value)
+        {
+            double v;
+            switch (value)
+            {
+                case int i: v = i; break;
+                case long l: v = l; break;
+                case decimal m: v = (double)m; break;
+                case double d: v = d; break;
+                case string s when double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p): v = p; break;
+                default: return DefaultWorkIntervalMinutes;
+            }
+            return Array.IndexOf(WorkIntervals, (int)v) >= 0 && v == Math.Floor(v) ? (int)v : DefaultWorkIntervalMinutes;
+        }
+
+        /// <summary>"workSound": true (also "true", "on") switches the typing sound on; anything else (and missing) is off.</summary>
+        public static bool ParseWorkSound(object value) =>
+            value is bool b ? b : value is string s && (s.Trim().Equals("true", StringComparison.OrdinalIgnoreCase) || s.Trim().Equals("on", StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>The file of an effect inside the pack ("effects/work-typing.wav"); null if the entry has none, leaves the
+        /// pack or the file is missing.</summary>
+        public string EffectPath(string root, string key, Func<string, bool> exists = null)
+        {
+            if (!Effects.TryGetValue(key ?? "", out var e) || string.IsNullOrWhiteSpace(e.File)) return null;
+            var parts = e.File.Replace('\\', '/').Split('/');
+            foreach (var part in parts) if (part.Length == 0 || !SafeName(part)) return null;
+            var p = Path.Combine(new[] { root }.Concat(parts).ToArray());
+            return (exists ?? System.IO.File.Exists)(p) ? p : null;
         }
 
         // ------------------------------------------------------------------ pause between equal notices (chat-backends.json "soundCooldownSeconds")
@@ -284,6 +380,7 @@ namespace TcAgentBridge
             if (!string.IsNullOrWhiteSpace(dc)) pack.DefaultCharacter = dc.Trim().ToLowerInvariant();
             Entries(js, "events", pack.Events);
             Entries(js, "quips", pack.Quips);
+            Entries(js, "effects", pack.Effects);
             CharacterEntries(js, pack.Characters);
             return pack;
         }

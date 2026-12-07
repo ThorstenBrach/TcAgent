@@ -13,14 +13,15 @@ the following third-party components. Their license texts follow below.
 | Adobe Core 14 AFM files (embedded in PdfPig) | metrics of the 14 standard PDF fonts | Adobe AFM license (below) |
 | TcUnit (`thirdparty\TcUnit\<version>\TcUnit.library`, unchanged) | PLC unit test framework, installed into the TwinCAT library repository only when missing or older (`tc_library action=ensure_tcunit`, `tcunit ensure`) | MIT – Jakob Sagatowski and contributors |
 | Voice files of the chat notices and quips (`sounds\<language>\<character>\*.wav`, `sounds\<language>\quip-*.wav`), generated with ElevenLabs text to speech | spoken notices in the TcAgent Chat (question, confirmation, done) in four voice characters, English and German | ElevenLabs commercial licence for content generated under a paid subscription (see the ElevenLabs section below); details per file in `sounds\SOUNDS-LICENSE.md` |
+| Typing sound (`sounds\effects\work-typing.wav`), generated with ElevenLabs Sound Effects, model SFX v3, Starter subscription, generated 2026-12-07 | the optional typing sound while the agent works in the TcAgent Chat | ElevenLabs commercial licence for content generated under a paid subscription (see the ElevenLabs section below) |
 
 **Not included in the package:**
 
 * **EnvDTE / Visual Studio automation assemblies** – loaded at runtime from the user's own Visual Studio installation.
 * **TwinCAT Automation Interface interop** – generated on the user's machine from the local TwinCAT installation.
 * Packages used only to compile the Visual Studio extension (Visual Studio SDK, VSSDK build tools) are not redistributed.
-* **ElevenLabs** – the text-to-speech service was used only to generate the voice files; no TTS engine, model or
-  service access ships with TcAgent.
+* **ElevenLabs** – the text-to-speech and sound-effects services were used only to generate the voice files and the
+  typing sound; no TTS or sound-effects engine, model or service access ships with TcAgent.
 
 ---
 
@@ -395,3 +396,7 @@ content generated during a paid subscription (not for beta services). Voices fro
 converted to WAV (PCM 16 bit, mono, 24 kHz) and ship unchanged otherwise. The chime (`sounds\chime.wav`) is own work under
 the license of TcAgent. Voice, model, plan and the licence of every file of the sound pack: `sounds\SOUNDS-LICENSE.md` (in
 the source: `vsbridge\sounds\SOUNDS-LICENSE.md`). TcAgent clones or imitates no real person's voice.
+
+The typing sound `sounds\effects\work-typing.wav` comes from ElevenLabs Sound Effects, model SFX v3 (generally
+available, not beta), generated 2026-12-07 by the maintainer under the same Starter subscription; converted to WAV
+(PCM 16 bit, mono, 24 kHz), trimmed and made quieter than the voices.

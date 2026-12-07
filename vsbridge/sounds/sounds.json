@@ -42,6 +42,9 @@
       }
     }
   },
+  "effects": {
+    "typing": { "file": "effects/work-typing.wav" }
+  },
   "quips": {
     "refactor-landmark":        { "file": "quip-refactor-landmark.wav",        "text": "I would refactor this – but I'm not sure if it's a protected historical landmark.",
                                   "texts": { "de": "Ich würde das ja refaktorieren – aber ich bin mir nicht sicher, ob das unter Denkmalschutz steht." } },

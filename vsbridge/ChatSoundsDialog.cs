@@ -5,6 +5,8 @@
 //   Custom          a character per notice (question, confirmation, done) "voiceCustom"
 //   listen          a grid: a row per character and Custom, a column per notice, a play button with the line in each cell;
 //                   "Play all" plays them one after the other
+//   work sound      a typing sound now and then while the agent works, interval, preview  "workSound", "workSoundIntervalMinutes" (#533)
+//   suggest         "Suggest a sound ..." opens a new GitHub issue with the fields of a sound wish (GitHubIssue.cs)
 //   agent quips     a teaser: the quips of sounds.json whose file is installed can be played, not switched on yet (#520)
 // Playback and the rules: ChatSounds.cs, SoundPack.cs.
 //
@@ -168,6 +170,29 @@ namespace TcAgentBridge
             foreach (var rb in charRadios.Values) rb.Checked += (s, e) => UpdateCustom();
             UpdateCustom();
 
+            // ---------------------------------------------------------------- work sound (#533)
+            Heading("Work sound", 16);
+            var workRow = new StackPanel { Orientation = Orientation.Horizontal };
+            var workOn = new CheckBox { Content = "Play a typing sound now and then while the agent works", IsChecked = ChatSounds.WorkSound, VerticalAlignment = VerticalAlignment.Center };
+            workRow.Children.Add(workOn);
+            workRow.Children.Add(new TextBlock { Text = "every", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) });
+            var workEvery = new ComboBox { MinWidth = 52, VerticalAlignment = VerticalAlignment.Center };
+            foreach (var m in SoundPack.WorkIntervals) workEvery.Items.Add(m);
+            workEvery.SelectedItem = ChatSounds.WorkIntervalMinutes;
+            workRow.Children.Add(workEvery);
+            workRow.Children.Add(new TextBlock { Text = "minutes", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) });
+            var workPlay = new Button { Content = "▶", Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Listen to the typing sound" };
+            workPlay.Click += (s, e) => Played(ChatSounds.PlayWorkPreview());
+            workRow.Children.Add(workPlay);
+            void WorkEnabled() => workEvery.IsEnabled = workOn.IsChecked == true;
+            workOn.Checked += (s, e) => WorkEnabled();
+            workOn.Unchecked += (s, e) => WorkEnabled();
+            WorkEnabled();
+            if (!ChatSounds.HasWorkSound) { workOn.IsEnabled = workPlay.IsEnabled = false; }
+            body.Children.Add(workRow);
+            body.Children.Add(Hint("While a turn of the agent runs, the first time after one interval. Follows the mode above; never while a card " +
+                                   "or a dialog waits for you, and a notice always comes first. Off by default."));
+
             // ---------------------------------------------------------------- agent quips (teaser, #520)
             var quipHead = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 16, 0, 4) };
             quipHead.Children.Add(new TextBlock { Text = "Agent quips", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
@@ -223,14 +248,18 @@ namespace TcAgentBridge
                 var mode = modes.First(kv => kv.Value.IsChecked == true).Key;
                 var character = CharacterNow();
                 var cu = CustomNow();
+                var typing = workOn.IsChecked == true;
+                var every = workEvery.SelectedItem is int wm ? wm : SoundPack.DefaultWorkIntervalMinutes;
                 var err = SaveSoundSettings(js =>
                 {
                     js["soundMode"] = SoundPack.ModeName(mode);
                     js["soundCooldownSeconds"] = secs;
                     js["voiceCharacter"] = character;
                     js["voiceCustom"] = cu.ToDictionary(kv => kv.Key, kv => (object)kv.Value);
+                    js["workSound"] = typing;
+                    js["workSoundIntervalMinutes"] = every;
                 });
-                ChatSounds.UseSettings(mode, secs, character, cu);
+                ChatSounds.UseSettings(mode, secs, character, cu, typing, every);
                 UpdateSoundButton();
                 this.status.Text = err != null ? "Could not remember the sound settings: " + err
                                  : "Sounds: " + SoundModeText(mode) + "; voice: " + ChatSounds.CharacterLabel + "; pause " + secs + " s.";
@@ -243,6 +272,10 @@ namespace TcAgentBridge
 
             var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(14, 6, 14, 12) };
             playAll.MinWidth = 0; DockPanel.SetDock(playAll, Dock.Left); bar.Children.Add(playAll);
+            var suggest = CardButton("Suggest a sound …");
+            suggest.ToolTip = "Wish for a voice line, an effect or a character - opens a new issue on GitHub in the browser";
+            suggest.Click += (s, e) => SuggestSound(w);
+            suggest.MinWidth = 0; DockPanel.SetDock(suggest, Dock.Left); bar.Children.Add(suggest);
             DockPanel.SetDock(cancel, Dock.Right); bar.Children.Add(cancel);
             DockPanel.SetDock(ok, Dock.Right); bar.Children.Add(ok);
             var root = new DockPanel();
@@ -251,6 +284,19 @@ namespace TcAgentBridge
             root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             w.Content = root;
             w.ShowDialog();
+        }
+
+        // a wish for a sound as a new issue on GitHub (GitHubIssue.cs) - the user checks the text in the browser and sends it
+        void SuggestSound(Window owner)
+        {
+            var body = GitHubIssue.SoundRequestBody(BridgePackage.BridgeVersion, ChatSounds.Language);
+            var link = GitHubIssue.Link("enhancement,sounds", "Sound request: ", body, out var tooLong);
+            if (tooLong) { try { Clipboard.SetText(body); } catch { } }
+            if (MessageBox.Show(owner, "Open a new issue on GitHub in the browser?\n\nDescribe the sound you wish for there and send it yourself." +
+                                (tooLong ? "\n\nThe text is long: it is in the clipboard - paste it into the issue." : ""),
+                                "Suggest a sound", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK) return;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true }); }
+            catch (Exception ex) { MessageBox.Show(owner, "Could not open the browser: " + ex.Message, "Suggest a sound", MessageBoxButton.OK, MessageBoxImage.Warning); }
         }
     }
 }

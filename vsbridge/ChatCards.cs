@@ -77,10 +77,15 @@ namespace TcAgentBridge
                 var primary = body.Children.OfType<WrapPanel>().SelectMany(w => w.Children.OfType<Button>()).FirstOrDefault(b => b.Tag as string == "primary");
                 card.Dispatcher.BeginInvoke(new Action(() => primary?.Focus()), System.Windows.Threading.DispatcherPriority.Input);
             }));
-            ChatSounds.Notify(sound);          // on its own thread - the reader waits for the answer, not for the sound
-            var value = tcs.Task.Result;
-            lock (openCards) openCards.Remove(cancel);
-            return value;
+            ChatSounds.WaitStarted();          // no typing sound while the card waits for the user (#533)
+            try
+            {
+                ChatSounds.Notify(sound);      // on its own thread - the reader waits for the answer, not for the sound
+                var value = tcs.Task.Result;
+                lock (openCards) openCards.Remove(cancel);
+                return value;
+            }
+            finally { ChatSounds.WaitEnded(); }
         }
 
         // Esc on the card = the "no" button (Tag "no")

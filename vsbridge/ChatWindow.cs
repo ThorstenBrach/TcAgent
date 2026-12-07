@@ -853,6 +853,7 @@ namespace TcAgentBridge
             turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
             SetState(be, "working");
             turnClock.Start();
+            ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)
             bool failed = false;
             try
             {
@@ -870,6 +871,7 @@ namespace TcAgentBridge
             finally
             {
                 turnClock.Stop();
+                ChatSounds.WorkEnded(this);
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
