@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Changed
+
+- Beckhoff.TwinCAT.Ads 7.0.389 -> 7.0.453 (fixes of the ADS client: resurrection after a TwinCAT restart, overlapping timeouts, own AMS router; pending requests now end with PortDisabled when the local router stops instead of running into their timeout). Licence and .NET 8 dependencies unchanged. (TcAgent-internal#537)
+
 ### Fixed
 
 - `tc_ask_user`: a question in the TcAgent Chat card that waits longer than the client allows a call (Copilot CLI: `-32001 Request timed out`, the answer was lost) now returns after `waitSeconds` (default 45, `TCAGENT_JOB_WAIT`) with `PENDING (id …)`; the card stays open and `tc_ask_user action=wait id=…` returns the answer (or PENDING again). Questions in the client's own dialog (MCP elicitation) wait as before. Workflow steps and confirmations still wait in the call. (TcAgent-internal#487)

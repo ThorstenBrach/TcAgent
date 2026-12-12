@@ -56,7 +56,7 @@
     <PackageReference Include="EnvDTE80" Version="8.0.3" NoWarn="NU1701" />
     <!-- dependency of EnvDTE 8.0, named here only to silence NU1701; never shipped (see ExcludeVsAssembliesFromVsix) -->
     <PackageReference Include="stdole" Version="7.0.3302" NoWarn="NU1701" />
-    <PackageReference Include="Beckhoff.TwinCAT.Ads" Version="7.0.389" />
+    <PackageReference Include="Beckhoff.TwinCAT.Ads" Version="7.0.453" />
     <!-- PDF text for tc_docs (Apache-2.0) -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
   </ItemGroup>

@@ -4,11 +4,11 @@
     "net8.0-windows7.0": {
       "Beckhoff.TwinCAT.Ads": {
         "type": "Direct",
-        "requested": "[7.0.389, )",
-        "resolved": "7.0.389",
-        "contentHash": "FO0NHG7ZZNI59iUYZX+csq8In2UhlNpuBZRqze3HQqkfaZPKYo/Cca7olZpzwFOaivpEMGrhu5pmgSB7A3NThQ==",
+        "requested": "[7.0.453, )",
+        "resolved": "7.0.453",
+        "contentHash": "g83B24sitd8kyHvqKKBDKgsu2o5aAXXbzGivht3RkpvExDu/RsY8b+oGe298jUT0PSqjW5SiPeXRWCn5xiMPwA==",
         "dependencies": {
-          "Beckhoff.TwinCAT.Ads.Server": "7.0.389",
+          "Beckhoff.TwinCAT.Ads.Server": "7.0.453",
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3",
           "System.ComponentModel.Composition": "8.0.0",
           "System.Reactive": "6.1.0"
@@ -35,9 +35,9 @@
       },
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Direct",
-        "requested": "[8.0.31, )",
-        "resolved": "8.0.31",
-        "contentHash": "OJdAGATV2QoVWL11zlDLEluA06q8rK+cgZR47ohrO8V+Qj5z9dlvN7bG9/0e5t0IOe+yD8tREC0bpsEgDGrzIQ=="
+        "requested": "[8.0.34, )",
+        "resolved": "8.0.34",
+        "contentHash": "AoMGwI/388svzARQ2NYC25vFOQGcf13FgQWv61TwPAdPUMOejXpQxBQHrQpXfqM7vqxxj1E3SAkX/OkE2cuChw=="
       },
       "PdfPig": {
         "type": "Direct",
@@ -53,8 +53,8 @@
       },
       "Beckhoff.TwinCAT.Ads.Abstractions": {
         "type": "Transitive",
-        "resolved": "7.0.389",
-        "contentHash": "OQYkNXndq1Bx0MrYHkIW1Oo28NnjZCKjuRLbuA8Xh/ff8cDkKxLO22EJ6shJGKlWsJMTwxC/ibsG26g/jQbO8g==",
+        "resolved": "7.0.453",
+        "contentHash": "pYkq98yiwuND8dxEmB/+AbJyim3HKwVyA6qbydoVxsSnrvspzYrnDLKkl/7EAg6jpbRb1l8g7ss4YHe//6DUmA==",
         "dependencies": {
           "Microsoft.Extensions.Configuration.Abstractions": "8.0.0",
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3",
@@ -63,21 +63,21 @@
       },
       "Beckhoff.TwinCAT.Ads.ConfigurationProviders": {
         "type": "Transitive",
-        "resolved": "7.0.389",
-        "contentHash": "5MBd7dvhYCaloNcsPZBK61zf6yqBbFVDSHU0a7WgAgHljn6Tn/lN6jIwTbZ84vAjdexXPXA/yuxyQIHCMJqU+Q==",
+        "resolved": "7.0.453",
+        "contentHash": "egbazjv2IkYMyOkc8p6CjgJ/IqvWCUrFh4XdT+SGPKB85IT+rfHwQvntstaVpaV6s4PyI0+m9IvPrpMcPH1FMA==",
         "dependencies": {
-          "Beckhoff.TwinCAT.Ads.Abstractions": "7.0.389",
+          "Beckhoff.TwinCAT.Ads.Abstractions": "7.0.453",
           "Microsoft.Extensions.Configuration": "8.0.0",
           "System.ComponentModel.Composition": "8.0.0"
         }
       },
       "Beckhoff.TwinCAT.Ads.Server": {
         "type": "Transitive",
-        "resolved": "7.0.389",
-        "contentHash": "5l0u73KSYcy5TBogCgQptQZUs6Pujz4Wwiwl2XWE2lMD2q8qBpOMqg6YOdamSbKVlXUfxCAXvTfPdrbGuPwcSg==",
+        "resolved": "7.0.453",
+        "contentHash": "JuDoyz68yYtpqOzFEIeY7pLq0pnWcMztEAqoy9S4k43vwlYhOWeVIcZtKhtvlOfVogagJp6VBdvyeRF4jb4H2A==",
         "dependencies": {
-          "Beckhoff.TwinCAT.Ads.Abstractions": "7.0.389",
-          "Beckhoff.TwinCAT.Ads.ConfigurationProviders": "7.0.389",
+          "Beckhoff.TwinCAT.Ads.Abstractions": "7.0.453",
+          "Beckhoff.TwinCAT.Ads.ConfigurationProviders": "7.0.453",
           "Microsoft.Extensions.Configuration": "8.0.0",
           "Microsoft.Extensions.Logging.Abstractions": "8.0.3",
           "System.ComponentModel.Composition": "8.0.0",
