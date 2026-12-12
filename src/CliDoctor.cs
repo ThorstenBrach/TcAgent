@@ -89,7 +89,8 @@ public static partial class Cli
             try
             {
                 var iid = InteropInterfaceId("ITcSysManager");
-                if (iid != null)
+                if (iid == null) Add(Level.Info, "Automation 64-bit", "not checked - ITcSysManager not found in the interop");
+                else
                 {
                     bool In(RegistryView view)
                     {
@@ -107,7 +108,7 @@ public static partial class Cli
                             $"(register {tlb} with the 64-bit regtlibv12.exe as administrator), or use the 64-bit XAE Shell / Visual Studio 2022.");
                 }
             }
-            catch { /* registry or interop not readable - no statement */ }
+            catch (Exception e) { Add(Level.Info, "Automation 64-bit", "not checked - " + e.Message); }
 
         // ---- runtime (only needed for test / sil)
         var target = string.IsNullOrEmpty(o.Target) || o.Target.Equals("local", StringComparison.OrdinalIgnoreCase) ? LocalNetId : o.Target.Trim();
