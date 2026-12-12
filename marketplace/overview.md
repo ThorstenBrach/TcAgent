@@ -35,7 +35,9 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
 * Visual Studio 2022 (Community, Professional or Enterprise, 64-bit) with TwinCAT 3.1 XAE (tested with builds 4024 and 4026)
 * TE1030 license (TwinCAT 3 Documentation Generation)
 * **At least one AI command-line client, installed and signed in** – Claude Code, GitHub Copilot CLI, Gemini CLI or
-  Codex CLI. The TcAgent Chat window runs one of them; TcAgent does not bring a client or an AI subscription.
+  Codex CLI – or OpenCode with a local model (Ollama, LM Studio; no cloud account, preview:
+  [Offline operation](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/OFFLINE.md)). The TcAgent Chat window runs
+  one of them; TcAgent does not bring a client, a model or an AI subscription.
   Install commands and sign-in: [Installation – AI clients](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md#5-install-and-sign-in-to-ai-clients).
   Claude Desktop and Copilot Chat in Visual Studio can use the TcAgent tools too, but not the chat window.
 

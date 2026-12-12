@@ -188,7 +188,8 @@ Optional parameters: `-Solution <part of the solution path>` (which VS instance)
 ## 5. Install and sign in to AI clients
 
 One is enough. The **TcAgent Chat** window in Visual Studio / the XAE Shell runs a **command-line client** (CLI):
-Claude Code, GitHub Copilot CLI, Gemini CLI or Codex CLI. Claude Desktop and Copilot Chat in Visual Studio work as MCP
+Claude Code, GitHub Copilot CLI, Gemini CLI or Codex CLI – or OpenCode with a **local model** (no cloud account,
+[OFFLINE.md](OFFLINE.md)). Claude Desktop and Copilot Chat in Visual Studio work as MCP
 clients outside the chat window, but they cannot drive the chat window.
 
 | Client | Install (PowerShell, normal user) | Sign in | Account |
@@ -197,6 +198,7 @@ clients outside the chat window, but they cannot drive the chat window.
 | GitHub Copilot CLI | `winget install GitHub.Copilot` (or `npm install -g @github/copilot`, Node.js 22+) | `copilot`, then `/login` | any Copilot plan; in an organisation the "Copilot CLI" policy must be on |
 | Gemini CLI | `npm install -g @google/gemini-cli` (Node.js 20+) | `gemini`, sign in on first start | see Google's notes on which accounts the CLI accepts |
 | Codex CLI (ChatGPT) | `winget install OpenAI.Codex` (or `npm install -g @openai/codex`) | `codex login` | ChatGPT plan or OpenAI API key |
+| Local model (OpenCode, preview) | `npm install -g @opencode/cli`, plus a model server such as Ollama or LM Studio | none | none – the model runs on your PC or in your network, see [OFFLINE.md](OFFLINE.md) |
 
 For the npm variants install Node.js LTS first (`winget install OpenJS.NodeJS.LTS`, then open a new PowerShell window,
 check `node --version`). After installing a client: open a **new** PowerShell window, check `<client> --version`, sign in
