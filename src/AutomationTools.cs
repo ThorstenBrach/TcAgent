@@ -265,7 +265,8 @@ public sealed partial class ToolRegistry
         else
         {
             var template = Str(a, "template") ?? "Standard PLC Template";
-            if (template.Contains('\\') || template.Contains('/'))
+            bool givenAsPath = template.Contains('\\') || template.Contains('/');
+            if (givenAsPath)
             {
                 template = Path.GetFullPath(template);
                 if (!File.Exists(template)) throw new FileNotFoundException("PLC project template not found - nothing was created", template);
@@ -280,7 +281,7 @@ public sealed partial class ToolRegistry
                                         : $"Searched: {string.Join("; ", folders)}. Available: {string.Join(", ", PlcTemplates.Available(folders))}. ") +
                     "Pass template=<name> of an available template or the full path of a .plcproj template.");
             }
-            sub = 0; info = template; what = $"new from template {template}";
+            sub = 0; info = PlcTemplates.CreateChildInfo(template, givenAsPath); what = $"new from template {template}";
         }
         if (DryRun(a)) return $"PROPOSAL (nothing created): PLC project '{name}' - {what}";
         // a failed attempt from a template leaves the new project folder behind: remember whether it was there before
@@ -288,7 +289,16 @@ public sealed partial class ToolRegistry
         if (string.IsNullOrEmpty(file) && !string.IsNullOrWhiteSpace(name))
             try { newDir = tc.TwinCatProjectDir() is { } td ? Path.Combine(td, name.Trim()) : null; if (newDir != null && Directory.Exists(newDir)) newDir = null; } catch { newDir = null; }
         ITcSmTreeItem created;
+        // Visual Studio may ask whether to switch the source control plug-in - "Yes" closes the user's solution (#418).
+        // A watcher answers No while CreateChild runs, and the error then says why.
+        using var guard = new SourceControlPromptGuard(tc.IdePid());
         try { created = (ITcSmTreeItem)((dynamic)tipc).CreateChild(name, sub, "", info); }
+        catch (Exception ex) when (guard.Answered != null)
+        {
+            throw new Exception($"Creating the PLC project failed: Visual Studio asked {guard.Answered} - TcAgent answered No, so your solution " +
+                                "stays open and nothing was created. Choose the source control plug-in of this solution in Tools > Options > " +
+                                "Source Control (or create the PLC project by hand), then try again.", ex);
+        }
         catch (Exception ex) when (newDir != null && Directory.Exists(newDir))
         {
             bool inTree = false;
@@ -305,6 +315,33 @@ public sealed partial class ToolRegistry
         foreach (var c in TwinCatSession.Children(created)) o.Append("\n  ").Append(c.PathName);
         o.Append("\nNext: tc_plc_create for POUs, tc_build; task assignment of the PLC instance with tc_tree/tc_xml_get on the instance.");
         return o.ToString();
+    }
+
+    /// <summary>Answers the IDE's "switch the source control plug-in?" prompt with No while it lives (#418).</summary>
+    sealed class SourceControlPromptGuard : IDisposable
+    {
+        readonly int pid;
+        readonly System.Threading.Timer timer;
+        public volatile string Answered;
+        public SourceControlPromptGuard(int pid)
+        {
+            this.pid = pid;
+            timer = new System.Threading.Timer(_ => Poll(), null, pid > 0 ? 300 : System.Threading.Timeout.Infinite, 300);
+        }
+        void Poll()
+        {
+            try
+            {
+                foreach (var d in IdeDialogs.Find(pid))
+                    if (PlcTemplates.IsSourceControlSwitchPrompt(d.Title, d.Text) && IdeDialogs.Click(d, "No", "Nein"))
+                    {
+                        Answered = d.ToString();
+                        Log.Info("tc_plc_project_add: answered No to " + Answered);
+                    }
+            }
+            catch { }
+        }
+        public void Dispose() => timer.Dispose();
     }
 
     // ================================================================== export / import

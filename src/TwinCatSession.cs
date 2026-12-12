@@ -599,9 +599,10 @@ public sealed class TwinCatSession
     /// The TwinCAT XAE Shell is a 32-bit process. With a large project, HMI and Scope open it runs out of address space,
     /// and reloading a project then crashes it (OutOfMemoryException in the event log). Refuse such steps in time.
     /// </summary>
-    public void CheckIdeMemory(string what)
+    /// <summary>Process ID of the connected IDE; after tc_open / tc_new_solution found through the running object table (0 = unknown).</summary>
+    public int IdePid()
     {
-        if (AttachedPid <= 0)      // e.g. after tc_open: find the IDE process through the running object table
+        if (AttachedPid <= 0)
             try
             {
                 var sln = Dte?.Solution?.FullName;
@@ -609,7 +610,12 @@ public sealed class TwinCatSession
                     AttachedPid = ListInstances().FirstOrDefault(i => string.Equals(i.Solution, sln, StringComparison.OrdinalIgnoreCase))?.Pid ?? 0;
             }
             catch { }
-        if (AttachedPid <= 0) return;
+        return AttachedPid;
+    }
+
+    public void CheckIdeMemory(string what)
+    {
+        if (IdePid() <= 0) return;
         string problem = null;
         try
         {

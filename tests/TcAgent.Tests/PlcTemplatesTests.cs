@@ -51,4 +51,19 @@ public sealed class PlcTemplatesTests : IDisposable
 
     [Fact]
     public void NoTemplateFoldersNoFolders() => Assert.Empty(PlcTemplates.Folders(new[] { Path.Combine(root, "missing") }));
+
+    [Theory]   // #418: Beckhoff - pass only the name of a standard template, the whole path copied the raw template
+    [InlineData(@"C:\TwinCAT\3.1\Components\Plc\PlcTemplate\Plc Templates\Standard PLC Template.plcproj", false, "Standard PLC Template")]
+    [InlineData(@"D:\Templates\Our PLC.plcproj", true, @"D:\Templates\Our PLC.plcproj")]
+    public void CreateChildGetsTheNameOfAStandardTemplate(string resolved, bool givenAsPath, string expected) =>
+        Assert.Equal(expected, PlcTemplates.CreateChildInfo(resolved, givenAsPath));
+
+    [Theory]
+    [InlineData("Source Control Plug-in", "The active solution or project is controlled by a different source control plug-in than the one you have selected. If you change the source control plug-in, the active solution or project will be closed. Do you want to continue?", true)]
+    [InlineData("Plug-In für die Quellcodeverwaltung", "Die aktive Projektmappe bzw. das aktive Projekt wird durch ein anderes Plug-In für die Quellcodeverwaltung gesteuert. Wenn Sie das Plug-In ändern, wird die aktive Projektmappe geschlossen.", true)]
+    [InlineData("Microsoft Visual Studio", "Cannot insert project.", false)]
+    [InlineData("Source Control", "Check out the file?", false)]
+    public void TheSourceControlSwitchPromptIsRecognised(string title, string text, bool expected) =>
+        Assert.Equal(expected, PlcTemplates.IsSourceControlSwitchPrompt(title, text));
 }
+
