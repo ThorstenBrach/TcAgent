@@ -304,7 +304,8 @@ namespace TcAgentBridge
             var item = new Style(typeof(ListViewItem));
             item.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
             item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(ThemedDialogColors.WindowPanelTextBrushKey)));
-            item.Setters.Add(new Setter(UIElement.FocusableProperty, false));
+            // rows of a scrolling table can be selected (the per-question table marks the bar), the others not
+            if (maxHeight <= 0) item.Setters.Add(new Setter(UIElement.FocusableProperty, false));
             item.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0, 1, 0, 1)));
             var l = new ListView { View = g, ItemsSource = rows, ItemContainerStyle = item, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
                                    HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -323,6 +324,8 @@ namespace TcAgentBridge
             };
             return l;
         }
+
+        const double BarWidth = 15;                                // a bar of the chart: 12 px + 3 px gap
 
         static ScrollViewer FindScroll(DependencyObject d)
         {
@@ -370,18 +373,27 @@ namespace TcAgentBridge
                 rows.Add(new TokenTableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
                                       K(Sum(turns.Select(t => t.CacheWrite))),
                                       costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–") { Bold = true });
-                body.Children.Add(Table(rows, 300, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
-                                        ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true)));
+                var table = Table(rows, 300, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
+                                  ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true));
+                body.Children.Add(table);
 
                 // a small chart: input + output per question
                 var max = turns.Max(t => (t.In ?? 0) + (t.Out ?? 0) + (t.CacheRead ?? 0));
                 if (max > 0)
                 {
-                    var chart = new StackPanel { Orientation = Orientation.Horizontal, Height = 48, Margin = new Thickness(0, 8, 0, 0) };
+                    var chart = new StackPanel { Orientation = Orientation.Horizontal, Height = 48 };
+                    // many questions: the bars scroll sideways, following the table (BarWidth per question)
+                    var chartScroll = new ScrollViewer { Content = chart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                                                         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 8, 0, 0) };
+                    var bars = new List<FrameworkElement>();
                     foreach (var t in turns)
                     {
-                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0),
+                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand,
                                                    ToolTip = $"#{t.Number}: {K(t.In)} in, {K(t.CacheRead)} cache read, {K(t.Out)} out" };
+                        var index = bars.Count;
+                        bars.Add(col);
+                        // a click on a bar selects its question in the table
+                        col.MouseLeftButtonUp += (s2, e2) => { table.SelectedIndex = index; table.ScrollIntoView(rows[index]); };
                         double H(long? v) => Math.Max(0, 46.0 * (v ?? 0) / max);
                         col.Children.Add(new Rectangle { Width = 12, Height = H(t.Out), Fill = FullFill });
                         col.Children.Add(new Rectangle { Width = 12, Height = H(t.In), Fill = AccentBrush });
@@ -390,8 +402,26 @@ namespace TcAgentBridge
                         col.Children.Add(cache);
                         chart.Children.Add(col);
                     }
-                    body.Children.Add(chart);
-                    Line("bars per question: grey cache read · blue input · red output", 11, false, 0.6);
+                    body.Children.Add(chartScroll);
+                    chartScroll.PreviewMouseWheel += (s2, e2) =>
+                    {
+                        e2.Handled = true;      // the wheel scrolls the dialog, not the (sideways only) bars
+                        body.RaiseEvent(new MouseWheelEventArgs(e2.MouseDevice, e2.Timestamp, e2.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = body });
+                    };
+                    // the selected question: its bar stays, the others fade; the table scrolled: the bars follow
+                    table.SelectionChanged += (s2, e2) =>
+                    {
+                        var sel = table.SelectedIndex;
+                        bool one = sel >= 0 && sel < bars.Count;
+                        for (int i = 0; i < bars.Count; i++) bars[i].Opacity = !one || i == sel ? 1 : 0.3;
+                        if (one) bars[sel].BringIntoView();
+                    };
+                    table.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s2, e2) =>
+                    {
+                        if (e2.OriginalSource is ScrollViewer sv && sv.TemplatedParent == table && e2.VerticalChange != 0)
+                            chartScroll.ScrollToHorizontalOffset(e2.VerticalOffset * BarWidth);    // item scrolling: offset = first row
+                    }));
+                    Line("bars per question: grey cache read · blue input · red output - click a row or a bar to mark the question", 11, false, 0.6);
                 }
             }
 
