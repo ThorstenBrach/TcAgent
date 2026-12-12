@@ -273,9 +273,9 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------------ tables
         /// <summary>One line of a table in the details: its cells as text; Bold for the total.</summary>
-        public sealed class TableRow
+        public sealed class TokenTableRow
         {
-            public TableRow(params string[] cells) { Cells = cells; }
+            public TokenTableRow(params string[] cells) { Cells = cells; }
             public string[] Cells { get; }
             public bool Bold { get; set; }
             public FontWeight Weight => Bold ? FontWeights.SemiBold : FontWeights.Normal;
@@ -283,7 +283,7 @@ namespace TcAgentBridge
 
         /// <summary>A table whose columns can be resized and moved with the mouse on their headers (GridView); numbers right-aligned.
         /// The mouse wheel scrolls the dialog, not the table.</summary>
-        static ListView Table(List<TableRow> rows, params (string Header, double Width, bool Right)[] cols)
+        static ListView Table(List<TokenTableRow> rows, params (string Header, double Width, bool Right)[] cols)
         {
             var g = new GridView { AllowsColumnReorder = true };
             var header = new Style(typeof(GridViewColumnHeader));
@@ -295,7 +295,7 @@ namespace TcAgentBridge
             {
                 var text = new FrameworkElementFactory(typeof(TextBlock));
                 text.SetBinding(TextBlock.TextProperty, new Binding($"Cells[{i}]"));
-                text.SetBinding(TextBlock.FontWeightProperty, new Binding(nameof(TableRow.Weight)));
+                text.SetBinding(TextBlock.FontWeightProperty, new Binding(nameof(TokenTableRow.Weight)));
                 text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
                 text.SetValue(TextBlock.TextAlignmentProperty, cols[i].Right ? TextAlignment.Right : TextAlignment.Left);
                 text.SetBinding(FrameworkElement.ToolTipProperty, new Binding($"Cells[{i}]"));
@@ -350,12 +350,12 @@ namespace TcAgentBridge
             if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);
             else
             {
-                var rows = new List<TableRow>();
+                var rows = new List<TokenTableRow>();
                 foreach (var t in turns)
-                    rows.Add(new TableRow(t.Number.ToString(CultureInfo.InvariantCulture), Short(t.Question, 120), K(t.In), K(t.Out), K(t.CacheRead), K(t.CacheWrite),
+                    rows.Add(new TokenTableRow(t.Number.ToString(CultureInfo.InvariantCulture), Short(t.Question, 120), K(t.In), K(t.Out), K(t.CacheRead), K(t.CacheWrite),
                                           t.Cost != null ? "$" + t.Cost.Value.ToString("0.000", CultureInfo.InvariantCulture) : "–"));
                 var costs = turns.Where(t => t.Cost != null).ToList();
-                rows.Add(new TableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
+                rows.Add(new TokenTableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
                                       K(Sum(turns.Select(t => t.CacheWrite))),
                                       costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–") { Bold = true });
                 body.Children.Add(Table(rows, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
@@ -387,7 +387,7 @@ namespace TcAgentBridge
             var tools = turns.SelectMany(t => t.Tools).GroupBy(t => t.Key).Select(gr => new { Name = gr.Key, Calls = gr.Count(), Chars = gr.Sum(x => (long)x.Value) })
                              .OrderByDescending(x => x.Chars).Take(10).ToList();
             if (tools.Count == 0) Line("No tool calls yet.", 0, false, 0.7);
-            else body.Children.Add(Table(tools.Select(t => new TableRow(t.Name, t.Calls.ToString(CultureInfo.InvariantCulture), t.Chars.ToString("N0", CultureInfo.CurrentCulture),
+            else body.Children.Add(Table(tools.Select(t => new TokenTableRow(t.Name, t.Calls.ToString(CultureInfo.InvariantCulture), t.Chars.ToString("N0", CultureInfo.CurrentCulture),
                                                                         "≈ " + K(t.Chars / 4))).ToList(),
                                          ("Tool", 190, false), ("Calls", 50, true), ("Characters", 90, true), ("Tokens", 70, true)));
 
