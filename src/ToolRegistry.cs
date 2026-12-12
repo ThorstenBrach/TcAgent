@@ -2102,7 +2102,6 @@ public sealed partial class ToolRegistry
             IdeWatch.ToolStarted(name, args);
             // tc_refactor apply/result wait for the user themselves (job with its own dialog watch) - see RefactorJobs.cs
             text = WatchesItself(name, args) ? t.Handler(args) : RunWatchingDialogs(name, () => t.Handler(args), args);
-            Log.Info($"{name} done ({sw.ElapsedMilliseconds} ms)");
         }
         catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex) + MissingItemHint(ex); isError = true; Log.Error($"{name}: {ex}"); }
         finally { try { File.Delete(busy); } catch { } IdeWatch.ToolEnded(name, !isError); }
@@ -2130,6 +2129,8 @@ public sealed partial class ToolRegistry
             }
             catch (Exception ex) { Log.Error("Lessons: " + ex.Message); }
         }
+        // duration and size of the result the client gets, for `TcAgent.exe stats` (ToolStats.cs, TcAgent-internal#424)
+        Log.Info($"{name} {(isError ? "failed" : "done")} ({sw.ElapsedMilliseconds} ms, {text.Length} chars)");
         var callClass = Policy.ClassOf(name, args);
         if (callClass != ToolClass.Read || isError) policy.Audit(name, args, !isError, text, sw.ElapsedMilliseconds);
         if (callClass != ToolClass.Read && !isError) tc.InvalidatePlcIndex();

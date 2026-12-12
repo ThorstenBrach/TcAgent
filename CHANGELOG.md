@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- Every tool call logs the size of its result next to its duration (`<tool> done (N ms, M chars)`, `failed` for errors). `TcAgent.exe stats [--days N]` lists per tool from the daily logs: calls, failures, median/max duration and median/max result size, sorted by result size in total - the number to compare before and after a token optimisation. (TcAgent-internal#424)
+
 ### Changed
 
 - Beckhoff.TwinCAT.Ads 7.0.389 -> 7.0.453 (fixes of the ADS client: resurrection after a TwinCAT restart, overlapping timeouts, own AMS router; pending requests now end with PortDisabled when the local router stops instead of running into their timeout). Licence and .NET 8 dependencies unchanged. (TcAgent-internal#537)

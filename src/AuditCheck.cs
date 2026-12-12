@@ -35,7 +35,7 @@ public static class AuditCheck
 
     static readonly Regex Line = new(@"^(\d{2}):(\d{2}):(\d{2})\.(\d{3}) \[(\d+)(?: ([^\]]*))?\] (.*)$", RegexOptions.Compiled);
     static readonly Regex Started = new(@"^((?:tc|ads)_\w+) started(?: \[([^\]]*)\])?$", RegexOptions.Compiled);
-    static readonly Regex Done = new(@"^((?:tc|ads)_\w+) done \((\d+) ms\)$", RegexOptions.Compiled);
+    static readonly Regex Done = new(@"^((?:tc|ads)_\w+) done \((\d+) ms(?:, \d+ chars)?\)$", RegexOptions.Compiled);
     static readonly Regex Failed = new(@"^ERROR ((?:tc|ads)_\w+): (.*)$", RegexOptions.Compiled);
     static readonly Regex AuditError = new(@"^ERROR Audit: (.*)$", RegexOptions.Compiled);
     static readonly Regex Version = new(@"^TcAgent (\S+) started \(pid (\d+)\)", RegexOptions.Compiled);

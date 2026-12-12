@@ -31,12 +31,13 @@ public static partial class Cli
     public const int Ok = 0, Failed = 1, Usage = 2, Infra = 3;
 
     public static bool IsCommand(string[] args) =>
-        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" || args.Length > 0 && args[0] == "tcpkg-elevated";
+        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" || args.Length > 0 && args[0] == "tcpkg-elevated";
 
     sealed class Options
     {
         public string Command, Solution, Attach, Junit, Target, ProgId, Out, Sarif, Settings, ScopePath, FailOn;
         public int Seconds = 10;
+        public int Days = 7;                                                                                 // stats (ToolStats.cs)
         public bool Install, Risks, CheckLock, TcAgentLib, Yes, Reference;
         public readonly List<string> Plc = new();
         public readonly List<string> Allow = new();
@@ -84,6 +85,7 @@ public static partial class Cli
         if (o.Command is "help") { Console.WriteLine(Help); return Ok; }
         if (o.Command is "version") { Console.WriteLine($"TcAgent {Program.ServerVersion}"); return Ok; }
         if (o.Command is "diag") return Diag(o);
+        if (o.Command is "stats") return Stats(o);              // ToolStats.cs - daily logs only, no IDE
         if (o.Command is "backup" or "restore") { Program.ClientName = "cli:" + o.Command; return BackupCli(o); }   // CliBackup.cs - ADS only, no IDE                // CliDiag.cs - versions for issue reports, no IDE needed
         if (o.Command is "install") return Install(o);          // CliDoctor.cs - no IDE needed
         if (o.Command is "doctor") { Program.ClientName = "cli:doctor"; return Doctor(o); }
@@ -807,6 +809,7 @@ public static partial class Cli
                 case "--port": o.Port = int.Parse(Val()); break;
                 case "--while-running": o.WhileRunning = true; break;
                 case "--json": o.Json = true; break;
+                case "--days": o.Days = int.Parse(Val()); break;
                 default:
                     // st: the sub-command (export, check, import) is the first argument that is not an option
                     if (o.Command is "st" or "tcunit" or "skills" or "sources" or "knowledge" or "knowledgebase" && o.Sub == null && !a.StartsWith("-")) { o.Sub = a.ToLowerInvariant(); break; }
@@ -918,6 +921,10 @@ public static partial class Cli
       Checks whether this machine and this user can run TcAgent pipelines: desktop session (not a service), Visual
       Studio / XAE Shell, TwinCAT XAE, interop, runtime via ADS, TcUnit, git - with a hint for every problem. With
       --solution it opens the solution hidden like a pipeline and closes it again. Exit 0 = ready, 3 = not ready.
+
+  TcAgent.exe stats [--days <N>]
+      Per tool from the daily logs of the last N days (default 7): calls, failures, median/max duration and median/max
+      size of the result the client got (chars, about 4 per token). Sorted by result size in total.
 
   TcAgent.exe diag [--solution <sln>]
       Versions and environment for an issue report as a Markdown list: TcAgent, the registered extension, TwinCAT,
@@ -1143,4 +1150,23 @@ Exit codes: 0 OK, 1 compiler errors, failed tests, lock or st check differences,
             (test/sil/hil: target not allowed; st import: solution open in an IDE) or no lock file (lock --check),
             3 infrastructure problem (IDE, route, activation, Run mode, timeout).
 Without arguments TcAgent.exe runs as MCP server for AI clients.";
+
+    /// <summary>TcAgent.exe stats [--days N]: per-tool calls, duration and result size from the daily logs (TcAgent-internal#424).</summary>
+    static int Stats(Options o)
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "logs");
+        var files = ToolStats.LogFiles(dir, o.Days, DateTime.Today);
+        var lines = new List<string>();
+        foreach (var f in files)
+            try
+            {
+                using var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var r = new StreamReader(fs);
+                string l;
+                while ((l = r.ReadLine()) != null) lines.Add(l);
+            }
+            catch (IOException) { }
+        Console.WriteLine(ToolStats.Format(ToolStats.Summarise(lines), o.Days, files.Count));
+        return Ok;
+    }
 }
