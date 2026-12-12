@@ -373,7 +373,7 @@ namespace TcAgentBridge
                 rows.Add(new TokenTableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
                                       K(Sum(turns.Select(t => t.CacheWrite))),
                                       costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–") { Bold = true });
-                var table = Table(rows, 300, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
+                var table = Table(rows, 300, ("#", 28, false), ("Question", 190, false), ("In", 50, true), ("Out", 50, true),
                                   ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true));
                 body.Children.Add(table);
 
