@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 - Every tool call logs the size of its result next to its duration (`<tool> done (N ms, M chars)`, `failed` for errors). `TcAgent.exe stats [--days N]` lists per tool from the daily logs: calls, failures, median/max duration and median/max result size, sorted by result size in total - the number to compare before and after a token optimisation. (TcAgent-internal#424)
 - TcAgent Chat, Tokens dialog: "Per question" and "Tools with the largest results" are tables whose columns can be resized and moved on their headers; numbers are right-aligned, the full text is in the tooltip. (TcAgent-internal#541)
+- TcAgent settings: a **Sounds ›** entry opens the sound settings of the TcAgent Chat (as **⋯ > Sounds > Sound settings …** does). (TcAgent-internal#542)
 
 ### Changed
 

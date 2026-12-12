@@ -1,4 +1,5 @@
-// TcAgent Chat - the dialog "Sound settings" (... > Sounds > Sound settings ..., right click on the speaker icon):
+// TcAgent Chat - the dialog "Sound settings" (... > Sounds > Sound settings ..., right click on the speaker icon, TcAgent
+// settings > Sounds):
 //   language        "Sprache / Language": the answer language of the chat (Windows / language of the question / an
 //                   installed language) - changes the dialog live (texts, lines, previews); OK writes chat-backends.json
 //                   "answerLanguage", the same setting as ... > Answer language, so the agent answers in it too
@@ -40,7 +41,7 @@ namespace TcAgentBridge
             catch { return tag; }
         }
 
-        void ShowSoundSettings()
+        internal void ShowSoundSettings()
         {
             var w = Dialog(UiText.Get("sounds.title", ChatSounds.Language), 780, 760);
 

@@ -86,6 +86,15 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ the window
+        /// <summary>Settings > Sounds: the sound settings of the TcAgent Chat (ChatSoundsDialog.cs). They live in the chat
+        /// (chat-backends.json, its sound player): the chat window is created first if it was not open yet, without taking the focus.</summary>
+        internal void ShowSoundSettingsFromSettings()
+        {
+            if (ChatControl.Instance == null) ShowChat(false);
+            if (ChatControl.Instance == null) throw new Exception("the TcAgent Chat could not be opened");
+            ChatControl.Instance.ShowSoundSettings();
+        }
+
         internal void ShowSettings(string page = null)
         {
             fmtGerman = UiGerman();
@@ -765,6 +774,7 @@ namespace TcAgentBridge
                     pages.Items.Add(new ListBoxItem { Content = dp, Tag = id, HorizontalContentAlignment = HorizontalAlignment.Stretch });
                 }
                 pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Formatter ›", "Formatierer ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "formatter", ToolTip = T("Opens the formatter settings", "Öffnet die Formatierer-Einstellungen") });
+                pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Sounds ›", "Sounds ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "sounds", ToolTip = T("Opens the sound settings of the TcAgent Chat", "Öffnet die Sound-Einstellungen des TcAgent Chats") });
                 current = keep;
                 pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current) ?? pages.Items[0];
                 var outside = rows.Count(r => SStr(r.Def, "from") == "outside");
@@ -781,6 +791,12 @@ namespace TcAgentBridge
                 {
                     pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
                     try { ShowFormatSettings(); } catch (Exception ex) { Log("Formatter settings: " + Inner(ex)); }
+                    return;
+                }
+                if (id == "sounds")
+                {
+                    pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
+                    try { ShowSoundSettingsFromSettings(); } catch (Exception ex) { Log("Sound settings: " + Inner(ex)); }
                     return;
                 }
                 if (id == current && content.Content != null) return;

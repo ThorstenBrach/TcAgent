@@ -191,7 +191,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   cards themselves always appear. Default 10 seconds, `0` = every card sounds; saved as `"soundCooldownSeconds"` in
   `chat-backends.json`. A notice left out this way is written to the bridge log.
 
-  **Sound settings** – **⋯ > Sounds > Sound settings …** or a right click on the speaker icon opens a dialog with
+  **Sound settings** – **⋯ > Sounds > Sound settings …**, a right click on the speaker icon or **Settings > Sounds ›** in the TcAgent settings opens a dialog with
   everything in one place: the mode, the pause, the character and the three choices of **Custom**, the voice language,
   and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
