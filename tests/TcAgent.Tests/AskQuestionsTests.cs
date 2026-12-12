@@ -78,4 +78,14 @@ public sealed class AskQuestionsTests
         Assert.Equal("x", card["questions"]![0]!["options"]![0]!["label"]!.ToString());
         Assert.True(card["questions"]![0]!["multiSelect"]!.GetValue<bool>());
     }
+
+    [Fact]   // #487: a question that outlasts the client timeout returns PENDING with the follow-up call
+    public void PendingNamesTheIdAndTheFollowUpCall()
+    {
+        var t = AskQuestions.PendingText("q1a2b3", 45);
+        Assert.StartsWith("PENDING (id q1a2b3)", t);
+        Assert.Contains("tc_ask_user action=wait id=q1a2b3", t);
+        Assert.Contains("do not ask it again", t);
+    }
 }
+

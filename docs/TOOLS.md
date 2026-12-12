@@ -350,11 +350,14 @@ declares an instance of the suite in the test program.
 
 ### `tc_ask_user`
 
-Asks the user when a decision or missing information blocks the work: 1-4 questions, each with 2-4 options (recommended option first, with a short description); the user can always answer in free text. Works in every AI client: from the TcAgent Chat a question card in the chat window of the IDE; in other clients the client's own question dialog (MCP elicitation), with the card in the IDE as fallback. Without any channel the agent is told to ask in its reply instead. Returns the answers per question; a skipped question is reported as such - the agent must not invent an answer.
+Asks the user when a decision or missing information blocks the work: 1-4 questions, each with 2-4 options (recommended option first, with a short description); the user can always answer in free text. Works in every AI client: from the TcAgent Chat a question card in the chat window of the IDE; in other clients the client's own question dialog (MCP elicitation), with the card in the IDE as fallback. Without any channel the agent is told to ask in its reply instead. Returns the answers per question; a skipped question is reported as such - the agent must not invent an answer. A chat card that is not answered within `waitSeconds` returns `PENDING (id …)` - the card stays open, `action=wait id=…` returns the answer (or PENDING again), so a client with a short call timeout loses no answer. The client's own dialog waits in the call.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `questions` | array | yes | `[{question, header?, options: [{label, description?}], multiSelect?}]` – 1-4 questions, at most 6 options each |
+| `questions` | array | for ask | `[{question, header?, options: [{label, description?}], multiSelect?}]` – 1-4 questions, at most 6 options each |
+| `action` | string | no | `ask` (default) or `wait` |
+| `id` | string | for wait | the id of the PENDING answer |
+| `waitSeconds` | integer | no | how long the call waits before PENDING (default 45 or `TCAGENT_JOB_WAIT`; below the client's call timeout) |
 
 ## Project tree, configuration, I/O
 

@@ -122,4 +122,11 @@ public static class AskQuestions
         sb.Append("Read the answers carefully - they may ask for something else than the options; follow what the user actually said.");
         return sb.ToString();
     }
+
+    /// <summary>The answer of tc_ask_user while the user has not answered yet (#487): the card stays open.</summary>
+    public static string PendingText(string id, int seconds) =>
+        $"PENDING (id {id}): the question is shown to the user and not answered yet ({seconds} s). It stays open - do not ask it again " +
+        $"and do not guess the answer. Get the answer with tc_ask_user action=wait id={id} (waits again and returns the answer " +
+        "or PENDING); meanwhile you may tell the user that you are waiting for their answer.";
 }
+

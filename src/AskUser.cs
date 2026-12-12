@@ -43,20 +43,83 @@ public sealed partial class ToolRegistry
             new JsonObject
             {
                 ["type"] = "object",
-                ["properties"] = new JsonObject { ["questions"] = new JsonObject { ["type"] = "array", ["items"] = question, ["description"] = "1-4 questions" } },
-                ["required"] = new JsonArray("questions")
+                ["properties"] = new JsonObject
+                {
+                    ["questions"] = new JsonObject { ["type"] = "array", ["items"] = question, ["description"] = "1-4 questions" },
+                    ["action"] = new JsonObject { ["type"] = "string", ["description"] = "ask (default) or wait: get the answer of a question that returned PENDING" },
+                    ["id"] = new JsonObject { ["type"] = "string", ["description"] = "wait: the id from the PENDING answer" },
+                    ["waitSeconds"] = new JsonObject { ["type"] = "integer", ["description"] = "how long this call waits for the answer before it returns PENDING (default 45 or TCAGENT_JOB_WAIT; keep it below the client's call timeout)" }
+                },
+                ["required"] = new JsonArray()
             },
             a => AskUser(a));
     }
 
+    // A question can wait longer than the client's request timeout (Copilot CLI: -32001 "Request timed out" - the answer was
+    // lost and the agent did not know what happened, #487). The question runs on its own thread; after waitSeconds the call
+    // returns PENDING with an id, the card stays open, and action=wait returns the answer (or PENDING again).
+    sealed class PendingAsk
+    {
+        public string Id;
+        public List<AskQuestions.Question> Questions;
+        public System.Threading.Tasks.Task<(Dictionary<string, string> answers, bool blocked)> Task;
+        public DateTime Started = DateTime.Now;
+    }
+    readonly List<PendingAsk> pendingAsks = new();
+
     string AskUser(JsonObject a)
     {
+        int wait = JobWait(a);
+        if (string.Equals(Str(a, "action"), "wait", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = Str(a, "id") ?? throw new Exception("id is required for action=wait (from the PENDING answer)");
+            PendingAsk p;
+            lock (pendingAsks) p = pendingAsks.FirstOrDefault(x => x.Id == id);
+            if (p == null) return $"No question with id {id} is waiting (it was answered and returned already, or TcAgent was restarted). Ask again if you still need the answer.";
+            return AskResult(p, wait);
+        }
+        if (a["questions"] == null) throw new Exception("NOT asked: questions is required (or action=wait with id)");
         List<AskQuestions.Question> qs;
         try { qs = AskQuestions.Parse(a["questions"]); }
         catch (ArgumentException ex) { throw new Exception("NOT asked: " + ex.Message); }
 
-        var answers = AskAnswers(qs, skipCardWhenModal: true);
-        if (answers == null && LastAskBlockedByDialog)
+        var pending = new PendingAsk { Id = "q" + Guid.NewGuid().ToString("N")[..6], Questions = qs };
+        pending.Task = System.Threading.Tasks.Task.Run(() =>
+        {
+            var ans = AskAnswers(qs, skipCardWhenModal: true);
+            return (ans, LastAskBlockedByDialog);
+        });
+        lock (pendingAsks)
+        {
+            pendingAsks.Add(pending);
+            if (pendingAsks.Count > 10) pendingAsks.RemoveAll(x => x.Task.IsCompleted && x != pending);
+        }
+        return AskResult(pending, wait);
+    }
+
+    /// <summary>Whether the question goes to the client's own dialog first (MCP elicitation): that dialog belongs to the call,
+    /// so the call waits for it as before instead of returning PENDING.</summary>
+    bool AsksInClientDialogFirst()
+    {
+        int pid = tc.AttachedPid > 0 ? tc.AttachedPid : int.TryParse(Environment.GetEnvironmentVariable("TCAGENT_VS_PID"), out var vp) ? vp : 0;
+        bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
+                        || TwinCatSession.StartedFrom(pid);
+        return AskQuestions.Channels(fromChat, Mcp.CanElicit, true).FirstOrDefault() == "client";
+    }
+
+    string AskResult(PendingAsk p, int waitSeconds)
+    {
+        if (AsksInClientDialogFirst()) p.Task.Wait();
+        if (!p.Task.Wait(TimeSpan.FromSeconds(waitSeconds)))
+            return AskQuestions.PendingText(p.Id, (int)(DateTime.Now - p.Started).TotalSeconds);
+        lock (pendingAsks) pendingAsks.Remove(p);
+        var (answers, blocked) = p.Task.Result;
+        return AskOutcome(p.Questions, answers, blocked);
+    }
+
+    string AskOutcome(List<AskQuestions.Question> qs, Dictionary<string, string> answers, bool blocked)
+    {
+        if (answers == null && blocked)
             return "NOT asked: the IDE shows a modal dialog, which blocks the chat card until it is closed (tc_dialogs lists it). " +
                    "Say in your reply what the dialog is about and what to answer there, or ask your question in the reply.";
         if (answers == null)

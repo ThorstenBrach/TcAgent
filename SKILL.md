@@ -463,7 +463,8 @@ treat them like project rules for that library.
 - **Questions to the user:** when a decision or missing information blocks the work, ask with `tc_ask_user` (1-4 questions,
   2-4 options each, recommended first; the user can always answer in free text) instead of ending your reply with a question.
   It works in every AI client (a card in the TcAgent Chat, otherwise the client's question dialog). Never ask what the project
-  or the tools can tell you.
+  or the tools can tell you. If it returns `PENDING (id …)`, the question is still open: do not ask again or guess, call
+  `tc_ask_user action=wait id=…` until the answer comes.
 
 ## Modules and plugins
 
