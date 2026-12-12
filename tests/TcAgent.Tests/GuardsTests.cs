@@ -140,4 +140,12 @@ public sealed class GuardsTests
         Assert.Equal("", Guards.TreeOverflowHint("tc_tree", new InvalidOperationException("not found")));
         Assert.Equal("", Guards.TreeOverflowHint("ads_read", new OverflowException()));
     }
+
+    [Fact]
+    public void ALoginThatBlocksAChangeGetsTheLogoutHint()
+    {
+        var ex = new Exception("outer", new System.Runtime.InteropServices.COMException("Cannot add an object because it affects a device you are currently logged into."));
+        Assert.Contains("Log out of EVERY PLC project", Guards.LoggedInHint(ex));
+        Assert.Equal("", Guards.LoggedInHint(new Exception("Object not found")));
+    }
 }

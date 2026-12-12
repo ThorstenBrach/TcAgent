@@ -2103,7 +2103,7 @@ public sealed partial class ToolRegistry
             // tc_refactor apply/result wait for the user themselves (job with its own dialog watch) - see RefactorJobs.cs
             text = WatchesItself(name, args) ? t.Handler(args) : RunWatchingDialogs(name, () => t.Handler(args), args);
         }
-        catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex) + MissingItemHint(ex); isError = true; Log.Error($"{name}: {ex}"); }
+        catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex) + Guards.LoggedInHint(ex) + MissingItemHint(ex); isError = true; Log.Error($"{name}: {ex}"); }
         finally { try { File.Delete(busy); } catch { } IdeWatch.ToolEnded(name, !isError); }
         IdeWatch.Watch(tc.AttachedPid);                          // after tc_attach/tc_open: the new IDE
         if (name != "tc_attach") text += tc.TakeConnectNote();

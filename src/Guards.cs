@@ -158,6 +158,21 @@ public static class Guards
         return "";
     }
 
+    /// <summary>TwinCAT refuses to add or change an object while a PLC of the solution is logged in ("Cannot add an object because
+    /// it affects a device you are currently logged into"). Seen also after the user had logged out (TcAgent-internal#483,
+    /// FB-FD4346BA): the login that blocks can be another PLC project of the solution or another IDE with the same solution.</summary>
+    public static string LoggedInHint(Exception ex)
+    {
+        for (var e = ex; e != null; e = e.InnerException)
+            if (e.Message != null && (e.Message.Contains("currently logged in", StringComparison.OrdinalIgnoreCase)
+                                      || e.Message.Contains("aktuell eingeloggt", StringComparison.OrdinalIgnoreCase)
+                                      || e.Message.Contains("derzeit eingeloggt", StringComparison.OrdinalIgnoreCase)))
+                return " - TwinCAT still sees an online login. Log out of EVERY PLC project of the solution (tc_plc_online logout=true per " +
+                       "PLC project, or Online > Logout in the IDE for each), and check with tc_instances whether another IDE has the same " +
+                       "solution open and logged in. Then retry; if it still fails, ask the user to save and reopen the solution.";
+        return "";
+    }
+
     /// <summary>Decision after a confirmation question: null = go ahead, otherwise the reason why the action is not executed.
     /// ok == null means nobody could be asked - that is refused too.</summary>
     public static string ConfirmRefusal(bool? ok, bool notShown, string what) => ok switch
