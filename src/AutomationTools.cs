@@ -366,10 +366,14 @@ public sealed partial class ToolRegistry
                 };
                 if (DryRun(a)) return $"PROPOSAL (nothing imported): {files[0]} into {plc.PathName} (existing={Str(a, "existing") ?? "none"})";
                 var sel = Str(a, "selection");
-                if (string.IsNullOrEmpty(sel)) ComCall.Invoke(plc, "PlcOpenImport", files[0], opt);
-                else ComCall.Invoke(plc, "PlcOpenImport", files[0], opt, sel, true);
-                tc.InvalidatePlcIndex();
-                return $"PLCopen XML imported into {plc.PathName}: {files[0]}. Check with tc_check.";
+                if (opt != 2)
+                {
+                    if (string.IsNullOrEmpty(sel)) ComCall.Invoke(plc, "PlcOpenImport", files[0], opt);
+                    else ComCall.Invoke(plc, "PlcOpenImport", files[0], opt, sel, true);
+                    tc.InvalidatePlcIndex();
+                    return $"PLCopen XML imported into {plc.PathName}: {files[0]}. Check with tc_check.";
+                }
+                return ImportPlcOpenReplace(plc, files[0], sel);
             }
             case "item":
             {
@@ -389,6 +393,57 @@ public sealed partial class ToolRegistry
             }
             default: throw new Exception("kind: plcopen, item or pou_files");
         }
+    }
+
+    /// <summary>
+    /// existing=replace (TcAgent-internal#2): TwinCAT replaces an object only at the place the XML names (the root if it names
+    /// none) and imports one that lives in a folder again as &lt;name&gt;_1. The objects of the XML are first moved into the
+    /// folders of the objects they replace (in a copy of the file); a copy TwinCAT made anyway is removed again and reported.
+    /// </summary>
+    string ImportPlcOpenReplace(ITcSmTreeItem plc, string file, string sel)
+    {
+        tc.InvalidatePlcIndex();
+        var before = tc.PlcIndex().ToList();
+        var doc = System.Xml.Linq.XDocument.Load(file);
+        var names = PlcOpenReplace.ObjectNames(doc);
+        bool IsFolder(string path) { try { return tc.Item(path).ItemType == 601; } catch { return false; } }
+        var folders = PlcOpenReplace.ExistingFolders(names, before, plc.PathName, IsFolder);
+        var (moved, hasStructure) = PlcOpenReplace.PlaceLikeExisting(doc, folders);
+        var importFile = file;
+        string tmp = null;
+        if (moved.Count > 0)
+        {
+            tmp = Path.Combine(Path.GetTempPath(), $"tcagent-import-{Guid.NewGuid():N}.xml");
+            doc.Save(tmp);
+            importFile = tmp;   // the temp folder is what the SFC re-import uses as well
+        }
+        try
+        {
+            if (string.IsNullOrEmpty(sel)) ComCall.Invoke(plc, "PlcOpenImport", importFile, 2);
+            else ComCall.Invoke(plc, "PlcOpenImport", importFile, 2, sel, true);
+        }
+        finally { if (tmp != null) try { File.Delete(tmp); } catch { } }
+        tc.InvalidatePlcIndex();
+        var copies = PlcOpenReplace.Copies(names, before, tc.PlcIndex());
+        var removed = new List<string>();
+        foreach (var c in copies)
+        {
+            var i = c.Path.LastIndexOf('^');
+            try { ((dynamic)tc.Item(c.Path[..i])).DeleteChild(c.Name); removed.Add(c.Path); } catch { }
+        }
+        if (removed.Count > 0) tc.InvalidatePlcIndex();
+        var o = new System.Text.StringBuilder($"PLCopen XML imported into {plc.PathName} (existing=replace): {file}.");
+        if (moved.Count > 0) o.Append($" Placed into the folders of the objects they replace: {string.Join(", ", moved)}.");
+        if (copies.Count > 0)
+        {
+            o.Append($"\nWARNING: TwinCAT did not replace {copies.Count} object(s) but imported a copy: {string.Join(", ", copies.Select(c => c.Path))}. ");
+            o.Append(removed.Count == copies.Count ? "The copies were removed again - these objects are unchanged. "
+                                                   : $"Removed again: {removed.Count}; the rest is still in the project - delete it with tc_delete. ");
+            o.Append(hasStructure ? "Change these objects with tc_plc_write or tc_plaintext instead."
+                                  : "The XML has no folder information (export it with tc_export, which keeps the folders), or change these objects with tc_plc_write / tc_plaintext.");
+            throw new Exception(o.ToString());
+        }
+        return o.Append(" Check with tc_check.").ToString();
     }
 
     // ================================================================== libraries

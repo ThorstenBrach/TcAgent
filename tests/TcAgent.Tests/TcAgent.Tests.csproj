@@ -31,6 +31,7 @@
     <Compile Include="..\..\src\TcUnitDoc.cs" Link="src\TcUnitDoc.cs" />
     <Compile Include="..\..\src\TcUnitInstall.cs" Link="src\TcUnitInstall.cs" />
     <Compile Include="..\..\src\ToolReports.cs" Link="src\ToolReports.cs" />
+    <Compile Include="..\..\src\PlcOpenReplace.cs" Link="src\PlcOpenReplace.cs" />
     <Compile Include="..\..\src\Advisor.cs" Link="src\Advisor.cs" />
     <Compile Include="..\..\src\AdvisorWatch.cs" Link="src\AdvisorWatch.cs" />
     <Compile Include="..\..\src\LibApi.cs" Link="src\LibApi.cs" />
