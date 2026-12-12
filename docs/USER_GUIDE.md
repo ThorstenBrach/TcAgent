@@ -326,7 +326,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   choice is remembered per backend in `chat-backends.json` (`"modelChoice"`); "Default" leaves it to the CLI.
 - **Tokens and context** – a small ring left of the model (always there, "–" before the first answer) shows how full the context window is (ring and number orange
   from 70 %, red from 90 %); its tooltip has the tokens of the last question and of the conversation (input, output, cache read, the cost
-  where the backend reports it). A click opens the details: per question, a chart, and the tools with the largest results.
+  where the backend reports it). A click opens the details: per question, a chart, and the tools with the largest results. Both are tables whose columns
+  you can resize and move on their headers; a long list of questions scrolls under its header, the bars follow it, and a
+  click on a question marks its bar (and a click on a bar its question).
   Only what the backend reports is shown (Claude Code: all of it; ACP agents: what they send; others: nothing). The
   numbers are saved with the conversation: a conversation shown again (the last one, or **Earlier conversations** >
   **Continue**) brings its statistics back; conversations saved before this version have none. Next to
@@ -1956,8 +1958,10 @@ and port 851; `netId` and `port` select others.
 - `tc_export kind=plcopen file=... selection="POUs.MAIN;DUTs.ST_Data"` – PLC objects as PLCopen XML (folders with dots,
   several with `;`).
 - `tc_export kind=item path=... file=...` – any tree item with all children as `.xti` (I/O device, box, task, axis …);
-  a PLC project path `TIPC^<Plc>` as `.tpzip`.
-- `tc_import kind=plcopen` – PLCopen XML into a PLC project; `existing=none|rename|replace|skip`, `selection`.
+  a PLC project path `TIPC^<Plc>` as `.tpzip`. An existing target file is an error unless `overwrite=true`.
+- `tc_import kind=plcopen` – PLCopen XML into a PLC project; `existing=none|rename|replace|skip`, `selection`. With
+  `replace` an object that lives in a folder is replaced in that folder (TcAgent backs it up, deletes it and imports it
+  again; if TwinCAT rejects the import, the backup is restored) - TwinCAT itself would import a copy `<name>_1`.
 - `tc_import kind=item` – an `.xti` below `parentPath` (for example an I/O device under `TIID` or an axis under the Axes
   folder); variables are re-linked by name (`reconnect`, default true); `before`, `name`.
 - `tc_import kind=pou_files` – `.TcPOU`/`.TcDUT`/`.TcGVL` files (several separated by `;`).
@@ -2403,12 +2407,15 @@ pipeline, `--allow` in the pipeline definition releases a target for that run.
 | `all` | Additionally every project change (code, I/O, tasks …) |
 | `off` | Nothing (pipelines, unattended agents) |
 
-- From the TcAgent Chat: a Yes/No dialog in Visual Studio. Elsewhere: the client's own question dialog (MCP elicitation).
+- From the TcAgent Chat: a card in the chat (while it answers) or a Yes/No dialog in Visual Studio. Elsewhere: the client's own
+  question dialog (MCP elicitation); a client without one (e.g. Claude Desktop, a remote session) gets the card in the TcAgent Chat
+  of the IDE TcAgent is attached to - the chat window opens without taking the focus, with sound and taskbar flash, and the
+  card names the client that asks.
 - No answer counts as "no". A declined confirmation is final.
 - Dry runs (`dryRun=true`) never ask.
 - `tc_refactor` always asks per change (Apply / Apply all / Reject / Cancel), whatever the setting.
 - `tc_delete` always asks too (with `runtime` and `all`), after its backup is written; without a backup nothing is deleted.
-- If nobody can be asked (a client without a question dialog and no TcAgentBridge dialog in the IDE), the action is
+- If nobody can be asked (a client without a question dialog and no TcAgentBridge in the IDE), the action is
   refused with a message - it never runs unconfirmed. To run runtime actions without a question (pipelines, unattended
   agents) set `TCAGENT_CONFIRM=off` deliberately; the whitelist still applies.
 
