@@ -20,6 +20,8 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Microsoft.VisualStudio.PlatformUI;
@@ -269,6 +271,55 @@ namespace TcAgentBridge
             var g = new PathGeometry(); g.Figures.Add(fig); return g;
         }
 
+        // ------------------------------------------------------------------ tables
+        /// <summary>One line of a table in the details: its cells as text; Bold for the total.</summary>
+        public sealed class TableRow
+        {
+            public TableRow(params string[] cells) { Cells = cells; }
+            public string[] Cells { get; }
+            public bool Bold { get; set; }
+            public FontWeight Weight => Bold ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+
+        /// <summary>A table whose columns can be resized and moved with the mouse on their headers (GridView); numbers right-aligned.
+        /// The mouse wheel scrolls the dialog, not the table.</summary>
+        static ListView Table(List<TableRow> rows, params (string Header, double Width, bool Right)[] cols)
+        {
+            var g = new GridView { AllowsColumnReorder = true };
+            var header = new Style(typeof(GridViewColumnHeader));
+            header.Setters.Add(new Setter(Control.TemplateProperty, TcUnitControl.HeaderTemplate()));
+            header.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension(ThemedDialogColors.WindowPanelBrushKey)));
+            header.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(ThemedDialogColors.WindowPanelTextBrushKey)));
+            g.ColumnHeaderContainerStyle = header;
+            for (int i = 0; i < cols.Length; i++)
+            {
+                var text = new FrameworkElementFactory(typeof(TextBlock));
+                text.SetBinding(TextBlock.TextProperty, new Binding($"Cells[{i}]"));
+                text.SetBinding(TextBlock.FontWeightProperty, new Binding(nameof(TableRow.Weight)));
+                text.SetValue(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis);
+                text.SetValue(TextBlock.TextAlignmentProperty, cols[i].Right ? TextAlignment.Right : TextAlignment.Left);
+                text.SetBinding(FrameworkElement.ToolTipProperty, new Binding($"Cells[{i}]"));
+                g.Columns.Add(new GridViewColumn { Header = cols[i].Header, Width = cols[i].Width, CellTemplate = new DataTemplate { VisualTree = text } });
+            }
+            var item = new Style(typeof(ListViewItem));
+            item.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(ThemedDialogColors.WindowPanelTextBrushKey)));
+            item.Setters.Add(new Setter(UIElement.FocusableProperty, false));
+            item.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0, 1, 0, 1)));
+            var l = new ListView { View = g, ItemsSource = rows, ItemContainerStyle = item, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+                                   HorizontalAlignment = HorizontalAlignment.Stretch };
+            l.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Disabled);
+            l.PreviewMouseWheel += (s, e) =>
+            {
+                if (e.Handled) return;
+                e.Handled = true;
+                var up = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = s };
+                ((UIElement)((FrameworkElement)s).Parent)?.RaiseEvent(up);
+            };
+            return l;
+        }
+
         // ------------------------------------------------------------------ details
         void ShowTokens()
         {
@@ -278,7 +329,7 @@ namespace TcAgentBridge
                 turns = tokenTurns.Select(t => { var c = new TokenTurn { Number = t.Number, Question = t.Question, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost }; c.Tools.AddRange(t.Tools); return c; }).ToList();
                 used = contextUsed; size = contextSize;
             }
-            var w = Dialog("Tokens of this conversation", 560, 560);
+            var w = Dialog("Tokens of this conversation", 640, 600);
             var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
             TextBlock Line(string text, double size2 = 0, bool bold = false, double opacity = 1)
             {
@@ -299,33 +350,16 @@ namespace TcAgentBridge
             if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);
             else
             {
-                var g = new Grid();
-                string[] head = { "#", "Question", "In", "Out", "Cache read", "Cache write", "Cost" };
-                for (int c = 0; c < head.Length; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = c == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-                void Cell(int row, int col, string text, bool bold = false)
-                {
-                    var t = new TextBlock { Text = text, Margin = new Thickness(0, 1, 10, 1), TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal,
-                                            HorizontalAlignment = col >= 2 ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-                    Grid.SetRow(t, row); Grid.SetColumn(t, col); g.Children.Add(t);
-                }
-                g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                for (int c = 0; c < head.Length; c++) Cell(0, c, head[c], true);
-                var r = 1;
+                var rows = new List<TableRow>();
                 foreach (var t in turns)
-                {
-                    g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                    Cell(r, 0, t.Number.ToString(CultureInfo.InvariantCulture)); Cell(r, 1, Short(t.Question, 60));
-                    Cell(r, 2, K(t.In)); Cell(r, 3, K(t.Out)); Cell(r, 4, K(t.CacheRead)); Cell(r, 5, K(t.CacheWrite));
-                    Cell(r, 6, t.Cost != null ? "$" + t.Cost.Value.ToString("0.000", CultureInfo.InvariantCulture) : "–");
-                    r++;
-                }
-                g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Cell(r, 1, "Total", true);
-                Cell(r, 2, K(Sum(turns.Select(t => t.In))), true); Cell(r, 3, K(Sum(turns.Select(t => t.Out))), true);
-                Cell(r, 4, K(Sum(turns.Select(t => t.CacheRead))), true); Cell(r, 5, K(Sum(turns.Select(t => t.CacheWrite))), true);
+                    rows.Add(new TableRow(t.Number.ToString(CultureInfo.InvariantCulture), Short(t.Question, 120), K(t.In), K(t.Out), K(t.CacheRead), K(t.CacheWrite),
+                                          t.Cost != null ? "$" + t.Cost.Value.ToString("0.000", CultureInfo.InvariantCulture) : "–"));
                 var costs = turns.Where(t => t.Cost != null).ToList();
-                Cell(r, 6, costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–", true);
-                body.Children.Add(g);
+                rows.Add(new TableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
+                                      K(Sum(turns.Select(t => t.CacheWrite))),
+                                      costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–") { Bold = true });
+                body.Children.Add(Table(rows, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
+                                        ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true)));
 
                 // a small chart: input + output per question
                 var max = turns.Max(t => (t.In ?? 0) + (t.Out ?? 0) + (t.CacheRead ?? 0));
@@ -353,7 +387,9 @@ namespace TcAgentBridge
             var tools = turns.SelectMany(t => t.Tools).GroupBy(t => t.Key).Select(gr => new { Name = gr.Key, Calls = gr.Count(), Chars = gr.Sum(x => (long)x.Value) })
                              .OrderByDescending(x => x.Chars).Take(10).ToList();
             if (tools.Count == 0) Line("No tool calls yet.", 0, false, 0.7);
-            foreach (var t in tools) Line($"{t.Name}  ·  {t.Calls} call{(t.Calls == 1 ? "" : "s")}  ·  {t.Chars:N0} characters  (≈ {K(t.Chars / 4)} tokens)");
+            else body.Children.Add(Table(tools.Select(t => new TableRow(t.Name, t.Calls.ToString(CultureInfo.InvariantCulture), t.Chars.ToString("N0", CultureInfo.CurrentCulture),
+                                                                        "≈ " + K(t.Chars / 4))).ToList(),
+                                         ("Tool", 190, false), ("Calls", 50, true), ("Characters", 90, true), ("Tokens", 70, true)));
 
             Head("TOKEN PROFILE - PREVIEW");
             var preview = new StackPanel { IsEnabled = false, Opacity = 0.55, ToolTip = "Not active yet: a coming setting. It changes nothing in this version." };
