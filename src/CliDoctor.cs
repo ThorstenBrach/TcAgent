@@ -28,6 +28,13 @@ public static partial class Cli
         public Level Level; public string Area, Text, Hint;
     }
 
+    /// <summary>The IID of an interface of the TwinCAT interop (Interop.TCatSysManagerLib.dll), null = not loadable.</summary>
+    static string InteropInterfaceId(string name)
+    {
+        try { return typeof(TCatSysManagerLib.ITcSysManager).Assembly.GetType("TCatSysManagerLib." + name)?.GUID.ToString("D").ToUpperInvariant(); }
+        catch { return null; }
+    }
+
     static int Doctor(Options o)
     {
         var f = new List<Finding>();
@@ -74,6 +81,33 @@ public static partial class Cli
                 "Start Visual Studio 2022 with the TcAgent extension once as this user (it generates the DLL), or build with build.ps1; " +
                 "TcAgent.exe install --path <folder> copies it next to TcAgent.exe.");
         else Add(Level.Ok, "Interop", interop);
+
+        // ---- the automation interface across 32/64 bit (#9): TcAgent.exe is 64-bit; with a 32-bit IDE (XAE Shell on the VS 2017
+        // base) every call to the TwinCAT automation interface crosses the process and bitness boundary. That needs the
+        // interfaces of TCatSysManagerLib registered in the 64-bit registry view, otherwise TcAgent sees "no TwinCAT project".
+        if (Environment.Is64BitProcess && interop != null && tlb != null)
+            try
+            {
+                var iid = InteropInterfaceId("ITcSysManager");
+                if (iid != null)
+                {
+                    bool In(RegistryView view)
+                    {
+                        using var root = RegistryKey.OpenBaseKey(RegistryHive.ClassesRoot, view);
+                        using var k = root.OpenSubKey($@"Interface\{{{iid}}}");
+                        return k != null;
+                    }
+                    bool r64 = In(RegistryView.Registry64), r32 = In(RegistryView.Registry32);
+                    if (r64) Add(Level.Ok, "Automation 64-bit", "TwinCAT automation interface registered for 64-bit");
+                    else
+                        Add(ides.Contains("TcXaeShell.DTE.15.0") ? Level.Warn : Level.Info, "Automation 64-bit",
+                            "TwinCAT automation interface (ITcSysManager) is " + (r32 ? "registered for 32-bit only" : "not registered") +
+                            " - TcAgent (64-bit) cannot reach the TwinCAT project in a 32-bit IDE (XAE Shell) and reports \"no TwinCAT project\"",
+                            "See docs/INSTALLATION.md, troubleshooting 'TwinCAT automation interface not registered for 64-bit' " +
+                            $"(register {tlb} with the 64-bit regtlibv12.exe as administrator), or use the 64-bit XAE Shell / Visual Studio 2022.");
+                }
+            }
+            catch { /* registry or interop not readable - no statement */ }
 
         // ---- runtime (only needed for test / sil)
         var target = string.IsNullOrEmpty(o.Target) || o.Target.Equals("local", StringComparison.OrdinalIgnoreCase) ? LocalNetId : o.Target.Trim();

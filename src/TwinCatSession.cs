@@ -702,15 +702,70 @@ public sealed class TwinCatSession
         Dte = null; SysMan = null; InstanceInfo = "not connected";
     }
 
+    /// <summary>Why the last Bind found no TwinCAT project (null = nothing more to say than "none in the solution").</summary>
+    string bindProblem, lastLoggedBindProblem;
+
     void Bind(DTE2 dte, string info)
     {
         Dte = dte;
         SysMan = null;
+        bindProblem = null;
+        var unreachable = new List<(string name, int hresult)>();
+        var plcOnly = new List<string>();
         foreach (Project p in dte.Solution.Projects)
         {
-            try { if (p.Object is ITcSysManager sm) { SysMan = sm; info += $" | TwinCAT project: {p.Name}"; break; } } catch { }
+            object obj = null;
+            try { obj = p.Object; } catch { }
+            if (obj is ITcSysManager sm)
+            {
+                SysMan = sm;
+                try { info += $" | TwinCAT project: {p.Name}"; } catch { }
+                break;
+            }
+            // the cast failed: tell "not a TwinCAT project" apart from "a TwinCAT project TcAgent cannot reach" (#9)
+            string kind = null, file = null, name = null;
+            try { kind = p.Kind; } catch { }
+            try { file = p.FullName; } catch { }
+            try { name = p.Name; } catch { }
+            if (obj != null && ToolReports.IsTwinCatProject(kind, file))   // no object yet: still loading or unloaded
+                unreachable.Add((name ?? Path.GetFileName(file), QueryHResult(obj, typeof(ITcSysManager).GUID)));
+            else if ((file ?? "").EndsWith(".plcproj", StringComparison.OrdinalIgnoreCase)) plcOnly.Add(name ?? Path.GetFileName(file));
         }
-        InstanceInfo = info + (SysMan == null ? " | WARNING: no TwinCAT project in the solution" : "");
+        if (SysMan == null)
+        {
+            bindProblem = ToolReports.NoTwinCatProjectReason(unreachable, plcOnly, Environment.Is64BitProcess, IdeIs32Bit(dte));
+            if (bindProblem != null && bindProblem != lastLoggedBindProblem) Log.Info("No TwinCAT project bound: " + bindProblem);
+            lastLoggedBindProblem = bindProblem;
+        }
+        InstanceInfo = info + (SysMan == null ? " | WARNING: " + (bindProblem ?? "no TwinCAT project in the solution") : "");
+    }
+
+    /// <summary>HRESULT of a QueryInterface for an interface on a COM object (0 = S_OK or unknown).</summary>
+    static int QueryHResult(object comObject, Guid iid)
+    {
+        IntPtr unk = IntPtr.Zero;
+        try
+        {
+            unk = Marshal.GetIUnknownForObject(comObject);
+            var hr = Marshal.QueryInterface(unk, ref iid, out var itf);
+            if (itf != IntPtr.Zero) Marshal.Release(itf);
+            return hr;
+        }
+        catch (Exception e) { return e.HResult; }
+        finally { if (unk != IntPtr.Zero) Marshal.Release(unk); }
+    }
+
+    /// <summary>Whether the connected IDE is a 32-bit process (XAE Shell on the VS 2017 base).</summary>
+    bool IdeIs32Bit(DTE2 dte)
+    {
+        if (AttachedPid > 0)
+            try
+            {
+                using var p = System.Diagnostics.Process.GetProcessById(AttachedPid);
+                if (IsWow64Process(p.Handle, out var wow64)) return wow64;
+            }
+            catch { }
+        try { return (dte.Version ?? "").StartsWith("15.", StringComparison.Ordinal); } catch { return false; }
     }
 
     /// <summary>The solution is open before its projects are loaded: without waiting, tc_open reported "no TwinCAT project".</summary>
@@ -730,7 +785,9 @@ public sealed class TwinCatSession
         EnsureConnected();
         // a project that was still loading when the IDE was connected
         if (SysMan == null && Dte != null) try { Bind(Dte, InstanceInfo.Split(" | WARNING")[0]); } catch { }
-        return SysMan ?? throw new Exception("The connected solution contains no TwinCAT project - tc_attach to a different solution.");
+        return SysMan ?? throw new Exception(bindProblem != null
+            ? "No TwinCAT project bound: " + bindProblem
+            : "The connected solution contains no TwinCAT project - tc_attach to a different solution.");
     }
 
     public DTE2 RequireDte() { EnsureConnected(); return Dte; }

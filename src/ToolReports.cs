@@ -25,4 +25,39 @@ public static class ToolReports
 
     public static bool MentionsTwinCatProject(string solutionText) =>
         solutionText.Contains(".tsproj", StringComparison.OrdinalIgnoreCase) || solutionText.Contains(".tspproj", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Project kind (DTE Project.Kind) of a TwinCAT project (.tsproj).</summary>
+    public const string TwinCatProjectKind = "{B1E792BE-AA5F-4E3C-8C82-674BF9C0715B}";
+
+    /// <summary>Whether a DTE project is a TwinCAT project (.tsproj/.tspproj), from its kind or its file name.</summary>
+    public static bool IsTwinCatProject(string kind, string fileName) =>
+        string.Equals(kind, TwinCatProjectKind, StringComparison.OrdinalIgnoreCase)
+        || (fileName ?? "").EndsWith(".tsproj", StringComparison.OrdinalIgnoreCase)
+        || (fileName ?? "").EndsWith(".tspproj", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Why no TwinCAT project could be bound (public #9, internal #539), null = nothing to explain. unreachable: TwinCAT
+    /// projects that are in the solution but whose automation interface could not be reached, with the HRESULT of the
+    /// QueryInterface (0 = unknown). plcOnly: PLC projects (.plcproj) that are open without a TwinCAT project.
+    /// </summary>
+    public static string NoTwinCatProjectReason(IReadOnlyList<(string name, int hresult)> unreachable, IReadOnlyList<string> plcOnly,
+                                                bool serverIs64Bit, bool ideIs32Bit)
+    {
+        if (unreachable is { Count: > 0 })
+        {
+            var (name, hr) = unreachable[0];
+            var code = hr != 0 ? $" (HRESULT 0x{hr:X8})" : "";
+            var cross = serverIs64Bit && ideIs32Bit;
+            return $"the solution contains the TwinCAT project '{name}', but TcAgent cannot reach its automation interface (ITcSysManager){code}. " +
+                   (cross
+                       ? "TcAgent runs as a 64-bit process and the IDE is 32-bit: the TwinCAT automation interface is then only reachable " +
+                         "when it is registered for 64-bit as well. Run 'TcAgent.exe doctor' and see 'TwinCAT automation interface not " +
+                         "registered for 64-bit' in docs/INSTALLATION.md (troubleshooting)."
+                       : "Run 'TcAgent.exe doctor'; if the project is still loading, wait and retry.");
+        }
+        if (plcOnly is { Count: > 0 })
+            return $"only a PLC project is open ('{plcOnly[0]}'), without a TwinCAT project (.tsproj). TcAgent works with the TwinCAT " +
+                   "project that contains the PLC project: open the .sln or .tsproj instead of the .plcproj alone.";
+        return null;
+    }
 }

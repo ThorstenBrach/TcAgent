@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+
+- 32-bit XAE Shell: when TcAgent (64-bit) cannot reach the automation interface of a TwinCAT project in the solution, `tc_status` and every tool that needs the TwinCAT project now say so, with the HRESULT and the fix, instead of "the connected solution contains no TwinCAT project". The usual cause is that the TwinCAT automation interface is registered for 32-bit only; `TcAgent.exe doctor` checks this in the new line "Automation 64-bit", and `docs/INSTALLATION.md` (Troubleshooting) describes the registration for 64-bit. A `.plcproj` opened without its TwinCAT project is reported as such. (#9, TcAgent-internal#539)
 
 ## [0.60.0] – 2026-12-07
 
