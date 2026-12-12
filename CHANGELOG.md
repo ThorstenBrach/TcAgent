@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+
+## [0.61.0] – 2026-12-12
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). Bugfix release: 32-bit XAE Shell diagnosis (#9), PLCopen replace in folders, settled tc_check, confirmations as a chat card for every client, token statistics.
+
 ### Added
 
 - Every tool call logs the size of its result next to its duration (`<tool> done (N ms, M chars)`, `failed` for errors). `TcAgent.exe stats [--days N]` lists per tool from the daily logs: calls, failures, median/max duration and median/max result size, sorted by result size in total - the number to compare before and after a token optimisation. (TcAgent-internal#424)
@@ -1661,7 +1666,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.57.0...v0.58.0
