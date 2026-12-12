@@ -187,7 +187,26 @@ Optional parameters: `-Solution <part of the solution path>` (which VS instance)
 
 ## 5. Install and sign in to AI clients
 
-One is enough. The chat window in TwinCAT needs one of the command-line variants.
+One is enough. The **TcAgent Chat** window in Visual Studio / the XAE Shell runs a **command-line client** (CLI):
+Claude Code, GitHub Copilot CLI, Gemini CLI or Codex CLI. Claude Desktop and Copilot Chat in Visual Studio work as MCP
+clients outside the chat window, but they cannot drive the chat window.
+
+| Client | Install (PowerShell, normal user) | Sign in | Account |
+|---|---|---|---|
+| Claude Code | `irm https://claude.ai/install.ps1 \| iex` | `claude`, then sign in in the browser | Claude Pro/Max/Team/Enterprise or API key |
+| GitHub Copilot CLI | `winget install GitHub.Copilot` (or `npm install -g @github/copilot`, Node.js 22+) | `copilot`, then `/login` | any Copilot plan; in an organisation the "Copilot CLI" policy must be on |
+| Gemini CLI | `npm install -g @google/gemini-cli` (Node.js 20+) | `gemini`, sign in on first start | see Google's notes on which accounts the CLI accepts |
+| Codex CLI (ChatGPT) | `winget install OpenAI.Codex` (or `npm install -g @openai/codex`) | `codex login` | ChatGPT plan or OpenAI API key |
+
+For the npm variants install Node.js LTS first (`winget install OpenJS.NodeJS.LTS`, then open a new PowerShell window,
+check `node --version`). After installing a client: open a **new** PowerShell window, check `<client> --version`, sign in
+once, then click **⋯ > Set up clients** in the TcAgent Chat (or run `setup-clients.ps1`) so the client gets the
+tcagent server. In the chat pick the client in the backend selection at the top.
+
+Vendor guides (current versions, company policies, proxies): [Claude Code](https://code.claude.com/docs/en/setup) ·
+[Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli) ·
+[Gemini CLI](https://www.geminicli.com/docs/get-started/installation) ·
+[Codex CLI](https://developers.openai.com/codex/cli).
 
 ### Claude Code (Claude, with Pro/Max subscription)
 
@@ -210,21 +229,35 @@ Then open a **new** PowerShell window, check `claude --version`, run `claude` on
 
 Visual Studio 2022 **17.14** or later. `setup-clients.ps1` writes `%USERPROFILE%\.mcp.json`. In VS open Copilot Chat,
 select **Agent** mode, enable the `tcagent` tools via the tools icon and allow tool calls the first
-time.
+time. This is not the TcAgent Chat window – for that, install the Copilot CLI below.
 
 ### GitHub Copilot CLI
 
-Install per GitHub's instructions, sign in with `copilot` (for Business/Enterprise the CLI must be enabled by
-policy). Configuration: `~\.copilot\mcp-config.json`.
+```powershell
+winget install GitHub.Copilot
+```
+
+Or with Node.js 22+: `npm install -g @github/copilot`. Start `copilot` in a new PowerShell window and sign in with `/login`.
+For Copilot Business/Enterprise the CLI must be enabled by policy. Configuration: `~\.copilot\mcp-config.json`.
 
 ### Gemini CLI
 
-Install per Google's instructions, sign in on first start of `gemini`. Configuration: `~\.gemini\settings.json`
-(the tcagent server is marked as trusted there – the guardrails live in TcAgent itself).
+```powershell
+npm install -g @google/gemini-cli
+```
+
+Needs Node.js 20+. Sign in on first start of `gemini`. Configuration: `~\.gemini\settings.json`
+(the tcagent server is marked as trusted there – the guardrails live in TcAgent itself). Google changes which account
+types the Gemini CLI accepts – check its [authentication page](https://www.geminicli.com/docs/get-started/installation) if sign-in is refused.
 
 ### ChatGPT (OpenAI Codex CLI)
 
-Install per OpenAI's instructions, sign in with `codex login` (ChatGPT subscription). Configuration: `~\.codex\config.toml`.
+```powershell
+winget install OpenAI.Codex
+```
+
+Or with Node.js: `npm install -g @openai/codex`. Sign in with `codex login` (ChatGPT subscription or API key).
+Configuration: `~\.codex\config.toml`.
 
 ## 6. First test
 

@@ -34,7 +34,10 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
 * Windows 10 or 11
 * Visual Studio 2022 (Community, Professional or Enterprise, 64-bit) with TwinCAT 3.1 XAE (tested with builds 4024 and 4026)
 * TE1030 license (TwinCAT 3 Documentation Generation)
-* At least one AI client you are signed in to
+* **At least one AI command-line client, installed and signed in** – Claude Code, GitHub Copilot CLI, Gemini CLI or
+  Codex CLI. The TcAgent Chat window runs one of them; TcAgent does not bring a client or an AI subscription.
+  Install commands and sign-in: [Installation – AI clients](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md#5-install-and-sign-in-to-ai-clients).
+  Claude Desktop and Copilot Chat in Visual Studio can use the TcAgent tools too, but not the chat window.
 
 No scripts, no administrator rights and no .NET installation are needed: the package brings `TcAgent.exe`
 (self-contained) and copies it to `%LOCALAPPDATA%\TcAgent\app\<version>\` on first start.
@@ -45,9 +48,10 @@ No scripts, no administrator rights and no .NET installation are needed: the pac
 
 ## Getting started
 
-1. Install the extension and restart Visual Studio 2022.
-2. Open your TwinCAT solution. TcAgent sets itself up and asks whether it should register itself in your AI clients.
-3. Ask your agent: *"Connect to TwinCAT and show me the PLC project tree."* – or press **Ctrl+Shift+Q** in the code.
+1. Install an AI command-line client and sign in ([how](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md#5-install-and-sign-in-to-ai-clients)).
+2. Install the extension and restart Visual Studio 2022.
+3. Open your TwinCAT solution. TcAgent sets itself up and asks whether it should register itself in your AI clients.
+4. Ask your agent: *"Connect to TwinCAT and show me the PLC project tree."* – or press **Ctrl+Shift+Q** in the code.
 
 Guides: [Installation](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md) ·
 [User guide](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/USER_GUIDE.md) ·

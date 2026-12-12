@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Changed
+
+- Installation guide, step 5: a table with install command, sign-in and account for each command-line client (Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI), the Node.js versions for the npm variants and links to the vendors' guides. The Marketplace page says that the TcAgent Chat needs one of these clients and links there. (TcAgent-internal#544)
 
 ## [0.61.0] – 2026-12-12
 
