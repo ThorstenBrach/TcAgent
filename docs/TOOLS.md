@@ -895,6 +895,7 @@ Exports to a file: kind=plcopen (PLC objects as PLCopen XML, selection like 'POU
 | `selection` | string |  | plcopen: objects relative to the PLC project, folders with dots, several with ';' |
 | `plcProjectPath` | string |  | plcopen: PLC project, e.g. TIPC^MyPlc^MyPlc Project (empty = the only one) |
 | `path` | string |  | item: tree path of the item to export, e.g. 'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)' |
+| `overwrite` | boolean |  | Replace an existing target file (default false: an existing file is an error) |
 
 ### `tc_import`
 

@@ -41,7 +41,8 @@ public sealed partial class ToolRegistry
             Schema(Req(P("kind", "string", "plcopen or item")), Req(P("file", "string", "Target file (.xml, .xti, .tpzip)")),
                    P("selection", "string", "plcopen: objects relative to the PLC project, folders with dots, several with ';'"),
                    P("plcProjectPath", "string", "plcopen: PLC project, e.g. TIPC^MyPlc^MyPlc Project (empty = the only one)"),
-                   P("path", "string", "item: tree path of the item to export, e.g. 'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)'")),
+                   P("path", "string", "item: tree path of the item to export, e.g. 'TIID^Device 1 (EtherCAT)^Term 1 (EK1100)'"),
+                   P("overwrite", "boolean", "Replace an existing target file (default false: an existing file is an error)")),
             a => tc.Sta.Run(() => Export(a), 300_000));
 
         Add("tc_import", "Imports from files: kind=plcopen (PLCopen XML into a PLC project), kind=item (.xti below parentPath, e.g. an I/O " +
@@ -349,6 +350,13 @@ public sealed partial class ToolRegistry
     {
         var file = Path.GetFullPath(Str(a, "file"));
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        // TwinCAT refuses an existing target ("File ... already exists! Parameter name: bstrFile") - TcAgent-internal#540
+        if (File.Exists(file))
+        {
+            if (!Bool(a, "overwrite", false))
+                throw new Exception($"The target file exists: {file}. Pass overwrite=true to replace it, or choose another file name.");
+            File.Delete(file);
+        }
         switch ((Str(a, "kind") ?? "").ToLowerInvariant())
         {
             case "plcopen":
