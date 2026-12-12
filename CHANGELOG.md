@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - Every tool call logs the size of its result next to its duration (`<tool> done (N ms, M chars)`, `failed` for errors). `TcAgent.exe stats [--days N]` lists per tool from the daily logs: calls, failures, median/max duration and median/max result size, sorted by result size in total - the number to compare before and after a token optimisation. (TcAgent-internal#424)
 - TcAgent Chat, Tokens dialog: "Per question" and "Tools with the largest results" are tables whose columns can be resized and moved on their headers; numbers are right-aligned, the full text is in the tooltip. (TcAgent-internal#541)
 - TcAgent settings: a **Sounds ›** entry opens the sound settings of the TcAgent Chat (as **⋯ > Sounds > Sound settings …** does). (TcAgent-internal#542)
+- Confirmations (activate, PLC login/start/stop, ADS write, tc_delete ...) asked by a client that cannot show the question itself (no MCP elicitation, e.g. Claude Desktop or a remote session) now appear as a card in the TcAgent Chat of the IDE TcAgent is attached to, with sound and taskbar flash; the chat window is shown without taking the focus. The card names the client that asks. Before, these calls were refused with "nobody can be asked". (TcAgent-internal#420)
 
 ### Changed
 

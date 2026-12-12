@@ -25,7 +25,7 @@ namespace TcAgentBridge
     [Guid("86c8609c-4aac-4e7e-95e6-6b96179a3c4f")]
     public sealed partial class BridgePackage : AsyncPackage
     {
-        public const string BridgeVersion = "0.61.5";
+        public const string BridgeVersion = "0.61.6";
 
         /// <summary>The TcAgent icon for the own windows and dialogs (icon.png next to the extension), instead of the one of the IDE.</summary>
         internal static System.Windows.Media.ImageSource AppIcon => appIcon ??= LoadIcon();
@@ -180,7 +180,7 @@ namespace TcAgentBridge
             else if (cmd == "ask") r = AskUser(req);
             // confirmation before a runtime action: a gate card in the chat when it is open (waits here, not on the UI thread)
             else if (cmd == "choice") r = ChoiceInChat(Str(req, "title"), Str(req, "text"));
-            else if (cmd == "confirm") r = ConfirmInChat(Str(req, "title"), Str(req, "text"), Str(req, "target"), Str(req, "local") != "False");
+            else if (cmd == "confirm") r = ConfirmInChat(Str(req, "title"), Str(req, "text"), Str(req, "target"), Str(req, "local") != "False", Str(req, "external") == "True");
             // a test run started elsewhere (tc_test_run from an AI client): its events are handed to the TcUnit Tests window
             // without waiting for the UI - the run never slows the IDE down and the window catches up when it is idle
             else if (cmd == "tcunit_event")
@@ -276,12 +276,16 @@ namespace TcAgentBridge
             return new Dictionary<string, object> { ["confirmed"] = ok };
         }
 
-        // the gate card in the TcAgent Chat (ChatCards.cs): only while a chat answer runs in the open chat window - otherwise
-        // (window closed or hidden, no running chat session) the dialog stays. Only a mouse click on Execute confirms.
-        Dictionary<string, object> ConfirmInChat(string title, string text, string target, bool local)
+        // the gate card in the TcAgent Chat (ChatCards.cs): while a chat answer runs in the open chat window, and for a question
+        // of a client outside the chat that cannot ask itself (external, TcAgent-internal#420: the chat window is shown without
+        // taking the focus; the card brings the sound and the taskbar flash). Otherwise the dialog. Only a mouse click on Execute confirms.
+        Dictionary<string, object> ConfirmInChat(string title, string text, string target, bool local, bool external = false)
         {
+            if (external)
+                try { ui.Invoke(new Action(() => { if (ChatControl.Instance == null || !ChatControl.Instance.IsVisible) ShowChat(false); })); }
+                catch (Exception ex) { Log("Confirmation: chat window not shown - " + Inner(ex)); }
             var chat = ChatControl.Instance;
-            bool card = chat != null && (bool)ui.Invoke(new Func<bool>(() => chat.IsVisible && chat.IsBusy));
+            bool card = chat != null && (bool)ui.Invoke(new Func<bool>(() => chat.IsVisible && (chat.IsBusy || external)));
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ConfirmAction(title, text, target, local)));
             bool ok = chat.AskGate(title, text, target, local);
             Log("Confirmation '" + text + "': " + (ok ? "yes" : "no"));

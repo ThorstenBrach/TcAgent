@@ -55,19 +55,25 @@ public static class Confirm
         LastNotShown = false;
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
-        if (fromChat && BridgeClient.Available(idePid))
+        // the bridge in the IDE: a card in the TcAgent Chat (dialog when the chat is not open). A client that cannot ask
+        // itself (no elicitation, e.g. Claude Desktop, remote sessions) gets its question there too (TcAgent-internal#420);
+        // the card names the client that asks. null = no bridge / an error: the next way is tried.
+        bool? ViaBridge()
         {
+            if (!BridgeClient.Available(idePid)) return null;
             try
             {
-                var r = BridgeClient.Call(idePid, "confirm", new JsonObject { ["title"] = "TcAgent - " + tool, ["text"] = what, ["target"] = target, ["local"] = local }, 15 * 60_000);
+                var text = fromChat ? what : what + $"\n\nAsked by: {Program.ClientName} (outside the TcAgent Chat)";
+                var r = BridgeClient.Call(idePid, "confirm", new JsonObject { ["title"] = "TcAgent - " + tool, ["text"] = text, ["target"] = target, ["local"] = local, ["external"] = !fromChat }, 15 * 60_000);
                 return r["confirmed"]?.GetValue<bool>() == true;
             }
             // no answer within the time limit (dialog still open / user away) = no - never run the action unconfirmed
             catch (TimeoutException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return false; }
             // a foreign program behind the pipe name = no, not "nobody could be asked"
             catch (UntrustedBridgeException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return false; }
-            catch (Exception ex) { Log.Error("Confirmation via the bridge: " + ex.Message); }
+            catch (Exception ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return null; }
         }
+        if (fromChat && ViaBridge() is bool chat) return chat;
         if (Mcp.CanElicit)
         {
             var schema = new JsonObject
@@ -84,9 +90,11 @@ public static class Confirm
             // was evidently not on screen (immediate cancel/decline or an error), say so instead of "rejected by the user".
             LastNotShown = answer == null && !(Mcp.LastElicitOutcome is "decline" or "cancel" && Mcp.LastElicitMs >= 1500)
                            && Mcp.LastElicitOutcome != "timeout";
-            return answer?["confirm"] is JsonValue c && c.ToString().Equals("true", StringComparison.OrdinalIgnoreCase);
+            if (!LastNotShown || fromChat) return answer?["confirm"] is JsonValue c && c.ToString().Equals("true", StringComparison.OrdinalIgnoreCase);
+            Log.Info($"Confirmation via the client not shown ({Mcp.LastElicitOutcome} after {Mcp.LastElicitMs} ms) - asking in the IDE");
         }
-        return null;
+        if (!fromChat && ViaBridge() is bool ide) { LastNotShown = false; return ide; }
+        return LastNotShown ? false : null;
     }
 
     /// <summary>Question with the answers apply / all (apply this and every following one) / reject / cancel (stop).
