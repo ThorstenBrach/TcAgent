@@ -863,6 +863,7 @@ public static partial class Cli
             if (o.Command == "restore" && o.From == null) throw new Exception("restore needs --from <backup file>");
             return o;
         }
+        if (o.Command is "stats") return o;                     // daily logs only (ToolStats.cs)
         if (o.Command is "doctor" or "diag")
         {
             if (o.Solution != null && !File.Exists(o.Solution)) throw new Exception(SolutionNotFound(o.Solution));

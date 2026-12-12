@@ -282,8 +282,8 @@ namespace TcAgentBridge
         }
 
         /// <summary>A table whose columns can be resized and moved with the mouse on their headers (GridView); numbers right-aligned.
-        /// The mouse wheel scrolls the dialog, not the table.</summary>
-        static ListView Table(List<TokenTableRow> rows, params (string Header, double Width, bool Right)[] cols)
+        /// maxHeight &gt; 0: at most that high, then the rows scroll below the header; the wheel scrolls the dialog at either end.</summary>
+        static ListView Table(List<TokenTableRow> rows, double maxHeight, params (string Header, double Width, bool Right)[] cols)
         {
             var g = new GridView { AllowsColumnReorder = true };
             var header = new Style(typeof(GridViewColumnHeader));
@@ -309,15 +309,27 @@ namespace TcAgentBridge
             var l = new ListView { View = g, ItemsSource = rows, ItemContainerStyle = item, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
                                    HorizontalAlignment = HorizontalAlignment.Stretch };
             l.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
-            ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Disabled);
+            // a long table scrolls by itself below its fixed header row; a short one lets the wheel scroll the dialog
+            if (maxHeight > 0) { l.MaxHeight = maxHeight; ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Auto); }
+            else ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Disabled);
             l.PreviewMouseWheel += (s, e) =>
             {
                 if (e.Handled) return;
+                if (maxHeight > 0 && FindScroll(l) is ScrollViewer sv && sv.ScrollableHeight > 0
+                    && !(e.Delta > 0 && sv.VerticalOffset <= 0) && !(e.Delta < 0 && sv.VerticalOffset >= sv.ScrollableHeight)) return;
                 e.Handled = true;
                 var up = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = s };
                 ((UIElement)((FrameworkElement)s).Parent)?.RaiseEvent(up);
             };
             return l;
+        }
+
+        static ScrollViewer FindScroll(DependencyObject d)
+        {
+            if (d is ScrollViewer sv) return sv;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                if (FindScroll(VisualTreeHelper.GetChild(d, i)) is ScrollViewer found) return found;
+            return null;
         }
 
         // ------------------------------------------------------------------ details
@@ -358,7 +370,7 @@ namespace TcAgentBridge
                 rows.Add(new TokenTableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
                                       K(Sum(turns.Select(t => t.CacheWrite))),
                                       costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–") { Bold = true });
-                body.Children.Add(Table(rows, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
+                body.Children.Add(Table(rows, 300, ("#", 28, false), ("Question", 230, false), ("In", 50, true), ("Out", 50, true),
                                         ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true)));
 
                 // a small chart: input + output per question
@@ -388,7 +400,7 @@ namespace TcAgentBridge
                              .OrderByDescending(x => x.Chars).Take(10).ToList();
             if (tools.Count == 0) Line("No tool calls yet.", 0, false, 0.7);
             else body.Children.Add(Table(tools.Select(t => new TokenTableRow(t.Name, t.Calls.ToString(CultureInfo.InvariantCulture), t.Chars.ToString("N0", CultureInfo.CurrentCulture),
-                                                                        "≈ " + K(t.Chars / 4))).ToList(),
+                                                                        "≈ " + K(t.Chars / 4))).ToList(), 0,
                                          ("Tool", 190, false), ("Calls", 50, true), ("Characters", 90, true), ("Tokens", 70, true)));
 
             Head("TOKEN PROFILE - PREVIEW");
