@@ -198,6 +198,8 @@ public sealed partial class ToolRegistry
             var shortName = obj.Contains(" Project^") ? obj[(obj.IndexOf(" Project^") + 9)..] : obj;
             if (!run.Changed.Contains(shortName)) run.Changed.Add(shortName);
         }
+        // check-ok / build-ok count only for a check or build after the last code change (#1, ADR 0023 GAP-008, WFL-011)
+        if (WritesCode(name, args)) Workflows.CodeWritten(run);
         if (name is not ("tc_check" or "tc_build" or "tc_test_run" or "tc_test_results")) return;
         bool ok = !isError && (name is "tc_test_run" or "tc_test_results" ? !TestsFailed(text) : !Lessons.HasCompileErrors(text));
         var codes = System.Text.RegularExpressions.Regex.Matches(text ?? "", @"\bC\d{4}\b").Select(m => m.Value).Distinct();

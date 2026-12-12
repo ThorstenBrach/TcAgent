@@ -54,6 +54,7 @@ public static class Workflows
         public int FailedChecks, GateStops;
         public DateTime? Started, Finished;
         public bool? LastCheckOk, LastBuildOk, LastTestsOk; // observed during the step
+        public bool CodeChangedSinceCheck;                // code was written after the last tc_check / tc_build (#1)
         public string Note;
         public bool SpecDecided;                          // spec-ok: the user confirmed the specification or skipped it
         public readonly List<string> ErrorCodes = new();  // compiler error codes of the failed checks (e.g. C0032) - names, no code
@@ -148,17 +149,31 @@ public static class Workflows
         if (!ok && errorCodes != null) s.ErrorCodes.AddRange(errorCodes);
         switch (tool)
         {
-            case "tc_check": s.LastCheckOk = ok; if (!ok) s.FailedChecks++; break;
-            case "tc_build": s.LastBuildOk = ok; s.LastCheckOk = ok; if (!ok) s.FailedChecks++; break;
+            case "tc_check": s.LastCheckOk = ok; s.CodeChangedSinceCheck = false; if (!ok) s.FailedChecks++; break;
+            case "tc_build": s.LastBuildOk = ok; s.LastCheckOk = ok; s.CodeChangedSinceCheck = false; if (!ok) s.FailedChecks++; break;
             case "tc_test_run" or "tc_test_results": s.LastTestsOk = ok; break;
         }
+    }
+
+    /// <summary>PLC code was written: a check or build before it no longer says anything about the code (#1, ADR 0023
+    /// GAP-008) - check-ok and build-ok need a new tc_check / tc_build.</summary>
+    public static void CodeWritten(Run run)
+    {
+        var s = run?.Active;
+        if (s == null) return;
+        if (s.LastCheckOk != null || s.LastBuildOk != null) s.CodeChangedSinceCheck = true;
+        s.LastCheckOk = null; s.LastBuildOk = null;
     }
 
     /// <summary>Why the active step may not be marked done yet (null = it may).</summary>
     public static string Missing(Step s) => s.Requires switch
     {
-        "check-ok" when s.LastCheckOk != true => s.LastCheckOk == null ? "no tc_check or tc_build during this step yet" : "the last tc_check / tc_build had compiler errors",
-        "build-ok" when s.LastBuildOk != true => s.LastBuildOk == null ? "no tc_build during this step yet" : "the last tc_build failed",
+        "check-ok" when s.LastCheckOk != true => s.LastCheckOk == null
+            ? (s.CodeChangedSinceCheck ? "code was written after the last tc_check / tc_build - run tc_check again" : "no tc_check or tc_build during this step yet")
+            : "the last tc_check / tc_build had compiler errors",
+        "build-ok" when s.LastBuildOk != true => s.LastBuildOk == null
+            ? (s.CodeChangedSinceCheck ? "code was written after the last tc_build - run tc_build again" : "no tc_build during this step yet")
+            : "the last tc_build failed",
         "tests-ok" when s.LastTestsOk != true => s.LastTestsOk == null ? "no tc_test_run during this step yet" : "the last test run had failed tests",
         "spec-ok" when !s.SpecDecided => "the user has neither confirmed the specification nor skipped it",
         _ => null

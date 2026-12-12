@@ -914,13 +914,14 @@ public sealed class TwinCatSession
 
     /// <summary>Runs an action per PLC project and reads the error list after each one: the next PLC project clears the
     /// messages of the one before, so a list read at the end shows only the last project.</summary>
-    public (List<ErrorEntry> compile, List<ErrorEntry> runtime) ReadAfterEach(IEnumerable<ITcSmTreeItem> plcs, Action<ITcSmTreeItem> action, int max)
+    public (List<ErrorEntry> compile, List<ErrorEntry> runtime) ReadAfterEach(IEnumerable<ITcSmTreeItem> plcs, Action<ITcSmTreeItem> action, int max,
+                                                                              bool settle = false)
     {
         var compile = new List<ErrorEntry>(); var runtime = new List<ErrorEntry>();
         foreach (var plc in plcs)
         {
             action(plc);
-            var (c, r) = ReadErrorList(max);
+            var (c, r) = settle ? ReadErrorListSettled(max) : ReadErrorList(max);
             // for reports like "check 0 errors, build 51": what the list held after each PLC project
             string plcName = "?";
             try { plcName = plc.Name; } catch { }
@@ -943,7 +944,7 @@ public sealed class TwinCatSession
         var (all, runtime) = ReadAfterEach(plcs, plc =>
         {
             if (!CheckAllObjects(plc)) info.AppendLine($"Check all objects not available: {plc.Name} - use tc_build instead");
-        }, 1000);
+        }, 1000, settle: true);
         // compiler messages carry a source position; entries without one (import results, device descriptions, older
         // messages of other tools) are listed separately and do not count; INFO lines are progress noise
         static bool FromCompiler(ErrorEntry e) => !string.IsNullOrEmpty(e.File) && !e.File.StartsWith(":") || !string.IsNullOrEmpty(e.Project);
@@ -1154,6 +1155,30 @@ public sealed class TwinCatSession
     static DateTime? ParseStamp(string ts) =>
         DateTime.TryParseExact(ts.Trim(), StampFormats, System.Globalization.CultureInfo.InvariantCulture,
                                System.Globalization.DateTimeStyles.AllowInnerWhite, out var d) ? d : null;
+
+    /// <summary>
+    /// Reads the error list once it has settled. "Check all objects" returns before the IDE has refreshed the error list:
+    /// read at once, tc_check right after tc_plc_write reported "0 errors" or the errors of the code before (#1). Waits
+    /// until two reads in a row are equal (at least 0.5 s after the action, at most 10 s).
+    /// </summary>
+    public (List<ErrorEntry> compile, List<ErrorEntry> runtime) ReadErrorListSettled(int max)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        System.Threading.Thread.Sleep(500);
+        var last = ReadErrorList(max);
+        string Key((List<ErrorEntry> c, List<ErrorEntry> r) l) => string.Join("\n", l.c.Select(e => e.ToString())) + "|" + l.r.Count;
+        var lastKey = Key(last);
+        while (sw.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            System.Threading.Thread.Sleep(400);
+            var now = ReadErrorList(max);
+            var key = Key(now);
+            if (key == lastKey) return now;
+            last = now; lastKey = key;
+        }
+        Log.Info("error list still changing after 10 s - using the last read");
+        return last;
+    }
 
     public (List<ErrorEntry> compile, List<ErrorEntry> runtime) ReadErrorList(int max)
     {

@@ -2001,6 +2001,11 @@ public sealed partial class ToolRegistry
         return l;
     }
 
+    /// <summary>Whether a call writes PLC code (not a dry run): the gates before it and the workflow checkpoints after it.</summary>
+    bool WritesCode(string name, JsonObject args) =>
+        (name is "tc_plc_write" or "tc_plc_create" or "tc_test_skeleton" || name == "tc_refactor" && string.Equals(Str(args, "action"), "apply", StringComparison.OrdinalIgnoreCase)
+         || name == "tc_plaintext" && string.Equals(Str(args, "action"), "import", StringComparison.OrdinalIgnoreCase)) && !DryRun(args);
+
     JsonObject CallTool(Tool t, string name, JsonObject args)
     {
         // a missing required parameter (often a wrong name: query instead of pattern) is refused before anything runs (ToolArgs.cs)
@@ -2009,8 +2014,7 @@ public sealed partial class ToolRegistry
             Log.Info($"{name} not executed: {badArgs}");
             return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = badArgs }), ["isError"] = true };
         }
-        bool writesCode = (name is "tc_plc_write" or "tc_plc_create" or "tc_test_skeleton" || name == "tc_refactor" && string.Equals(Str(args, "action"), "apply", StringComparison.OrdinalIgnoreCase)
-                           || name == "tc_plaintext" && string.Equals(Str(args, "action"), "import", StringComparison.OrdinalIgnoreCase)) && !DryRun(args);
+        bool writesCode = WritesCode(name, args);
         // The checks before the tool run in the order of spec MCP-020 (CallOrder.cs); the first refusal ends the call.
         string NotExecuted(string why, string message) { Log.Info($"{name} not executed: {why}"); return message; }
         if (CallOrder.FirstRefusal(new Dictionary<CallCheck, Func<string>>

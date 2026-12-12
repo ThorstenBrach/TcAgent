@@ -95,6 +95,31 @@ public sealed class WorkflowsTests : IDisposable
     }
 
     [Fact]
+    public void CodeWrittenAfterACleanCheckNeedsANewCheck()   // #1, ADR 0023 GAP-008
+    {
+        var run = Workflows.Start(Workflows.Entries(Sln, Array.Empty<string>()).First(x => x.Active && x.Name == "new-feature"), "conveyor");
+        Workflows.Advance(run, "plan", false, null);
+        Workflows.Advance(run, "code", false, null);
+        Workflows.Observe(run, "tc_check", true);
+        Workflows.CodeWritten(run);                                     // tc_plc_write after the clean check
+        Assert.Contains("code was written after the last tc_check", Workflows.Missing(run.Active));
+        Assert.Throws<InvalidOperationException>(() => Workflows.Advance(run, null, false, null));
+        Workflows.Observe(run, "tc_check", true);
+        Assert.Null(Workflows.Missing(run.Active));
+        Workflows.Advance(run, "check", false, null);
+    }
+
+    [Fact]
+    public void CodeWrittenBeforeAnyCheckKeepsTheUsualMessage()
+    {
+        var run = Workflows.Start(Workflows.Entries(Sln, Array.Empty<string>()).First(x => x.Active && x.Name == "new-feature"), "conveyor");
+        Workflows.Advance(run, "plan", false, null);
+        Workflows.Advance(run, "code", false, null);
+        Workflows.CodeWritten(run);
+        Assert.Contains("no tc_check or tc_build during this step yet", Workflows.Missing(run.Active));
+    }
+
+    [Fact]
     public void EveryShippedWorkflowParses()
     {
         var root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "knowledge", "workflows");
