@@ -81,4 +81,12 @@ public class PlcOpenReplaceTests
         var copies = PlcOpenReplace.Copies(new[] { "FB_Axis", "ST_Data" }, Index, after);
         Assert.Equal(new[] { "FB_Axis_1" }, copies.Select(c => c.Name));
     }
+
+    [Fact]
+    public void TheObjectsOfTheProjectStructureAreListed()
+    {
+        Assert.Equal(new[] { "FB_Axis", "MAIN" },
+                     PlcOpenReplace.StructureObjects(Export("<Folder Name=\"POUs\"><Object Name=\"FB_Axis\"/></Folder><Object Name=\"MAIN\"/>")));
+        Assert.Empty(PlcOpenReplace.StructureObjects(XDocument.Parse("<project/>")));
+    }
 }

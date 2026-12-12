@@ -434,8 +434,11 @@ public sealed partial class ToolRegistry
 
     /// <summary>
     /// existing=replace (TcAgent-internal#2): TwinCAT replaces an object only at the place the XML names (the root if it names
-    /// none) and imports one that lives in a folder again as &lt;name&gt;_1. The objects of the XML are first moved into the
-    /// folders of the objects they replace (in a copy of the file); a copy TwinCAT made anyway is removed again and reported.
+    /// none) and imports one that lives in a folder again as &lt;name&gt;_1 - even when the XML names that folder (tested with
+    /// 3.1.4024, XAE Shell). So the objects of the XML are moved into the folders of the objects they replace (in a copy of the
+    /// file); each object that lives in a folder is exported as a backup and deleted, then the XML is imported. If TwinCAT
+    /// rejects it or an object is missing afterwards, the backups are imported again (same pattern as tc_sfc). A copy TwinCAT
+    /// made anyway is removed again and reported.
     /// </summary>
     string ImportPlcOpenReplace(ITcSmTreeItem plc, string file, string sel)
     {
@@ -446,20 +449,68 @@ public sealed partial class ToolRegistry
         bool IsFolder(string path) { try { return tc.Item(path).ItemType == 601; } catch { return false; } }
         var folders = PlcOpenReplace.ExistingFolders(names, before, plc.PathName, IsFolder);
         var (moved, hasStructure) = PlcOpenReplace.PlaceLikeExisting(doc, folders);
+        // objects in a folder are replaced by delete + import; with a selection only part of the XML is imported - leave those alone
+        var inFolder = hasStructure && string.IsNullOrEmpty(sel)
+            ? PlcOpenReplace.StructureObjects(doc).Where(n => folders.TryGetValue(n, out var f) && f.Count > 0).ToList()
+            : new List<string>();
+        var dir = Path.Combine(Path.GetTempPath(), $"tcagent-import-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
         var importFile = file;
-        string tmp = null;
-        if (moved.Count > 0)
-        {
-            tmp = Path.Combine(Path.GetTempPath(), $"tcagent-import-{Guid.NewGuid():N}.xml");
-            doc.Save(tmp);
-            importFile = tmp;   // the temp folder is what the SFC re-import uses as well
-        }
+        var backups = new List<(string Name, string Path, string Parent, string File)>();
+        bool keepDir = false;
         try
         {
-            if (string.IsNullOrEmpty(sel)) ComCall.Invoke(plc, "PlcOpenImport", importFile, 2);
-            else ComCall.Invoke(plc, "PlcOpenImport", importFile, 2, sel, true);
+            if (moved.Count > 0 || inFolder.Count > 0)
+            {
+                importFile = Path.Combine(dir, Path.GetFileName(file));
+                doc.Save(importFile);
+            }
+            var prefix = plc.PathName.TrimEnd('^') + "^";
+            foreach (var name in inFolder)
+            {
+                var path = prefix + string.Join("^", folders[name]) + "^" + name;
+                var bak = Path.Combine(dir, name + ".orig.xml");
+                ComCall.Invoke(plc, "PlcOpenExport", bak, string.Join(".", folders[name]) + "." + name);
+                if (!File.Exists(bak)) throw new Exception($"backup export of {path} produced no file - nothing was changed");
+                var bdoc = System.Xml.Linq.XDocument.Load(bak);
+                PlcOpenReplace.PlaceLikeExisting(bdoc, new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase) { [name] = folders[name] });
+                bdoc.Save(bak);
+                backups.Add((name, path, path[..path.LastIndexOf('^')], bak));
+            }
+            var deleted = new List<(string Name, string Path, string Parent, string File)>();
+            string failure = null;
+            try
+            {
+                foreach (var b in backups) { ((dynamic)tc.Item(b.Parent)).DeleteChild(b.Name); deleted.Add(b); }
+                if (string.IsNullOrEmpty(sel)) ComCall.Invoke(plc, "PlcOpenImport", importFile, 2);
+                else ComCall.Invoke(plc, "PlcOpenImport", importFile, 2, sel, true);
+            }
+            catch (Exception ex) { failure = ex.InnerException?.Message ?? ex.Message; }
+            tc.InvalidatePlcIndex();
+            if (failure == null)
+            {
+                var missing = deleted.Where(b => !ItemExists(b.Path)).Select(b => b.Path).ToList();
+                if (missing.Count > 0) failure = $"not created again: {string.Join(", ", missing)} (see the TwinCAT error list)";
+            }
+            if (failure != null && deleted.Count > 0)
+            {
+                // put the originals back
+                var notRestored = new List<string>();
+                foreach (var b in deleted)
+                {
+                    try { if (ItemExists(b.Path)) ((dynamic)tc.Item(b.Parent)).DeleteChild(b.Name); } catch { }
+                    try { ComCall.Invoke(plc, "PlcOpenImport", b.File, 0); } catch { }
+                    tc.InvalidatePlcIndex();
+                    if (!ItemExists(b.Path)) notRestored.Add(b.File);
+                }
+                keepDir = notRestored.Count > 0;
+                throw new Exception($"TwinCAT did not accept the import: {failure}. " +
+                                    (notRestored.Count == 0 ? "The previous versions were restored - nothing was changed."
+                                                            : $"Could NOT restore: re-import {string.Join(", ", notRestored)} with tc_import kind=plcopen."));
+            }
+            if (failure != null) throw new Exception(failure);
         }
-        finally { if (tmp != null) try { File.Delete(tmp); } catch { } }
+        finally { if (!keepDir) try { Directory.Delete(dir, true); } catch { } }
         tc.InvalidatePlcIndex();
         var copies = PlcOpenReplace.Copies(names, before, tc.PlcIndex());
         var removed = new List<string>();
@@ -470,7 +521,7 @@ public sealed partial class ToolRegistry
         }
         if (removed.Count > 0) tc.InvalidatePlcIndex();
         var o = new System.Text.StringBuilder($"PLCopen XML imported into {plc.PathName} (existing=replace): {file}.");
-        if (moved.Count > 0) o.Append($" Placed into the folders of the objects they replace: {string.Join(", ", moved)}.");
+        if (backups.Count > 0) o.Append($" Replaced in their folders: {string.Join(", ", backups.Select(b => b.Path))}.");
         if (copies.Count > 0)
         {
             o.Append($"\nWARNING: TwinCAT did not replace {copies.Count} object(s) but imported a copy: {string.Join(", ", copies.Select(c => c.Path))}. ");

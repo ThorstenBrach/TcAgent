@@ -1,7 +1,8 @@
 // tc_import kind=plcopen existing=replace (TcAgent-internal#2): TwinCAT imports an object of a PLCopen XML into the folder the
 // XML's project structure names - the project root if it names none - and replaces only an object at that place. An object
-// that lives in a folder of the project was therefore not replaced but imported a second time as <name>_1. Before the import
-// the objects of the XML are moved into the folders of the objects they replace; after it, copies <name>_<n> are found.
+// that lives in a folder of the project was therefore not replaced but imported a second time as <name>_1 - even with the
+// folder named in the XML. Before the import the objects of the XML are moved into the folders of the objects they replace
+// (the tool then deletes and re-imports them); after it, copies <name>_<n> are found.
 // Pure XML and name logic, no IDE - tested in PlcOpenReplaceTests.
 // SPDX-License-Identifier: MIT
 using System.Text.RegularExpressions;
@@ -91,6 +92,12 @@ public static class PlcOpenReplace
             if (!f.Descendants().Any(e => e.Name.LocalName == "Object")) f.Remove();
         return (moved, true);
     }
+
+    /// <summary>The names of the &lt;Object&gt; entries of the project structure (empty if the XML has none).</summary>
+    public static List<string> StructureObjects(XDocument doc) =>
+        doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "ProjectStructure")?.Descendants()
+           .Where(e => e.Name.LocalName == "Object").Select(e => (string)e.Attribute("Name")).Where(n => n != null)
+           .Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? new List<string>();
 
     /// <summary>Copies TwinCAT made instead of replacing: objects new after the import named &lt;name&gt;_&lt;n&gt; for a name of the XML.</summary>
     public static List<(string Name, string Path)> Copies(IEnumerable<string> names, IEnumerable<(string Name, string Path)> before,
