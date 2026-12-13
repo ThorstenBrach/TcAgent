@@ -117,30 +117,8 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("Scope: " + Inner(ex)); SetStatus("TcAgent: " + Inner(ex)); }
         }
 
-        /// <summary>The name chain under the caret: letters, digits, _, ., ^ and [index].</summary>
-        internal static string VariableAt(string text, int caret)
-        {
-            caret = Math.Max(0, Math.Min(caret, text.Length));
-            bool Part(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '.' || c == '^';
-            int s = caret, e = caret, depth = 0;
-            while (s > 0 && (Part(text[s - 1]) || text[s - 1] == ']' || text[s - 1] == '[' && depth > 0 || depth > 0))
-            {
-                var c = text[s - 1];
-                if (c == ']') depth++; else if (c == '[') depth--;
-                if (depth < 0) break;
-                s--;
-            }
-            depth = 0;
-            while (e < text.Length && (Part(text[e]) || text[e] == '[' || depth > 0))
-            {
-                if (text[e] == '[') depth++; else if (text[e] == ']') { depth--; if (depth < 0) break; }
-                e++;
-            }
-            var name = text.Substring(s, e - s).Trim('.', '^');
-            return Regex.IsMatch(name, @"^[A-Za-z_]") && !StKeyword(name) ? name : null;
-        }
-
-        static bool StKeyword(string w) => Regex.IsMatch(w, @"^(IF|THEN|ELSE|ELSIF|END_IF|CASE|OF|END_CASE|FOR|TO|BY|DO|END_FOR|WHILE|END_WHILE|REPEAT|UNTIL|END_REPEAT|AND|OR|XOR|NOT|MOD|TRUE|FALSE|RETURN|EXIT|AND_THEN|OR_ELSE)$", RegexOptions.IgnoreCase);
+        /// <summary>The variable under the caret (a.b[i]^.c; a formal parameter of a call as Inst.Param): ScopeVariable.cs.</summary>
+        internal static string VariableAt(string text, int caret) => ScopeVariable.At(text, caret);
 
         /// <summary>The editor with the caret (implementation, or the declaration when it has the focus): its control, text, caret
         /// position, and the POU and method of the window caption.</summary>

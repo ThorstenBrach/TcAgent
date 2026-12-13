@@ -1000,6 +1000,8 @@ their range, enums as steps with their names; **+ Variable** adds more, one belo
   dragging moves back through the last 10 minutes.
 - A **cursor** under the mouse shows the time and every value; below: current, min and max.
 - **Copy CSV** puts the samples of the visible time on the clipboard.
+- A formal parameter of a call (`Override` in `Power(Override := 100.0);`, also an output `Done => x`) is the parameter of
+  the called instance (`Power.Override`); the variable after `:=` stays its own variable.
 - The variable is followed to its ADS path like in the Inline-Logic-View (inherited, reference, pointer, index, GVL); the
   instance is chosen in the popup. The values are read every 20 ms (`TcAgent.exe watch`), only read, on any target.
 

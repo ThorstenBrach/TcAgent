@@ -90,6 +90,8 @@
     <Compile Include="..\..\vsbridge\UiText.cs" Link="vsbridge\UiText.cs" />
     <!-- which condition stands at the cursor of an ST editor: pure text logic, no WPF -->
     <Compile Include="..\..\vsbridge\ConditionSpan.cs" Link="vsbridge\ConditionSpan.cs" />
+    <!-- which variable the Inline-Scope shows for the cursor: pure text logic, no WPF -->
+    <Compile Include="..\..\vsbridge\ScopeVariable.cs" Link="vsbridge\ScopeVariable.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
