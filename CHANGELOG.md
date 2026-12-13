@@ -26,6 +26,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - TcAgent Chat, Tokens dialog: the "Question" column starts at 190 px, so the table fits without a horizontal scroll bar. (TcAgent-internal#541)
 - Installation guide, step 5: a table with install command, sign-in and account for each command-line client (Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI, OpenCode with a local model), the Node.js versions for the npm variants and links to the vendors' guides. The Marketplace page says that the TcAgent Chat needs one of these clients and links there. (TcAgent-internal#544)
 
+### Fixed
+
+- `ads_write` can write TIME, LTIME and TOD variables (and DATE/DT with IEC literals): before, every value failed with "Invalid cast from 'System.String' to 'System.TimeSpan'". Accepted are IEC literals (`T#1s500ms`, `TIME#1.5s`, `TOD#12:30:00`, `D#2026-12-13`, `DT#2026-12-13-21:18:45`), the format `ads_read` shows (`00:00:01.5000000`, `2026-12-13T21:18:45`) and, for the time types, a plain number of milliseconds. A value in none of these formats is refused with the accepted formats. (TcAgent-internal#555)
+
 ## [0.61.0] – 2026-12-12
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). Bugfix release: 32-bit XAE Shell diagnosis (#9), PLCopen replace in folders, settled tc_check, confirmations as a chat card for every client, token statistics.

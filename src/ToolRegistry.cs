@@ -1,4 +1,4 @@
-// Tools offered to the AI via MCP.
+﻿// Tools offered to the AI via MCP.
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -572,7 +572,7 @@ public sealed partial class ToolRegistry
             a => Ads(a, (sym) => Format(sym.ReadValue())));
 
         Add("ads_write", "Writes a variable at runtime via ADS.",
-            Schema(Req(P("symbol", "string", "Symbol path")), Req(P("value", "string", "New value (text, converted to the variable type)")),
+            Schema(Req(P("symbol", "string", "Symbol path")), Req(P("value", "string", "New value (text, converted to the variable type). TIME/TOD: T#1s500ms, TOD#12:30:00, 00:00:01.5 or milliseconds; DATE/DT: D#2026-12-13, DT#2026-12-13-21:18:45")),
                    P("netId", "string", "AmsNetId (empty = local)"), P("port", "integer", "ADS port (default 851)")),
             a => Ads(a, (sym) =>
             {
@@ -582,8 +582,8 @@ public sealed partial class ToolRegistry
                                                           "only a person answers them, in the dialog TcAgent shows during the test run. Ask the user to answer it there.");
                 var current = sym.ReadValue();
                 var text = Str(a, "value");
-                object v = current is bool ? (object)(text.Trim().ToUpperInvariant() is "TRUE" or "1")
-                         : Convert.ChangeType(text, current.GetType(), CultureInfo.InvariantCulture);
+                // TIME/LTIME/TOD -> TimeSpan and DATE/DT -> DateTime need their own parser (IEC literals, ads_read format)
+                object v = AdsValue.Parse(text, current.GetType());
                 sym.WriteValue(v);
                 return $"{Format(current)} -> {Format(sym.ReadValue())}";
             }));
