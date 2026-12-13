@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - `tc_runtime_mode mode=config` on a remote target no longer reports "Config mode not reached" while the target switches: it polls port 10000 with a new connection each time and waits up to 120 s for a remote target (30 s locally). (TcAgent-internal#562)
 - `tc_test_run` right after an activation: ADS 1810 ("server is in invalid state") is waited out (up to 30 s) instead of failing, and a run that ended with an infrastructure error makes the next run download again instead of skipping the download and hanging with the PLC in Stop. (TcAgent-internal#559)
 - Installation guide, troubleshooting "TwinCAT automation interface not registered for 64-bit": `regtlibv12.exe` is missing on many PCs, so the fix is now a short PowerShell script that registers `TCatSysManager.tlb` for 64-bit with `LoadTypeLibEx`; `TcAgent.exe doctor` points to it. (#9, TcAgent-internal#568)
+- Tools menu: **Inline-Scope at the cursor (TcAgent)** opens the Inline-Scope of the variable at the cursor, as Ctrl+Alt+T does. (TcAgent-internal#549)
+- TcAgent Chat, **⋯** menu: a group **Actions** with Format ST code, Condition at the cursor, Inline-Scope at the cursor and Rewrite condition … (the entries of the Tools menu, on the editor that was active last), and a submenu **Logs** under "Setup and help" with the entries of **Tools > TcAgent logs**. (TcAgent-internal#549)
 
 ### Changed
 

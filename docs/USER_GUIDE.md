@@ -355,6 +355,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
   `%LOCALAPPDATA%\TcAgent\chat-backends.json`.)
 - **Inline-Logic-View and Inline-Scope** – **Ctrl+Alt+B** shows the condition at the cursor as a logic diagram, **Alt+click** on a
   variable (or **Ctrl+Alt+T**) shows its value over time; see [Inline-Logic-View](#inline-logic-view-conditions-as-a-logic-diagram).
+  Without the hotkeys: **Tools > Condition at the cursor (TcAgent)**, **Tools > Inline-Scope at the cursor (TcAgent)** and
+  **Tools > Rewrite condition (TcAgent) ...**.
+- **Actions in the chat** – **⋯ > Actions** in the TcAgent Chat has the same entries as the Tools menu: **Format ST code**,
+  **Condition at the cursor**, **Inline-Scope at the cursor** and **Rewrite condition …**. They work on the cursor of the
+  editor that was active last.
 - **Cursor and selection** for `tc_editor_context`.
 - **Go to definition and cross references** resolved like TwinCAT itself (`tc_goto_definition`, `tc_find_references`).
 - **Library interfaces**, including compiled third-party libraries (`tc_lib_signatures`).
@@ -2622,7 +2627,7 @@ check running inside a package says that it cannot see everything - run it in Tc
 ### Logs: where TcAgent writes what happened
 
 When something goes wrong, the logs show what happened. In Visual Studio and the XAE Shell, **Tools > TcAgent logs**
-opens them:
+opens them, and **⋯ > Logs** in the TcAgent Chat has the same entries:
 
 | Menu entry | File (in `%LOCALAPPDATA%\TcAgent`) | Content |
 |---|---|---|

@@ -1,4 +1,5 @@
 // TcAgentBridge - Tools > TcAgent logs: open TcAgent's log files from the IDE (TcAgentBridge.vsct, ids 0x0110..0x0115).
+// The same four entries are in the "..." menu of the TcAgent Chat (Logs, ChatView.cs: OpenLog).
 //
 //   Open TcAgent log (today)  newest %LOCALAPPDATA%\TcAgent\logs\tcagent-<date>.log (server: every tool call, pid and client)
 //   Open bridge log           %LOCALAPPDATA%\TcAgent\bridge\bridge.log (this extension, all IDEs: "HH:mm:ss.fff [pid] ...")
@@ -36,10 +37,30 @@ namespace TcAgentBridge
                     catch (Exception ex) { Log("Logs menu (" + what + "): " + Inner(ex)); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, id)));
 
-            Add(CmdLogToday, "TcAgent log", () => OpenLogSnapshot(NewestServerLog(LogsFolder) ?? Path.Combine(LogsFolder, $"tcagent-{DateTime.Now:yyyyMMdd}.log"), true));
-            Add(CmdLogBridge, "bridge log", () => OpenLogSnapshot(Path.Combine(TcAgentData, "bridge", "bridge.log"), false));
-            Add(CmdLogIdeExits, "IDE exits", () => OpenLogSnapshot(Path.Combine(LogsFolder, "ide-exits.jsonl"), false));
-            Add(CmdLogFolder, "log folder", () => { Log("Logs menu: open folder " + LogsFolder); OpenFolder(LogsFolder); });
+            Add(CmdLogToday, "TcAgent log", () => OpenLogEntry(LogEntry.Today));
+            Add(CmdLogBridge, "bridge log", () => OpenLogEntry(LogEntry.Bridge));
+            Add(CmdLogIdeExits, "IDE exits", () => OpenLogEntry(LogEntry.IdeExits));
+            Add(CmdLogFolder, "log folder", () => OpenLogEntry(LogEntry.Folder));
+        }
+
+        internal enum LogEntry { Today, Bridge, IdeExits, Folder }
+
+        void OpenLogEntry(LogEntry entry)
+        {
+            switch (entry)
+            {
+                case LogEntry.Today: OpenLogSnapshot(NewestServerLog(LogsFolder) ?? Path.Combine(LogsFolder, $"tcagent-{DateTime.Now:yyyyMMdd}.log"), true); break;
+                case LogEntry.Bridge: OpenLogSnapshot(Path.Combine(TcAgentData, "bridge", "bridge.log"), false); break;
+                case LogEntry.IdeExits: OpenLogSnapshot(Path.Combine(LogsFolder, "ide-exits.jsonl"), false); break;
+                default: Log("Logs menu: open folder " + LogsFolder); OpenFolder(LogsFolder); break;
+            }
+        }
+
+        /// <summary>A log entry from the "..." menu of the TcAgent Chat - the same as Tools > TcAgent logs.</summary>
+        internal void OpenLog(LogEntry entry)
+        {
+            try { fmtGerman = UiGerman(); OpenLogEntry(entry); }
+            catch (Exception ex) { Log("Logs menu (chat, " + entry + "): " + Inner(ex)); }
         }
 
         /// <summary>The newest daily server log (tcagent-*.log, not the set-aside .old) in a folder, or null.</summary>

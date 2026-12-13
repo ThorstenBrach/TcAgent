@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Menu commands of TcAgentBridge (each with an icon - a moniker, themed by VS): View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge, Tools > Format ST code (TcAgent), Condition at the cursor, Rewrite condition,
+<!-- Menu commands of TcAgentBridge (each with an icon - a moniker, themed by VS): View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge, Tools > Format ST code (TcAgent), Condition at the cursor, Inline-Scope at the cursor, Rewrite condition,
      the submenu Tools > TcAgent logs (open a read-only snapshot of a log file or the log folder, LogMenu.cs),
      and Export ST ... / Import ST ... in TwinCAT's PLC context menus, in the group of "Export/Import PLCopenXML..." (StMenu.cs).
      Compiled to Menus.ctmenu (resource of TcAgentBridge.dll): by the VS SDK build (TcAgentBridge.csproj, build-vsix.ps1)
@@ -86,7 +86,15 @@
           <ButtonText>Condition at the cursor (TcAgent)</ButtonText>
         </Strings>
       </Button>
-      <Button guid="guidTcAgentCmdSet" id="cmdidConditionWindow" priority="0x0104" type="Button">
+      <Button guid="guidTcAgentCmdSet" id="cmdidScope" priority="0x0104" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="LineChart" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Inline-Scope at the cursor (TcAgent)</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidTcAgentCmdSet" id="cmdidConditionWindow" priority="0x0105" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
         <Icon guid="ImageCatalogGuid" id="Refactoring" />
         <CommandFlag>IconIsMoniker</CommandFlag>
@@ -171,6 +179,7 @@
       <IDSymbol name="cmdidLogIdeExits" value="0x0114" />
       <IDSymbol name="cmdidLogFolder" value="0x0115" />
       <IDSymbol name="grpWindows" value="0x0116" />
+      <IDSymbol name="cmdidScope" value="0x0117" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">

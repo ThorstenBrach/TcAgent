@@ -720,7 +720,7 @@ namespace TcAgentBridge
 
         // Commands of TcAgentBridge.vsct: View > Other Windows > TcAgent Chat / TcUnit Tests / TcAgent Knowledge
         static readonly Guid CommandSet = new Guid("c3f1a2d4-7b8e-4c5a-9d6f-1e2b3a4c5d6e");
-        const int CmdTcUnitTests = 0x0100, CmdChat = 0x0101, CmdKnowledge = 0x0102;   // CmdFormat = 0x0103 (FormatCode.cs), Tools > TcAgent logs 0x0112.. (LogMenu.cs)
+        const int CmdTcUnitTests = 0x0100, CmdChat = 0x0101, CmdKnowledge = 0x0102, CmdScope = 0x0117;   // CmdScope: Tools > Inline-Scope at the cursor (MiniScope.cs); CmdFormat = 0x0103 (FormatCode.cs), Tools > TcAgent logs 0x0112.. (LogMenu.cs)
 
         void AddMenuCommands()
         {
@@ -755,6 +755,10 @@ namespace TcAgentBridge
                 {
                     try { ShowConditionFromEditor(); } catch (Exception ex) { Log("Condition: " + Inner(ex)); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdCondition)));
+                mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
+                {
+                    try { ShowScopeFromEditor(); } catch (Exception ex) { Log("Scope: " + Inner(ex)); }
+                }, new System.ComponentModel.Design.CommandID(CommandSet, CmdScope)));
                 mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
                 {
                     try { ShowConditionWindowFromEditor(); } catch (Exception ex) { Log("Condition window: " + Inner(ex)); }

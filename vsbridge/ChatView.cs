@@ -317,7 +317,7 @@ namespace TcAgentBridge
             return s;
         }
 
-        // menu of the "..." button, grouped: Chat / Windows / Setup and help - and the version
+        // menu of the "..." button, grouped: Chat / Actions / Windows / Setup and help (with the Logs of Tools > TcAgent logs) - and the version
         void ShowMenu(FrameworkElement at)
         {
             var menu = new ContextMenu { PlacementTarget = at, Placement = PlacementMode.Bottom };
@@ -359,6 +359,15 @@ namespace TcAgentBridge
             menu.Items.Add(Item("Delete chat history of this solution …", DeleteProjectHistory,
                                 "The conversations of this solution are kept on this PC (%LOCALAPPDATA%\\TcAgent\\chats) - the agent reads them with tc_chat_history", icon: 482));
             menu.Items.Add(new Separator());
+            // the actions of the Tools menu, on the code at the cursor of the active editor (the chat window keeps the editor as the active document)
+            menu.Items.Add(Group("Actions"));
+            void AddAction(string header, Action<BridgePackage> run, string what, string tip, int icon) =>
+                menu.Items.Add(Item(header, () => { try { if (BridgePackage.Instance is BridgePackage pk) run(pk); } catch (Exception ex) { BridgePackage.Instance?.LogLine(what + ": " + ex.Message); } }, tip, icon: icon));
+            AddAction("Format ST code", p => p.FormatFromEditor(), "Format", "Formats the ST code of the active editor (Ctrl+Alt+F by default)", 1318);
+            AddAction("Condition at the cursor", p => p.ShowConditionFromEditor(), "Condition", "The Inline-Logic-View of the condition at the cursor (Ctrl+Alt+B by default)", 597);
+            AddAction("Inline-Scope at the cursor", p => p.ShowScopeFromEditor(), "Scope", "The history of the variable at the cursor in a small scope (Ctrl+Alt+T by default)", 1706);
+            AddAction("Rewrite condition …", p => p.ShowConditionWindowFromEditor(), "Condition window", "The condition at the cursor in a large window with its truth table and simpler rewrites", 2520);
+            menu.Items.Add(new Separator());
             menu.Items.Add(Group("Windows"));
             menu.Items.Add(Item("Tests", () => tests.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), tests.ToolTip as string, icon: 3100));
             menu.Items.Add(Item("Knowledge", () => { try { BridgePackage.Instance?.ShowKnowledge(true); } catch { } },
@@ -370,6 +379,13 @@ namespace TcAgentBridge
             if (Installer.IsVsixInstall) menu.Items.Add(Item("Set up clients", () => setup.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), setup.ToolTip as string, icon: 52));
             menu.Items.Add(Item("Copy diagnostics", () => KnowledgeControl.CopyDiagnostics(s => status.Text = s),
                                 "Versions of TcAgent, the extension, TwinCAT and the IDEs for the Diagnostics field of an issue", icon: 647));
+            var logs = new MenuItem { Header = "Logs", Icon = CatalogIcon(1755), ToolTip = "TcAgent's log files - the same as Tools > TcAgent logs: a read-only snapshot, choose the entry again to refresh" };
+            void LogItem(string header, BridgePackage.LogEntry entry, string tip, int icon) => logs.Items.Add(Item(header, () => BridgePackage.Instance?.OpenLog(entry), tip, icon: icon));
+            LogItem("Open TcAgent log (today)", BridgePackage.LogEntry.Today, "The newest log of the TcAgent server: every tool call with pid and client", 1755);
+            LogItem("Open bridge log", BridgePackage.LogEntry.Bridge, "The log of this extension in all IDEs", 1146);
+            LogItem("Open IDE exits", BridgePackage.LogEntry.IdeExits, "One line for each end of an attached IDE", 1756);
+            LogItem("Open log folder", BridgePackage.LogEntry.Folder, "%LOCALAPPDATA%\\TcAgent\\logs in the Explorer", 1298);
+            menu.Items.Add(logs);
             menu.Items.Add(Item("Open user guide", () => { try { System.Diagnostics.Process.Start(UserGuideUrl); } catch (Exception ex) { status.Text = "Could not open the user guide: " + ex.Message; } },
                                 "The user guide of TcAgent in the browser", icon: 1478));
             if (B(update, "available"))
