@@ -88,6 +88,8 @@
     <Compile Include="..\..\vsbridge\GitHubIssue.cs" Link="vsbridge\GitHubIssue.cs" />
     <!-- the string table of localised window texts (en, de): pure, no WPF -->
     <Compile Include="..\..\vsbridge\UiText.cs" Link="vsbridge\UiText.cs" />
+    <!-- which condition stands at the cursor of an ST editor: pure text logic, no WPF -->
+    <Compile Include="..\..\vsbridge\ConditionSpan.cs" Link="vsbridge\ConditionSpan.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

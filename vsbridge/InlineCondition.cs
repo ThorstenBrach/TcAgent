@@ -77,41 +77,8 @@ namespace TcAgentBridge
             return (s.Cond, s.Line);
         }
 
-        /// <summary>The condition around the caret with its place in the text (start, length): what the condition window replaces.</summary>
-        internal static (string Cond, int Line, int Start, int Length) ConditionSpanAt(string text, int caret, string selected)
-        {
-            int LineOf(int idx) => text.Take(Math.Max(0, Math.Min(idx, text.Length))).Count(c => c == '\n');
-            caret = Math.Max(0, Math.Min(caret, text.Length));
-            if (!string.IsNullOrWhiteSpace(selected) && selected.Trim().Length > 0)
-            {
-                // the occurrence at the caret (the same text may stand more than once), without the blanks around it
-                int at = -1;
-                for (int i = text.IndexOf(selected, StringComparison.Ordinal); i >= 0; i = text.IndexOf(selected, i + 1, StringComparison.Ordinal))
-                    if (at < 0 || Math.Abs(i - caret) < Math.Abs(at - caret) || i <= caret && caret <= i + selected.Length) { at = i; if (i <= caret && caret <= i + selected.Length) break; }
-                if (at < 0) return (selected, 0, -1, 0);
-                var lead = selected.Length - selected.TrimStart().Length;
-                return (selected, LineOf(at + lead), at + lead, selected.Trim().Length);
-            }
-            foreach (Match m in Regex.Matches(text, @"(?is)\b(IF|ELSIF|WHILE|UNTIL)\b.*?(\bTHEN\b|\bDO\b|;)"))
-                if (m.Index <= caret && caret <= m.Index + m.Length + 1) return (m.Value, LineOf(m.Index), m.Index, m.Length);
-            // a boolean assignment around the caret, also over several lines: from the ; before it to the ; after it
-            int from = caret > 0 ? text.LastIndexOf(';', caret - 1) + 1 : 0;
-            int to = text.IndexOf(';', caret);
-            if (to < 0) return (null, 0, -1, 0);
-            var stmt = text.Substring(from, to - from + 1);
-            // what stands before the statement on its lines: THEN, ELSE, DO, a CASE label, comments
-            var head = Regex.Match(stmt, @"(?ism)\A.*(\bTHEN\b|\bELSE\b|\bDO\b|\bREPEAT\b|\bOF\b|^[ \t]*[\w.#]+(?:[ \t]*(?:,|\.\.)[ \t]*[\w.#]+)*[ \t]*:(?!=)[ \t]*\r?$)");
-            int cut = head.Success ? head.Length : 0;
-            stmt = stmt.Substring(cut);
-            // comments, pragmas ({warning ...}) and blank lines before the statement
-            stmt = Regex.Replace(stmt, @"\A(\s*(//[^\n]*\n|\(\*.*?\*\)|\{[^}]*\}))+", "", RegexOptions.Singleline);
-            if (stmt.Contains(":=") && Regex.IsMatch(stmt, @"\b(AND|OR|XOR|NOT|AND_THEN|OR_ELSE)\b", RegexOptions.IgnoreCase))
-            {
-                int at = text.IndexOf(stmt.Trim(), from, StringComparison.Ordinal);
-                return (stmt.Trim(), LineOf(Math.Max(from, at)), at, at < 0 ? 0 : stmt.Trim().Length);
-            }
-            return (null, 0, -1, 0);
-        }
+        /// <summary>The condition around the caret with its place in the text (start, length): what the condition window replaces (ConditionSpan.cs).</summary>
+        internal static (string Cond, int Line, int Start, int Length) ConditionSpanAt(string text, int caret, string selected) => ConditionSpan.At(text, caret, selected);
 
         /// <summary>The target of the solution (ITcSysManager.GetTargetNetId), or null = this PC.</summary>
         static string TargetNetId()

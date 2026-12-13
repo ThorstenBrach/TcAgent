@@ -943,7 +943,7 @@ ones, and **Wish a rule or feature ...** opens a GitHub issue with the example. 
 
 ## Inline-Logic-View: conditions as a logic diagram
 
-Put the cursor into a condition - an IF, ELSIF, WHILE, UNTIL or a boolean assignment, or select one - and press
+Put the cursor into a condition - an IF, ELSIF, WHILE, UNTIL, a boolean assignment or a boolean input of a call (`Execute := NOT Run AND Power.Status`), or select one - and press
 **Ctrl+Alt+B** ("conditionHotkey" in `chat-backends.json`). The **Inline-Logic-View**, a small popup at the code, shows it as a logic
 diagram:
 
