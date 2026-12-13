@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Fixed
 
 - `ads_write` can write TIME, LTIME and TOD variables (and DATE/DT with IEC literals): before, every value failed with "Invalid cast from 'System.String' to 'System.TimeSpan'". Accepted are IEC literals (`T#1s500ms`, `TIME#1.5s`, `TOD#12:30:00`, `D#2026-12-13`, `DT#2026-12-13-21:18:45`), the format `ads_read` shows (`00:00:01.5000000`, `2026-12-13T21:18:45`) and, for the time types, a plain number of milliseconds. A value in none of these formats is refused with the accepted formats. (TcAgent-internal#555)
+- The XAE Shell could crash (`ObjectDisposedException: TextArea` in `SynEdControl.WndProc`) when the Inline-Scope, the Inline-Logic-View or the inline question gave the focus back to the code editor after TwinCAT had already torn down the editor's text area. TcAgent now gives the focus back only to a fully living editor and focuses its text area directly; the same check is used by the formatter and by "go to line". (TcAgent-internal#548)
 
 ## [0.61.0] – 2026-12-12
 

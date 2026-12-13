@@ -134,7 +134,7 @@ namespace TcAgentBridge
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 try { BridgePackage.Instance?.ReturnToEditor(); } catch { }
-                try { if (ed != null && !ed.IsDisposed) ed.Focus(); } catch { }
+                BridgePackage.TryFocusEditor(ed);
             }), System.Windows.Threading.DispatcherPriority.Input);
         }
 

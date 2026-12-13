@@ -416,7 +416,7 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("Format: BeginCompoundAction: " + Inner(ex)); }
             try
             {
-                syn.Focus();
+                TryFocusEditor(syn);
                 // the clipboard can be held by another program for a moment: try again for a second
                 System.Windows.Forms.Clipboard.SetDataObject(text.Replace("\r\n", "\n").Replace("\n", "\r\n"), true, 10, 100);
                 var selectAll = AllMethods(syn.GetType()).FirstOrDefault(m => m.Name == "SelectAll" && m.GetParameters().Length == 0);
@@ -427,7 +427,7 @@ namespace TcAgentBridge
                     if (Norm(SafeGet(syn, "Text") as string) == Norm(text)) return true;
                 }
                 // the keys a person would press
-                syn.Focus();
+                if (!TryFocusEditor(syn)) return false;   // the keys would go to whatever has the focus
                 System.Windows.Forms.SendKeys.SendWait("^a");
                 System.Windows.Forms.SendKeys.SendWait("^v");
                 System.Windows.Forms.Application.DoEvents();

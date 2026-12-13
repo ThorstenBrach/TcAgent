@@ -994,6 +994,25 @@ namespace TcAgentBridge
             foreach (System.Windows.Forms.Control k in c.Controls) { yield return k; foreach (var g in Descendants(k)) yield return g; }
         }
 
+        /// <summary>Focus a TwinCAT code editor only when it is fully alive. A SynEdControl whose TextArea is already disposed
+        /// (TwinCAT rebuilt or tore down the editor) throws ObjectDisposedException inside WM_SETFOCUS - no catch can stop that,
+        /// the IDE ends. So: check the editor and its active child, then focus the TextArea itself, not the container.</summary>
+        internal static bool TryFocusEditor(System.Windows.Forms.Control syn)
+        {
+            bool Alive(System.Windows.Forms.Control c) => c != null && !c.IsDisposed && !c.Disposing && c.IsHandleCreated && c.Visible;
+            try
+            {
+                if (!Alive(syn)) return false;
+                // the child WM_SETFOCUS would hand the focus to: every container in the chain must have a living active control
+                for (var cc = syn as System.Windows.Forms.ContainerControl; cc != null; cc = cc.ActiveControl as System.Windows.Forms.ContainerControl)
+                    if (cc.ActiveControl != null && (cc.ActiveControl.IsDisposed || cc.ActiveControl.Disposing)) return false;
+                var area = Descendants(syn).FirstOrDefault(c => c.GetType().Name == "TextArea");
+                if (area != null && !Alive(area)) return false;
+                return area != null && area.Focus() || syn.Focus();
+            }
+            catch { return false; }
+        }
+
         // Properties AND fields (including non-public ones) whose name matches the pattern - for diagnostics
         static Dictionary<string, object> Members(object o, string pattern)
         {
@@ -1413,7 +1432,7 @@ namespace TcAgentBridge
             if (impl && hasDecl && declLines == 0) { r["lineSet"] = false; r["lineError"] = "line count of the declaration part not available"; return r; }
             if (impl && !hasDecl) r["declarationPart"] = "none";
             int vsLine = (impl ? declLines : 0) + line - 1;   // 0-based
-            try { target?.Focus(); } catch { }
+            TryFocusEditor(target);
             int hr = -1;
             try { hr = Convert.ToInt32(Call(dv, "SetCaretPos", vsLine, Math.Max(0, column - 1))); }
             catch (Exception ex) { r["lineError"] = "SetCaretPos: " + Inner(ex); }

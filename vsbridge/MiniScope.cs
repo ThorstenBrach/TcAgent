@@ -331,7 +331,7 @@ namespace TcAgentBridge
             StopWatch();
             try { Close(); } catch { }
             var ed = editor;
-            Dispatcher.BeginInvoke(new Action(() => { try { if (ed != null && !ed.IsDisposed) ed.Focus(); } catch { } }), System.Windows.Threading.DispatcherPriority.Input);
+            Dispatcher.BeginInvoke(new Action(() => { BridgePackage.TryFocusEditor(ed); }), System.Windows.Threading.DispatcherPriority.Input);
         }
 
         async void Load()
