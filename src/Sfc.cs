@@ -48,7 +48,8 @@ public sealed partial class ToolRegistry
                       "ALTERNATIVE/PARALLEL branches, jumps) plus the action/transition objects with their code; action=write replaces the chain " +
                       "with the given text (same form as read: 'STEP Init INITIAL', 'ACTION N A_Init', 'TRANSITION bStart', 'ALTERNATIVE' / 'PARALLEL' " +
                       "with 'BRANCH' ... 'END_ALTERNATIVE' / 'END_PARALLEL', 'JUMP Init'; under a step 'EMBEDDED _aN010_active' = its embedded action (keep " +
-                      "these lines - also when renaming the step - or the action loses its step) and 'COMMENT text'); action=xml shows the raw PLCopen SFC body. " +
+                      "these lines - also when renaming the step - or the action loses its step; a new name or an action not yet in a step " +
+                      "becomes the step's embedded active action - created if missing, code via actionCode or tc_plc_write; never edit PLCopen XML for this) and 'COMMENT text'); action=xml shows the raw PLCopen SFC body. " +
                       "Action objects shown as graphical or embedded are never 'empty/unused' - do not delete them. " +
                       "Create the POU first with tc_plc_create language=SFC, actions/transitions with code with tc_plc_create kind=action/transition " +
                       "(parentPath = the POU). Step names become variables of the POU: never name a step like a variable, action or keyword " +
@@ -70,6 +71,7 @@ public sealed partial class ToolRegistry
                    P("dryRun", "boolean", "write/renumber/comments/flags: only show what would change"),
                    P("force", "boolean", "write: also when embedded step actions would lose their step; renumber: also when code outside the POU " +
                                          "references renamed steps; comments: also when they do not look like the language the guidelines require (only after asking the user)"),
+                   P("actionCode", "object", "write: ST code of embedded step actions this write creates, {\"_aN010_active\": \"Motor := TRUE;\"} (existing actions: tc_plc_write)"),
                    P("duplicate", "string", "write: new (default) = new steps get 'Duplicate on copy', all = also existing steps, none = TwinCAT default"),
                    P("prefix", "string", "renumber: name prefix (default: the existing prefix of the steps, e.g. N)"),
                    P("start", "integer", "renumber: first number (default: number of the first selected step, e.g. N000 -> 0; otherwise 10)"),
@@ -142,14 +144,24 @@ public sealed partial class ToolRegistry
                     var transitionObjects = pou.Descendants().Where(e => e.Name.LocalName == "transition" && e.Parent?.Name.LocalName == "transitions")
                                                .Select(e => (string)e.Attribute("name")).Where(n => n != null);
                     var original = new XDocument(doc);
-                    var newSfc = BuildSfc(sfc, root, transitionObjects, out var orphans, duplicate);
+                    var newSfc = BuildSfc(sfc, root, transitionObjects, out var orphans, out var newLinks, duplicate);
                     if (orphans.Count > 0 && !Bool(a, "force", false))
                         throw new Exception($"Nothing was changed: the embedded step actions {string.Join(", ", orphans)} would no longer belong to any step. " +
                                             "Keep the 'EMBEDDED <name>' lines from action=read under the (renamed) step. If they really should go, " +
                                             "ask the user first, then write with force=true - their code is NOT deleted (action objects stay); never delete them as 'empty'.");
-                    if (DryRun(a)) return "PROPOSAL (nothing written):\n" + newSfc;
+                    var code = SfcActionCode(a, newLinks, pou);
+                    var linked = new List<string>();
+                    foreach (var (step, act) in newLinks)
+                    {
+                        var r = SfcEmbedded.EnsureAction(pou, act, code.TryGetValue(act, out var c) ? c : null);
+                        linked.Add($"{act} -> STEP {step} ({r switch { SfcEmbedded.Result.Created => code.ContainsKey(act) ? "new action with the given code" : "new, empty action", SfcEmbedded.Result.Converted => "existing action, now embedded", _ => "existing embedded action" }})");
+                    }
+                    var links = linked.Count == 0 ? "" :
+                        "\nNew embedded step actions: " + string.Join("; ", linked) +
+                        (newLinks.Any(l => !code.ContainsKey(l.Action)) ? $". Write their code with tc_plc_write path={path}^<action>." : ".");
+                    if (DryRun(a)) return "PROPOSAL (nothing written):" + links + "\n" + newSfc;
                     sfc.ReplaceWith(newSfc);
-                    return SfcReimport(ctx, original, $"SFC chain of {pouName} replaced.");
+                    return SfcReimport(ctx, original, $"SFC chain of {pouName} replaced.{links}");
                 }
                 case "renumber": return SfcRenumber(ctx, a);
                 case "comments": return SfcComments(ctx, a);
@@ -158,6 +170,23 @@ public sealed partial class ToolRegistry
             }
         }
         finally { try { File.Delete(tmp); } catch { } }
+    }
+
+    // write: ST code for embedded actions this write creates ({"_aN010_active": "Motor := TRUE;"}); code of existing
+    // actions is changed with tc_plc_write, so a write never overwrites code by accident
+    static Dictionary<string, string> SfcActionCode(JsonObject a, List<(string Step, string Action)> newLinks, XElement pou)
+    {
+        var code = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (a["actionCode"] is not JsonObject o) return code;
+        foreach (var (name, v) in o)
+        {
+            if (!newLinks.Any(l => string.Equals(l.Action, name, StringComparison.OrdinalIgnoreCase)))
+                throw new Exception($"actionCode {name}: only for embedded actions this write attaches (an 'EMBEDDED {name}' line under a step that does not have it yet) - nothing was changed");
+            if (SfcEmbedded.FindAction(pou, name) != null)
+                throw new Exception($"actionCode {name}: the action exists already - change its code with tc_plc_write; nothing was changed");
+            code[name] = v?.GetValueKind() == System.Text.Json.JsonValueKind.String ? v.GetValue<string>() : v?.ToJsonString() ?? "";
+        }
+        return code;
     }
 
     // The write path of every changing action: the modified export (c.Doc) replaces the POU. TwinCAT's import puts objects
@@ -663,12 +692,19 @@ public sealed partial class ToolRegistry
         public readonly Dictionary<string, XElement> EmbeddedData = new(StringComparer.OrdinalIgnoreCase);   // embedded action name -> addData of its step
         public readonly HashSet<XElement> UsedData = new();
         public string Duplicate = "new";          // new: new steps get "Duplicate on copy"; all: also existing steps; none: TwinCAT default
+        public HashSet<string> StepNames = new(StringComparer.OrdinalIgnoreCase);      // all steps of the new chain
+        public HashSet<string> IecActions = new(StringComparer.OrdinalIgnoreCase);     // actions named in ACTION lines
+        public readonly List<(string Step, string Action)> NewLinks = new();            // embedded actions newly attached to a step
     }
 
     static XElement BuildSfc(XElement oldSfc, List<SfcNode> chain, IEnumerable<string> transitionObjects = null) =>
         BuildSfc(oldSfc, chain, transitionObjects, out _);
 
-    static XElement BuildSfc(XElement oldSfc, List<SfcNode> chain, IEnumerable<string> transitionObjects, out List<string> orphans, string duplicate = "new")
+    static XElement BuildSfc(XElement oldSfc, List<SfcNode> chain, IEnumerable<string> transitionObjects, out List<string> orphans, string duplicate = "new") =>
+        BuildSfc(oldSfc, chain, transitionObjects, out orphans, out _, duplicate);
+
+    static XElement BuildSfc(XElement oldSfc, List<SfcNode> chain, IEnumerable<string> transitionObjects, out List<string> orphans,
+                             out List<(string Step, string Action)> newLinks, string duplicate = "new")
     {
         var b = new SfcBuilder
         {
@@ -686,7 +722,17 @@ public sealed partial class ToolRegistry
             if (st.Elements().FirstOrDefault(e => e.Name.LocalName == "addData") is { } ad)
                 foreach (var (guid, val) in StepAttributes(st))
                     if (guid != NameGuid && actionObjects.Contains(val)) b.EmbeddedData[val] = ad;
+        void Collect(List<SfcNode> seq)
+        {
+            foreach (var n in seq)
+            {
+                if (n.Kind == "step") { b.StepNames.Add(n.Name); foreach (var x in n.Actions) b.IecActions.Add(x.action); }
+                n.Branches.ForEach(Collect);
+            }
+        }
+        Collect(chain);
         EmitSeq(b, chain, new List<string>(), 0);
+        newLinks = b.NewLinks;
         var sfc = new XElement(oldSfc.Name, oldSfc.Attributes(), b.Out);
         // embedded step actions that are no longer attached to any step would be orphaned (their code stays, but nothing runs it)
         var still = new HashSet<string>(sfc.Elements().Where(e => e.Name.LocalName == "step").SelectMany(st => StepAttributes(st)).Select(a => a.Value), StringComparer.OrdinalIgnoreCase);
@@ -730,20 +776,41 @@ public sealed partial class ToolRegistry
                     if (prev.Count > 0) e.Add(In(b, prev));
                     e.Add(new XElement(b.Ns + "connectionPointOut", new XAttribute("formalParameter", "sfc")));
                     // embedded step actions and comment: follow the EMBEDDED names (also when the step was renamed), else the step name
+                    // EMBEDDED names that are not yet attached to a step of this chart become the step's new embedded main
+                    // action ("active"): created as action object if missing, linked to the step (TcAgent-internal#552)
                     XElement keep = null;
+                    var existing = new List<string>();
+                    string fresh = null;
                     foreach (var emb in n.Embedded)
                     {
                         if (!b.EmbeddedData.TryGetValue(emb, out var ed))
-                            throw new Exception($"STEP {n.Name}: EMBEDDED {emb} is not an embedded action of any step of this chart - attach new embedded actions in the IDE");
+                        {
+                            if (fresh != null && !string.Equals(fresh, emb, StringComparison.OrdinalIgnoreCase))
+                                throw new Exception($"STEP {n.Name}: only one new embedded action per step ({fresh}, {emb}) - it becomes the step's active action; entry/exit actions are added in the IDE");
+                            fresh = emb;
+                            continue;
+                        }
                         if (keep != null && ed != keep) throw new Exception($"STEP {n.Name}: its EMBEDDED actions belonged to different steps - keep them together");
                         keep = ed;
+                        existing.Add(emb);
                     }
-                    if (keep == null && n.Embedded.Count == 0 && b.StepData.TryGetValue(n.Name, out var byName) && !b.EmbeddedData.Values.Contains(byName)) keep = byName;
+                    if (fresh != null)
+                    {
+                        if (b.StepNames.Contains(fresh)) throw new Exception($"STEP {n.Name}: EMBEDDED {fresh} has the name of a step - step names are variables of the POU; use e.g. _a{n.Name}_active");
+                        if (b.TransitionObjects.Contains(fresh)) throw new Exception($"STEP {n.Name}: EMBEDDED {fresh} is a transition object, not an action");
+                        if (b.IecActions.Contains(fresh)) throw new Exception($"STEP {n.Name}: {fresh} is also used in an ACTION line (IEC action block) - an action is either embedded in one step or associated with qualifiers, not both");
+                        if (b.NewLinks.Any(l => string.Equals(l.Action, fresh, StringComparison.OrdinalIgnoreCase)))
+                            throw new Exception($"STEP {n.Name}: EMBEDDED {fresh} is already the new embedded action of another step - every step needs its own (e.g. _a{n.Name}_active)");
+                    }
+                    if (keep == null && existing.Count == 0 && b.StepData.TryGetValue(n.Name, out var byName) && !b.EmbeddedData.Values.Contains(byName)) keep = byName;
                     if (keep != null && !b.UsedData.Add(keep))
                     {
-                        if (n.Embedded.Count > 0) throw new Exception($"STEP {n.Name}: the embedded actions {string.Join(", ", n.Embedded)} are already used by another step");
+                        if (existing.Count > 0) throw new Exception($"STEP {n.Name}: the embedded actions {string.Join(", ", existing)} are already used by another step");
                         keep = null;                                                    // renamed step kept its data elsewhere
                     }
+                    if (keep != null && fresh != null && SfcEmbedded.MainAction(keep) is { Length: > 0 } main && !string.Equals(main, fresh, StringComparison.OrdinalIgnoreCase)
+                        && b.EmbeddedData.ContainsKey(main))
+                        throw new Exception($"STEP {n.Name}: it already has the active action {main} - keep 'EMBEDDED {main}' or rename that action with tc_refactor; a step has one active action");
                     if (keep == null && !string.IsNullOrEmpty(n.Comment) && b.Duplicate == "none")
                         throw new Exception($"STEP {n.Name}: with duplicate=none COMMENT works only for existing steps (set comments of new steps in the IDE)");
                     if (keep != null)
@@ -758,10 +825,18 @@ public sealed partial class ToolRegistry
                         }
                         if (!string.IsNullOrEmpty(n.Comment) && ElementAttr(data, CommentGuid) == null) SetElementAttr(data, CommentGuid, n.Comment);
                         if (b.Duplicate == "all") SetElementAttr(data, DuplicationGuid, "TRUE");
+                        if (fresh != null && !SfcEmbedded.LinkStep(data, fresh))
+                            throw new Exception($"STEP {n.Name}: the step data has no attribute list - attach the embedded action {fresh} in the IDE");
                         e.Add(data);
                     }
-                    else if (b.Duplicate != "none")
-                        e.Add(NewStepData(b.Ns, n.Name, n.Initial, n.Comment, true));      // user preference: embedded actions are duplicated on copy
+                    else if (b.Duplicate != "none" || fresh != null)
+                    {
+                        // user preference: embedded actions are duplicated on copy (not with duplicate=none)
+                        var data = NewStepData(b.Ns, n.Name, n.Initial, n.Comment, b.Duplicate != "none");
+                        if (fresh != null) SfcEmbedded.LinkStep(data, fresh);
+                        e.Add(data);
+                    }
+                    if (fresh != null) b.NewLinks.Add((n.Name, fresh));
                     b.Out.Add(e);
                     if (n.Actions.Count > 0)
                     {

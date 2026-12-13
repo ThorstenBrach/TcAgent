@@ -1206,7 +1206,10 @@ JUMP Init
 ```
 
 Under a step, `EMBEDDED <action>` names an embedded step action (main/entry/exit, for example `_aN010_active`) and
-`COMMENT <text>` the step comment. A transition line holds an ST condition (`bDone AND NOT bError`) or the name of a
+`COMMENT <text>` the step comment. An `EMBEDDED` name the step does not have yet becomes the step's embedded active
+action: TcAgent creates the action if it is missing (or turns an existing plain action into an embedded one) and links it
+to the step – no work in the IDE. Its code comes with `actionCode={"_aN010_active": "..."}` in the same write, or
+afterwards with `tc_plc_write`. A transition line holds an ST condition (`bDone AND NOT bError`) or the name of a
 transition object.
 
 ### What the agent does
@@ -1267,6 +1270,8 @@ keeps the TwinCAT default. `action=read` lists which steps have it.
   restored if TwinCAT rejects the chain.
 - Keep `EMBEDDED` and `COMMENT` lines when writing, also when renaming a step. A write that would detach embedded actions
   is refused unless `force=true`.
+- A step gets at most one new embedded action per write, and it becomes the step's active action; entry and exit actions
+  are still added in the IDE. The action must not be named like a step and not be used in an `ACTION` line as well.
 - Graphical action objects (FBD/LD/CFC) and embedded step actions are shown as such, not as empty. The agent must never
   delete them because they "look empty" – and if anything is deleted, `tc_delete` keeps a backup.
 

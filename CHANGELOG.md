@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - TcAgent settings: the three settings of the chat backend *Local model* moved from *General and mode* to a page of their own, **Local model**. (TcAgent-internal#569)
 - TcAgent settings: a splitter between the list and the details on every page; its position is kept (`bridge\settings-window.json`), a double-click goes back to the default. (TcAgent-internal#569)
 
+- `tc_sfc write` attaches new embedded step actions: an `EMBEDDED _aN010_active` line under a step that does not have it yet creates the action (or turns an existing plain action into an embedded one) and links it to the step as its active action, in the same re-import with rollback. The new `actionCode` parameter gives the code of the created actions. Before, the write was refused with "attach new embedded actions in the IDE", and agents patched PLCopen XML themselves. (TcAgent-internal#552)
+
 ### Fixed
 
 - `tc_activate` no longer leaves a PLC port Invalid when boot project autostart is off (before: `Port_NNN.tmc` missing, LoadTMC error after the first activation of a new PLC project): after the activation it logs in to each PLC without autostart, loads the program and leaves it in Stop (autostart unchanged), and names the cause and the ways out if a port still ends Invalid. `tc_activate` and `tc_plc_online login=true` first select the PLC project in the Solution Explorer, because the IDE logs in to the active PLC project, not to the one named. Whether the boot project starts by itself stays the user's choice: `tc_plc_project_add` leaves it as the template has it, switches it only with `bootAutostart=true|false`, and says the state in its result. (TcAgent-internal#557)
