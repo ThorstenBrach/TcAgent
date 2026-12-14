@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Changed
 
+- Knowledge window, Sources tab: a second splitter between "Installed from sources" and the selected item with its output; the output fills the area below it. The split is kept per tab, a double-click on a splitter restores the default. (TcAgent-internal#567)
 - TcAgent Chat, Tokens dialog: the "Question" column starts at 190 px, so the table fits without a horizontal scroll bar. (TcAgent-internal#541)
 - Installation guide, step 5: a table with install command, sign-in and account for each command-line client (Claude Code, GitHub Copilot CLI, Gemini CLI, Codex CLI, OpenCode with a local model), the Node.js versions for the npm variants and links to the vendors' guides. The Marketplace page says that the TcAgent Chat needs one of these clients and links there. (TcAgent-internal#544)
 

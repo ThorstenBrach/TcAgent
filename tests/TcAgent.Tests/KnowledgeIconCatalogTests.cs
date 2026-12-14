@@ -241,9 +241,12 @@ public sealed class KnowledgeIconCatalogTests : IDisposable
         var all = string.Concat(files.Select(File.ReadAllText));
         foreach (var tab in new[] { "sources", "platforms", "modules", "reference", "storage", "files", "feedback", "advisor", "backups" })
             Assert.Matches(@"Remember\(Rows\([^;]*\(Splitter\(\), AutoH, 0\)[^;]*\), """ + tab + @"""\);", all);
-        // Platforms and Modules have two splitters each
-        Assert.Equal(splitters, System.Text.RegularExpressions.Regex.Matches(all, @"Remember\(Rows\(").Count + 2);
+        // Platforms, Modules and Sources (list | installed | detail, internal#567) have two splitters each
+        Assert.Equal(splitters, System.Text.RegularExpressions.Regex.Matches(all, @"Remember\(Rows\(").Count + 3);
+        Assert.Contains("(installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)", WindowSource(repo));
     }
+
+    static string WindowSource(string repo) => File.ReadAllText(Path.Combine(repo, "vsbridge", "KnowledgeWindow.cs"));
 
     static string Here([System.Runtime.CompilerServices.CallerFilePath] string f = "") => f;
 

@@ -169,7 +169,7 @@ namespace TcAgentBridge
         // sources
         readonly ListView sourceList = NewList(), installedList = NewList();
         readonly TextBlock sourcesHeading = Heading(""), installedHeading = Heading("");
-        readonly TextBox sourceDetail = new TextBox { IsReadOnly = true, Height = 160, TextWrapping = TextWrapping.NoWrap, BorderThickness = new Thickness(0), Padding = new Thickness(6),
+        readonly TextBox sourceDetail = new TextBox { IsReadOnly = true, MinHeight = 40, TextWrapping = TextWrapping.NoWrap, BorderThickness = new Thickness(0), Padding = new Thickness(6),
                                                       HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                                                       FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = Brushes.Transparent };
         // platforms
@@ -1024,8 +1024,11 @@ namespace TcAgentBridge
             // the sources and the installed items with a splitter between them (internal#499); toolbars inside their star rows
             var sourcesArea = Rows((tools1, AutoH, 0), (srcList, Star(1), 60));
             var installedArea = Rows((head2, AutoH, 0), (tools2, AutoH, 0), (instList, Star(1), 60));
+            // the selected item (head) and the output share one star row below a second splitter (internal#567): a splitter
+            // next to an Auto row sets that row to a fixed height when dragged (see FeedbackPage); the output fills the row
+            var itemArea = Rows((sourceHead, AutoH, 0), (Output(sourceDetail), Star(1), 30));
             return sourcesPage = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
-                                               (installedArea, Star(2), 125), (sourceHead, AutoH, 0), (Output(sourceDetail), AutoH, 0)), "sources");
+                                               (installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)), "sources");
         }
 
         void OpenInEditor(string path)
