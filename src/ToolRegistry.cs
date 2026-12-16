@@ -507,7 +507,8 @@ public sealed partial class ToolRegistry
 
         Add("tc_licenses", "Shows the license node of the solution (required/selected licenses) as XML. Change with tc_xml_set " +
                            "in the format shown. 7-day trial licenses can only be activated by the user (TwinCAT requires " +
-                           "entering a security code for that) - then ask the user to do it.",
+                           "entering a security code for that) - then ask the user to do it. On a local target it also lists the license files (*.tclrs) of both " +
+                           "license folders with expiry and order numbers and warns about an expired trial or one in the wrong folder (read only).",
             Schema(), a => tc.Sta.Run(() => Licenses()));
 
         Add("tc_activate", "Optionally sets the target NetId, activates the configuration and restarts TwinCAT in run mode. TcAgent builds first " +
@@ -524,8 +525,16 @@ public sealed partial class ToolRegistry
                     var net = Str(a, "netId");
                     string before = (string)sm.GetTargetNetId();
                     if (!string.IsNullOrEmpty(net)) sm.SetTargetNetId(net);
-                    sm.ActivateConfiguration();
-                    if (restart) sm.StartRestartTwinCAT();
+                    try
+                    {
+                        sm.ActivateConfiguration();
+                        if (restart) sm.StartRestartTwinCAT();
+                    }
+                    catch (Exception ex) when (LicenseFiles.IsLicenseError((ex.InnerException ?? ex).HResult, (ex.InnerException ?? ex).Message))
+                    {
+                        // 0x98110724: say which license is missing and what the user does (TcAgent-internal#558)
+                        throw new Exception((ex.InnerException ?? ex).Message + "\n" + LicenseActivationHint((string)sm.GetTargetNetId()), ex);
+                    }
                     return ((string)sm.GetTargetNetId(), before, 0);
                 });
                 var report = "activated on " + target;
@@ -1952,7 +1961,32 @@ public sealed partial class ToolRegistry
     }
 
     // ------------------------------------------------------------------ Licenses
+    /// <summary>For a license error of the activation: the missing licenses from the error list and, on this PC, the license
+    /// files. Call on the STA thread.</summary>
+    string LicenseActivationHint(string target)
+    {
+        var messages = new List<string>();
+        try { var (c, r) = tc.ReadErrorList(300); messages.AddRange(c.Concat(r).Select(e => e.Text)); } catch { }
+        var local = new Policy().IsLocal(target);
+        var files = local ? LicenseFiles.Read(LicenseFiles.Folders()) : new List<LicenseFiles.Info>();
+        return LicenseFiles.ActivationHint(LicenseFiles.Missing(messages), files, DateTime.Now);
+    }
+
     string Licenses()
+    {
+        string files;
+        try
+        {
+            var target = (string)((dynamic)tc.RequireSysMan()).GetTargetNetId();
+            files = new Policy().IsLocal(target)
+                ? LicenseFiles.Report(LicenseFiles.Read(LicenseFiles.Folders()), LicenseFiles.Folders().ToList(), DateTime.Now)
+                : $"Target {target} is remote: its license files are not readable from here.";
+        }
+        catch (Exception ex) { files = "License files not read: " + ex.Message; }
+        return LicensesNode() + "\n\n" + files;
+    }
+
+    string LicensesNode()
     {
         // The license node is located under SYSTEM; its name depends on language/version
         foreach (var p in new[] { "TIRC^License", "TIRC^Lizenz", "TIRC^Licence" })

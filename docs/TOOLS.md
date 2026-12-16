@@ -1354,6 +1354,11 @@ Runtime startup mode after boot: `mode=run` or `config`; without `mode` only sho
 ### `tc_licenses`
 
 Shows the solution's license node as XML; change via `tc_xml_set`. Trial licenses are activated by the user (security code).
+On a local target it also lists the license files (`*.tclrs`) in `C:\ProgramData\Beckhoff\TwinCAT\3.1\License` (read by
+TwinCAT 4026) and `...\3.1\Target\License` (4024 and older) with issue and expiry time and the licenses with order
+number, and warns when every trial has expired or a valid one lies only in the old folder. Read only - TcAgent never
+copies or creates license files. When `tc_activate` fails with 0x98110724 ("Unknown error 2551252772", license not
+found) its error names the missing license from the runtime messages and what the user does.
 
 ### `tc_activate`
 
