@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.62.0] – 2026-12-17
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). TcUnit test output, Stop for chat runs and no more autostart switching, proxy for the chat's AI clients, license diagnosis, PLC load after activation instead of an Invalid port, SFC embedded actions, ads_write TIME and many fixes.
+
 ### Added
 
 - TcAgent settings, new page **Proxy**: **Proxy for the chat's AI clients** (`TCAGENT_PROXY`, `TCAGENT_NO_PROXY`). The command-line clients the TcAgent Chat starts read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy; with an old value from the IDE's environment Copilot CLI could not fetch GitHub's MCP policy and blocked the tcagent server ("1 MCP server was blocked by policy"). `system` takes the Windows proxy (also a PAC script), an address sets one, `none` removes it; only the started client gets it, nothing on the PC changes. **Test** connects to api.github.com with the value in the box. When a client reports the blocked policy, the chat shows a hint with the proxy it got. (TcAgent-internal#569)
@@ -1701,7 +1705,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.59.0...v0.60.0
 [0.59.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.58.0...v0.59.0
