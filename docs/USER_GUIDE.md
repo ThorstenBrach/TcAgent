@@ -1378,12 +1378,14 @@ the counters as filters (**All / Passed / Failed / Off**) with a search (Ctrl+F)
 beside them loses nothing), the progress "Running · 12 of 87 · name" and afterwards "✖ 2 failed · 16 passed · 24
 switched off · time · target", suites switched off for the run as one line "⊘ switched off (n)", "◐ running · cycle
 x/y" for tests over many cycles, and details like the HTML report (expected / actual / message, code, enable bool, Run
-again, Copy failure, the last 5 runs); double-click opens the test method, **Report** makes the HTML test report of the
-last run. The run builds and activates only if the code changed, switches the tests that are not selected off via ADS and
-leaves TwinCAT in Run mode. The same run for the agent (*"Run only the tests of FB_Motor_Test"*, tool `tc_test_run`) and
+again, Copy failure, the last 5 runs, and the **Output** - the runtime messages the test wrote, e.g. with `ADSLOGSTR`);
+double-click opens the test method, **Report** makes the HTML test report of the last run. The run builds and activates
+only if the code changed (the boot project autostart is never changed - with it off the program is loaded through the
+IDE), switches the tests that are not selected off via ADS and leaves TwinCAT in Run mode. The same run for the agent (*"Run only the tests of FB_Motor_Test"*, tool `tc_test_run`) and
 on the command line (`TcAgent.exe tcunit list|run`). Runs started elsewhere – by the agent, in the IDE (activate, login,
 start), by another client or a pipeline on the same target – appear live in the window as well (it only reads them over
-ADS; stop such a run where it was started). Use, configuration and how to write tests for it:
+ADS). **Stop** also stops a run the agent started in the chat (the chat then says the run was cancelled); a run started
+in the IDE or by a pipeline is stopped where it was started. Use, configuration and how to write tests for it:
 [TCUNIT_TESTS.md](TCUNIT_TESTS.md).
 
 ### Manual test steps (PLC library TcAgent)
@@ -1735,6 +1737,13 @@ changes the project (`dryRun=true` shows the XML first). It takes effect with `t
 `tc_licenses` shows the solution's license node as XML; changes go through `tc_xml_set`. **Trial licenses are activated
 by you** – TwinCAT requires a security code, and the agent never tries to get around that.
 
+On the local target `tc_licenses` also lists the license files (`*.tclrs`) of both license folders – `C:\ProgramData\Beckhoff\TwinCAT\3.1\License`
+(read by TwinCAT 4026) and `...\3.1\Target\License` (4024 and older) – with issue and expiry time and the licenses with order
+number, and warns when every trial has expired or a valid one lies only in the old folder. When an activation fails with
+*"Unknown error 2551252772"* (0x98110724, license not found), `tc_activate` names the missing license from the runtime
+messages: a 7-day trial only holds the licenses the project needed when it was generated, so after adding a component
+(e.g. an NC axis) generate a new trial. TcAgent only reads license files, it never copies or creates them.
+
 ---
 
 ## Motion
@@ -1994,7 +2003,7 @@ and port 851; `netId` and `port` select others.
 | `repositories`, `add_repository`, `remove_repository` | Library repositories (`path`, `index`) |
 | `install`, `uninstall` | Install a `.library`/`.compiled-library` file into a repository (`overwrite`) or remove it |
 | `scan` | All installed libraries (`filter`) |
-| `ensure_tcunit` | TcUnit ready for tests: installs the TcUnit shipped with TcAgent only if TcUnit is missing or older (a newer one stays), then adds the reference to the PLC project if it has none (`reference=false` only installs) |
+| `ensure_tcunit` | TcUnit ready for tests: installs the TcUnit shipped with TcAgent only if TcUnit is missing or older (a newer one stays; without a shipped one the installed TcUnit is used), then adds the reference to the PLC project if it has none (`reference=false` only installs) |
 | `ensure_tcagent` | The PLC library TcAgent ready (manual test steps): asks you, then installs the version shipped with TcAgent if it is missing or older; adds the reference only with `reference=true` – see [Manual test steps](#manual-test-steps-plc-library-tcagent) |
 
 `tc_library_save file=MyLib.library [install=true]` saves a PLC project as library and optionally installs it into the
@@ -2668,7 +2677,7 @@ Logs are kept 30 days; a log over 5 MB is set aside as `.old` (the previous `.ol
 | Cursor shows "declaration, line 1" | You have not clicked into the editor since Visual Studio started. Click into the code once. |
 | The IDE stops responding while the chat works ("Not responding") | Update to the next version: the chat no longer waits on the agent on the UI thread. If the chat says the agent "does not read its input", press **Stop** - it ends the session, the next question starts a new one. After a hang, `bridge.log` contains "UI blocked for … s and still blocked" with the call stack - attach it to the feedback. |
 | Yellow bar "stopped responding … TcAgentBridge" | First export of a large library. Do not disable the extension – afterwards everything comes from the cache. |
-| "Value was either too large or too small for a UInt32" on a PLC project just added | The IDE has not settled the new PLC project yet. **File > Save All**, close and reopen the solution (or restart the IDE), then retry. |
+| "Value was either too large or too small for a UInt32" on a PLC project just added | The IDE keeps the new PLC project in a broken state until the solution is reloaded; `tc_plc_project_add` says so in its result and `tc_tree` marks the item. **File > Save All**, close and reopen the solution (or restart the IDE), then retry. |
 | No variables to link / "PLC project has no task reference" | Assign a task (`tc_task action=assign`), declare `AT %I*`/`%Q*`, then `tc_build`. |
 | Dialog "… needs at least one sync variable" on build | Normal on the first build with a fresh process image. Confirm with OK, link the I/O, build again. |
 | `tc_motion action=link` says WRITTEN, BUT NOT VERIFIED | Check "Link To I/O" of the axis in the IDE. |
