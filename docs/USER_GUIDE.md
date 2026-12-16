@@ -554,8 +554,6 @@ both lists while you type – name, address, level, state, license; several word
 the output the selected source or item: its tile (Git repository, folder or network share; an installed item the tile
 of its kind), name, level, state and where it comes from.
 
-<p><img src="img/knowledge/sources.png" width="900" alt="Sources: the Git sources and the items installed from them with their state"><br><em>Sources: the Git sources and the items installed from them with their state</em></p>
-
 <p><img src="img/knowledge/install.png" width="900" alt="Browse and install: what a source offers, with kind, license and scripts"><br><em>Browse and install: what a source offers, with kind, license and scripts</em></p>
 
 <p><img src="img/knowledge/context-menu.png" width="221" alt="The context menu shows the same actions as the toolbar"><br><em>The context menu shows the same actions as the toolbar</em></p>
@@ -577,8 +575,6 @@ dark themes) and `iconBackground` (the tile colour behind a transparent symbol),
 relative SVG or PNG file in the platform folder, at most 64 KB, PNG at least 64×64. An invalid icon never stops the
 platform: the default tile is shown and the details say why ([KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md#which-platform-a-project-belongs-to)).
 A platform that does not apply to the project has a grey tile.
-
-<p><img src="img/knowledge/platforms.png" width="900" alt="Platforms: which platform applies to the project and why"><br><em>Platforms: which platform applies to the project and why</em></p>
 
 ### Levels
 
@@ -649,8 +645,6 @@ report is stored in in the editor, at its line; **Delete …** (Del) deletes the
 (default No) they and their status changes are removed from the feedback file. Questions belong in the GitHub Discussions (category Q&A), security
 problems are reported privately (`SECURITY.md`).
 
-<p><img src="img/knowledge/feedback.png" width="900" alt="Feedback: the reports of the agent with their state"><br><em>Feedback: the reports of the agent with their state</em></p>
-
 ### Workflow runs
 
 <p><img src="img/knowledge-tab-workflow-runs.png" width="900" alt="The Workflow runs tab: failed checks and corrections per run over time"></p>
@@ -658,8 +652,6 @@ problems are reported privately (`SECURITY.md`).
 Failed checks and corrections per run with a moving average, every adopted improvement as a marker, and the
 improvements with their values before and after (helped / no effect / worse / reverted); **Export CSV**. With fewer
 than two runs the chart says so instead of staying empty.
-
-<p><img src="img/knowledge/workflow-runs.png" width="900" alt="Workflow runs: the course of a workflow and the adopted improvements"><br><em>Workflow runs: the course of a workflow and the adopted improvements (here before the first run)</em></p>
 
 ### Advisor
 
@@ -723,8 +715,6 @@ started, the areas marked ✓ are cleaned in the background (one line in the TcA
 Decisions (apply a proposal, install, pull, promote) are made in the chat – the agent asks you.
 
 ---
-
-<p><img src="img/knowledge/backups.png" width="900" alt="Backups: every backup with its level, reason and files"><br><em>Backups: made automatically before every change</em></p>
 
 ## Understanding code
 
