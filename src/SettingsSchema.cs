@@ -31,6 +31,8 @@ public static class SettingsSchema
         ("targets", "Target systems", "Zielsysteme"),
         ("gates", "Gates and confirmations", "Gates und Bestätigungen"),
         ("knowledge", "Knowledge and levels", "Wissen und Ebenen"),
+        ("localmodel", "Local model", "Lokales Modell"),
+        ("proxy", "Proxy", "Proxy"),
         ("advanced", "Advanced", "Erweitert"),
     };
 
@@ -146,27 +148,27 @@ public static class SettingsSchema
             "Wo tc_feedback Berichte ablegt: eine .jsonl-Datei oder ein (gemeinsamer) Ordner. Leer: der TcAgent-Ordner."),
 
         // ---------------------------------------------------------------- local model of the TcAgent Chat (vsbridge/ChatLocal.cs, docs/OFFLINE.md)
-        new("TCAGENT_PROXY", "general", "text", "", null,
+        new("TCAGENT_PROXY", "proxy", "text", "", null,
             "Proxy for the chat's AI clients", "Proxy für die KI-Clients des Chats",
             "Proxy the command-line clients get that the TcAgent Chat starts (Copilot, Claude Code, Gemini, Codex, OpenCode) - they read HTTPS_PROXY/HTTP_PROXY, not the Windows proxy. Empty: inherit the IDE's environment (as before) · system: the Windows proxy (also a PAC script) · none: no proxy · an address, e.g. http://proxy.example.com:8080. Only the started client gets it; nothing on the PC changes. Test checks the connection to api.github.com. Takes effect with the next New chat.",
             "Proxy, den die Kommandozeilen-Clients bekommen, die der TcAgent Chat startet (Copilot, Claude Code, Gemini, Codex, OpenCode) - sie lesen HTTPS_PROXY/HTTP_PROXY, nicht den Windows-Proxy. Leer: Umgebung der IDE übernehmen (wie bisher) · system: der Windows-Proxy (auch PAC-Skript) · none: kein Proxy · eine Adresse, z. B. http://proxy.example.com:8080. Nur der gestartete Client bekommt ihn; am PC ändert sich nichts. Testen prüft die Verbindung zu api.github.com. Wirkt ab dem nächsten New chat.")
         { UserOnly = true },
-        new("TCAGENT_NO_PROXY", "general", "text", "localhost,127.0.0.1,::1", null,
+        new("TCAGENT_NO_PROXY", "proxy", "text", "localhost,127.0.0.1,::1", null,
             "Proxy: without proxy for", "Proxy: ohne Proxy für",
             "Hosts the chat's AI clients reach without the proxy (NO_PROXY), comma-separated. Only used when the proxy above is system or an address. Keep localhost for local model servers.",
             "Hosts, die die KI-Clients des Chats ohne Proxy erreichen (NO_PROXY), durch Komma getrennt. Nur wenn oben system oder eine Adresse steht. localhost für lokale Modellserver drin lassen.")
         { UserOnly = true },
-        new("TCAGENT_LOCAL_LLM_URL", "general", "text", "", null,
+        new("TCAGENT_LOCAL_LLM_URL", "localmodel", "text", "", null,
             "Local model: server address", "Lokales Modell: Serveradresse",
             "OpenAI-compatible server for the chat backend 'Local model': Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, another PC http://<name>:1234/v1. Empty: OpenCode's own configuration.",
             "OpenAI-kompatibler Server für das Chat-Backend „Local model“: Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, anderer PC http://<Name>:1234/v1. Leer: die eigene Konfiguration von OpenCode.")
         { UserOnly = true },
-        new("TCAGENT_LOCAL_LLM_MODEL", "general", "text", "", null,
+        new("TCAGENT_LOCAL_LLM_MODEL", "localmodel", "text", "", null,
             "Local model: model", "Lokales Modell: Modell",
             "The model id as the server names it (e.g. qwen3-8b in LM Studio, qwen3:8b in Ollama). It becomes the default in the chat's model drop-down.",
             "Die Modell-ID, wie der Server sie nennt (z. B. qwen3-8b in LM Studio, qwen3:8b in Ollama). Sie wird die Vorgabe im Modell-Auswahlfeld des Chats.")
         { UserOnly = true },
-        new("TCAGENT_LOCAL_LLM_KEY_VAR", "general", "text", "", null,
+        new("TCAGENT_LOCAL_LLM_KEY_VAR", "localmodel", "text", "", null,
             "Local model: key variable", "Lokales Modell: Schlüssel-Variable",
             "Only for a server that needs a key: the name of a Windows environment variable that holds it. The key itself is never stored by TcAgent.",
             "Nur für einen Server mit Schlüssel: der Name einer Windows-Umgebungsvariablen, die ihn enthält. Den Schlüssel selbst speichert TcAgent nie.")

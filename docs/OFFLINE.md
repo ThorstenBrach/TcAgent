@@ -68,7 +68,7 @@ internet.
 
 ### The TcAgent settings
 
-TcAgent settings (Knowledge window **⋯ > TcAgent settings …**, page *General and mode*):
+TcAgent settings (Knowledge window **⋯ > TcAgent settings …**, page *Local model*):
 
 | Setting | Example | Meaning |
 |---|---|---|

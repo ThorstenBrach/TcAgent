@@ -8,7 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
-- TcAgent settings: **Proxy for the chat's AI clients** (`TCAGENT_PROXY`, `TCAGENT_NO_PROXY`). The command-line clients the TcAgent Chat starts read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy; with an old value from the IDE's environment Copilot CLI could not fetch GitHub's MCP policy and blocked the tcagent server ("1 MCP server was blocked by policy"). `system` takes the Windows proxy (also a PAC script), an address sets one, `none` removes it; only the started client gets it, nothing on the PC changes. **Test** connects to api.github.com with the value in the box. When a client reports the blocked policy, the chat shows a hint with the proxy it got. (TcAgent-internal#569)
+- TcAgent settings, new page **Proxy**: **Proxy for the chat's AI clients** (`TCAGENT_PROXY`, `TCAGENT_NO_PROXY`). The command-line clients the TcAgent Chat starts read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy; with an old value from the IDE's environment Copilot CLI could not fetch GitHub's MCP policy and blocked the tcagent server ("1 MCP server was blocked by policy"). `system` takes the Windows proxy (also a PAC script), an address sets one, `none` removes it; only the started client gets it, nothing on the PC changes. **Test** connects to api.github.com with the value in the box. When a client reports the blocked policy, the chat shows a hint with the proxy it got. (TcAgent-internal#569)
+- TcAgent settings: the three settings of the chat backend *Local model* moved from *General and mode* to a page of their own, **Local model**. (TcAgent-internal#569)
 
 ### Fixed
 

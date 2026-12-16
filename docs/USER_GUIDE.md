@@ -2500,7 +2500,7 @@ client.
 ### The TcAgent settings window
 
 Tools > **TcAgent settings …** (also ⋯ in the TcAgent Chat and in the Knowledge window) shows every variable above in
-plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Knowledge and levels* and
+plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Knowledge and levels*, *Local model*, *Proxy* and
 *Advanced* (plus a link to the Formatter settings). Search with Ctrl+F.
 
 <p><img src="img/settings/general.png" width="820" alt="TcAgent settings, page General and mode: each setting with value and origin, the details of the selected one"></p>

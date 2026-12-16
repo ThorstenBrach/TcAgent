@@ -379,6 +379,8 @@ namespace TcAgentBridge
                 "general" => T("what the agent may do and where it writes down what it did", "was der Agent darf und wo er festhält, was er getan hat"),
                 "gates" => T("when the agent stops and asks you", "wann der Agent anhält und dich fragt"),
                 "knowledge" => T("where the agent's rules and knowledge come from", "woher Regeln und Wissen des Agenten kommen"),
+                "localmodel" => T("the model server of the chat backend 'Local model' (OpenCode)", "der Modellserver des Chat-Backends „Local model“ (OpenCode)"),
+                "proxy" => T("how the AI clients the TcAgent Chat starts reach the internet", "wie die KI-Clients, die der TcAgent Chat startet, ins Internet kommen"),
                 "advanced" => T("for finding problems - normally not needed", "zur Fehlersuche - normalerweise nicht nötig"),
                 _ => null
             };
