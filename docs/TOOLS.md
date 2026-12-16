@@ -1304,7 +1304,9 @@ TcUnit tests of the open solution ([TCUNIT_TESTS.md](TCUNIT_TESTS.md)). `action=
 from the code with their `///` description, file and line and the enable bools (read only, no runtime).
 `action=run` (default): runs the selection – build and activation only if the code changed since the last download,
 reset of the PLC via ADS, enable bools `bRunSuite` / `bRun_<TestMethod>` (TRUE = selected, FALSE = the rest), start,
-results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mode. Runtime action: allowed targets only,
+results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mode. The boot project autostart of the PLC
+project is never changed: with autostart off the run loads the program through the IDE after the activation (login,
+download, Stop) like `tc_activate`. Runtime action: allowed targets only,
 with confirmation. Same run as `TcAgent.exe tcunit run` and the TcUnit Tests window.
 Manual test steps of the PLC library TcAgent (`ManualCheckFB`, `UserInputFB`) are shown to the person in Visual Studio;
 the reply lists each step with its answer, values, comment, person and time. A step nobody could answer makes its test

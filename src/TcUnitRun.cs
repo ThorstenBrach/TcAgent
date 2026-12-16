@@ -164,7 +164,6 @@ public sealed class TcUnitRun
         foreach (var a in sel.AlsoRun) Step("Runs as well: " + a);
 
         string originalTarget = null;
-        bool? autostartBefore = null;
         bool started = false;
         AdsVars ads = null;
         OilOperator oil = null;
@@ -188,7 +187,7 @@ public sealed class TcUnitRun
                         return Done("build", Cli.Failed, $"Build failed: {errors.Count(e => e.Level == "ERROR")} error(s) - tests not run.");
                 }
                 originalTarget = SetTarget(target);
-                autostartBefore = PrepareBoot(project);
+                var autostart = PrepareBoot(project);
                 Step($"Activating the configuration on {target} and restarting TwinCAT in Run mode ...");
                 try
                 {
@@ -198,7 +197,15 @@ public sealed class TcUnitRun
                 policy.Audit("tc_test_run", new JsonObject { ["solution"] = sln, ["target"] = target }, true, "activated", sw.ElapsedMilliseconds);
                 if (WaitState(target, 10000, AdsState.Run, 120) != AdsState.Run)
                     return Done("error", Cli.Infra, $"TwinCAT on {target} did not reach Run mode within 120 s - missing licenses, real-time blocked (Hyper-V/VBS) or a configuration error.");
-                var plc = WaitState(target, project.AmsPort, null, 60);
+                var plc = WaitState(target, project.AmsPort, null, autostart == false ? 10 : 60);
+                if (autostart == false && plc is not (AdsState.Run or AdsState.Stop))
+                {
+                    // autostart off: the runtime started no program - load it like tc_activate, autostart stays as the user set it
+                    Step("Boot project autostart is off - loading the program through the IDE (login, download, Stop; autostart unchanged) ...");
+                    try { PlcLoader.LoadAndStop(tc, project.TreePath, () => ReadState(target, project.AmsPort)?.ToString() ?? "none"); }
+                    catch (Exception ex) { return Done("error", Cli.Infra, "Loading the program without autostart failed: " + Msg(ex)); }
+                    plc = ReadState(target, project.AmsPort);
+                }
                 if (plc is not (AdsState.Run or AdsState.Stop))
                     return Done("error", Cli.Infra, $"PLC port {project.AmsPort} on {target} does not answer (state {plc?.ToString() ?? "none"}).");
                 SaveState(key, hash, target, project.AmsPort);
@@ -275,7 +282,6 @@ public sealed class TcUnitRun
             try { oil?.Dispose(); } catch { }
             if (started) try { ads.Control(AdsState.Reset); } catch { }
             ads?.Dispose();
-            if (autostartBefore == false) try { tc.Sta.Run(() => { ((dynamic)tc.Item("TIPC^" + project.Name)).BootProjectAutostart = false; return 0; }); } catch { }
             if (originalTarget != null) try { tc.Sta.Run(() => { ((dynamic)tc.RequireSysMan()).SetTargetNetId(originalTarget); return 0; }); } catch { }
         }
     }
@@ -653,15 +659,16 @@ public sealed class TcUnitRun
         return (sb.LastBuildInfo, tc.ReadErrorList(5000).compile.Where(e => e.Level is "ERROR" or "WARN").ToList());
     }, 1_800_000);
 
-    /// <summary>Boot project with autostart for the PLC project (activation loads it). Returns the autostart value before.</summary>
+    /// <summary>Reads the boot project autostart of the PLC project and never changes it - the user decides (TcAgent-internal#571).
+    /// With autostart on the boot project is generated, so the activation loads the new code; with it off the run loads the
+    /// program through the IDE after the activation (PlcLoader). Returns the autostart value (null: not readable).</summary>
     bool? PrepareBoot(TcUnitDiscovery.Project p) => tc.Sta.Run(() =>
     {
         dynamic d = tc.Item("TIPC^" + p.Name);
-        bool? before = null;
-        try { before = (bool)d.BootProjectAutostart; } catch { }
-        d.BootProjectAutostart = true;
-        d.GenerateBootProject(true);
-        return before;
+        bool? autostart = null;
+        try { autostart = (bool)d.BootProjectAutostart; } catch { }
+        if (autostart != false) d.GenerateBootProject(true);
+        return autostart;
     }, 300_000);
 
     /// <summary>Sets the target system of the project if it differs. Returns the original one (to restore) or null.</summary>

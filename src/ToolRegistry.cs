@@ -1806,40 +1806,8 @@ public sealed partial class ToolRegistry
         return res + " - set: " + string.Join(", ", notes) + " (CycleTime in 100 ns steps). Takes effect after tc_activate." + rtWarning;
     }
 
-    /// <summary>Online commands of the IDE (login, download) go to the ACTIVE PLC project - the one selected in the Solution
-    /// Explorer / the PLC toolbar - not to the item they are written to. Selects the node "&lt;Plc&gt; Project" of plcProjectPath so
-    /// the command reaches the right PLC (TcAgent-internal#557). Call on the STA thread. Returns false when not found.</summary>
-    bool MakeActivePlcProject(string plcProjectPath)
-    {
-        try
-        {
-            var name = plcProjectPath[(plcProjectPath.LastIndexOf('^') + 1)..];
-            var plcName = plcProjectPath.Split('^').ElementAtOrDefault(1) ?? "";
-            var sol = tc.RequireDte().ToolWindows.SolutionExplorer;
-            EnvDTE.UIHierarchyItem Find(EnvDTE.UIHierarchyItems items, int depth)
-            {
-                foreach (EnvDTE.UIHierarchyItem x in items)
-                {
-                    string n; try { n = x.Name ?? ""; } catch { continue; }
-                    if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return x;
-                    if (depth >= 4) continue;
-                    // only descend where the PLC can be: solution, TwinCAT project, "PLC", the PLC itself
-                    if (depth >= 2 && !n.Equals("PLC", StringComparison.OrdinalIgnoreCase) && !n.Equals(plcName, StringComparison.OrdinalIgnoreCase)) continue;
-                    bool was = false;
-                    try { was = x.UIHierarchyItems.Expanded; if (!was) x.UIHierarchyItems.Expanded = true; } catch { continue; }
-                    var hit = Find(x.UIHierarchyItems, depth + 1);
-                    if (hit != null) return hit;
-                    if (!was) try { x.UIHierarchyItems.Expanded = false; } catch { }
-                }
-                return null;
-            }
-            var node = Find(sol.UIHierarchyItems, 0);
-            if (node == null) return false;
-            node.Select(EnvDTE.vsUISelectionType.vsUISelectionTypeSelect);
-            return true;
-        }
-        catch (Exception ex) { Log.Info("active PLC project not selected: " + ex.Message); return false; }
-    }
+    /// <summary>Selects "&lt;Plc&gt; Project" as active PLC project (see PlcLoader.MakeActive). Call on the STA thread.</summary>
+    bool MakeActivePlcProject(string plcProjectPath) => PlcLoader.MakeActive(tc, plcProjectPath);
 
     /// <summary>The TIRT task a PLC task reference is bound to, from its XML (null when not readable).</summary>
     static string BoundTask(ITcSmTreeItem tref)
@@ -1894,34 +1862,15 @@ public sealed partial class ToolRegistry
         });
         foreach (var (project, parent, port) in todo)
         {
-            var answered = new List<string>();
-            int pid = tc.IdePid();
-            // the IDE asks whether to create the application on the device and download it: the user chose "load" for this case
-            using var guard = new System.Threading.Timer(_ =>
-            {
-                try
-                {
-                    foreach (var d in IdeDialogs.Find(pid))
-                        if (ToolReports.IsDownloadQuestion(d.Title, d.Text) && IdeDialogs.Click(d, "Yes", "Ja"))
-                            lock (answered) answered.Add(d.ToString());
-                }
-                catch { }
-            }, null, pid > 0 ? 500 : System.Threading.Timeout.Infinite, 500);
             string state;
             try
             {
-                const string login = "<TreeItem><IECProjectDef><OnlineSettings><Commands><LoginCmd>true</LoginCmd></Commands></OnlineSettings></IECProjectDef></TreeItem>";
                 var before = plcs.ToDictionary(p => p.Key, p => p.Value);
-                tc.Sta.Run(() => { MakeActivePlcProject(project); ((dynamic)tc.Item(project)).ConsumeXml(login); return 0; }, 120_000);
-                var end = DateTime.Now.AddSeconds(30);
-                state = PlcState(target, port);
-                while (state is not ("Stop" or "Run") && DateTime.Now < end) { Thread.Sleep(500); state = PlcState(target, port); }
+                state = PlcLoader.LoadAndStop(tc, project, () => PlcState(target, port));
                 // the IDE logged in to another PLC (the active one) - say so instead of a silent "did not work"
                 foreach (var (p, was) in before)
                     if (p != port && was == "Invalid" && PlcState(target, p) is "Stop" or "Run")
                         Log.Info($"tc_activate: login for port {port} loaded port {p} instead - active PLC project of the IDE");
-                const string logout = "<TreeItem><IECProjectDef><OnlineSettings><Commands><LogoutCmd>true</LogoutCmd></Commands></OnlineSettings></IECProjectDef></TreeItem>";
-                try { tc.Sta.Run(() => { ((dynamic)tc.Item(project)).ConsumeXml(logout); return 0; }); } catch { }
             }
             catch (Exception ex) { state = "not loaded (" + (ex.InnerException?.Message ?? ex.Message) + ")"; }
             plcs[port] = state;
@@ -1930,7 +1879,6 @@ public sealed partial class ToolRegistry
                 ? $"{name}: boot project autostart is off, so the runtime loaded no program - TcAgent logged in, loaded it and left it in {state} " +
                   "(autostart unchanged). Start it with tc_plc_online start=true when the user wants it to run."
                 : $"{name}: boot project autostart is off and loading the program did not work - PLC port {port} {state}.");
-            if (answered.Count > 0) Log.Info("tc_activate: answered Yes to " + string.Join("; ", answered));
         }
         return lines;
     }
