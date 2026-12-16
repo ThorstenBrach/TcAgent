@@ -294,7 +294,7 @@ In addition, every client can require confirmation of individual tool calls – 
 | "No running Visual Studio/XAE instance" | Open VS with a TwinCAT solution; with several instances pick one from the list the client shows, or use `tc_attach pid=…` / `solution=…`. |
 | `tc_build` reports 0 errors although the code is wrong | Unused POUs are not compiled during build. Check for compiler errors with `tc_check` ("Check all objects") or `tc_build checkAll=true`. |
 | The IDE crashes or says "Cannot insert project" while TcAgent changes the project | The solution is still bound to TFS/VSS source control. `tc_attach` and `TcAgent.exe doctor --solution <sln>` warn about it. Remove the bindings first (File > Source Control > Change Source Control > Unbind, or delete the `Scc*` entries and `.vspscc` files in your own commit). |
-| 32-bit XAE Shell: `tc_status` warns "TcAgent cannot reach its automation interface (ITcSysManager)", `tc_tree` / `tc_editor_context` say "No TwinCAT project bound" (earlier: "no TwinCAT project in the solution") although the solution has a `.tsproj` | **TwinCAT automation interface not registered for 64-bit.** `TcAgent.exe` is a 64-bit process; with the 32-bit XAE Shell (VS 2017 base) every call to the TwinCAT automation interface crosses from 64-bit to 32-bit. That only works when the interfaces of `TCatSysManager.tlb` are registered in the 64-bit registry view as well. Visual Studio 2022 with TwinCAT XAE does this, a PC with only the 32-bit shell may not (seen with build 4024). `TcAgent.exe doctor` shows it in the line "Automation 64-bit". Fix, as administrator: `"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\regtlibv12.exe" "<path>\TCatSysManager.tlb"` (the path `doctor` names, below `...\TwinCAT\3.1\Components\Base\TypeLib`), then restart the shell and the AI client. Alternatives: the 64-bit XAE Shell (TwinCAT 4026, `TcXaeShell64`) or Visual Studio 2022. |
+| 32-bit XAE Shell: `tc_status` warns "TcAgent cannot reach its automation interface (ITcSysManager)", `tc_tree` / `tc_editor_context` say "No TwinCAT project bound" (earlier: "no TwinCAT project in the solution") although the solution has a `.tsproj` | **TwinCAT automation interface not registered for 64-bit.** `TcAgent.exe` is a 64-bit process; with the 32-bit XAE Shell (VS 2017 base) every call to the TwinCAT automation interface crosses from 64-bit to 32-bit. That only works when the interfaces of `TCatSysManager.tlb` are registered in the 64-bit registry view as well. Visual Studio 2022 with TwinCAT XAE does this, a PC with only the 32-bit shell may not (seen with build 4024). `TcAgent.exe doctor` shows it in the line "Automation 64-bit". Fix: register the type library for 64-bit once, as administrator, with the script in [Register the TwinCAT automation interface for 64-bit](#register-the-twincat-automation-interface-for-64-bit), then restart the shell and the AI client. Alternatives: the 64-bit XAE Shell (TwinCAT 4026, `TcXaeShell64`) or Visual Studio 2022. |
 | "only a PLC project is open" | A `.plcproj` was opened on its own. TcAgent works through the TwinCAT project (`.tsproj`) that contains the PLC project: open the `.sln` or the `.tsproj`. |
 | TcUnit output appears as errors | These are runtime messages in the error list; `tc_errors kind=compile` or `tc_test_results` separate them. |
 | `tc_ide command=ping` fails | Extension not installed or VS not restarted. Check `bridge.log`. |
@@ -320,3 +320,31 @@ Logs: `%LOCALAPPDATA%\TcAgent\` (`audit.jsonl`, `logs\tcagent-<date>.log`, `brid
 **Tools > TcAgent logs** opens them. Agent feedback:
 `feedback\feedback.jsonl` in the TcAgent folder - or a shared team folder/UNC path via `TCAGENT_FEEDBACK` (one file per day
 and machine); report with `TcAgent.exe feedback --open --markdown feedback.md`. Missing audit entries: `tc_policy action=audit_check`.
+
+### Register the TwinCAT automation interface for 64-bit
+
+Needed only when `TcAgent.exe doctor` warns in the line "Automation 64-bit" (typically a PC with only the 32-bit XAE
+Shell). The registration tool `regtlibv12.exe` is missing on many PCs, so the script calls the Windows function
+`LoadTypeLibEx` (oleaut32) directly, which registers the type library in the registry view of the calling process.
+Run it in a **64-bit Windows PowerShell started with "Run as administrator"**; adjust `$tlb` if `doctor` names another path.
+
+```powershell
+$tlb = "C:\TwinCAT\3.1\Components\Base\TypeLib\3.1\TCatSysManager.tlb"
+if (-not [Environment]::Is64BitProcess) { throw "Start the 64-bit PowerShell (not 'Windows PowerShell (x86)')." }
+if (-not (Test-Path $tlb)) { throw "Not found: $tlb - use the path TcAgent.exe doctor names." }
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+public class TlbReg {
+    [DllImport("oleaut32.dll", CharSet = CharSet.Unicode)]
+    public static extern int LoadTypeLibEx(string file, int regkind, out ITypeLib typeLib);
+}
+"@
+$lib = $null
+$hr = [TlbReg]::LoadTypeLibEx($tlb, 1, [ref]$lib)   # 1 = REGKIND_REGISTER
+"HRESULT: 0x{0:X8}" -f ($hr -band 0xffffffff)       # 0x00000000 = registered
+```
+
+`HRESULT: 0x00000000` means success. Then run `TcAgent.exe doctor` again ("Automation 64-bit" is OK now) and restart
+the XAE Shell and the AI client. Any other value: check that the window runs as administrator and that `$tlb` exists.

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+
+- Installation guide, troubleshooting "TwinCAT automation interface not registered for 64-bit": `regtlibv12.exe` is missing on many PCs, so the fix is now a short PowerShell script that registers `TCatSysManager.tlb` for 64-bit with `LoadTypeLibEx`; `TcAgent.exe doctor` points to it. (#9, TcAgent-internal#568)
+
 ### Changed
 
 - TcAgent Chat, Tokens dialog: the "Question" column starts at 190 px, so the table fits without a horizontal scroll bar. (TcAgent-internal#541)

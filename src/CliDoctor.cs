@@ -105,7 +105,7 @@ public static partial class Cli
                             "TwinCAT automation interface (ITcSysManager) is " + (r32 ? "registered for 32-bit only" : "not registered") +
                             " - TcAgent (64-bit) cannot reach the TwinCAT project in a 32-bit IDE (XAE Shell) and reports \"no TwinCAT project\"",
                             "See docs/INSTALLATION.md, troubleshooting 'TwinCAT automation interface not registered for 64-bit' " +
-                            $"(register {tlb} with the 64-bit regtlibv12.exe as administrator), or use the 64-bit XAE Shell / Visual Studio 2022.");
+                            $"(register {tlb} for 64-bit with LoadTypeLibEx in a 64-bit PowerShell as administrator - script in the guide), or use the 64-bit XAE Shell / Visual Studio 2022.");
                 }
             }
             catch (Exception e) { Add(Level.Info, "Automation 64-bit", "not checked - " + e.Message); }
