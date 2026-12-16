@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- TcAgent settings: **Proxy for the chat's AI clients** (`TCAGENT_PROXY`, `TCAGENT_NO_PROXY`). The command-line clients the TcAgent Chat starts read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy; with an old value from the IDE's environment Copilot CLI could not fetch GitHub's MCP policy and blocked the tcagent server ("1 MCP server was blocked by policy"). `system` takes the Windows proxy (also a PAC script), an address sets one, `none` removes it; only the started client gets it, nothing on the PC changes. **Test** connects to api.github.com with the value in the box. When a client reports the blocked policy, the chat shows a hint with the proxy it got. (TcAgent-internal#569)
+
 ### Fixed
 
 - Installation guide, troubleshooting "TwinCAT automation interface not registered for 64-bit": `regtlibv12.exe` is missing on many PCs, so the fix is now a short PowerShell script that registers `TCatSysManager.tlb` for 64-bit with `LoadTypeLibEx`; `TcAgent.exe doctor` points to it. (#9, TcAgent-internal#568)

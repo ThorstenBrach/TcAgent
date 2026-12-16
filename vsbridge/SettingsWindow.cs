@@ -258,8 +258,29 @@ namespace TcAgentBridge
                     };
                     DockPanel.SetDock(browse, Dock.Right); line.Children.Add(browse);
                 }
+                TextBlock testResult = null;
+                if (r.Key == "TCAGENT_PROXY")
+                {
+                    // Test with the value in the box (not yet saved): GET https://api.github.com the way a chat client would (ChatProxy.cs, #569)
+                    var test = new Button { Content = T("Test", "Testen"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0),
+                                            ToolTip = T("Connects to api.github.com through the proxy a chat client would get with this value", "Verbindet über den Proxy, den ein Chat-Client mit diesem Wert bekäme, zu api.github.com") };
+                    testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+                    var res = testResult;
+                    test.Click += async (s, e) =>
+                    {
+                        test.IsEnabled = false;
+                        res.Visibility = Visibility.Visible; res.Foreground = SystemColors.GrayTextBrush; res.Text = T("Testing …", "Teste …");
+                        var noProxy = rows.FirstOrDefault(x => x.Key == "TCAGENT_NO_PROXY")?.Value;
+                        var (ok, text) = await ChatProxy.Test(tb.Text, noProxy);
+                        res.Foreground = ok ? SetGreen : SetRed;
+                        res.Text = (ok ? "✓ " : "✗ ") + text;
+                        test.IsEnabled = true;
+                    };
+                    DockPanel.SetDock(test, Dock.Right); line.Children.Add(test);
+                }
                 line.Children.Add(g);
                 sp.Children.Add(line); sp.Children.Add(err);
+                if (testResult != null) sp.Children.Add(testResult);
                 return sp;
             }
 

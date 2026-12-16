@@ -146,6 +146,16 @@ public static class SettingsSchema
             "Wo tc_feedback Berichte ablegt: eine .jsonl-Datei oder ein (gemeinsamer) Ordner. Leer: der TcAgent-Ordner."),
 
         // ---------------------------------------------------------------- local model of the TcAgent Chat (vsbridge/ChatLocal.cs, docs/OFFLINE.md)
+        new("TCAGENT_PROXY", "general", "text", "", null,
+            "Proxy for the chat's AI clients", "Proxy für die KI-Clients des Chats",
+            "Proxy the command-line clients get that the TcAgent Chat starts (Copilot, Claude Code, Gemini, Codex, OpenCode) - they read HTTPS_PROXY/HTTP_PROXY, not the Windows proxy. Empty: inherit the IDE's environment (as before) · system: the Windows proxy (also a PAC script) · none: no proxy · an address, e.g. http://proxy.example.com:8080. Only the started client gets it; nothing on the PC changes. Test checks the connection to api.github.com. Takes effect with the next New chat.",
+            "Proxy, den die Kommandozeilen-Clients bekommen, die der TcAgent Chat startet (Copilot, Claude Code, Gemini, Codex, OpenCode) - sie lesen HTTPS_PROXY/HTTP_PROXY, nicht den Windows-Proxy. Leer: Umgebung der IDE übernehmen (wie bisher) · system: der Windows-Proxy (auch PAC-Skript) · none: kein Proxy · eine Adresse, z. B. http://proxy.example.com:8080. Nur der gestartete Client bekommt ihn; am PC ändert sich nichts. Testen prüft die Verbindung zu api.github.com. Wirkt ab dem nächsten New chat.")
+        { UserOnly = true },
+        new("TCAGENT_NO_PROXY", "general", "text", "localhost,127.0.0.1,::1", null,
+            "Proxy: without proxy for", "Proxy: ohne Proxy für",
+            "Hosts the chat's AI clients reach without the proxy (NO_PROXY), comma-separated. Only used when the proxy above is system or an address. Keep localhost for local model servers.",
+            "Hosts, die die KI-Clients des Chats ohne Proxy erreichen (NO_PROXY), durch Komma getrennt. Nur wenn oben system oder eine Adresse steht. localhost für lokale Modellserver drin lassen.")
+        { UserOnly = true },
         new("TCAGENT_LOCAL_LLM_URL", "general", "text", "", null,
             "Local model: server address", "Lokales Modell: Serveradresse",
             "OpenAI-compatible server for the chat backend 'Local model': Ollama http://127.0.0.1:11434/v1, LM Studio http://127.0.0.1:1234/v1, another PC http://<name>:1234/v1. Empty: OpenCode's own configuration.",

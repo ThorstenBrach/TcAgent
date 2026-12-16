@@ -216,6 +216,7 @@ namespace TcAgentBridge
                     {
                         s.Answer.Append(text);
                         AgentAppend(text);
+                        ProxyHint(text);
                         s.Acp.LastNewline = text.EndsWith("\n");
                     }
                     break;

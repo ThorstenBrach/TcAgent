@@ -234,6 +234,22 @@ namespace TcAgentBridge
 
         internal static ChatControl Instance;
 
+        // A CLI could not reach GitHub's MCP policy and blocks the tcagent server (Copilot CLI fails closed): almost always the
+        // proxy it got. One hint in the info bar, at most once a minute (ChatProxy.cs, #569).
+        DateTime lastProxyHint;
+        internal void ProxyHint(string text)
+        {
+            if (!ChatProxy.IsPolicyBlock(text)) return;
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => ProxyHint(text))); return; }
+            if ((DateTime.Now - lastProxyHint).TotalSeconds < 60) return;
+            lastProxyHint = DateTime.Now;
+            Info("The AI client blocked the tcagent server: it could not fetch GitHub's MCP policy - usually the proxy it gets. " +
+                 "Set it in TcAgent settings > Proxy (Test button there), then New chat.",
+                 text.Trim() + "\nThe client gets: " + ChatProxy.Describe() +
+                 "\nThe command-line clients use HTTPS_PROXY / HTTP_PROXY, not the Windows proxy. TCAGENT_PROXY = system takes the Windows proxy, an address sets one, none removes it.",
+                 true);
+        }
+
         internal void Notice(string msg)
         {
             if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(() => Notice(msg))); return; }
@@ -549,6 +565,7 @@ namespace TcAgentBridge
             // Otherwise Claude Code loads MCP tools lazily via ToolSearch (one extra round each); TcAgent has few tools
             if (!psi.EnvironmentVariables.ContainsKey("ENABLE_TOOL_SEARCH")) psi.EnvironmentVariables["ENABLE_TOOL_SEARCH"] = "false";
             LocalModelEnv(psi, be);     // OpenCode with the local model of the TcAgent settings (ChatLocal.cs)
+            ChatProxy.Apply(psi);       // HTTPS_PROXY/HTTP_PROXY/NO_PROXY from the TcAgent settings, only for this process (ChatProxy.cs, #569)
             return psi;
         }
 
@@ -599,7 +616,7 @@ namespace TcAgentBridge
                 s.Exited = true;
                 s.Turn?.TrySetResult(null);
             });
-            _ = Task.Run(() => { string line; try { while ((line = s.P.StandardError.ReadLine()) != null) lock (s.Err) s.Err.AppendLine(line); } catch { } });
+            _ = Task.Run(() => { string line; try { while ((line = s.P.StandardError.ReadLine()) != null) { lock (s.Err) s.Err.AppendLine(line); ProxyHint(line); } } catch { } });
             sess = s;
             if (s.Resumed) { handover = null; SystemLine("↻ Continues the agent's session of the last conversation."); }
             return s;

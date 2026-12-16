@@ -2475,6 +2475,8 @@ client.
 | `TCAGENT_BUILTIN` | – | `package`: always the built-in knowledge of the package, never a newer version taken over (pipelines do this anyway) |
 | `TCAGENT_KNOWLEDGE` | – | Additional knowledge sources (URLs/folders, `;`-separated) |
 | `TCAGENT_SEARCH` | – | Search service for `tc_docs`: `searxng:<url>` or `google:<API key>:<search engine ID>` |
+| `TCAGENT_PROXY` | – (inherit) | Proxy for the command-line clients the TcAgent Chat starts (Copilot, Claude Code, Gemini, Codex, OpenCode); they read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy. Empty: the IDE's environment · `system`: the Windows proxy (also a PAC script) · `none`: no proxy · an address such as `http://proxy.example.com:8080`. Only the started client gets it (nothing on the PC changes); **Test** in the settings connects to api.github.com. From the next New chat |
+| `TCAGENT_NO_PROXY` | `localhost,127.0.0.1,::1` | Hosts the chat's clients reach without the proxy (`NO_PROXY`), only with `TCAGENT_PROXY` = `system` or an address |
 | `TCAGENT_LOCAL_LLM_URL` | – | Server of the chat backend *Local model*: Ollama `http://127.0.0.1:11434/v1`, LM Studio `http://127.0.0.1:1234/v1`, another PC `http://<name>:1234/v1` ([docs/OFFLINE.md](OFFLINE.md)) |
 | `TCAGENT_LOCAL_LLM_MODEL` | – | Model id on that server (e.g. `qwen3-8b`), the default in the chat's model drop-down |
 | `TCAGENT_LOCAL_LLM_KEY_VAR` | – | Only for a server with a key: name of the Windows environment variable that holds it (TcAgent never stores the key) |
