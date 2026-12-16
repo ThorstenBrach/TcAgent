@@ -34,6 +34,49 @@ public static class ToolReports
                "Check the error list (tc_errors) for LoadTMC messages if it stays Invalid.";
     }
 
+    /// <summary>OTCID of a TIRT task from its XML: #x02010000 + Id*16 (the Id of the task, as the .tsproj stores it).</summary>
+    public static string? TaskOtcid(string taskXml)
+    {
+        var m = Regex.Match(taskXml ?? "", @"#x0201[0-9a-fA-F]{4}\b");
+        if (m.Success) return m.Value.ToLowerInvariant();
+        var id = Regex.Match(taskXml ?? "", @"<Task\b[^>]*\bId=""(\d+)""");
+        if (!id.Success) return null;
+        var n = int.Parse(id.Groups[1].Value);
+        return "#x" + (0x02010000 + n * 16).ToString("x8");
+    }
+
+    /// <summary>The task references (contexts) of PLC instances that use a TIRT task - by OTCID (when known) or by name
+    /// (TcAgent-internal#556). instances: (instance path, its ProduceXml).</summary>
+    public static List<string> TaskUsers(string taskName, string? taskOtcid, IEnumerable<(string Path, string Xml)> instances)
+    {
+        var users = new List<string>();
+        foreach (var (path, xml) in instances)
+            foreach (Match c in Regex.Matches(xml ?? "", @"<Context>(.*?)</Context>", RegexOptions.Singleline))
+            {
+                var name = Regex.Match(c.Groups[1].Value, @"<Name>([^<]*)</Name>").Groups[1].Value.Trim();
+                var otcid = Regex.Match(c.Groups[1].Value, @"<OTCID>([^<]*)</OTCID>").Groups[1].Value.Trim();
+                bool uses = (taskOtcid != null && string.Equals(otcid, taskOtcid, StringComparison.OrdinalIgnoreCase))
+                            || string.Equals(name, taskName, StringComparison.OrdinalIgnoreCase);
+                if (uses) users.Add($"{path} (task reference {(name.Length > 0 ? name : "?")})");
+            }
+        return users;
+    }
+
+    /// <summary>Values written with tc_xml_set that the item does not show afterwards: leaf elements of the written XML whose
+    /// value is not found under the same element name in the XML read back (TcAgent-internal#556).</summary>
+    public static List<string> NotApplied(string written, string after)
+    {
+        var missing = new List<string>();
+        System.Xml.Linq.XDocument w, r;
+        try { w = System.Xml.Linq.XDocument.Parse(written); r = System.Xml.Linq.XDocument.Parse(after); } catch { return missing; }
+        var have = r.Descendants().Where(e => !e.HasElements)
+                    .Select(e => (e.Name.LocalName.ToLowerInvariant(), e.Value.Trim().ToLowerInvariant())).ToHashSet();
+        foreach (var e in w.Descendants().Where(e => !e.HasElements && e.Value.Trim().Length > 0))
+            if (!have.Contains((e.Name.LocalName.ToLowerInvariant(), e.Value.Trim().ToLowerInvariant())))
+                missing.Add($"{e.Name.LocalName}={e.Value.Trim()}");
+        return missing;
+    }
+
     /// <summary>The .hmiproj entries of a solution file, as full paths.</summary>
     public static IEnumerable<string> HmiProjectsOf(string solutionText, string solutionDir) =>
         Regex.Matches(solutionText, @"""([^""]+\.hmiproj)""", RegexOptions.IgnoreCase)

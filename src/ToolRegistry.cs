@@ -204,7 +204,22 @@ public sealed partial class ToolRegistry
 
         Add("tc_xml_set", "Writes XML into a tree item (ConsumeXml) - changes configuration. Read the format with tc_xml_get first.",
             Schema(Req(P("path", "string", "Tree path")), Req(P("xml", "string", "XML in the format of ProduceXml (only the parts to change)"))),
-            a => tc.Sta.Run(() => { ((dynamic)tc.Item(Str(a, "path"))).ConsumeXml(Str(a, "xml")); return "OK"; }));
+            a => tc.Sta.Run(() =>
+            {
+                dynamic item = tc.Item(Str(a, "path"));
+                item.ConsumeXml(Str(a, "xml"));
+                // TwinCAT accepts some XML without applying it (e.g. the task context of a PLC instance) - read it back (TcAgent-internal#556)
+                string after;
+                try { after = (string)item.ProduceXml(false); } catch { return "OK (not read back)"; }
+                var missing = ToolReports.NotApplied(Str(a, "xml"), after);
+                if (missing.Count == 0) return "OK - read back, the values are applied";
+                var list = string.Join(", ", missing.Take(10)) + (missing.Count > 10 ? $" (+{missing.Count - 10} more)" : "");
+                return Regex.IsMatch(Str(a, "xml"), @"<(Contexts|Context|OTCID)\b", RegexOptions.IgnoreCase)
+                    ? $"NOT APPLIED: TwinCAT accepted the XML, but the item does not show {list}. The task of a PLC instance cannot be changed " +
+                      "this way: use tc_task action=assign name=<TIRT task> plcProjectPath=..., then tc_build."
+                    : $"POSSIBLY NOT APPLIED: TwinCAT accepted the XML, but the read-back does not show {list} - TwinCAT may have ignored them " +
+                      "(or shows them in another format). Check with tc_xml_get before going on; some values can only be changed in the IDE or with a dedicated tool.";
+            }));
 
         Add("tc_delete", "Deletes a child item in the tree. A backup is written first (PLC objects as PLCopen XML, restorable with " +
                          "tc_import kind=plcopen); without a backup nothing is deleted. The user is always asked first (unless TCAGENT_CONFIRM=off). " +
@@ -217,8 +232,10 @@ public sealed partial class ToolRegistry
                 var (parent, child) = DeleteArgs(a);
                 // normally written in the confirmation step (CallCheck.Confirm), so the question can name it
                 var backup = Interlocked.Exchange(ref deleteBackup, null) ?? tc.Sta.Run(() => DeleteBackupOrRefuse(parent, child));
+                var taskWarning = tc.Sta.Run(() => TaskDeleteWarning(parent, child));
                 tc.Sta.Run(() => { ((dynamic)tc.Item(parent)).DeleteChild(child); return 0; });
-                if (!parent.StartsWith("TIPC^", StringComparison.OrdinalIgnoreCase)) return $"deleted - backup: {backup}";
+                if (!parent.StartsWith("TIPC^", StringComparison.OrdinalIgnoreCase))
+                    return $"deleted - backup: {backup}" + (taskWarning != null ? "\nWARNING: " + taskWarning : "");
                 // TwinCAT deletes the object's file (.TcPOU ...) at once, but the .plcproj keeps listing it until the project is
                 // saved - a crash or closing without saving would leave a project that misses a file (feedback FB-6DE7F55A).
                 // So the TwinCAT project is saved right away (with its PLC projects; open documents are not saved).
@@ -2292,6 +2309,33 @@ public sealed partial class ToolRegistry
         (Str(a, "parentPath") ?? throw new Exception("parentPath is required: the path of the parent item"),
          Str(a, "name") ?? throw new Exception("name is required: the name of the child to delete, without its path"));
 
+    /// <summary>Deleting a TIRT task that PLC task references use also removes those references: the PLC loses its process
+    /// image and links (TcAgent-internal#556). Null when nothing uses it. Call on the STA thread.</summary>
+    string TaskDeleteWarning(string parent, string child)
+    {
+        if (!parent.Equals("TIRT", StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            var users = TaskUsersOf(child);
+            if (users.Count == 0) return null;
+            return $"TIRT^{child} is used by {string.Join(", ", users)}. Deleting it also deletes these PLC task references: the PLC has no process " +
+                   "image afterwards and its links are lost on the next build. Assign the PLC to another task first (tc_task action=assign name=<task> plcProjectPath=...).";
+        }
+        catch (Exception ex) { Log.Info("task users not readable: " + ex.Message); return null; }
+    }
+
+    /// <summary>PLC instances whose task reference uses TIRT^taskName. Call on the STA thread.</summary>
+    List<string> TaskUsersOf(string taskName)
+    {
+        var taskXml = (string)((dynamic)tc.Item("TIRT^" + taskName)).ProduceXml(false);
+        var instances = new List<(string, string)>();
+        foreach (var p in TwinCatSession.Children(tc.Item("TIPC")))
+            foreach (var c in TwinCatSession.Children(p))
+                if (c.Name.EndsWith(" Instance", StringComparison.OrdinalIgnoreCase))
+                    try { instances.Add((c.PathName, (string)((dynamic)c).ProduceXml(false))); } catch { }
+        return ToolReports.TaskUsers(taskName, ToolReports.TaskOtcid(taskXml), instances);
+    }
+
     /// <summary>tc_delete (ADR 0023, GAP-007): the backup first; without one nothing is deleted. Call on the STA thread.</summary>
     string DeleteBackupOrRefuse(string parent, string child)
     {
@@ -2311,6 +2355,7 @@ public sealed partial class ToolRegistry
         if (Confirm.Needed("tc_delete", args))
         {
             var what = Confirm.Describe("tc_delete", args, null) + " Backup: " + backup;
+            if (tc.Sta.Run(() => TaskDeleteWarning(parent, child)) is { } tw) what += " WARNING: " + tw;
             var ok = Confirm.Ask("tc_delete", what, tc.AttachedPid);
             if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused)
             {

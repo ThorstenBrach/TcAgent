@@ -293,6 +293,7 @@ public sealed partial class ToolRegistry
         string newDir = null;
         if (string.IsNullOrEmpty(file) && !string.IsNullOrWhiteSpace(name))
             try { newDir = tc.TwinCatProjectDir() is { } td ? Path.Combine(td, name.Trim()) : null; if (newDir != null && Directory.Exists(newDir)) newDir = null; } catch { newDir = null; }
+        var tasksBefore = TaskNames();
         ITcSmTreeItem created;
         // Visual Studio may ask whether to switch the source control plug-in - "Yes" closes the user's solution (#418).
         // A watcher answers No while CreateChild runs, and the error then says why.
@@ -319,8 +320,36 @@ public sealed partial class ToolRegistry
         var o = new StringBuilder($"created: {created.PathName} - {what}");
         foreach (var c in TwinCatSession.Children(created)) o.Append("\n  ").Append(c.PathName);
         o.Append('\n').Append(BootAutostart(created, autostart));
+        o.Append('\n').Append(TaskReport(created, tasksBefore));
         o.Append("\nNext: tc_plc_create for POUs, tc_build; task assignment of the PLC instance with tc_tree/tc_xml_get on the instance.");
         return o.ToString();
+    }
+
+    List<string> TaskNames()
+    {
+        try { return TwinCatSession.Children(tc.Item("TIRT")).Select(t => t.Name).ToList(); } catch { return new List<string>(); }
+    }
+
+    /// <summary>Which TIRT task the new PLC project uses, and whether the template created it (TcAgent-internal#556).</summary>
+    string TaskReport(ITcSmTreeItem plc, List<string> before)
+    {
+        try
+        {
+            var created = TaskNames().Except(before, StringComparer.OrdinalIgnoreCase).ToList();
+            var used = TaskNames().Where(t => TaskUsersOf(t).Any(u => u.StartsWith(plc.PathName + "^", StringComparison.OrdinalIgnoreCase))).ToList();
+            var o = new StringBuilder("Task: ");
+            o.Append(used.Count > 0 ? $"the PLC runs in {string.Join(", ", used.Select(t => "TIRT^" + t))}" : "no TIRT task found for the PLC instance");
+            if (created.Count > 0)
+            {
+                o.Append($"; the template created {string.Join(", ", created.Select(t => "TIRT^" + t))}");
+                var others = before.Where(t => !used.Contains(t, StringComparer.OrdinalIgnoreCase)).ToList();
+                if (others.Count > 0)
+                    o.Append($". To run it in an existing task instead ({string.Join(", ", others)}): tc_task action=assign name=<task> " +
+                             $"plcProjectPath=<project>, then delete the new task with tc_delete - never delete it before the assign (the PLC would lose its process image).");
+            }
+            return o.ToString();
+        }
+        catch (Exception ex) { return "Task: not readable (" + ex.Message + ")"; }
     }
 
     /// <summary>Boot project autostart of a new PLC project: the user decides (TcAgent-internal#557). Set only when asked

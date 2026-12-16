@@ -396,6 +396,10 @@ Reads the XML description of a tree item (ProduceXml): parameters, I/O configura
 
 Writes XML to a tree item (ConsumeXml) - changes configuration. Read the format with tc_xml_get first.
 
+The item is read back afterwards: values that it does not show are reported as "POSSIBLY NOT APPLIED" (TwinCAT accepts some
+XML without applying it). For the task context of a PLC instance the result says "NOT APPLIED" and points to
+`tc_task action=assign`.
+
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `path` | string | yes | Tree path |
@@ -404,6 +408,8 @@ Writes XML to a tree item (ConsumeXml) - changes configuration. Read the format 
 ### `tc_delete`
 
 Deletes a child item in the tree. A backup is written first to `<solution>\.tcagent\backup\delete` (PLC objects as PLCopen XML – restore with `tc_import kind=plcopen`, other items as ProduceXml).
+Deleting a TIRT task that PLC task references use also deletes those references (no process image, links lost on the next
+build): the question and the result name them and suggest `tc_task action=assign` to another task first.
 When no backup can be written, nothing is deleted. Then the user is always asked (Yes/No, the question names the backup), at every
 `TCAGENT_CONFIRM` level except `off`; a "no" removes the backup again. If nobody can be asked, the call is refused.
 After a PLC object is deleted, the TwinCAT project is saved (with its PLC projects, not the open documents): TwinCAT removes
@@ -877,6 +883,8 @@ A template name is looked up in `Components\Plc\PlcTemplate\Plc Templates` and t
 searched and the templates available. If creating fails, the project folder it left behind is removed.
 Boot project autostart stays as the template has it - the user decides; `bootAutostart=true|false` switches it only when
 asked, and the result names the state.
+The result also names the TIRT task the PLC runs in and whether the template created a new one, with the way to use an
+existing task instead.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
