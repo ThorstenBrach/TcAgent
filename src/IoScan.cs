@@ -63,8 +63,13 @@ public sealed partial class ToolRegistry
                 var ports = PlcPorts();
                 plcStatesBeforeConfig[net] = ports.ToDictionary(p => p, p => PlcState(net, p));
                 c.WriteControl(new StateInfo(AdsState.Reconfig, 0));
-                var state = WaitState(c, AdsState.Config, 30);
-                return $"{net}: {before} -> {state}" + (state == AdsState.Config ? "" : " (Config mode not reached - check the state with tc_plc_state port=10000)") +
+                // a remote target restarts its system service more slowly and its old connection can keep answering Run for a
+                // while: poll with a fresh connection each time and wait longer (TcAgent-internal#562)
+                bool remote = !IsLocalTarget(net);
+                int waitSeconds = remote ? 120 : 30;
+                var state = WaitStateFresh(net, AdsState.Config, waitSeconds);
+                return $"{net}: {before} -> {state}" + (state == AdsState.Config ? ""
+                           : $" (Config mode not reached within {waitSeconds} s - check the state with tc_plc_state port=10000{(remote ? $" netId={net}" : "")})") +
                        (ports.Count > 0 ? "\nPLC before: " + string.Join(", ", plcStatesBeforeConfig[net].Select(x => $"port {x.Key} {x.Value}")) : "");
             }
             case "run":
@@ -143,6 +148,31 @@ public sealed partial class ToolRegistry
             report += $", PLC port {port} {state}";
         }
         return report;
+    }
+
+    static bool IsLocalTarget(string net) =>
+        string.IsNullOrEmpty(net) || net == "127.0.0.1.1.1" || string.Equals(net, LocalNetId(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Waits for a state of the system service (port 10000) with a new connection for every poll, so a connection
+    /// that broke during the restart of a remote target does not hide the change.</summary>
+    static AdsState WaitStateFresh(string net, AdsState want, int seconds)
+    {
+        var end = DateTime.Now.AddSeconds(seconds);
+        AdsState s = AdsState.Invalid;
+        do
+        {
+            try
+            {
+                using var c = new AdsClient();
+                c.Timeout = 2000;
+                c.Connect(AmsNetId.Parse(net), SystemServicePort);
+                s = c.ReadState().AdsState;
+                if (s == want) return s;
+            }
+            catch { /* service is restarting */ }
+            Thread.Sleep(1000);
+        } while (DateTime.Now < end);
+        return s;
     }
 
     static AdsState WaitState(AdsClient c, AdsState want, int seconds)
