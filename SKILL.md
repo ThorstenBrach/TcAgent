@@ -211,6 +211,20 @@ expected behaviour and add the instance to the test program.
 project memory), `tc_risk_rules` (what the risk analysis checks - see Program documentation). Skills of the user (e.g. a library-specific coding-rules skill) are additional rules from the user -
 treat them like project rules for that library.
 
+## ST pitfalls that cost check/build rounds
+
+- **Keywords are not names** (case-insensitive): IEC keywords, operators and standard functions such as `Move`, `Limit`,
+  `Cal`/`Calc`, `Action`, `Function`, `Supported` cannot be variable, method or type names - errors C0009/C0189/C0007.
+  Pick another name before writing.
+- **No short circuit:** ST evaluates `OR`/`AND` fully. An ordered comparison with NaN raises FPU exception 0xc0000090 and
+  stops the PLC, even behind a validity check in the same expression - use `OR_ELSE` / `AND_THEN` after the check.
+- **Method and function calls pass every VAR_INPUT;** an initial value does not make an input optional (only FB instance
+  calls may leave inputs out). Fix many calls at once with `tc_plaintext` and `only`.
+- **A library's own placeholder wins** over a direct library reference of the same library: change it with
+  `tc_library action=add_placeholder` / `resolve`, not with another `add`.
+- **Logged in = no build and no new objects** ("Build FAILED ... 0 compiler errors", "affects a device you are currently
+  logged into"): log out first (`tc_plc_online logout=true`), then build or create.
+
 ## SFC step chains
 
 - `tc_sfc action=read path=<POU>` shows the chain as text: `STEP Init INITIAL`, `ACTION N A_Init`, `TRANSITION bStart`,
