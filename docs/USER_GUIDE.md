@@ -1952,8 +1952,8 @@ and port 851; `netId` and `port` select others.
 - `tc_plc_project_add name=...` adds a PLC project from a template (default "Standard PLC Template", also "Empty PLC
   Template") or from an existing `.plcproj`/`.tpzip` (`file`, `fileMode=copy|move|original`). The PLC instance and its
   task appear below `TIPC`. Boot project autostart stays as the template has it unless you ask for it
-  (`bootAutostart=true|false`, later `tc_boot_project`). With autostart off, `tc_activate` generates the boot files without
-  autostart so the PLC port does not end Invalid; if one still does, the result names the cause and the ways out.
+  (`bootAutostart=true|false`, later `tc_boot_project`). With autostart off, `tc_activate` logs in afterwards, loads the program
+  and leaves the PLC in Stop, so the PLC port does not end Invalid; if one still does, the result names the cause and the ways out.
 
 ### Export and import
 

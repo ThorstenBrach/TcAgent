@@ -37,3 +37,14 @@ public class InvalidPlcHintTests
         Assert.Contains("generate=true", h);
     }
 }
+
+public class DownloadQuestionTests
+{
+    [Theory]
+    [InlineData("TwinCAT PLC Control", "The application 'Test557' does not exist on the device. Do you want to create it and proceed with download?", true)]
+    [InlineData("TwinCAT PLC Control", "Die Applikation 'Test557' existiert nicht auf dem Gerät. Möchten Sie sie erzeugen und das Herunterladen fortsetzen?", true)]
+    [InlineData("Microsoft Visual Studio", "Do you want to save the changes?", false)]
+    [InlineData("Source Control", "Switch the source control plug-in?", false)]
+    public void TheDownloadQuestionIsRecognised(string title, string text, bool expected) =>
+        Assert.Equal(expected, ToolReports.IsDownloadQuestion(title, text));
+}

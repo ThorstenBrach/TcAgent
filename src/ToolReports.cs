@@ -29,8 +29,8 @@ public static class ToolReports
                   : "the runtime could not load the PLC program (often Port_" + port + ".tmc missing / LoadTMC error in the TwinCAT log)";
         var autostartText = autostart switch { true => "on", false => "off", _ => "not readable" };
         return $"PLC port {port} ({plcName}) is Invalid: {cause}. Boot project autostart: {autostartText}. " +
-               $"Whether the boot project starts by itself is the user's choice - ask before switching it. Ways out: tc_plc_online login=true start=true " +
-               $"(loads the program now), or with the user's OK tc_boot_project plcPath=TIPC^{plcName} autostart=true generate=true and tc_activate again. " +
+               $"Whether the boot project starts by itself is the user's choice - ask before switching it. Ways out: tc_plc_online login=true " +
+               $"(loads the program; start=true runs it), or with the user's OK tc_boot_project plcPath=TIPC^{plcName} autostart=true generate=true and tc_activate again. " +
                "Check the error list (tc_errors) for LoadTMC messages if it stays Invalid.";
     }
 
@@ -92,6 +92,15 @@ public static class ToolReports
     /// <summary>ADS 1810 (server in invalid state): the runtime is not ready yet, e.g. right after an activation (#559).</summary>
     public static bool IsAdsNotReady(int? adsErrorCode, string message) =>
         adsErrorCode == 1810 || (adsErrorCode == null && (message ?? "").Contains("1810", StringComparison.Ordinal));
+
+    /// <summary>The question of the IDE at login whether to create the application on the device / download it (#557).</summary>
+    public static bool IsDownloadQuestion(string title, string text)
+    {
+        var t = (title + " " + text).ToLowerInvariant();
+        return (t.Contains("download") || t.Contains("herunterladen") || t.Contains("laden"))
+               && (t.Contains("does not exist") || t.Contains("existiert nicht") || t.Contains("nicht vorhanden") || t.Contains("create") || t.Contains("erzeugen")
+                   || t.Contains("anlegen") || t.Contains("proceed") || t.Contains("fortfahren"));
+    }
 
     /// <summary>The .hmiproj entries of a solution file, as full paths.</summary>
     public static IEnumerable<string> HmiProjectsOf(string solutionText, string solutionDir) =>

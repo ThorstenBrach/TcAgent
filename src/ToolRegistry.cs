@@ -519,17 +519,16 @@ public sealed partial class ToolRegistry
                     var net = Str(a, "netId");
                     string before = (string)sm.GetTargetNetId();
                     if (!string.IsNullOrEmpty(net)) sm.SetTargetNetId(net);
-                    var notes = BootFilesWithoutAutostart();
                     sm.ActivateConfiguration();
                     if (restart) sm.StartRestartTwinCAT();
-                    return ((string)sm.GetTargetNetId(), before, notes);
+                    return ((string)sm.GetTargetNetId(), before, 0);
                 });
                 var report = "activated on " + target;
-                foreach (var n in bootNotes) report += "\n" + n;
                 if (!string.Equals(earlier, target, StringComparison.OrdinalIgnoreCase))
                     report += $"\nNote: the target of the project changed from {earlier} to {target}, and it stays that way - tell the user.";
                 if (!restart) return report;
                 report += "\n" + WaitForRuntime(target, out var plcs);
+                foreach (var line in LoadWithoutAutostart(target, plcs)) report += "\n" + line;
                 foreach (var hint in InvalidPlcHints(target, plcs)) report += "\n" + hint;
                 return report;
             });
@@ -1810,30 +1809,64 @@ public sealed partial class ToolRegistry
         return o.ToString();
     }
 
-    /// <summary>Before activation: a PLC project with boot project autostart off gets its boot files (Port_NNN.tmc) without
-    /// autostart, so the PLC port does not end Invalid; whether the boot project starts stays the user's choice (TcAgent-internal#557).
-    /// Runs on the STA thread.</summary>
-    List<string> BootFilesWithoutAutostart()
+    /// <summary>After activation: a PLC whose boot project autostart is off has no program on the target (port Invalid).
+    /// TcAgent logs in, loads the program, leaves it in Stop and logs out again - autostart stays as the user set it
+    /// (Thorsten 2026-12-16, TcAgent-internal#557). Updates plcs with the new states.</summary>
+    List<string> LoadWithoutAutostart(string target, Dictionary<int, string> plcs)
     {
-        var notes = new List<string>();
-        foreach (var plc in tc.PlcProjects())
+        var lines = new List<string>();
+        if (!plcs.Values.Any(v => v == "Invalid")) return lines;
+        var todo = tc.Sta.Run(() =>
         {
-            string path = (string)((dynamic)plc).PathName;
-            var parent = path[..path.LastIndexOf('^')];
-            dynamic d;
-            try { d = tc.Item(parent); if ((bool)d.BootProjectAutostart) continue; } catch { continue; }
+            var list = new List<(string Project, string Parent, int Port)>();
+            foreach (var plc in tc.PlcProjects())
+            {
+                string path = (string)((dynamic)plc).PathName;
+                var parent = path[..path.LastIndexOf('^')];
+                int port = PlcPort(path);
+                if (!plcs.TryGetValue(port, out var st) || st != "Invalid") continue;
+                bool autostart = true;
+                try { autostart = (bool)((dynamic)tc.Item(parent)).BootProjectAutostart; } catch { }
+                if (!autostart) list.Add((path, parent, port));
+            }
+            return list;
+        });
+        foreach (var (project, parent, port) in todo)
+        {
+            var answered = new List<string>();
+            int pid = tc.IdePid();
+            // the IDE asks whether to create the application on the device and download it: the user chose "load" for this case
+            using var guard = new System.Threading.Timer(_ =>
+            {
+                try
+                {
+                    foreach (var d in IdeDialogs.Find(pid))
+                        if (ToolReports.IsDownloadQuestion(d.Title, d.Text) && IdeDialogs.Click(d, "Yes", "Ja"))
+                            lock (answered) answered.Add(d.ToString());
+                }
+                catch { }
+            }, null, pid > 0 ? 500 : System.Threading.Timeout.Infinite, 500);
+            string state;
             try
             {
-                d.GenerateBootProject(false);
-                bool on = false;
-                try { on = (bool)d.BootProjectAutostart; } catch { }
-                if (on) { d.BootProjectAutostart = false; }
-                notes.Add($"{parent}: boot project autostart is off - boot files generated without autostart, so the PLC port has its configuration; " +
-                          "the PLC program starts after tc_plc_online login=true start=true (or with autostart: tc_boot_project autostart=true generate=true, if the user wants it).");
+                const string login = "<TreeItem><IECProjectDef><OnlineSettings><Commands><LoginCmd>true</LoginCmd></Commands></OnlineSettings></IECProjectDef></TreeItem>";
+                tc.Sta.Run(() => { ((dynamic)tc.Item(project)).ConsumeXml(login); return 0; }, 120_000);
+                var end = DateTime.Now.AddSeconds(30);
+                state = PlcState(target, port);
+                while (state is not ("Stop" or "Run") && DateTime.Now < end) { Thread.Sleep(500); state = PlcState(target, port); }
+                const string logout = "<TreeItem><IECProjectDef><OnlineSettings><Commands><LogoutCmd>true</LogoutCmd></Commands></OnlineSettings></IECProjectDef></TreeItem>";
+                try { tc.Sta.Run(() => { ((dynamic)tc.Item(project)).ConsumeXml(logout); return 0; }); } catch { }
             }
-            catch (Exception ex) { notes.Add($"{parent}: boot project autostart is off and the boot files could not be generated ({ex.InnerException?.Message ?? ex.Message})."); }
+            catch (Exception ex) { state = "not loaded (" + (ex.InnerException?.Message ?? ex.Message) + ")"; }
+            plcs[port] = state;
+            var name = parent[(parent.LastIndexOf('^') + 1)..];
+            lines.Add(state is "Stop" or "Run"
+                ? $"{name}: boot project autostart is off, so the runtime loaded no program - TcAgent logged in, loaded it and left it in {state} " +
+                  "(autostart unchanged). Start it with tc_plc_online start=true when the user wants it to run."
+                : $"{name}: boot project autostart is off and loading the program did not work - PLC port {port} {state}.");
+            if (answered.Count > 0) Log.Info("tc_activate: answered Yes to " + string.Join("; ", answered));
         }
-        return notes;
+        return lines;
     }
 
     /// <summary>For each PLC port that ended Invalid after activation: cause and fix (TcAgent-internal#557).</summary>
