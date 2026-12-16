@@ -2523,6 +2523,8 @@ plain words, on the pages *General and mode*, *Target systems*, *Gates and confi
 
 <p><img src="img/settings/gates.png" width="820" alt="Page Gates and confirmations"></p>
 <p><img src="img/settings/knowledge.png" width="820" alt="Page Knowledge and levels: company, team and platform folders, additional rules and sources"></p>
+<p><img src="img/settings/local-model.png" width="820" alt="Page Local model: server address, model and key variable of the chat backend Local model"></p>
+<p><img src="img/settings/proxy.png" width="820" alt="Page Proxy: proxy for the AI clients the chat starts (choice list with Test) and the no-proxy list"></p>
 <p><img src="img/settings/advanced.png" width="820" alt="Page Advanced: plugins, skill copies, pinned solution, IDE assemblies, formatter debug folder"></p>
 
 </details>
