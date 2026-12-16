@@ -345,12 +345,20 @@ namespace TcAgentBridge
                     catch (Exception ex) { res.Foreground = SetRed; res.Text = "✗ " + ex.Message; }
                     finally { test.IsEnabled = true; }
                 };
+                // the value column is narrow: choice and Test in one line, the address box in a line of its own below
                 var line = new DockPanel();
-                DockPanel.SetDock(box, Dock.Left); line.Children.Add(box);
                 DockPanel.SetDock(test, Dock.Right); line.Children.Add(test);
-                line.Children.Add(tb);
+                box.HorizontalAlignment = HorizontalAlignment.Stretch; box.MinWidth = 0;
+                line.Children.Add(box);
+                tb.Margin = new Thickness(0, 4, 0, 0); tb.MinWidth = 0;
+                var ph = new TextBlock { Text = "http://proxy.example.com:8080", Opacity = 0.5, IsHitTestVisible = false, Margin = new Thickness(6, 7, 0, 0) };
+                var tbGrid = new Grid(); tbGrid.Children.Add(tb); tbGrid.Children.Add(ph);
+                void Placeholder() { ph.Visibility = tb.Visibility == Visibility.Visible && tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; }
+                tb.TextChanged += (s, e) => Placeholder();
+                tb.IsVisibleChanged += (s, e) => Placeholder();
+                Placeholder();
                 var sp = new StackPanel();
-                sp.Children.Add(line); sp.Children.Add(res);
+                sp.Children.Add(line); sp.Children.Add(tbGrid); sp.Children.Add(res);
                 return sp;
             }
 
