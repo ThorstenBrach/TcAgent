@@ -77,6 +77,22 @@ public static class ToolReports
         return missing;
     }
 
+    /// <summary>Whether the runtime still runs what TcAgent downloaded last, from the saved state of that download.</summary>
+    public static (bool, string?) CompareTestRunState(System.Text.Json.Nodes.JsonObject? s, string hash, uint? appTimestamp, uint? onlineChanges)
+    {
+        if (s == null) return (false, "TcAgent has not downloaded this project yet");
+        // the last run ended with an infrastructure error (e.g. ADS 1810 right after an activation): download again (#559)
+        if (s["infraError"] != null) return (false, $"the last run ended with an infrastructure error ({(string?)s["infraError"]})");
+        if ((string?)s["hash"] != hash) return (false, "the code changed since the last download");
+        if ((uint?)s["appTimestamp"] != appTimestamp || (uint?)s["onlineChanges"] != onlineChanges)
+            return (false, "another program version was downloaded in the meantime");
+        return (true, null);
+    }
+
+    /// <summary>ADS 1810 (server in invalid state): the runtime is not ready yet, e.g. right after an activation (#559).</summary>
+    public static bool IsAdsNotReady(int? adsErrorCode, string message) =>
+        adsErrorCode == 1810 || (adsErrorCode == null && (message ?? "").Contains("1810", StringComparison.Ordinal));
+
     /// <summary>The .hmiproj entries of a solution file, as full paths.</summary>
     public static IEnumerable<string> HmiProjectsOf(string solutionText, string solutionDir) =>
         Regex.Matches(solutionText, @"""([^""]+\.hmiproj)""", RegexOptions.IgnoreCase)

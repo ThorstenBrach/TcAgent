@@ -88,6 +88,7 @@ public sealed class TcUnitRun
     readonly Func<bool> cancelled;
     public readonly List<TestResult> Results = new();
     public string Summary;
+    string stateKey;   // set once the runtime state was checked: an infrastructure error marks it, so the next run downloads (#559)
 
     public TcUnitRun(TwinCatSession tc, Action<JsonObject> emit, Func<bool> cancelled = null)
     {
@@ -99,6 +100,7 @@ public sealed class TcUnitRun
     int Done(string status, int code, string message)
     {
         Summary = message;
+        if (code == Cli.Infra && stateKey != null) MarkInfraError(stateKey, message);
         var o = new JsonObject
         {
             ["event"] = "done", ["status"] = status, ["message"] = message,
@@ -171,6 +173,7 @@ public sealed class TcUnitRun
             // ---- is the code in the runtime the current one?
             var hash = SourceHash(project);
             var key = target + "|" + project.PlcProj.ToLowerInvariant();
+            stateKey = key;
             var (upToDate, reason) = RuntimeUpToDate(target, project, key, hash);
             if (!upToDate || o.Download)
             {
@@ -750,13 +753,25 @@ public sealed class TcUnitRun
         var name = ads.Str("TwinCAT_SystemInfoVarList._AppInfo.ProjectName");
         if (!string.Equals(name, p.Name, StringComparison.OrdinalIgnoreCase) && !string.Equals(name, Path.GetFileNameWithoutExtension(p.PlcProj), StringComparison.OrdinalIgnoreCase))
             return (false, $"the runtime runs '{name}'");
-        var s = LoadState()[key] as JsonObject;
-        if (s == null) return (false, "TcAgent has not downloaded this project yet");
-        if ((string)s["hash"] != hash) return (false, "the code changed since the last download");
-        if ((uint?)s["appTimestamp"] != ads.UDInt("TwinCAT_SystemInfoVarList._AppInfo.AppTimestamp") || (uint?)s["onlineChanges"] != ads.UDInt("TwinCAT_SystemInfoVarList._AppInfo.OnlineChangeCnt"))
-            return (false, "another program version was downloaded in the meantime");
-        return (true, null);
+        return ToolReports.CompareTestRunState(LoadState()[key] as JsonObject, hash, ads.UDInt("TwinCAT_SystemInfoVarList._AppInfo.AppTimestamp"),
+                            ads.UDInt("TwinCAT_SystemInfoVarList._AppInfo.OnlineChangeCnt"));
     }
+
+    static void MarkInfraError(string key, string message)
+    {
+        try
+        {
+            var s = LoadState();
+            if (s[key] is not JsonObject e) return;
+            e["infraError"] = message.Length > 120 ? message[..120] + "..." : message;
+            File.WriteAllText(StateFile, s.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+        catch { }
+    }
+
+    /// <summary>ADS 1810 (server in invalid state): the runtime is not ready yet, e.g. right after an activation (#559).</summary>
+    static bool IsNotReady(Exception ex) =>
+        ToolReports.IsAdsNotReady(ex is AdsErrorException ae ? (int)ae.ErrorCode : null, ex.Message) || (ex.InnerException != null && IsNotReady(ex.InnerException));
 
     static JsonObject LoadState()
     {
@@ -858,7 +873,16 @@ public sealed class TcUnitRun
 
         public AdsState? State() { try { return c.ReadState().AdsState; } catch { return null; } }
 
-        public void Control(AdsState s) => c.WriteControl(new StateInfo(s, c.ReadState().DeviceState));
+        public void Control(AdsState s)
+        {
+            // right after an activation the PLC can answer 1810 for a while: wait and try again (bounded) instead of failing (#559)
+            var end = DateTime.Now.AddSeconds(30);
+            while (true)
+            {
+                try { c.WriteControl(new StateInfo(s, c.ReadState().DeviceState)); return; }
+                catch (Exception ex) when (IsNotReady(ex) && DateTime.Now < end) { Thread.Sleep(1000); }
+            }
+        }
 
         public AdsState? WaitState(AdsState want, int seconds)
         {
