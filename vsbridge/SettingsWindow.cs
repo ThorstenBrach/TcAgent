@@ -206,6 +206,7 @@ namespace TcAgentBridge
             // ---- an editor for one setting
             FrameworkElement Editor(SettingRow r)
             {
+                if (r.Key == "TCAGENT_PROXY") return ProxyEditor(r);
                 var d = r.Def;
                 var type = SStr(d, "type");
                 if (type == "choice" || type == "onoff")
@@ -258,33 +259,66 @@ namespace TcAgentBridge
                     };
                     DockPanel.SetDock(browse, Dock.Right); line.Children.Add(browse);
                 }
-                TextBlock testResult = null;
-                if (r.Key == "TCAGENT_PROXY")
-                {
-                    // Test with the value in the box (not yet saved): GET https://api.github.com the way a chat client would (ChatProxy.cs, #569)
-                    var test = new Button { Content = T("Test", "Testen"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0),
-                                            ToolTip = T("Connects to api.github.com through the proxy a chat client would get with this value", "Verbindet über den Proxy, den ein Chat-Client mit diesem Wert bekäme, zu api.github.com") };
-                    testResult = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
-                    var res = testResult;
-                    test.Click += async (s, e) =>
-                    {
-                        test.IsEnabled = false;
-                        res.Visibility = Visibility.Visible; res.Foreground = SystemColors.GrayTextBrush; res.Text = T("Testing …", "Teste …");
-                        var noProxy = rows.FirstOrDefault(x => x.Key == "TCAGENT_NO_PROXY")?.Value;
-                        try
-                        {
-                            var (ok, text) = await ChatProxy.Test(tb.Text, noProxy);
-                            res.Foreground = ok ? SetGreen : SetRed;
-                            res.Text = (ok ? "✓ " : "✗ ") + text;
-                        }
-                        catch (Exception ex) { res.Foreground = SetRed; res.Text = "✗ " + ex.Message; }
-                        finally { test.IsEnabled = true; }
-                    };
-                    DockPanel.SetDock(test, Dock.Right); line.Children.Add(test);
-                }
                 line.Children.Add(g);
                 sp.Children.Add(line); sp.Children.Add(err);
-                if (testResult != null) sp.Children.Add(testResult);
+                return sp;
+            }
+
+            // ---- TCAGENT_PROXY: a choice (inherit / Windows proxy / none / own address), the address box only for the last,
+            //      and Test with the value as chosen, not yet saved (ChatProxy.cs, #569)
+            FrameworkElement ProxyEditor(SettingRow r)
+            {
+                var modes = new[]
+                {
+                    new Choice(T("as the IDE has it (unchanged)", "wie in der IDE (unverändert)"), ""),
+                    new Choice(T("Windows proxy (Internet options)", "Windows-Proxy (Internetoptionen)"), "system"),
+                    new Choice(T("no proxy", "kein Proxy"), "none"),
+                    new Choice(T("this address:", "diese Adresse:"), "address"),
+                };
+                var v = (r.Value ?? "").Trim();
+                var mode = v.Length == 0 ? "" : v.Equals("system", StringComparison.OrdinalIgnoreCase) ? "system"
+                         : v.Equals("none", StringComparison.OrdinalIgnoreCase) || v.Equals("direct", StringComparison.OrdinalIgnoreCase) ? "none" : "address";
+                var box = new ComboBox { MinWidth = 230, HorizontalAlignment = HorizontalAlignment.Left };
+                foreach (var m in modes) box.Items.Add(m);
+                box.SelectedItem = modes.First(m => m.Value == mode);
+                var tb = new TextBox { Text = mode == "address" ? v : "", MinWidth = 220, Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(6, 0, 0, 0),
+                                       ToolTip = "http://proxy.example.com:8080" };
+                var test = new Button { Content = T("Test", "Testen"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0),
+                                        ToolTip = T("Connects to api.github.com through the proxy a chat client would get with this choice", "Verbindet über den Proxy, den ein Chat-Client mit dieser Auswahl bekäme, zu api.github.com") };
+                var res = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+                string Value() => box.SelectedItem is Choice c ? (c.Value == "address" ? tb.Text.Trim() : c.Value) : "";
+                void Update()
+                {
+                    var addr = box.SelectedItem is Choice c && c.Value == "address";
+                    tb.Visibility = addr ? Visibility.Visible : Visibility.Collapsed;
+                    var val = Value();
+                    r.Value = val.Contains("\"") ? r.Original : (val.Length == 0 && string.IsNullOrEmpty(r.Original) ? r.Original : val);
+                    res.Visibility = Visibility.Collapsed;
+                    Changed();
+                }
+                box.SelectionChanged += (s, e) => { Update(); if (box.SelectedItem is Choice c && c.Value == "address") tb.Focus(); };
+                tb.TextChanged += (s, e) => Update();
+                tb.Visibility = mode == "address" ? Visibility.Visible : Visibility.Collapsed;
+                test.Click += async (s, e) =>
+                {
+                    test.IsEnabled = false;
+                    res.Visibility = Visibility.Visible; res.Foreground = SystemColors.GrayTextBrush; res.Text = T("Testing …", "Teste …");
+                    try
+                    {
+                        var noProxy = rows.FirstOrDefault(x => x.Key == "TCAGENT_NO_PROXY")?.Value;
+                        var (ok, text) = await ChatProxy.Test(Value(), noProxy);
+                        res.Foreground = ok ? SetGreen : SetRed;
+                        res.Text = (ok ? "✓ " : "✗ ") + text;
+                    }
+                    catch (Exception ex) { res.Foreground = SetRed; res.Text = "✗ " + ex.Message; }
+                    finally { test.IsEnabled = true; }
+                };
+                var line = new DockPanel();
+                DockPanel.SetDock(box, Dock.Left); line.Children.Add(box);
+                DockPanel.SetDock(test, Dock.Right); line.Children.Add(test);
+                line.Children.Add(tb);
+                var sp = new StackPanel();
+                sp.Children.Add(line); sp.Children.Add(res);
                 return sp;
             }
 
