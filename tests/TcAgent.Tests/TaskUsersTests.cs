@@ -47,3 +47,12 @@ public class TaskUsersTests
         Assert.Empty(ToolReports.NotApplied("not xml", Instance));
     }
 }
+
+public class BoundTaskTests
+{
+    [Theory]
+    [InlineData("<TreeItem><ItemName>PlcTask</ItemName><PlcTaskDef><LinkedTask>TIRT^PlcTask1</LinkedTask></PlcTaskDef></TreeItem>", "PlcTask1")]
+    [InlineData("<TreeItem><PlcTaskDef><LinkedTask> TIRT^Fast Task </LinkedTask></PlcTaskDef></TreeItem>", "Fast Task")]
+    [InlineData("<TreeItem><PathName>TIRT^PlcTask</PathName></TreeItem>", null)]
+    public void TheLinkedTaskComesFromTheReference(string xml, string? expected) => Assert.Equal(expected, ToolReports.BoundTaskName(xml));
+}

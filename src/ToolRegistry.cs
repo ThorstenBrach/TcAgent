@@ -212,9 +212,14 @@ public sealed partial class ToolRegistry
                 string after;
                 try { after = (string)item.ProduceXml(false); } catch { return "OK (not read back)"; }
                 var missing = ToolReports.NotApplied(Str(a, "xml"), after);
-                if (missing.Count == 0) return "OK - read back, the values are applied";
+                bool context = Regex.IsMatch(Str(a, "xml"), @"<(Contexts|Context|OTCID)\b", RegexOptions.IgnoreCase);
+                if (missing.Count == 0)
+                    return "OK - read back, the values are applied" + (context
+                        ? ". Note: this changes only the context of the instance - the task reference in the PLC project (tree: '<name> (<task>)') " +
+                          "keeps its old task. To move a PLC to another task use tc_task action=assign, then tc_build."
+                        : "");
                 var list = string.Join(", ", missing.Take(10)) + (missing.Count > 10 ? $" (+{missing.Count - 10} more)" : "");
-                return Regex.IsMatch(Str(a, "xml"), @"<(Contexts|Context|OTCID)\b", RegexOptions.IgnoreCase)
+                return context
                     ? $"NOT APPLIED: TwinCAT accepted the XML, but the item does not show {list}. The task of a PLC instance cannot be changed " +
                       "this way: use tc_task action=assign name=<TIRT task> plcProjectPath=..., then tc_build."
                     : $"POSSIBLY NOT APPLIED: TwinCAT accepted the XML, but the read-back does not show {list} - TwinCAT may have ignored them " +
@@ -1715,8 +1720,21 @@ public sealed partial class ToolRegistry
             var plc = PlcProject(Str(a, "plcProjectPath"));
             var program = Str(a, "program") ?? "MAIN";
             var tref = TwinCatSession.Children(plc).FirstOrDefault(c => string.Equals(c.Name, taskName, StringComparison.OrdinalIgnoreCase));
+            // a reference with the right name can still be bound to another task (its tree label "PlcTask (PlcTask1)") - TcAgent-internal#556
+            string rebound = "";
+            if (tref != null && BoundTask(tref) is { } bound && !string.Equals(bound, taskName, StringComparison.OrdinalIgnoreCase))
+            {
+                if (DryRun(a)) return $"PROPOSAL (nothing changed):\nbind task reference {tref.PathName} from TIRT^{bound} to TIRT^{taskName}";
+                try { ((dynamic)tref).ConsumeXml($"<TreeItem><PlcTaskDef><LinkedTask>TIRT^{taskName}</LinkedTask></PlcTaskDef></TreeItem>"); } catch { }
+                if (!string.Equals(BoundTask(tref), taskName, StringComparison.OrdinalIgnoreCase))
+                    return $"The task reference {tref.PathName} has the right name but is bound to TIRT^{bound}, not TIRT^{taskName}, and TwinCAT " +
+                           $"refused to rebind it. Delete the task reference (tc_delete parentPath={plc.PathName} name={tref.Name} - the TIRT task stays), " +
+                           "then run this assign again; it creates the reference with the program call. Then tc_build.";
+                rebound = $"bound task reference {tref.PathName} from TIRT^{bound} to TIRT^{taskName}\n";
+            }
             var hasCall = tref != null && TwinCatSession.Children(tref).Any(c => string.Equals(c.Name, program, StringComparison.OrdinalIgnoreCase));
             var plan = (tref == null ? $"create task reference {plc.PathName}^{taskName}\n" : "") + (hasCall ? "" : $"add program call {program}\n");
+            if (plan.Length == 0 && rebound.Length > 0) { tc.InvalidatePlcIndex(); return "Done:\n" + rebound + "Build (tc_build); takes effect on the target after tc_activate."; }
             if (plan.Length == 0) return $"{program} is already called by {taskName} in {plc.PathName} - nothing to do.";
             if (DryRun(a)) return "PROPOSAL (nothing changed):\n" + plan;
             if (tref == null)
@@ -1732,7 +1750,7 @@ public sealed partial class ToolRegistry
                     throw new Exception($"the program call {program} was not created below {tref.PathName} - is {program} a PROGRAM of this PLC project?");
             }
             tc.InvalidatePlcIndex();
-            return "Done:\n" + plan + $"Program calls of {taskName}: {string.Join(", ", TwinCatSession.Children(tref).Select(c => c.Name))}\n" +
+            return "Done:\n" + rebound + plan + $"Program calls of {taskName}: {string.Join(", ", TwinCatSession.Children(tref).Select(c => c.Name))}\n" +
                    "Build (tc_build) to generate the process image; takes effect on the target after tc_activate.";
         }
         ITcSmTreeItem task;
@@ -1784,6 +1802,12 @@ public sealed partial class ToolRegistry
         if (DryRun(a)) return res + " - PROPOSAL: " + string.Join(", ", notes) + rtWarning;
         ((dynamic)task).ConsumeXml(xml);
         return res + " - set: " + string.Join(", ", notes) + " (CycleTime in 100 ns steps). Takes effect after tc_activate." + rtWarning;
+    }
+
+    /// <summary>The TIRT task a PLC task reference is bound to, from its XML (null when not readable).</summary>
+    static string BoundTask(ITcSmTreeItem tref)
+    {
+        try { return ToolReports.BoundTaskName((string)((dynamic)tref).ProduceXml(false)); } catch { return null; }
     }
 
     // ------------------------------------------------------------------ Boot project

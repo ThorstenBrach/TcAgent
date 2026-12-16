@@ -102,6 +102,13 @@ public static class ToolReports
                    || t.Contains("anlegen") || t.Contains("proceed") || t.Contains("fortfahren"));
     }
 
+    /// <summary>The TIRT task a PLC task reference (.TcTTO) is bound to: &lt;LinkedTask&gt;TIRT^Name&lt;/LinkedTask&gt; in its XML, else null.</summary>
+    public static string? BoundTaskName(string trefXml)
+    {
+        var m = Regex.Match(trefXml ?? "", @"<LinkedTask>\s*TIRT\^([^<]+?)\s*</LinkedTask>");
+        return m.Success ? m.Groups[1].Value.Trim() : null;
+    }
+
     /// <summary>The .hmiproj entries of a solution file, as full paths.</summary>
     public static IEnumerable<string> HmiProjectsOf(string solutionText, string solutionDir) =>
         Regex.Matches(solutionText, @"""([^""]+\.hmiproj)""", RegexOptions.IgnoreCase)
