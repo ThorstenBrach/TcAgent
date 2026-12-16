@@ -127,6 +127,7 @@ public static class TcUnitReport
         public bool Selected = true;
         public TcUnitDiscovery.Test Test;
         public JsonArray Manual;
+        public List<string> Output = new();
     }
 
     static string E(string s) => WebUtility.HtmlEncode(s ?? "");
@@ -140,7 +141,8 @@ public static class TcUnitReport
             {
                 Instance = (string)r["instance"], Name = (string)r["test"], Status = (string)r["status"], Message = (string)r["message"],
                 Duration = r["duration"] is JsonValue d && d.TryGetValue<double>(out var x) ? x : null, Selected = (bool?)r["selected"] ?? true,
-                Manual = r["manual"] as JsonArray
+                Manual = r["manual"] as JsonArray,
+                Output = (r["output"] as JsonArray)?.Select(x => (string)x).Where(x => x != null).ToList() ?? new List<string>()
             }).ToList();
         var list = new List<Item>();
         foreach (var s in XDocument.Load(junit).Descendants("testsuite"))
@@ -306,6 +308,7 @@ public static class TcUnitReport
                 if (!string.IsNullOrEmpty(i.Message))
                     o.Append(look == "manual" ? "<h4>Manual step not answered</h4><pre>" : "<h4>Failure</h4><pre>").Append(E(string.Join("\n", i.Message.Split('\n').Distinct()).Replace(", ACT:", "\nACT:").Replace(", MSG:", "\nMSG:"))).Append("</pre>");
                 if (i.Manual is { Count: > 0 }) o.Append(ManualHtml(i.Manual));
+                if (i.Output.Count > 0) o.Append("<h4>Output</h4><pre>").Append(E(string.Join("\n", i.Output))).Append("</pre>");
                 o.Append("<h4>Details</h4><div class='kv'><span>Suite</span><span>").Append(E(i.Instance)).Append(inst != null ? " : " + E(inst.Suite.Type) : "").Append("</span>");
                 if (sdesc != null) o.Append("<span>Suite purpose</span><span>").Append(E(sdesc)).Append("</span>");
                 if (t != null)

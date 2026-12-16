@@ -750,9 +750,12 @@ public sealed partial class ToolRegistry
         {
             res.AppendLine($"  {g.Key}: {g.Count(r => r.Status == "passed")} passed, {g.Count(r => r.Status == "failed")} failed" +
                            (g.Any(r => r.Status == "manual") ? $", {g.Count(r => r.Status == "manual")} manual (no operator)" : ""));
-            foreach (var r in g.Where(r => r.Status != "passed" || r.Manual.Count > 0))
+            foreach (var r in g.Where(r => r.Status != "passed" || r.Manual.Count > 0 || r.Output.Count > 0))
             {
                 res.AppendLine($"    {r.Status.ToUpperInvariant()} {r.Name}{(r.Message != null ? ": " + r.Message.Replace("\n", " | ") : "")}");
+                // what the test logged while it ran (ADSLOGSTR ...), TcAgent-internal#411
+                foreach (var line in r.Output.Take(10)) res.AppendLine("      output: " + line);
+                if (r.Output.Count > 10) res.AppendLine($"      output: ... {r.Output.Count - 10} more (report / TcUnit window)");
                 // what the person answered (read only for the agent - it can never answer a manual step itself)
                 foreach (var line in TcUnitRun.ManualText(r.Manual).Split('\n', StringSplitOptions.RemoveEmptyEntries)) res.AppendLine("      " + line);
             }

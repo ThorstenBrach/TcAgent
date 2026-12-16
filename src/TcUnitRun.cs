@@ -68,6 +68,9 @@ public sealed class TcUnitRun
         public string Instance, Name, Status = "notrun", Message;
         public double? Duration;
         public bool Selected;
+        /// <summary>Runtime messages the test wrote while it ran (TcAgent-internal#411); Seen/Done: when the poll saw it running/finished.</summary>
+        public List<string> Output = new();
+        public DateTime? Seen, Done;
         /// <summary>Manual steps of the test (PLC library TcAgent), in the order they were shown.</summary>
         public List<OilOperator.Record> Manual = new();
         public JsonObject Json()
@@ -78,6 +81,7 @@ public sealed class TcUnitRun
                 ["duration"] = Duration is double d ? Math.Round(d, 4) : null
             };
             if (Manual.Count > 0) j["manual"] = new JsonArray(Manual.Select(m => (JsonNode)m.Json()).ToArray());
+            if (Output.Count > 0) j["output"] = new JsonArray(Output.Select(x => (JsonNode)x).ToArray());
             return j;
         }
     }
@@ -247,6 +251,7 @@ public sealed class TcUnitRun
                 MergeLog(runStart, TimeSpan.FromSeconds(15));
                 ApplyManual(oil);
             }
+            if (tc != null && outcome != "cancelled") CollectOutput(runStart, project.RunMode != "parallel" && policy.IsLocal(target));
             ads.Control(AdsState.Reset);
             started = false;
 
@@ -529,6 +534,7 @@ public sealed class TcUnitRun
                 r = Results.FirstOrDefault(x => x.Instance == l.Instance && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
                 if (r == null) { r = new TestResult { Instance = l.Instance, Name = name, Selected = true }; Results.Add(r); }   // known only at run time
                 r.Selected = true;
+                r.Seen ??= DateTime.Now;
                 l.ByIndex[i] = r;
             }
             bool failedNow = ads.Bool(p + ".TestIsFailed") == true;
@@ -540,6 +546,7 @@ public sealed class TcUnitRun
                 continue;
             }
             r.Duration = ads.LReal(p + ".Duration");
+            r.Done = DateTime.Now;
             r.Status = skipped ? "skipped" : failedNow ? "failed" : "passed";
             if (failedNow) r.Message ??= ads.Str(p + ".AssertionMessage");
             l.Final.Add(i);
@@ -613,6 +620,27 @@ public sealed class TcUnitRun
             if (Failure(log, r) is string f && f != r.Message) { r.Message = f; emit(Event(r)); }
     }
 
+    /// <summary>The runtime messages of the run that are not TcUnit's own, to the tests that wrote them (TcAgent-internal#411).
+    /// One read of the error list, at most 5000 entries; byTime only on a local target with tests one after another.</summary>
+    void CollectOutput(DateTime since, bool byTime)
+    {
+        List<(DateTime? Stamp, string Text)> lines;
+        try
+        {
+            lines = tc.Sta.Run(() => TwinCatSession.Chronological(tc.ReadErrorList(5000).runtime
+                .Where(e => e.Stamp == null || e.Stamp >= since.AddSeconds(-2)).ToList()).Select(e => (e.Stamp, e.Text)).ToList(), 30_000);
+        }
+        catch (Exception ex) { Log.Info("tcunit output not read: " + Msg(ex)); return; }
+        var tests = Results.Where(r => r.Selected).Select(r => new TcUnitOutput.Window(r.Instance, r.Name, r.Seen, r.Done)).ToList();
+        foreach (var (key, output) in TcUnitOutput.Assign(lines, tests, byTime))
+        {
+            var r = Results.FirstOrDefault(x => string.Equals(x.Instance + "@" + x.Name, key, StringComparison.OrdinalIgnoreCase));
+            if (r == null || r.Output.SequenceEqual(output)) continue;
+            r.Output = output;
+            emit(Event(r));
+        }
+    }
+
     // the error list may still hold the same message of an earlier run (entries without time stamp): each line once
     static string Failure(TcUnitResults log, TestResult r) =>
         log.Suites.Where(s => s.Name.Equals(r.Instance, StringComparison.OrdinalIgnoreCase) || s.Name.EndsWith("." + r.Instance, StringComparison.OrdinalIgnoreCase))
@@ -636,7 +664,9 @@ public sealed class TcUnitRun
                                "manual" => "SKIPPED (manual step not answered: " + (x.Message ?? "no operator") + ")", _ => "SKIPPED (not run)"
                            },
                     Failure = x.Status == "failed" ? x.Message ?? "failed" : null,
-                    Output = x.Manual.Count > 0 ? ManualText(x.Manual) : null
+                    Output = x.Manual.Count > 0 || x.Output.Count > 0
+                        ? string.Join("\n", new[] { x.Manual.Count > 0 ? ManualText(x.Manual) : null, x.Output.Count > 0 ? "Output:\n" + string.Join("\n", x.Output) : null }.Where(t => t != null))
+                        : null
                 });
             r.Suites.Add(s);
         }

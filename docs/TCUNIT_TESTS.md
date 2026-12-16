@@ -290,13 +290,19 @@ The `///` comments in the code are the descriptions of the window and of the rep
 2. **Save all**, then TcAgent compares the code with what the runtime runs (the project files and the build time of
    the PLC program in the runtime).
 3. **Only if it changed** (or TwinCAT is in Config mode, or the runtime runs another program): **build**, boot
-   project, **activate** and restart TwinCAT in Run mode. TwinCAT stays in Run mode afterwards. Otherwise the run starts
+   project, **activate** and restart TwinCAT in Run mode (the boot project autostart is never changed: with it off the
+   program is loaded through the IDE after the activation). TwinCAT stays in Run mode afterwards. Otherwise the run starts
    right away.
 4. **Reset** of the PLC via ADS: the PLC stops, TcUnit starts from zero, all enable bools are `TRUE` again.
 5. **Selection:** TcAgent writes *all* enable bools via ADS – `TRUE` for the selected tests, `FALSE` for the rest.
 6. **Start** of the PLC via ADS; the window follows the progress.
 7. **End:** after TcUnit has printed its results TcAgent takes the failure texts from the runtime messages, makes a
    **reset** again (so the next run can start right away) and keeps the results for the report.
+8. **Output:** messages a test writes while it runs (`ADSLOGSTR` ...) appear as its **Output** - in the details of the
+   window, in the report, in `last.json` and as `system-out` in JUnit, also for passed tests. TcUnit does not mark where a
+   test starts in the log, so a message goes to a test when it names it (`fbMotor.TestStart`, `fbMotor@TestStart` or the
+   test name as a word), or - on the local runtime, suites one after another - when only that test ran at the time. A
+   message that fits no test is left out; to be sure, put the test name in the message.
 
 Clicking a run button is the confirmation for the whole local run; there is no dialog per step. Every run is recorded
 in the audit log (`tc_policy` shows where).

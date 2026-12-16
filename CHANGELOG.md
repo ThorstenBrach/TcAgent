@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - `tc_sfc write` attaches new embedded step actions: an `EMBEDDED _aN010_active` line under a step that does not have it yet creates the action (or turns an existing plain action into an embedded one) and links it to the step as its active action, in the same re-import with rollback. The new `actionCode` parameter gives the code of the created actions. Before, the write was refused with "attach new embedded actions in the IDE", and agents patched PLCopen XML themselves. (TcAgent-internal#552)
 - Tools menu: **Inline-Scope at the cursor (TcAgent)** opens the Inline-Scope of the variable at the cursor, as Ctrl+Alt+T does. (TcAgent-internal#549)
 - TcAgent Chat, **⋯** menu: a group **Actions** with Format ST code, Condition at the cursor, Inline-Scope at the cursor and Rewrite condition … (the entries of the Tools menu, on the editor that was active last), and a submenu **Logs** under "Setup and help" with the entries of **Tools > TcAgent logs**. (TcAgent-internal#549)
+- TcUnit: the runtime messages a test writes while it runs (`ADSLOGSTR` ...) are its **Output** - in the details of the TcUnit Tests window, the HTML report, `last.json`, JUnit `system-out` and the `tc_test_run` result, also for passed tests. A message goes to the test it names, otherwise (local runtime) to the only test that ran at that time. (TcAgent-internal#411)
 
 ### Changed
 

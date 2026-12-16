@@ -67,6 +67,7 @@ namespace TcAgentBridge
             public int Line, EditorLine;
             public bool Ordered, Ticked;
             public string Status = "notrun", Message, RunInfo;   // RunInfo: "cycle 3/10" of a test that runs over many cycles
+            public List<string> Output = new List<string>();     // runtime messages the test wrote (TcAgent-internal#411)
             public double? Duration;
             public DateTime RunningSince;
             public Row Row;
@@ -1234,6 +1235,20 @@ namespace TcAgentBridge
                     box.Child = f;
                     detailBox.Children.Add(box);
                 }
+                if (t.Output.Count > 0)
+                {
+                    var heading = Words("Output", 12, true);
+                    heading.Margin = new Thickness(0, 8, 0, 0);
+                    detailBox.Children.Add(heading);
+                    var output = new TextBox
+                    {
+                        Text = string.Join(Environment.NewLine, t.Output), IsReadOnly = true, FontFamily = new FontFamily("Consolas"), TextWrapping = TextWrapping.Wrap,
+                        MaxHeight = 160, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, BorderThickness = new Thickness(0), Margin = new Thickness(0, 2, 0, 0),
+                        Background = Brushes.Transparent
+                    };
+                    output.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                    detailBox.Children.Add(output);
+                }
                 var key = CanTick(r.Suite, t) ? t.Instance + "@" + t.Name : r.Suite.Path;
                 detailBox.Children.Add(Facts(
                     ("Suite", r.Suite.Path + (r.Suite.Type != null ? " : " + r.Suite.Type : "")),
@@ -1778,6 +1793,8 @@ namespace TcAgentBridge
                     var t = Find(S(ev, "instance"), S(ev, "test"), true);
                     if (t == null) break;
                     t.Status = S(ev, "status"); t.Message = S(ev, "message"); t.RunInfo = null;
+                    t.Output = Get(ev, "output") is System.Collections.IEnumerable lines && !(Get(ev, "output") is string)
+                        ? lines.Cast<object>().Select(x => Convert.ToString(x)).ToList() : new List<string>();
                     t.Duration = Get(ev, "duration") is decimal d ? (double)d : Get(ev, "duration") is int di ? di : (double?)null;
                     lastResults[t.Instance + "@" + t.Name] = (t.Status, t.Message, t.Duration);
                     UpdateTest(t);
