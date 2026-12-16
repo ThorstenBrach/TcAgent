@@ -360,7 +360,7 @@ allows no external resources (Content-Security-Policy).
 
 ## 9. Without the window
 
-A run started by the AI agent in the chat (`tc_test_run`) is shown live in the window as well – progress, results and the final state, as if it had been started there (the window opens without taking the focus). Cancel it in the chat (Stop).
+A run started by the AI agent in the chat (`tc_test_run`) is shown live in the window as well – progress, results and the final state, as if it had been started there (the window opens without taking the focus). **Stop** in the window stops it as well: within about a second the run resets the PLC and ends as "cancelled" in the chat, and the agent does not start it again on its own. A run started by a TcAgent before 0.62 can only be stopped in the chat.
 
 A run started anywhere else – in the IDE (activate the configuration, login, start), by another client or by a
 pipeline on the same target – is followed too while the window is open: `TcAgent.exe tcunit watch` runs in the

@@ -1547,8 +1547,31 @@ namespace TcAgentBridge
 
         void Cancel()
         {
+            if (running == null && externalRun) { CancelExternal(); return; }
             try { running?.StandardInput.WriteLine("cancel"); status.Text = "Cancelling (reset of the PLC) ..."; }
             catch (Exception ex) { status.Text = "Cancel failed: " + ex.Message; }
+        }
+
+        /// <summary>Stop for a run started from the chat: the run fetches the request within about a second, resets the PLC and
+        /// ends as "cancelled" in the chat. A TcAgent before 0.62 never asks - then say where to stop it.</summary>
+        void CancelExternal()
+        {
+            var bridge = BridgePackage.Instance;
+            if (bridge == null) return;
+            var asked = DateTime.UtcNow;
+            bridge.RequestTcUnitCancel();
+            cancel.IsEnabled = false;
+            status.Text = "Stopping the run of the chat (reset of the PLC) ...";
+            var check = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+            check.Tick += (s, e) =>
+            {
+                check.Stop();
+                if (!externalRun || bridge.TcUnitPolled >= asked) return;
+                bridge.ClearTcUnitCancel();
+                cancel.IsEnabled = true;
+                status.Text = "This run cannot be stopped here (the TcAgent that started it is older) - stop it in the chat.";
+            };
+            check.Start();
         }
 
         TestNode Find(string inst, string name, bool create)
@@ -1605,7 +1628,9 @@ namespace TcAgentBridge
                 runStarted = DateTime.Now; runningLine = null; expected = 0; runTotal = 0; runFinished.Clear();
                 SetRunning(true);
                 runningClock.Start();
-                cancel.IsEnabled = false;                             // the run belongs to the AI client: it is stopped there
+                // Stop asks the client's run to stop (it polls the bridge, TcAgent-internal#572): reset, "cancelled" in the chat
+                BridgePackage.Instance?.ClearTcUnitCancel();
+                cancel.IsEnabled = true;
                 Progress("Running · started from the chat …", 0, 1);
             }
             OnEvent(ev);

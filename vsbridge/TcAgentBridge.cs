@@ -199,6 +199,13 @@ namespace TcAgentBridge
                 }
                 r = new Dictionary<string, object> { ["queued"] = true };
             }
+            // the running tc_test_run asks about once a second whether the TcUnit window's Stop was pressed (TcAgent-internal#572);
+            // answered on the pipe thread, no UI
+            else if (cmd == "tcunit_poll")
+            {
+                tcunitPolled = DateTime.UtcNow.Ticks;
+                r = new Dictionary<string, object> { ["cancel"] = System.Threading.Interlocked.Exchange(ref tcunitCancel, 0) == 1 };
+            }
             // manual test step of a TcUnit run (PLC library TcAgent, ManualCheckDialog.cs): modal dialog, waits for the person
             else if (cmd == "oil_ready") r = new Dictionary<string, object> { ["ready"] = (bool)ui.Invoke(new Func<bool>(ManualStep.Ready)) };
             else if (cmd == "oil_show")
@@ -657,6 +664,14 @@ namespace TcAgentBridge
         IVsWindowFrame tcunitFrame;
 
         readonly List<string> tcunitEvents = new List<string>();
+        int tcunitCancel;        // 1: Stop pressed in the TcUnit window for a run of an AI client, not yet fetched by it
+        long tcunitPolled;       // UTC ticks of the last tcunit_poll (0: the running TcAgent never asked - older version)
+
+        /// <summary>Stop pressed in the TcUnit window for a run started by an AI client: the run fetches it with tcunit_poll.</summary>
+        internal void RequestTcUnitCancel() => System.Threading.Interlocked.Exchange(ref tcunitCancel, 1);
+        internal void ClearTcUnitCancel() => System.Threading.Interlocked.Exchange(ref tcunitCancel, 0);
+        /// <summary>When the running tc_test_run last asked for a Stop (UTC, DateTime.MinValue: never).</summary>
+        internal DateTime TcUnitPolled => new DateTime(System.Threading.Interlocked.Read(ref tcunitPolled), DateTimeKind.Utc);
         bool tcunitDrainPosted;
 
         /// <summary>UI thread: the queued events of a test run started by an AI client, to the TcUnit Tests window.</summary>

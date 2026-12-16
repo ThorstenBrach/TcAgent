@@ -710,15 +710,33 @@ public sealed partial class ToolRegistry
                 }
             }
         });
+        // Stop in the TcUnit window: asked about once a second over the bridge (TcAgent-internal#572)
+        var stopAsked = new System.Threading.CancellationTokenSource();
+        var runDone = new System.Threading.CancellationTokenSource();
+        var poll = System.Threading.Tasks.Task.Run(async () =>
+        {
+            if (pid <= 0 || !BridgeClient.Available(pid)) return;
+            while (!runDone.IsCancellationRequested)
+            {
+                try { await System.Threading.Tasks.Task.Delay(1000, runDone.Token); } catch (OperationCanceledException) { return; }
+                try
+                {
+                    var r = BridgeClient.Call(pid, "tcunit_poll", null, 3000);
+                    if (r?["cancel"]?.GetValue<bool>() == true) { Log.Info("tc_test_run: Stop pressed in the TcUnit window"); stopAsked.Cancel(); return; }
+                }
+                catch { return; }   // an older bridge, or the IDE is gone
+            }
+        });
         var run = new TcUnitRun(tc, e =>
         {
             if ((string)e["event"] == "step") steps.Add((string)e["text"]);
             toWindow.Add(e.ToJsonString());
-        });
+        }, () => stopAsked.IsCancellationRequested);
         int rc;
         try { rc = run.Run(o); }
-        finally { toWindow.CompleteAdding(); forward.Wait(10_000); }
+        finally { runDone.Cancel(); toWindow.CompleteAdding(); forward.Wait(10_000); poll.Wait(5000); }
         var res = new StringBuilder(run.Summary).AppendLine();
+        if (stopAsked.IsCancellationRequested) res.AppendLine("The user stopped this run with Stop in the TcUnit Tests window - do not start it again unless the user asks.");
         foreach (var g in run.Results.Where(r => r.Selected || r.Status != "skipped").GroupBy(r => r.Instance))
         {
             res.AppendLine($"  {g.Key}: {g.Count(r => r.Status == "passed")} passed, {g.Count(r => r.Status == "failed")} failed" +
