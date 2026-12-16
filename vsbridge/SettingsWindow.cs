@@ -271,10 +271,14 @@ namespace TcAgentBridge
                         test.IsEnabled = false;
                         res.Visibility = Visibility.Visible; res.Foreground = SystemColors.GrayTextBrush; res.Text = T("Testing …", "Teste …");
                         var noProxy = rows.FirstOrDefault(x => x.Key == "TCAGENT_NO_PROXY")?.Value;
-                        var (ok, text) = await ChatProxy.Test(tb.Text, noProxy);
-                        res.Foreground = ok ? SetGreen : SetRed;
-                        res.Text = (ok ? "✓ " : "✗ ") + text;
-                        test.IsEnabled = true;
+                        try
+                        {
+                            var (ok, text) = await ChatProxy.Test(tb.Text, noProxy);
+                            res.Foreground = ok ? SetGreen : SetRed;
+                            res.Text = (ok ? "✓ " : "✗ ") + text;
+                        }
+                        catch (Exception ex) { res.Foreground = SetRed; res.Text = "✗ " + ex.Message; }
+                        finally { test.IsEnabled = true; }
                     };
                     DockPanel.SetDock(test, Dock.Right); line.Children.Add(test);
                 }

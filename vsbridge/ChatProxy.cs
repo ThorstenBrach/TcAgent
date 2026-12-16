@@ -120,7 +120,7 @@ namespace TcAgentBridge
             var sw = Stopwatch.StartNew();
             try
             {
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                // TLS: Visual Studio sets the process-wide protocols itself (ServicePointManager is banned in the extension)
                 var rq = (HttpWebRequest)WebRequest.Create(Probe);
                 rq.Method = "GET";
                 rq.UserAgent = "TcAgent-proxy-test";
