@@ -875,6 +875,8 @@ A template name is looked up in `Components\Plc\PlcTemplate\Plc Templates` and t
 (`Components\Plc\Build_<build>\PlcTemplates\<version>\Plc Templates`, newest first) below `TWINCAT3DIR`, `C:\TwinCAT\3.1` and
 `C:\Program Files (x86)\Beckhoff\TwinCAT\3.1`. If no template file is found, nothing is created and the error lists the folders
 searched and the templates available. If creating fails, the project folder it left behind is removed.
+Boot project autostart stays as the template has it - the user decides; `bootAutostart=true|false` switches it only when
+asked, and the result names the state.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -882,6 +884,7 @@ searched and the templates available. If creating fails, the project folder it l
 | `template` | string |  | Template name or path, e.g. 'Standard PLC Template' or 'Empty PLC Template' |
 | `file` | string |  | Existing .plcproj or .tpzip instead of a template |
 | `fileMode` | string |  | with file: copy (default, into the solution folder), move or original (keep location) |
+| `bootAutostart` | boolean |  | Only when the user asks: true switches boot project autostart on and generates the boot project, false switches it off (default: as the template has it) |
 | `dryRun` | boolean |  | Only show what would happen |
 
 ### `tc_export`

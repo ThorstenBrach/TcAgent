@@ -18,6 +18,22 @@ public static class ToolReports
         return $"Loaded: nothing (OnlineChangeCnt {c1} and AppTimestamp unchanged).";
     }
 
+    /// <summary>Why a PLC port can end Invalid after tc_activate, and what to do (TcAgent-internal#557).
+    /// autostart: boot project autostart of the PLC project (null = not readable); tmcFound: Port_NNN.tmc in the local boot folder
+    /// (null = not checked, e.g. a remote target).</summary>
+    public static string? InvalidPlcHint(string plcName, int port, string state, bool? autostart, bool? tmcFound)
+    {
+        if (!string.Equals(state, "Invalid", StringComparison.OrdinalIgnoreCase)) return null;
+        var cause = tmcFound == false ? $"Port_{port}.tmc is missing in the boot folder of the runtime (LoadTMC error in the TwinCAT log)"
+                  : autostart == false ? "boot project autostart is off, so the runtime loads no PLC program for this port"
+                  : "the runtime could not load the PLC program (often Port_" + port + ".tmc missing / LoadTMC error in the TwinCAT log)";
+        var autostartText = autostart switch { true => "on", false => "off", _ => "not readable" };
+        return $"PLC port {port} ({plcName}) is Invalid: {cause}. Boot project autostart: {autostartText}. " +
+               $"Whether the boot project starts by itself is the user's choice - ask before switching it. Ways out: tc_plc_online login=true start=true " +
+               $"(loads the program now), or with the user's OK tc_boot_project plcPath=TIPC^{plcName} autostart=true generate=true and tc_activate again. " +
+               "Check the error list (tc_errors) for LoadTMC messages if it stays Invalid.";
+    }
+
     /// <summary>The .hmiproj entries of a solution file, as full paths.</summary>
     public static IEnumerable<string> HmiProjectsOf(string solutionText, string solutionDir) =>
         Regex.Matches(solutionText, @"""([^""]+\.hmiproj)""", RegexOptions.IgnoreCase)

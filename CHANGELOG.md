@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Fixed
 
+- `tc_activate` no longer leaves a PLC port Invalid when boot project autostart is off (before: `Port_NNN.tmc` missing, LoadTMC error after the first activation of a new PLC project): it generates the boot files without switching autostart on, and names the cause and the ways out if a port still ends Invalid. Whether the boot project starts by itself stays the user's choice: `tc_plc_project_add` leaves it as the template has it, switches it only with `bootAutostart=true|false`, and says the state in its result. (TcAgent-internal#557)
 - Installation guide, troubleshooting "TwinCAT automation interface not registered for 64-bit": `regtlibv12.exe` is missing on many PCs, so the fix is now a short PowerShell script that registers `TCatSysManager.tlb` for 64-bit with `LoadTypeLibEx`; `TcAgent.exe doctor` points to it. (#9, TcAgent-internal#568)
 
 ### Changed

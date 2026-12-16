@@ -496,20 +496,25 @@ public sealed partial class ToolRegistry
             a =>
             {
                 bool restart = Bool(a, "restart", true);
-                var (target, earlier) = tc.Sta.Run(() =>
+                var (target, earlier, bootNotes) = tc.Sta.Run(() =>
                 {
                     dynamic sm = tc.RequireSysMan();
                     var net = Str(a, "netId");
                     string before = (string)sm.GetTargetNetId();
                     if (!string.IsNullOrEmpty(net)) sm.SetTargetNetId(net);
+                    var notes = BootFilesWithoutAutostart();
                     sm.ActivateConfiguration();
                     if (restart) sm.StartRestartTwinCAT();
-                    return ((string)sm.GetTargetNetId(), before);
+                    return ((string)sm.GetTargetNetId(), before, notes);
                 });
                 var report = "activated on " + target;
+                foreach (var n in bootNotes) report += "\n" + n;
                 if (!string.Equals(earlier, target, StringComparison.OrdinalIgnoreCase))
                     report += $"\nNote: the target of the project changed from {earlier} to {target}, and it stays that way - tell the user.";
-                return restart ? report + "\n" + WaitForRuntime(target, out _) : report;
+                if (!restart) return report;
+                report += "\n" + WaitForRuntime(target, out var plcs);
+                foreach (var hint in InvalidPlcHints(target, plcs)) report += "\n" + hint;
+                return report;
             });
 
         Add("tc_plc_online", "PLC online commands via the PLC project: login, start, stop, logout. Login loads a changed program if the IDE offers it " +
@@ -1786,6 +1791,67 @@ public sealed partial class ToolRegistry
             catch (Exception ex) { o.Append($"\nBoot project not generated: {ex.InnerException?.Message ?? ex.Message}"); }
         }
         return o.ToString();
+    }
+
+    /// <summary>Before activation: a PLC project with boot project autostart off gets its boot files (Port_NNN.tmc) without
+    /// autostart, so the PLC port does not end Invalid; whether the boot project starts stays the user's choice (TcAgent-internal#557).
+    /// Runs on the STA thread.</summary>
+    List<string> BootFilesWithoutAutostart()
+    {
+        var notes = new List<string>();
+        foreach (var plc in tc.PlcProjects())
+        {
+            string path = (string)((dynamic)plc).PathName;
+            var parent = path[..path.LastIndexOf('^')];
+            dynamic d;
+            try { d = tc.Item(parent); if ((bool)d.BootProjectAutostart) continue; } catch { continue; }
+            try
+            {
+                d.GenerateBootProject(false);
+                bool on = false;
+                try { on = (bool)d.BootProjectAutostart; } catch { }
+                if (on) { d.BootProjectAutostart = false; }
+                notes.Add($"{parent}: boot project autostart is off - boot files generated without autostart, so the PLC port has its configuration; " +
+                          "the PLC program starts after tc_plc_online login=true start=true (or with autostart: tc_boot_project autostart=true generate=true, if the user wants it).");
+            }
+            catch (Exception ex) { notes.Add($"{parent}: boot project autostart is off and the boot files could not be generated ({ex.InnerException?.Message ?? ex.Message})."); }
+        }
+        return notes;
+    }
+
+    /// <summary>For each PLC port that ended Invalid after activation: cause and fix (TcAgent-internal#557).</summary>
+    IEnumerable<string> InvalidPlcHints(string target, Dictionary<int, string> plcs)
+    {
+        if (!plcs.Values.Any(v => v == "Invalid")) return Array.Empty<string>();
+        bool local = target.Equals("127.0.0.1.1.1", StringComparison.Ordinal) || target.Equals(LocalNetId(), StringComparison.OrdinalIgnoreCase);
+        return tc.Sta.Run(() =>
+        {
+            var hints = new List<string>();
+            foreach (var plc in tc.PlcProjects())
+            {
+                string path = (string)((dynamic)plc).PathName;
+                int port = PlcPort(path);
+                if (!plcs.TryGetValue(port, out var state)) continue;
+                var parent = path[..path.LastIndexOf('^')];
+                bool? autostart = null;
+                try { autostart = (bool)((dynamic)tc.Item(parent)).BootProjectAutostart; } catch { }
+                bool? tmc = local ? BootFolders().Any(f => File.Exists(Path.Combine(f, $"Port_{port}.tmc"))) : null;
+                if (ToolReports.InvalidPlcHint(parent[(parent.LastIndexOf('^') + 1)..], port, state, autostart, tmc) is { } h) hints.Add(h);
+            }
+            return (IEnumerable<string>)hints;
+        });
+    }
+
+    static string LocalNetId() { try { using var c = new AdsClient(); c.Connect(AmsNetId.Local, 10000); return c.Address.NetId.ToString(); } catch { return ""; } }
+
+    /// <summary>Boot\Plc folders of the local runtime (TwinCAT 3.1 up to 4024 and 4026 layout).</summary>
+    static IEnumerable<string> BootFolders()
+    {
+        var roots = new List<string>();
+        if (Environment.GetEnvironmentVariable("TWINCAT3DIR") is { Length: > 0 } t) roots.Add(Path.Combine(t, "Boot", "Plc"));
+        roots.Add(@"C:\TwinCAT\3.1\Boot\Plc");
+        roots.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Beckhoff", "TwinCAT", "3.1", "Boot", "Plc"));
+        return roots.Distinct(StringComparer.OrdinalIgnoreCase).Where(Directory.Exists);
     }
 
     // ------------------------------------------------------------------ Runtime startup mode (local, registry)

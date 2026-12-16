@@ -32,6 +32,8 @@ public sealed partial class ToolRegistry
                    P("template", "string", "Template name or path, e.g. 'Standard PLC Template' or 'Empty PLC Template'"),
                    P("file", "string", "Existing .plcproj or .tpzip instead of a template"),
                    P("fileMode", "string", "with file: copy (default, into the solution folder), move or original (keep location)"),
+                   P("bootAutostart", "boolean", "Only when the user asks: true switches boot project autostart on and generates the boot project, " +
+                                                 "false switches it off (default: as the template has it)"),
                    P("dryRun", "boolean", "Only show what would happen")),
             a => tc.Sta.Run(() => PlcProjectAdd(a), 300_000));
 
@@ -284,7 +286,9 @@ public sealed partial class ToolRegistry
             }
             sub = 0; info = PlcTemplates.CreateChildInfo(template, givenAsPath); what = $"new from template {template}";
         }
-        if (DryRun(a)) return $"PROPOSAL (nothing created): PLC project '{name}' - {what}";
+        bool? autostart = a["bootAutostart"] != null ? Bool(a, "bootAutostart", false) : null;
+        if (DryRun(a)) return $"PROPOSAL (nothing created): PLC project '{name}' - {what}" +
+                              (autostart switch { true => "; boot project autostart on + boot project generated", false => "; boot project autostart off", _ => "" });
         // a failed attempt from a template leaves the new project folder behind: remember whether it was there before
         string newDir = null;
         if (string.IsNullOrEmpty(file) && !string.IsNullOrWhiteSpace(name))
@@ -314,8 +318,29 @@ public sealed partial class ToolRegistry
         tc.InvalidatePlcIndex();
         var o = new StringBuilder($"created: {created.PathName} - {what}");
         foreach (var c in TwinCatSession.Children(created)) o.Append("\n  ").Append(c.PathName);
+        o.Append('\n').Append(BootAutostart(created, autostart));
         o.Append("\nNext: tc_plc_create for POUs, tc_build; task assignment of the PLC instance with tc_tree/tc_xml_get on the instance.");
         return o.ToString();
+    }
+
+    /// <summary>Boot project autostart of a new PLC project: the user decides (TcAgent-internal#557). Set only when asked
+    /// (want != null); the result names the state and how to switch it.</summary>
+    static string BootAutostart(ITcSmTreeItem plc, bool? want)
+    {
+        dynamic d = plc;
+        var o = new StringBuilder("Boot project autostart: ");
+        if (want != null)
+        {
+            try { d.BootProjectAutostart = want.Value; }
+            catch (Exception ex) { return o.Append($"could not be switched {(want.Value ? "on" : "off")} ({ex.InnerException?.Message ?? ex.Message}).").ToString(); }
+            if (want.Value)
+                try { d.GenerateBootProject(true); }
+                catch (Exception ex) { return o.Append($"on, boot project not generated yet ({ex.InnerException?.Message ?? ex.Message}) - tc_build, then tc_boot_project generate=true.").ToString(); }
+        }
+        string now;
+        try { now = (bool)d.BootProjectAutostart ? "on" : "off"; } catch { now = "not readable"; }
+        o.Append(now).Append(want == null ? " (as the template has it)" : want.Value ? ", boot project generated" : "");
+        return o.Append(". The user decides; switch it with tc_boot_project autostart=true|false generate=true.").ToString();
     }
 
     /// <summary>Answers the IDE's "switch the source control plug-in?" prompt with No while it lives (#418).</summary>
