@@ -381,16 +381,45 @@ public static class PlainText
 
     /// <summary>Refuses a text segment (lines starting at file line start+1) that contains a block keyword line - only the
     /// first METHOD/PROPERTY header of its own block (allowed) may appear.</summary>
-    static void CheckSegment(List<string> lines, int start, string allowed)
+    static void CheckSegment(List<string> lines, int start, string allowed, bool[] inComment)
     {
         bool used = false;
         for (int k = 0; k < lines.Count; k++)
         {
+            if (inComment[start + k]) continue;
             var m = NetRx.Match(lines[k]);
             if (!m.Success) continue;
             if (allowed != null && !used && m.Groups[1].Success && m.Groups[1].Value.ToUpperInvariant() == allowed) { used = true; continue; }
             throw new PlainTextException($"line {start + k + 1}: '{lines[k].Trim()}' inside a block - every METHOD and ACTION needs its own END_METHOD / END_ACTION line, every GET/SET its END_GET / END_SET (column 1)");
         }
+    }
+
+    /// <summary>For each line: whether it starts inside a block comment (* *) opened on an earlier line (nested comments
+    /// count, // comments and strings are skipped). Keywords and empty lines in such lines are comment text (TcAgent-internal#560).</summary>
+    public static bool[] CommentMask(List<string> lines)
+    {
+        var mask = new bool[lines.Count + 1];
+        int depth = 0;
+        for (int k = 0; k < lines.Count; k++)
+        {
+            mask[k] = depth > 0;
+            var l = lines[k];
+            char quote = '\0';
+            for (int c = 0; c < l.Length; c++)
+            {
+                if (depth > 0)
+                {
+                    if (At(l, c, "(*")) { depth++; c++; }
+                    else if (At(l, c, "*)")) { depth--; c++; }
+                }
+                else if (quote != '\0') { if (l[c] == '$') c++; else if (l[c] == quote) quote = '\0'; }
+                else if (l[c] is '\'' or '"') quote = l[c];
+                else if (At(l, c, "//")) break;
+                else if (At(l, c, "(*")) { depth++; c++; }
+            }
+        }
+        mask[lines.Count] = depth > 0;
+        return mask;
     }
 
     static List<string> StripBlankTail(List<string> lines)
@@ -417,23 +446,26 @@ public static class PlainText
     /// declaration ends with its last END_VAR line, or with its header line (METHOD/FUNCTION_BLOCK...), or is empty
     /// (GET/SET/ACTION) - lines between declaration and implementation may only be comments or empty.
     /// Lang != null: the implementation is the marker of a graphical body.</summary>
-    static (string D, string I, string Lang) SplitBlock(List<string> region, int firstLine, string kind)
+    static (string D, string I, string Lang) SplitBlock(List<string> region, int firstLine, string kind, bool[] inComment)
     {
+        bool Code(int k) => !inComment[firstLine + k];
         int anchor = -1;
         for (int k = 0; k < region.Count; k++)
-            if (EndVarRx.IsMatch(region[k])) anchor = k;
+            if (Code(k) && EndVarRx.IsMatch(region[k])) anchor = k;
         if (anchor < 0 && kind is "POU" or "METHOD")
         {
             var hrx = kind == "POU" ? PouHeaderRx : MethodHeaderRx;
-            anchor = region.FindIndex(l => hrx.IsMatch(l));
+            anchor = Enumerable.Range(0, region.Count).FirstOrDefault(k => Code(k) && hrx.IsMatch(region[k]), -1);
             if (anchor < 0) anchor = region.Count - 1;
         }
         // implementation: the indented / empty lines at the end
         int s = region.Count;
         while (s > anchor + 1 && (string.IsNullOrWhiteSpace(region[s - 1]) || IsIndented(region[s - 1]))) s--;
+        // a block comment of the declaration that goes on there (indented or empty lines in it) still belongs to the declaration
+        while (s < region.Count && !Code(s)) s++;
         // the declaration ends at its last non-empty line before that; between anchor and s only comments are allowed
         for (int k = anchor + 1; k < s; k++)
-            if (!string.IsNullOrWhiteSpace(region[k]) && !CommentLineRx.IsMatch(region[k]))
+            if (Code(k) && !string.IsNullOrWhiteSpace(region[k]) && !CommentLineRx.IsMatch(region[k]))
                 throw new PlainTextException($"line {firstLine + k + 1}: '{region[k].Trim()}' after the declaration is not indented - " +
                                              "the implementation must be indented by two blanks and separated from the declaration by an empty line");
         var decl = StripBlank(region.GetRange(0, s));
@@ -447,10 +479,10 @@ public static class PlainText
     }
 
     /// <summary>Start of the block whose header is at line h: comment/attribute lines directly above belong to it.</summary>
-    static int BlockStart(List<string> lines, int h, int min)
+    static int BlockStart(List<string> lines, int h, int min, bool[] inComment)
     {
         int start = h;
-        while (start > min && CommentLineRx.IsMatch(lines[start - 1])) start--;
+        while (start > min && (inComment[start] || inComment[start - 1] || CommentLineRx.IsMatch(lines[start - 1]))) start--;
         return start;
     }
 
@@ -460,9 +492,13 @@ public static class PlainText
         var main = new PBlock(kind, null, 1);
         var subs = new List<PBlock>();
         var lines = Lines(t);
+        var cm = CommentMask(lines);
+        // a keyword line counts only outside a block comment (TcAgent-internal#560)
+        bool Is(Regex rx, int k) => !cm[k] && rx.IsMatch(lines[k]);
+        int Find(Regex rx) => Enumerable.Range(0, lines.Count).FirstOrDefault(k => Is(rx, k), -1);
         if (kind is "GVL" or "DUT")
         {
-            CheckSegment(lines, 0, null);
+            CheckSegment(lines, 0, null, cm);
             main.D = Join(StripBlank(lines));
             return (main, subs);
         }
@@ -471,35 +507,35 @@ public static class PlainText
         if (itf)
         {
             // the interface declaration ends with the first sub-block (no END_INTERFACE)
-            int h = lines.FindIndex(l => SubStartRx.IsMatch(l) || OldEndRx.IsMatch(l));
+            int h = Enumerable.Range(0, lines.Count).FirstOrDefault(k => Is(SubStartRx, k) || Is(OldEndRx, k), -1);
             if (h < 0) h = lines.Count;
-            int start = h < lines.Count ? BlockStart(lines, h, 0) : h;
+            int start = h < lines.Count ? BlockStart(lines, h, 0, cm) : h;
             var head = lines.GetRange(0, start);
-            CheckSegment(head, 0, null);
+            CheckSegment(head, 0, null, cm);
             main.D = Join(StripBlank(head));
             i = start;
         }
         else
         {
-            int e = lines.FindIndex(l => MainEndRx.IsMatch(l));
-            int h = lines.FindIndex(l => SubStartRx.IsMatch(l));
+            int e = Find(MainEndRx);
+            int h = Find(SubStartRx);
             if (e < 0) throw new PlainTextException("END_FUNCTION_BLOCK / END_PROGRAM / END_FUNCTION (own line, column 1) is missing");
             if (h >= 0 && h < e)
                 throw new PlainTextException($"line {h + 1}: '{lines[h].Trim()}' before {lines[e].Trim()} - methods, properties and actions follow after the END_ line of the POU");
             var body = lines.GetRange(0, e);
-            CheckSegment(body, 0, null);
-            (main.D, main.I, main.Lang) = SplitBlock(body, 0, "POU");
+            CheckSegment(body, 0, null, cm);
+            (main.D, main.I, main.Lang) = SplitBlock(body, 0, "POU", cm);
             i = e + 1;
         }
         while (true)
         {
-            while (i < lines.Count && (string.IsNullOrWhiteSpace(lines[i]) || OldEndRx.IsMatch(lines[i]))) i++;
+            while (i < lines.Count && (string.IsNullOrWhiteSpace(lines[i]) || Is(OldEndRx, i))) i++;
             if (i >= lines.Count) break;
-            if (MainEndRx.IsMatch(lines[i])) throw new PlainTextException($"line {i + 1}: second {lines[i].Trim()}");
+            if (Is(MainEndRx, i)) throw new PlainTextException($"line {i + 1}: second {lines[i].Trim()}");
             int h = i;
-            while (h < lines.Count && !SubStartRx.IsMatch(lines[h]))
+            while (h < lines.Count && !Is(SubStartRx, h))
             {
-                if (!CommentLineRx.IsMatch(lines[h]) && !string.IsNullOrWhiteSpace(lines[h]))
+                if (!cm[h] && !CommentLineRx.IsMatch(lines[h]) && !string.IsNullOrWhiteSpace(lines[h]))
                     throw new PlainTextException($"line {h + 1}: METHOD, PROPERTY or ACTION expected, found '{lines[h].Trim()}'");
                 h++;
             }
@@ -509,12 +545,12 @@ public static class PlainText
             {
                 // declaration up to the first GET/SET (or the next block / end of the file)
                 int a = h + 1;
-                while (a < lines.Count && !AccRx.IsMatch(lines[a]) && !SubStartRx.IsMatch(lines[a]) && !OldEndRx.IsMatch(lines[a])) a++;
+                while (a < lines.Count && !Is(AccRx, a) && !Is(SubStartRx, a) && !Is(OldEndRx, a)) a++;
                 int declEnd = a;
-                if (a < lines.Count && SubStartRx.IsMatch(lines[a])) declEnd = BlockStart(lines, a, h + 1);
+                if (a < lines.Count && Is(SubStartRx, a)) declEnd = BlockStart(lines, a, h + 1, cm);
                 var region = lines.GetRange(i, declEnd - i);
-                var name = FirstMatch(PropNameRx, region) ?? throw new PlainTextException($"line {h + 1}: 'PROPERTY <name>' expected");
-                CheckSegment(region, i, "PROPERTY");
+                var name = FirstMatch(PropNameRx, new[] { lines[h] }) ?? throw new PlainTextException($"line {h + 1}: 'PROPERTY <name>' expected");
+                CheckSegment(region, i, "PROPERTY", cm);
                 p = new PBlock("PROPERTY", name, h + 1) { D = Join(StripBlank(region)) };
                 int q = declEnd;
                 while (true)
@@ -522,18 +558,18 @@ public static class PlainText
                     while (q < lines.Count && string.IsNullOrWhiteSpace(lines[q])) q++;
                     if (q >= lines.Count) break;
                     var am = AccRx.Match(lines[q]);
-                    if (!am.Success) break;
+                    if (cm[q] || !am.Success) break;
                     var acc = am.Groups[1].Value.ToUpperInvariant();
                     int r = q + 1;
-                    while (r < lines.Count && !AccEndRx.IsMatch(lines[r])) r++;
+                    while (r < lines.Count && !Is(AccEndRx, r)) r++;
                     if (r >= lines.Count) throw new PlainTextException($"line {q + 1}: END_{acc} is missing");
                     if (AccEndRx.Match(lines[r]).Groups[1].Value.ToUpperInvariant() != acc) throw new PlainTextException($"line {r + 1}: END_{acc} expected");
                     if (p.Accessors.Any(x => x.Kind == acc)) throw new PlainTextException($"line {q + 1}: PROPERTY {name} has two {acc} blocks");
                     var accLines = lines.GetRange(q + 1, r - q - 1);
-                    CheckSegment(accLines, q + 1, null);
+                    CheckSegment(accLines, q + 1, null, cm);
                     var ab = new PBlock(acc, acc == "GET" ? "Get" : "Set", q + 1);
                     if (itf) ab.D = Join(StripBlank(accLines));
-                    else (ab.D, ab.I, ab.Lang) = SplitBlock(accLines, q + 1, acc);
+                    else (ab.D, ab.I, ab.Lang) = SplitBlock(accLines, q + 1, acc, cm);
                     p.Accessors.Add(ab);
                     q = r + 1;
                 }
@@ -544,7 +580,7 @@ public static class PlainText
                 bool isAction = !Regex.IsMatch(lines[h], @"^METHOD\b", IC);
                 var endRx = new Regex(isAction ? @"^END_ACTION\s*$" : @"^END_METHOD\s*$", IC);
                 int j = h + 1;
-                while (j < lines.Count && !endRx.IsMatch(lines[j])) j++;
+                while (j < lines.Count && !Is(endRx, j)) j++;
                 if (j >= lines.Count) throw new PlainTextException($"line {h + 1}: {(isAction ? "END_ACTION" : "END_METHOD")} (own line, column 1) is missing");
                 if (isAction)
                 {
@@ -552,17 +588,17 @@ public static class PlainText
                     var m = ActionRx.Match(lines[h]);
                     p = new PBlock("ACTION", m.Groups[1].Value, h + 1);
                     var rest = lines.GetRange(h + 1, j - h - 1);
-                    CheckSegment(rest, h + 1, null);
-                    (_, p.I, p.Lang) = SplitBlock(rest, h + 1, "ACTION");
+                    CheckSegment(rest, h + 1, null, cm);
+                    (_, p.I, p.Lang) = SplitBlock(rest, h + 1, "ACTION", cm);
                 }
                 else
                 {
                     var region = lines.GetRange(i, j - i);
-                    var name = FirstMatch(MethodNameRx, region) ?? throw new PlainTextException($"line {h + 1}: 'METHOD <name>' expected");
-                    CheckSegment(region, i, "METHOD");
+                    var name = FirstMatch(MethodNameRx, new[] { lines[h] }) ?? throw new PlainTextException($"line {h + 1}: 'METHOD <name>' expected");
+                    CheckSegment(region, i, "METHOD", cm);
                     p = new PBlock("METHOD", name, h + 1);
                     if (itf) p.D = Join(StripBlank(region));
-                    else (p.D, p.I, p.Lang) = SplitBlock(region, i, "METHOD");
+                    else (p.D, p.I, p.Lang) = SplitBlock(region, i, "METHOD", cm);
                 }
                 i = j + 1;
             }
