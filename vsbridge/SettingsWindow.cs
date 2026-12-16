@@ -78,6 +78,38 @@ namespace TcAgentBridge
             return b;
         }
 
+        // the split between the list and the details of a settings page (SplitWithDetail): star heights, shared by all pages
+        static readonly (double Top, double Bottom) DefaultSettingsSplit = (3, 1);
+        static (double Top, double Bottom) settingsSplit = LoadSettingsSplit();
+        static string SettingsLayoutFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "bridge", "settings-window.json");
+
+        static (double, double) LoadSettingsSplit()
+        {
+            try
+            {
+                if (File.Exists(SettingsLayoutFile) &&
+                    new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(File.ReadAllText(SettingsLayoutFile)) is Dictionary<string, object> d &&
+                    d.TryGetValue("split", out var v) && v is IEnumerable e && !(v is string))
+                {
+                    var h = e.Cast<object>().Select(x => Convert.ToDouble(x, System.Globalization.CultureInfo.InvariantCulture)).ToList();
+                    if (h.Count == 2 && h.All(x => x > 0 && !double.IsNaN(x) && !double.IsInfinity(x))) return (h[0], h[1]);
+                }
+            }
+            catch { }
+            return DefaultSettingsSplit;
+        }
+
+        static void SaveSettingsSplit()
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(SettingsLayoutFile));
+                var d = new Dictionary<string, object> { ["split"] = new[] { Math.Round(settingsSplit.Top, 1), Math.Round(settingsSplit.Bottom, 1) } };
+                File.WriteAllText(SettingsLayoutFile, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(d) + "\n", new System.Text.UTF8Encoding(false));
+            }
+            catch { }
+        }
+
         static Border SetFrame(UIElement child, Thickness margin)
         {
             var b = new Border { Child = child, BorderThickness = new Thickness(1), Margin = margin, Padding = new Thickness(8, 6, 8, 6) };
@@ -429,11 +461,10 @@ namespace TcAgentBridge
                 if (q.Length > 0)
                 {
                     var hits = rows.Where(r => (Label(r.Def) + " " + r.Key + " " + Desc(r.Def)).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-                    DockPanel.SetDock(detail, Dock.Bottom);
                     var head = Heading(fmtGerman ? $"Suche: {hits.Count} Treffer" : $"Search: {hits.Count} found", null);
                     DockPanel.SetDock(head, Dock.Top); panel.Children.Add(head);
                     if (hits.Count == 0) panel.Children.Add(new TextBlock { Text = T("No setting matches - try another word or clear the search (✕ Esc).", "Keine Einstellung passt - versuche ein anderes Wort oder leere die Suche (Esc)."), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-                    else { panel.Children.Add(detail); panel.Children.Add(new ScrollViewer { Content = SettingsList(hits, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }); }
+                    else panel.Children.Add(SplitWithDetail(new ScrollViewer { Content = SettingsList(hits, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, detail));
                     content.Content = panel;
                     return;
                 }
@@ -447,9 +478,37 @@ namespace TcAgentBridge
                     links.Inlines.Add(Link(T("Export …", "Exportieren …"), Export)); links.Inlines.Add(new Run(" · ")); links.Inlines.Add(Link(T("Import …", "Importieren …"), Import));
                     DockPanel.SetDock(links, Dock.Top); panel.Children.Add(links);
                 }
-                DockPanel.SetDock(detail, Dock.Bottom); panel.Children.Add(detail);
-                panel.Children.Add(new ScrollViewer { Content = SettingsList(mine, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+                panel.Children.Add(SplitWithDetail(new ScrollViewer { Content = SettingsList(mine, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, detail));
                 content.Content = panel;
+            }
+
+            // ---- list above, details below, a splitter between them: its position is shared by all pages and kept in
+            //      %LOCALAPPDATA%\TcAgent\bridge\settings-window.json (double-click: the default split)
+            UIElement SplitWithDetail(UIElement list, Border detail)
+            {
+                detail.Margin = new Thickness(0);
+                var g = new Grid();
+                var top = new RowDefinition { Height = new GridLength(settingsSplit.Top, GridUnitType.Star), MinHeight = 60 };
+                var bottom = new RowDefinition { Height = new GridLength(settingsSplit.Bottom, GridUnitType.Star), MinHeight = 50 };
+                g.RowDefinitions.Add(top);
+                g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(9) });
+                g.RowDefinitions.Add(bottom);
+                var sp = new GridSplitter { Height = 9, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                                            ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent, Cursor = Cursors.SizeNS,
+                                            ToolTip = T("Drag to change the heights - double-click: the default split", "Ziehen ändert die Höhen - Doppelklick: die Standard-Aufteilung") };
+                var mark = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+                mark.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+                var scroll = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                Grid.SetRow(list, 0); Grid.SetRow(mark, 1); Grid.SetRow(sp, 1); Grid.SetRow(scroll, 2);
+                g.Children.Add(list); g.Children.Add(mark); g.Children.Add(sp); g.Children.Add(scroll);
+                sp.DragCompleted += (o, e) => { settingsSplit = (top.ActualHeight, bottom.ActualHeight); SaveSettingsSplit(); };
+                sp.MouseDoubleClick += (o, e) =>
+                {
+                    settingsSplit = DefaultSettingsSplit;
+                    top.Height = new GridLength(settingsSplit.Top, GridUnitType.Star); bottom.Height = new GridLength(settingsSplit.Bottom, GridUnitType.Star);
+                    SaveSettingsSplit(); e.Handled = true;
+                };
+                return g;
             }
 
             Hyperlink Link(string text, Action a) { var l = new Hyperlink(new Run(text)); l.Click += (s, e) => a(); return l; }
@@ -553,7 +612,7 @@ namespace TcAgentBridge
                                                                 [cId] = SStr(t, "netId"), [cMay] = SStr(t, "access") == "read" ? mayRead : mayWrite, [cUntil] = Until(t), [cFrom] = T("this window", "dieses Fenster"), ["#t"] = t });
                 lv.ItemsSource = items;
                 var detail = SetFrame(null, new Thickness(0, 8, 0, 0));
-                DockPanel.SetDock(detail, Dock.Bottom); panel.Children.Add(detail);
+                var upper = new DockPanel();          // list and the setting below it - above the splitter, the details below
 
                 // the setting TCAGENT_ALLOW_TARGETS below the list
                 var allowRow = rows.FirstOrDefault(r => r.Key == "TCAGENT_ALLOW_TARGETS");
@@ -564,9 +623,10 @@ namespace TcAgentBridge
                     var wrap = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
                     wrap.Children.Add(new TextBlock { Text = T("For pipelines and MCP configurations:", "Für Pipelines und MCP-Konfigurationen:"), Opacity = 0.7, Margin = new Thickness(0, 0, 0, 4) });
                     wrap.Children.Add(sl);
-                    DockPanel.SetDock(wrap, Dock.Bottom); panel.Children.Add(wrap);
+                    DockPanel.SetDock(wrap, Dock.Bottom); upper.Children.Add(wrap);
                 }
-                panel.Children.Add(lv);
+                upper.Children.Add(lv);
+                panel.Children.Add(SplitWithDetail(upper, detail));
 
                 void Update()
                 {
