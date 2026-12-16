@@ -262,7 +262,7 @@ public sealed partial class ToolRegistry
                    P("product", "string", "box: product name, e.g. EK1100 or with revision EL6001-0000-0020"),
                    P("children", "string", "box: further terminals below the new item, comma-separated in slot order, e.g. EL1008,EL2008,EL6001"),
                    P("name", "string", "Name in the tree (empty = usual TwinCAT naming, e.g. 'Term 1 (EK1100)')"),
-                   P("subType", "integer", "raw: TwinCAT subtype for CreateChild"),
+                   P("subType", "integer", "raw: TwinCAT subtype for CreateChild. PROFINET module from the GSDML below the API node of a device: the 1-based position in the GSDML ModuleList (not the byte size); slots count up from 1 in creation order - verify ModuleIdentNr/SlotNr with tc_xml_get, the module name proves nothing"),
                    P("dryRun", "boolean", "Only show what would be created")),
             a => tc.Sta.Run(() => IoAdd(a)));
 

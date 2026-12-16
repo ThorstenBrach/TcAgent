@@ -432,8 +432,13 @@ Creates I/O configuration: EtherCAT master under TIID, below it couplers and ter
 | `product` | string |  | e.g. `EK1100` or `EL6001-0000-0020` |
 | `children` | string |  | further terminals under the new item, e.g. `EL1008,EL2008,EL6001` |
 | `name` | string |  | Name in the tree (empty = `Term n (EK1100)`) |
-| `subType` | integer |  | `raw` only: TwinCAT subtype |
+| `subType` | integer |  | `raw` only: TwinCAT subtype (PROFINET module: see below) |
 | `dryRun` | boolean |  | Only show what would be created |
+
+**PROFINET modules from a GSDML** (below the API node of a PROFINET device, e.g. on an EL6631): use `kind=raw` with
+`subType` = the **1-based position of the module in the GSDML `ModuleList`** (not 0-based, not the byte size). The slot
+is counted up from 1 in the order the modules are created, so create them in slot order. The module name in the tree
+proves nothing: check `CPnIoModuleDef` `SlotNr` and `ModuleIdentNr` with `tc_xml_get` (or `tc_export kind=item`).
 
 ### `tc_io_scan`
 
