@@ -830,6 +830,14 @@ public sealed class TwinCatSession
         return $"\nNot even '{parts[0]}' exists. Roots: TIPC (PLC), TIID (I/O), TIRC/TIRT/TIRS (real-time), TINC (NC), TISC (safety) - call tc_tree for the real paths.";
     }
 
+    /// <summary>PathName, or a note when the IDE cannot give it: right after tc_plc_project_add an item can stay broken for COM
+    /// (OverflowException) until the solution is reloaded - the rest of the tree is still shown (TcAgent-internal#546).</summary>
+    public static string SafePath(ITcSmTreeItem it)
+    {
+        try { return it.PathName; }
+        catch (Exception ex) { return $"<path not readable: {(ex.InnerException ?? ex).GetType().Name} - the IDE needs the solution reloaded (close and open it)>"; }
+    }
+
     public static IEnumerable<ITcSmTreeItem> Children(ITcSmTreeItem item)
     {
         foreach (ITcSmTreeItem c in item) yield return c;
@@ -841,7 +849,7 @@ public sealed class TwinCatSession
         void Walk(ITcSmTreeItem it, int level)
         {
             sb.Append(' ', level * 2).Append(it.Name)
-              .Append($"  [type={it.ItemType} sub={it.ItemSubType}]  {it.PathName}").AppendLine();
+              .Append($"  [type={it.ItemType} sub={it.ItemSubType}]  {SafePath(it)}").AppendLine();
             if (level >= depth) return;
             foreach (var c in Children(it)) Walk(c, level + 1);
         }

@@ -317,12 +317,44 @@ public sealed partial class ToolRegistry
             throw new Exception($"Creating the PLC project failed: {ErrorText(ex)} - {cleanup}.", ex);
         }
         tc.InvalidatePlcIndex();
-        var o = new StringBuilder($"created: {created.PathName} - {what}");
-        foreach (var c in TwinCatSession.Children(created)) o.Append("\n  ").Append(c.PathName);
-        o.Append('\n').Append(BootAutostart(created, autostart));
-        o.Append('\n').Append(TaskReport(created, tasksBefore));
+        // The item CreateChild returns can be broken for COM: PathName throws OverflowException (UInt32) and stays so until the
+        // solution is reloaded (TcAgent-internal#546). Do not read it from that item: build the path and look the item up again.
+        var (path, item, broken) = ReadBack(created, name);
+        if (broken != null)
+            return $"created: {path} - {what}\nWARNING: the IDE reports the new PLC project in a broken state ({broken}) - every later tool " +
+                   "that reads the tree fails the same way until the solution is reloaded. Ask the user with tc_ask_user to close the solution " +
+                   "(File > Close Solution) and open it again, then check with tc_tree path=TIPC that the error is gone before going on - " +
+                   "an answer alone does not prove the reload. Boot autostart and task were not checked.";
+        var o = new StringBuilder($"created: {path} - {what}");
+        foreach (var c in TwinCatSession.Children(item)) o.Append("\n  ").Append(TwinCatSession.SafePath(c));
+        o.Append('\n').Append(BootAutostart(item, autostart));
+        o.Append('\n').Append(TaskReport(item, tasksBefore));
         o.Append("\nNext: tc_plc_create for POUs, tc_build; task assignment of the PLC instance with tc_tree/tc_xml_get on the instance.");
         return o.ToString();
+    }
+
+    /// <summary>Path and a fresh item of the PLC project CreateChild created; broken = the error when its PathName cannot be read
+    /// even after looking it up again (TcAgent-internal#546).</summary>
+    (string Path, ITcSmTreeItem Item, string Broken) ReadBack(ITcSmTreeItem created, string name)
+    {
+        string path = null;
+        try { path = created.PathName; return (path, created, null); }
+        catch (Exception ex) { Log.Info($"tc_plc_project_add: PathName of the created item not readable ({ex.GetType().Name}: {ex.Message}) - looking it up again"); }
+        string itemName = null;
+        try { itemName = created.Name; } catch { }
+        path = "TIPC^" + (string.IsNullOrWhiteSpace(itemName) ? name?.Trim() : itemName);
+        Exception last = null;
+        for (var i = 0; i < 4; i++)
+        {
+            try
+            {
+                var again = tc.Item(path);
+                _ = again.PathName;
+                return (path, again, null);
+            }
+            catch (Exception ex) { last = ex; Thread.Sleep(500); }
+        }
+        return (path, created, $"{(last?.InnerException ?? last)?.GetType().Name}: {(last?.InnerException ?? last)?.Message}");
     }
 
     List<string> TaskNames()
