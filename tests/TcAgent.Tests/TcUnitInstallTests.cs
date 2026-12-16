@@ -108,4 +108,31 @@ public class TcUnitInstallTests
         Assert.NotNull(TcUnitInstall.Bundled(root));
         Assert.Contains("MIT License", File.ReadAllText(Path.Combine(root, "LICENSE")));
     }
+
+    // TcAgent-internal#565: nothing shipped (incomplete installation) - the installed TcUnit is used, not an error
+    [Fact]
+    public void WithoutShippedLibraryTheInstalledOneIsUsed() =>
+        Assert.Equal(TcUnitInstall.EnsureStep.UseInstalled, TcUnitInstall.Decide(null, new[] { "1.3.2.0" }));
+
+    [Fact]
+    public void WithoutShippedAndInstalledLibraryItIsMissing() =>
+        Assert.Equal(TcUnitInstall.EnsureStep.Missing, TcUnitInstall.Decide(null, Array.Empty<string>()));
+
+    [Fact]
+    public void AnOlderInstalledLibraryIsReplacedByTheShippedOne()
+    {
+        Assert.Equal(TcUnitInstall.EnsureStep.Install, TcUnitInstall.Decide(new Version(1, 3, 2, 0), new[] { "1.2.0.0" }));
+        Assert.Equal(TcUnitInstall.EnsureStep.UseInstalled, TcUnitInstall.Decide(new Version(1, 3, 2, 0), new[] { "1.3.2" }));
+    }
+
+    [Fact]
+    public void ALibraryFileOfUnknownVersionIsInstalledOnlyWhenMissing()
+    {
+        Assert.Equal(TcUnitInstall.EnsureStep.Install, TcUnitInstall.Decide(new Version(0, 0, 0, 0), Array.Empty<string>()));
+        Assert.Equal(TcUnitInstall.EnsureStep.UseInstalled, TcUnitInstall.Decide(new Version(0, 0, 0, 0), new[] { "1.0.0.0" }));
+    }
+
+    [Fact]
+    public void NewestNamesTheHighestInstalledVersion() =>
+        Assert.Equal("1.3.2", TcUnitInstall.Newest(new[] { "1.2.0.0", "1.3.2.0" }));
 }

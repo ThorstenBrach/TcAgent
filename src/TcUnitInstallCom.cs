@@ -26,14 +26,14 @@ public static partial class TcUnitInstall
                  ?? throw new Exception($"PLC project {plc.Name} has no library manager (References)");
         var o = new System.Text.StringBuilder();
 
-        (Version Version, string File) bundle;
+        (Version Version, string File)? bundle;
         if (libraryFile != null)
         {
             var f = Path.GetFullPath(libraryFile);
             if (!File.Exists(f)) throw new Exception("library file not found: " + f);
             bundle = (ParseVersion(Path.GetFileName(Path.GetDirectoryName(f))) ?? new Version(0, 0, 0, 0), f);
         }
-        else bundle = Bundled(root) ?? throw new Exception($"no shipped {name} library found under {root} - {whenMissing}");
+        else bundle = Bundled(root);
 
         List<(string Version, string Vendor)> Installed()
         {
@@ -49,16 +49,24 @@ public static partial class TcUnitInstall
 
         var installed = Installed();
         var shown = installed.Count == 0 ? "none" : string.Join(", ", installed.Select(i => i.Version));
-        // a library file of unknown version (libraryFile outside a version folder) is installed only when the library is missing
-        var install = bundle.Version == new Version(0, 0, 0, 0) ? installed.Count == 0 : NeedsInstall(installed.Select(i => i.Version), bundle.Version);
-        if (install)
+        switch (Decide(bundle?.Version, installed.Select(i => i.Version)))
         {
-            ComCall.Invoke(lm, "InstallLibrary", "System", bundle.File, false);
-            installed = Installed();
-            if (installed.Count == 0) throw new Exception($"InstallLibrary reported no error, but {name} is still not in the library repositories ({bundle.File})");
-            o.AppendLine($"{name} installed: {bundle.Version.ToString(3)} from {bundle.File} (installed before: {shown})");
+            case EnsureStep.Missing:
+                throw new Exception($"no shipped {name} library found under {root} and none installed in the library repositories - {whenMissing}");
+            case EnsureStep.UseInstalled when bundle == null:
+                // the shipped file is missing (incomplete installation): the installed library is enough (TcAgent-internal#565)
+                o.AppendLine($"No shipped {name} library under {root} - using the installed {name} {Newest(installed.Select(i => i.Version))} (installed: {shown})");
+                break;
+            case EnsureStep.Install:
+                ComCall.Invoke(lm, "InstallLibrary", "System", bundle.Value.File, false);
+                installed = Installed();
+                if (installed.Count == 0) throw new Exception($"InstallLibrary reported no error, but {name} is still not in the library repositories ({bundle.Value.File})");
+                o.AppendLine($"{name} installed: {bundle.Value.Version.ToString(3)} from {bundle.Value.File} (installed before: {shown})");
+                break;
+            default:
+                o.AppendLine($"{name} already installed: {shown} (shipped: {bundle.Value.Version.ToString(3)}) - nothing installed");
+                break;
         }
-        else o.AppendLine($"{name} already installed: {shown} (shipped: {bundle.Version.ToString(3)}) - nothing installed");
 
         var refs = new List<string>();
         foreach (object r in (System.Collections.IEnumerable)ComCall.Get(lm, "References")) refs.Add(describe(r));

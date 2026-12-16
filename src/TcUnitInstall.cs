@@ -64,6 +64,27 @@ public static partial class TcUnitInstall
         return newest == null || newest < bundled;
     }
 
+    public enum EnsureStep { Install, UseInstalled, Missing }
+
+    /// <summary>What ensure does: install the shipped library (missing or older installed), use the installed one (it is as
+    /// new or newer, or nothing is shipped - TcAgent-internal#565), or fail (nothing shipped and nothing installed).
+    /// bundled 0.0.0.0 = a library file of unknown version: installed only when the library is missing.</summary>
+    public static EnsureStep Decide(Version bundled, IEnumerable<string> installedVersions)
+    {
+        var list = installedVersions.ToList();
+        if (bundled == null) return list.Count > 0 ? EnsureStep.UseInstalled : EnsureStep.Missing;
+        if (bundled == new Version(0, 0, 0, 0)) return list.Count == 0 ? EnsureStep.Install : EnsureStep.UseInstalled;
+        return NeedsInstall(list, bundled) ? EnsureStep.Install : EnsureStep.UseInstalled;
+    }
+
+    /// <summary>The newest of the installed versions as text ("1.3.2"), or the first entry when none parses.</summary>
+    public static string Newest(IEnumerable<string> installedVersions)
+    {
+        var list = installedVersions.ToList();
+        var v = list.Select(ParseVersion).Where(x => x != null).DefaultIfEmpty().Max();
+        return v != null ? v.ToString(3) : list.FirstOrDefault() ?? "?";
+    }
+
     /// <summary>True when one of the reference descriptions ("TcUnit, 1.3.2 (www.tcunit.org)" or
     /// "Placeholder TcUnit -> ...") already names TcUnit.</summary>
     public static bool IsReferenced(IEnumerable<string> references, string name = LibraryName) =>
