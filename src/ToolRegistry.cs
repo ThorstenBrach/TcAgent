@@ -2417,8 +2417,15 @@ public sealed partial class ToolRegistry
         {
             var users = TaskUsersOf(child);
             if (users.Count == 0) return null;
+            // the program calls go with the references - name them, so they can be assigned again (IDE test 2026-12-16: PRG_TcUnitRun was lost)
+            var calls = new List<string>();
+            foreach (var plc in tc.PlcProjects())
+                foreach (var tref in TwinCatSession.Children(plc))
+                    if (string.Equals(BoundTask(tref), child, StringComparison.OrdinalIgnoreCase))
+                        calls.Add($"{plc.PathName}: {string.Join(", ", TwinCatSession.Children(tref).Select(c => c.Name))}");
             return $"TIRT^{child} is used by {string.Join(", ", users)}. Deleting it also deletes these PLC task references: the PLC has no process " +
-                   "image afterwards and its links are lost on the next build. Assign the PLC to another task first (tc_task action=assign name=<task> plcProjectPath=...).";
+                   "image afterwards and its links are lost on the next build. Assign the PLC to another task first (tc_task action=assign name=<task> plcProjectPath=...)." +
+                   (calls.Count > 0 ? $" Program calls that go with them (assign each again with program=...): {string.Join("; ", calls)}." : "");
         }
         catch (Exception ex) { Log.Info("task users not readable: " + ex.Message); return null; }
     }
