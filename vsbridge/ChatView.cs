@@ -755,7 +755,7 @@ namespace TcAgentBridge
                     if (tc != null)
                     {
                         doc.Blocks.Add(ToolLine(tc));
-                        if (tc.Open) doc.Blocks.Add(CodeBlock(Details(tc)));
+                        if (tc.Open) doc.Blocks.Add(DetailsBlock(Details(tc)));
                     }
                     else doc.Blocks.Add(new Paragraph(new Run("⚙ " + line.Substring(1).Trim())) { Margin = new Thickness(0, 1, 0, 1), FontSize = 11, Foreground = DimBrush });
                     continue;
@@ -830,6 +830,36 @@ namespace TcAgentBridge
             }
             tbl.RowGroups.Add(group);
             return tbl;
+        }
+
+        // the "details" of a tool call: the text and a copy button in the top right corner (TcAgent-internal#590)
+        Block DetailsBlock(string text)
+        {
+            var box = new TextBox
+            {
+                Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
+                FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(0, 0, 30, 0)
+            };
+            box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var copy = new Button
+            {
+                Content = ChatIcons.Icon(ChatIcons.Copy, 14), ToolTip = "Copy the parameters and the result", Padding = new Thickness(4),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Opacity = 0.7,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
+            };
+            System.Windows.Automation.AutomationProperties.SetName(copy, "Copy the details");
+            copy.MouseEnter += (s, e) => copy.Opacity = 1;
+            copy.MouseLeave += (s, e) => copy.Opacity = 0.7;
+            copy.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(text); status.Text = "Details copied."; }
+                catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
+            };
+            var grid = new Grid();
+            grid.Children.Add(box);
+            grid.Children.Add(copy);
+            var border = new Border { Background = CodeBack, Padding = new Thickness(6, 4, 4, 4), Child = grid };
+            return new BlockUIContainer(border) { Margin = new Thickness(0, 4, 0, 4) };
         }
 
         static Block CodeBlock(string text) => new Paragraph(new Run(text))
