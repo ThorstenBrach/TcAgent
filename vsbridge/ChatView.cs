@@ -736,17 +736,24 @@ namespace TcAgentBridge
         void Render(AgentMsg m)
         {
             var doc = new FlowDocument { PagePadding = new Thickness(0), FontFamily = new FontFamily("Segoe UI"), FontSize = 13 };
-            var lines = m.Raw.ToString().Replace("\r", "").Split('\n');
+            RenderLines(m.Raw.ToString().Replace("\r", "").Split('\n'), doc.Blocks);
+            m.Box.Document = doc;
+        }
+
+        // Markdown (small subset) into blocks: headings, lists, tables, code, quotes (recursive), rules, tool lines
+        void RenderLines(IList<string> lines, BlockCollection blocks)
+        {
             Paragraph para = null;
             StringBuilder code = null;
             List<string[]> table = null;
             Section tableBlock = null;
-            foreach (var line in lines)
+            for (var li0 = 0; li0 < lines.Count; li0++)
             {
+                var line = lines[li0];
                 if (table != null && !line.TrimStart().StartsWith("|")) table = null;
                 if (code != null)
                 {
-                    if (line.TrimStart().StartsWith("```")) { doc.Blocks.Add(CodeBlock(code.ToString().TrimEnd('\n'))); code = null; }
+                    if (line.TrimStart().StartsWith("```")) { blocks.Add(CodeBlock(code.ToString().TrimEnd('\n'))); code = null; }
                     else code.Append(line).Append('\n');
                     continue;
                 }
@@ -758,20 +765,41 @@ namespace TcAgentBridge
                     if (line.Length > 1 && line[1] == '#') lock (toolCalls) toolCalls.TryGetValue(line.Substring(2).Trim(), out tc);
                     if (tc != null)
                     {
-                        doc.Blocks.Add(ToolLine(tc));
-                        if (tc.Open) doc.Blocks.Add(DetailsBlock(Details(tc)));
+                        blocks.Add(ToolLine(tc));
+                        if (tc.Open) blocks.Add(DetailsBlock(Details(tc)));
                     }
-                    else doc.Blocks.Add(new Paragraph(new Run("⚙ " + line.Substring(1).Trim())) { Margin = new Thickness(0, 1, 0, 1), FontSize = 11, Foreground = DimBrush });
+                    else blocks.Add(new Paragraph(new Run("⚙ " + line.Substring(1).Trim())) { Margin = new Thickness(0, 1, 0, 1), FontSize = 11, Foreground = DimBrush });
                     continue;
                 }
                 if (line.Trim().Length == 0) { para = null; continue; }
+                // > quote: its lines rendered the same way inside a frame with a bar on the left (cards the agent writes)
+                if (Regex.IsMatch(line, @"^\s{0,3}>"))
+                {
+                    para = null; table = null;
+                    var inner = new List<string>();
+                    while (li0 < lines.Count && Regex.IsMatch(lines[li0], @"^\s{0,3}>"))
+                        inner.Add(Regex.Replace(lines[li0++], @"^\s{0,3}> ?", ""));
+                    li0--;
+                    var quote = new Section { BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = CardBorder, Padding = new Thickness(10, 2, 4, 2),
+                                              Margin = new Thickness(0, 4, 0, 4), Background = CodeBack };
+                    RenderLines(inner, quote.Blocks);
+                    blocks.Add(quote);
+                    continue;
+                }
+                // --- *** ___: a thin line
+                if (Regex.IsMatch(line, @"^\s{0,3}([-*_])(\s*\1){2,}\s*$"))
+                {
+                    para = null; table = null;
+                    blocks.Add(new Paragraph { Margin = new Thickness(0, 6, 0, 6), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = DimBrush, FontSize = 2 });
+                    continue;
+                }
                 var h = Regex.Match(line, @"^(#{1,6})\s+(.*)$");
                 if (h.Success)
                 {
                     para = null;
                     var p = new Paragraph { Margin = new Thickness(0, 6, 0, 2), FontWeight = FontWeights.SemiBold, FontSize = h.Groups[1].Length <= 2 ? 15 : 13.5 };
                     AddInlines(p, h.Groups[2].Value);
-                    doc.Blocks.Add(p);
+                    blocks.Add(p);
                     continue;
                 }
                 var li = Regex.Match(line, @"^(\s*)([-*•]|\d+[.)])\s+(.*)$");
@@ -781,25 +809,24 @@ namespace TcAgentBridge
                     var p = new Paragraph { Margin = new Thickness(12 + li.Groups[1].Length * 6, 1, 0, 1), TextIndent = -10 };
                     p.Inlines.Add(new Run((char.IsDigit(li.Groups[2].Value[0]) ? li.Groups[2].Value : "•") + " "));
                     AddInlines(p, li.Groups[3].Value);
-                    doc.Blocks.Add(p);
+                    blocks.Add(p);
                     continue;
                 }
                 if (line.TrimStart().StartsWith("|"))
                 {
                     para = null;
-                    if (table == null) { table = new List<string[]>(); doc.Blocks.Add(tableBlock = new Section()); }
+                    if (table == null) { table = new List<string[]>(); blocks.Add(tableBlock = new Section()); }
                     if (!Regex.IsMatch(line, @"^\s*\|[\s:|-]+\|\s*$")) table.Add(Cells(line));   // skip the separator row
                     tableBlock.Blocks.Clear();
                     tableBlock.Blocks.Add(TableBlock(table));
                     continue;
                 }
                 table = null;
-                if (para == null) { para = new Paragraph { Margin = new Thickness(0, 3, 0, 3) }; doc.Blocks.Add(para); }
+                if (para == null) { para = new Paragraph { Margin = new Thickness(0, 3, 0, 3) }; blocks.Add(para); }
                 else para.Inlines.Add(new LineBreak());
                 AddInlines(para, line);
             }
-            if (code != null) doc.Blocks.Add(CodeBlock(code.ToString().TrimEnd('\n')));   // still streaming
-            m.Box.Document = doc;
+            if (code != null) blocks.Add(CodeBlock(code.ToString().TrimEnd('\n')));   // still streaming
         }
 
         static string[] Cells(string line)
