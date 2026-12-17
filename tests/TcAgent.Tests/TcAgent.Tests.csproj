@@ -25,6 +25,7 @@
     <Compile Include="..\..\src\Guards.cs" Link="src\Guards.cs" />
     <Compile Include="..\..\src\DeleteTargets.cs" Link="src\DeleteTargets.cs" />
     <Compile Include="..\..\src\Ratings.cs" Link="src\Ratings.cs" />
+    <Compile Include="..\..\src\TreePaths.cs" Link="src\TreePaths.cs" />
     <Compile Include="..\..\src\PlcTemplates.cs" Link="src\PlcTemplates.cs" />
     <Compile Include="..\..\src\PlcCreateInfo.cs" Link="src\PlcCreateInfo.cs" />
     <Compile Include="..\..\src\TcpkgTrust.cs" Link="src\TcpkgTrust.cs" />

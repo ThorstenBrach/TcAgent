@@ -209,11 +209,11 @@ namespace TcAgentBridge
                 var at = string.IsNullOrEmpty(target) ? -1 : what.IndexOf(target, StringComparison.OrdinalIgnoreCase);
                 if (at >= 0)
                 {
-                    goal.Inlines.Add(new System.Windows.Documents.Run(what.Substring(0, at)));
+                    AddPathText(goal.Inlines, what.Substring(0, at));
                     goal.Inlines.Add(new System.Windows.Documents.Run(what.Substring(at, target.Length)) { FontWeight = FontWeights.Bold });
-                    goal.Inlines.Add(new System.Windows.Documents.Run(what.Substring(at + target.Length)));
+                    AddPathText(goal.Inlines, what.Substring(at + target.Length));
                 }
-                else goal.Inlines.Add(new System.Windows.Documents.Run(what));
+                else AddPathText(goal.Inlines, what);       // tree paths as breadcrumbs (ChatBreadcrumb.cs, #575)
                 goal.Inlines.Add(new System.Windows.Documents.LineBreak());
                 goal.Inlines.Add(new System.Windows.Documents.Run("Target: ") { FontSize = 11.5 });
                 goal.Inlines.Add(new System.Windows.Documents.Run(local ? (string.IsNullOrEmpty(target) ? "this PC (local runtime)" : target + " (this PC)") : target)

@@ -575,7 +575,7 @@ namespace TcAgentBridge
         // a call that writes code has "diff" (the saved file against what the agent writes), every call "details"
         sealed class ToolCall
         {
-            public string Id, Name, Args, Short;
+            public string Id, Name, Args, Short, First;   // First: the first line of the result, whole (Short: cut, for the history)
             public Dictionary<string, object> Input;
             public double Start, End = -1;
             public bool? Ok;
@@ -616,7 +616,7 @@ namespace TcAgentBridge
             call.End = t; call.Ok = ok;
             if (!ok) System.Threading.Interlocked.Increment(ref turnFails);
             var first = (result ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != "{" && l != "[") ?? "";
-            call.Short = Short(first, 90);
+            call.Short = Short(first, 90); call.First = first;
             call.Full = Tail((result ?? "").Trim(), 3000);
             RecordTool(call.Name, ok, call.Short);
             TokensTool(call.Name, result);
@@ -692,8 +692,10 @@ namespace TcAgentBridge
             var (mark, brush) = c.Ok == null ? ("◐", (Brush)CardBorder) : c.Ok == true ? ("✓", OkBrush) : ("✗", ErrorBrush);
             p.Inlines.Add(new Run(mark + " ") { Foreground = brush, FontFamily = new FontFamily("Segoe UI Symbol") });
             p.Inlines.Add(new Run(c.Name) { FontWeight = FontWeights.SemiBold });
-            var rest = c.Ok == null ? (c.Args.Length > 0 ? " · " + Short(c.Args, 70) : "") + " …"
-                                    : (c.Short?.Length > 0 ? " · " + c.Short : "") + $" · {Math.Max(0, c.End - c.Start):0.0} s";
+            // tree paths readable (ChatBreadcrumb.cs, #575); the tooltip and "details" keep the raw arguments
+            var args = c.Input != null && c.Input.Count > 0 ? string.Join(", ", c.Input.Take(4).Select(kv => kv.Key + "=" + Short(ShowPaths(Convert.ToString(kv.Value)), 60))) : "";
+            var rest = c.Ok == null ? (args.Length > 0 ? " · " + Short(args, 70) : "") + " …"
+                                    : (c.First?.Length > 0 ? " · " + Short(ShowPaths(c.First), 90) : "") + $" · {Math.Max(0, c.End - c.Start):0.0} s";
             p.Inlines.Add(new Run(rest) { Foreground = c.Ok == false ? ErrorBrush : DimBrush });
             if (c.Before != null && c.After != null)
             {

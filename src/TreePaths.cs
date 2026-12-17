@@ -1,0 +1,150 @@
+// Readable TwinCAT tree paths for people (TcAgent-internal#575). TwinCAT addresses tree items with '^' as separator
+// (ITcSmTreeItem.PathName), e.g. TIPC^Machine^Machine Project^POUs^Conveyor^ConveyorFB. People read
+// PLC › Machine › POUs › Conveyor › ConveyorFB: known roots get a name, the PLC project node and its nested "<name> Project"
+// node become one segment, long paths are shortened in the middle. Only the display changes - tools, arguments, JSON, logs
+// for machines and Copy keep the raw '^' path. Pure logic (no TwinCAT, no IDE): the bridge links this file, the unit tests too.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace TcAgent
+{
+    public static class TreePaths
+    {
+        /// <summary>One segment of a readable path: the text shown and the raw path of its node (for reveal and copy).</summary>
+        public sealed class Segment
+        {
+            public string Text;
+            public string Raw;
+            public override string ToString() => Text;
+        }
+
+        /// <summary>The separator of the readable form.</summary>
+        public const string Separator = " \u203A ";
+
+        /// <summary>The shortcut of a root node and its name (TwinCAT XAE tree).</summary>
+        public static readonly IReadOnlyDictionary<string, string> Roots = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["TIPC"] = "PLC",
+            ["TIIC"] = "I/O",
+            ["TIID"] = "I/O \u203A Devices",
+            ["TIRC"] = "Real-Time",
+            ["TIRT"] = "Tasks",
+            ["TIRS"] = "Real-Time settings",
+            ["TIRR"] = "Routes",
+            ["TINC"] = "Motion",
+            ["TICC"] = "C++",
+            ["TIAC"] = "Analytics",
+        };
+
+        static readonly Regex RootRx = new Regex(@"^TI[A-Z]{2}$");
+
+        /// <summary>Whether the text is a raw tree path (a root shortcut and at least one more segment).</summary>
+        public static bool IsPath(string s) =>
+            !string.IsNullOrEmpty(s) && s.IndexOf('^') > 0 && RootRx.IsMatch(s.Substring(0, s.IndexOf('^')).Trim());
+
+        /// <summary>The segments of a raw path: the root named, "&lt;name&gt;^&lt;name&gt; Project" as one segment (its raw path is the
+        /// project node). Empty for null or "".</summary>
+        public static List<Segment> Split(string raw)
+        {
+            var list = new List<Segment>();
+            if (string.IsNullOrEmpty(raw)) return list;
+            var parts = raw.Split('^');
+            var sb = new StringBuilder();
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (i > 0) sb.Append('^');
+                sb.Append(parts[i]);
+                var text = parts[i].Trim();
+                if (i == 0 && Roots.TryGetValue(text, out var name)) text = name;
+                // "Machine" followed by "Machine Project": one segment, pointing at the project node
+                if (i + 1 < parts.Length && string.Equals(parts[i + 1].Trim(), text + " Project", StringComparison.OrdinalIgnoreCase) && i > 0)
+                {
+                    sb.Append('^').Append(parts[i + 1]);
+                    i++;
+                }
+                list.Add(new Segment { Text = text, Raw = sb.ToString() });
+            }
+            return list;
+        }
+
+        /// <summary>The segments to show for at most max segments (0 = all): the first two, "…", the last two. The "…" entry has
+        /// Raw = null; Hidden gets the segments it stands for.</summary>
+        public static List<Segment> Shorten(List<Segment> segs, int max, out List<Segment> hidden)
+        {
+            hidden = new List<Segment>();
+            if (max <= 0 || segs.Count <= Math.Max(max, 4)) return segs.ToList();
+            const int head = 2, tail = 2;
+            hidden = segs.Skip(head).Take(segs.Count - head - tail).ToList();
+            var r = segs.Take(head).ToList();
+            r.Add(new Segment { Text = "\u2026", Raw = null });
+            r.AddRange(segs.Skip(segs.Count - tail));
+            return r;
+        }
+
+        /// <summary>The readable form of a raw path (unchanged if it is no tree path); max &gt; 0 shortens in the middle.</summary>
+        public static string Readable(string raw, int max = 0)
+        {
+            if (!IsPath(raw)) return raw;
+            return string.Join(Separator, Shorten(Split(raw), max, out _).Select(s => s.Text));
+        }
+
+        // a whole line that is a path (a list line "- TIPC^...", "path: TIPC^..." is not): segments may hold anything but '^'
+        static readonly Regex LineRx = new Regex(@"^(?<lead>[ \t]*(?:[-*\u2022][ \t]+)?)(?<p>TI[A-Z]{2}(?:\^[^\^\r\n]+)+?)[ \t]*\r?$", RegexOptions.Multiline);
+        // a path inside a sentence: inner segments run up to the next '^' (spaces allowed), the last one stops at a space,
+        // a comma, a quote ...; a trailing '.' or an unbalanced ')' belongs to the sentence
+        static readonly Regex InlineRx = new Regex(
+            @"\bTI[A-Z]{2}(?:\^(?:(?!TI[A-Z]{2}\^)[^\^\r\n""'`<>|=,;])+?(?=\^))*\^[^\s\^,;""'`<>|=]+");
+
+        /// <summary>The raw paths in a text: start and length, in order, not overlapping.</summary>
+        public static List<(int Index, int Length)> Find(string text)
+        {
+            var hits = new List<(int, int)>();
+            if (string.IsNullOrEmpty(text) || text.IndexOf('^') < 0) return hits;
+            foreach (Match m in LineRx.Matches(text))
+            {
+                var g = m.Groups["p"];
+                hits.Add((g.Index, g.Length));
+            }
+            foreach (Match m in InlineRx.Matches(text))
+            {
+                var len = m.Length;
+                var s = m.Value;
+                while (len > 0 && (s[len - 1] == '.' || s[len - 1] == ':' || (s[len - 1] == ')' && Count(s, '(', len) < Count(s, ')', len)))) len--;
+                if (len <= 0 || !IsPath(s.Substring(0, len))) continue;
+                if (hits.Any(h => m.Index < h.Item1 + h.Item2 && h.Item1 < m.Index + len)) continue;
+                hits.Add((m.Index, len));
+            }
+            return hits.Where(h => IsPath(text.Substring(h.Item1, h.Item2))).OrderBy(h => h.Item1).ToList();
+        }
+
+        static int Count(string s, char c, int len)
+        {
+            var n = 0;
+            for (var i = 0; i < len; i++) if (s[i] == c) n++;
+            return n;
+        }
+
+        /// <summary>The text with every raw path in the readable form (max &gt; 0 shortens each path).</summary>
+        public static string ReplaceAll(string text, int max = 0)
+        {
+            var hits = Find(text);
+            if (hits.Count == 0) return text;
+            var sb = new StringBuilder();
+            var at = 0;
+            foreach (var (i, n) in hits)
+            {
+                sb.Append(text, at, i - at).Append(Readable(text.Substring(i, n), max));
+                at = i + n;
+            }
+            return sb.Append(text, at, text.Length - at).ToString();
+        }
+
+        /// <summary>Whether the display style setting (TCAGENT_PATHS) asks for raw paths ("raw"); anything else is readable.</summary>
+        public static bool WantsRaw(string setting) => string.Equals((setting ?? "").Trim(), "raw", StringComparison.OrdinalIgnoreCase);
+    }
+}

@@ -141,6 +141,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-stats.png" width="390" alt="The cloud with the statistics of a finished answer">
+- **Readable tree paths** – the chat shows TwinCAT tree paths as `PLC › Machine › POUs › ConveyorFB` instead of
+  `TIPC^Machine^Machine Project^POUs^ConveyorFB` (the PLC project once, long paths shortened in the middle). On cards
+  (for example the delete confirmation) the path is a breadcrumb: click a segment to show it in the Solution Explorer,
+  Ctrl+click opens the object, `…` lists the hidden segments, the context menu and Ctrl+C copy the raw `^` path. Tools
+  and their arguments keep the raw path. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
 - **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
   filled; the bar is faint until the mouse is over it):
   - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong
@@ -2528,6 +2533,7 @@ client.
 | `TCAGENT_DOC_TEMPLATES` | – | Additional example manuals for `tc_userdoc` (`;`-separated files/folders) |
 | `TCAGENT_FEEDBACK` | TcAgent folder | Feedback store: a `.jsonl` file or a (shared) folder/UNC path |
 | `TCAGENT_JOB_WAIT` | `45` | Seconds `tc_refactor apply/result` waits for your decisions before returning progress |
+| `TCAGENT_PATHS` | `readable` | How the TcAgent Chat shows TwinCAT tree paths: `readable` (`PLC › Machine › POUs › ConveyorFB`, breadcrumbs on cards) or `raw` (`TIPC^…`); tools and Copy keep the raw path |
 | `TCAGENT_ACTIVATE_GATE` | on | `0` lets `tc_activate` go on without the clean build it otherwise needs first |
 | `TCAGENT_SPEC_GATE` | on | `0` turns off the question before new code (FB, program, function, method) without a specification |
 | `TCAGENT_TCPKG_ALLOW_USER_WRITABLE` | off | **Risk.** `1` lets `tc_packages_change` start `%ProgramData%\Beckhoff\TcPkg\tcpkg.exe` with administrator rights although normal users may create files in that folder (TcPkg's default) – any normal user could place a file there that the elevated tcpkg loads. The exe, the owners and the signature are still checked; the question and the result carry a warning. Read only from your own settings (window, `TcAgent.exe settings`) or a Windows environment variable – never from a project or an MCP configuration. Safer: remove the write right of Users on the folder as administrator. |
