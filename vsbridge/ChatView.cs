@@ -21,6 +21,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.VisualStudio.PlatformUI;
 
+using TcAgent;
+
 namespace TcAgentBridge
 {
     sealed class Attachment
@@ -808,7 +810,7 @@ namespace TcAgentBridge
             return t.Split('|').Select(c => c.Trim()).ToArray();
         }
 
-        static Block TableBlock(List<string[]> rows)
+        Block TableBlock(List<string[]> rows)
         {
             int cols = rows.Max(r => r.Length);
             var tbl = new Table { CellSpacing = 0, Margin = new Thickness(0, 4, 0, 4), BorderBrush = DimBrush, BorderThickness = new Thickness(0.5) };
@@ -870,13 +872,16 @@ namespace TcAgentBridge
         };
 
         // **bold**, *italic*, `code`, [text](url)
-        static void AddInlines(Paragraph p, string s)
+        // tree paths in the text and in `code` become breadcrumbs (ChatBreadcrumb.cs, #575); Copy keeps the raw text
+        void AddInlines(Paragraph p, string s)
         {
             int i = 0;
             foreach (Match m in Regex.Matches(s, @"\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])"))
             {
-                if (m.Index > i) p.Inlines.Add(new Run(s.Substring(i, m.Index - i)));
+                if (m.Index > i) AddPathText(p.Inlines, s.Substring(i, m.Index - i));
                 if (m.Groups[1].Success) p.Inlines.Add(new Bold(new Run(m.Groups[1].Value)));
+                else if (m.Groups[2].Success && !RawPaths && TreePaths.IsPath(m.Groups[2].Value.Trim()) && TreePaths.Find(m.Groups[2].Value).Count == 1)
+                    AddPathText(p.Inlines, m.Groups[2].Value.Trim());
                 else if (m.Groups[2].Success) p.Inlines.Add(new Run(m.Groups[2].Value) { FontFamily = new FontFamily("Consolas"), Background = CodeBack });
                 else if (m.Groups[3].Success)
                 {
@@ -888,7 +893,7 @@ namespace TcAgentBridge
                 else p.Inlines.Add(new Italic(new Run(m.Groups[5].Value)));
                 i = m.Index + m.Length;
             }
-            if (i < s.Length) p.Inlines.Add(new Run(s.Substring(i)));
+            if (i < s.Length) AddPathText(p.Inlines, s.Substring(i));
         }
 
         // ------------------------------------------------------------------ input: keys, history, paste

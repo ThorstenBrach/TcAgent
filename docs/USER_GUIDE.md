@@ -143,7 +143,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/figure-stats.png" width="390" alt="The cloud with the statistics of a finished answer">
 - **Readable tree paths** – the chat shows TwinCAT tree paths as `PLC › Machine › POUs › ConveyorFB` instead of
   `TIPC^Machine^Machine Project^POUs^ConveyorFB` (the PLC project once, long paths shortened in the middle). On cards
-  (for example the delete confirmation) the path is a breadcrumb: click a segment to show it in the Solution Explorer,
+  (for example the delete confirmation) and in the agent's answers the path is a breadcrumb: click a segment to show it in the Solution Explorer,
   Ctrl+click opens the object, `…` lists the hidden segments, the context menu and Ctrl+C copy the raw `^` path. Tools
   and their arguments keep the raw path. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
 - **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
