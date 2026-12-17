@@ -544,6 +544,19 @@ gets `METHOD <name> : <returnType>` with an empty `VAR_INPUT`. `dut_alias` needs
 | `setImplementation` | string |  | property: code of the Set accessor |
 | `dryRun` | boolean |  | Only show what would be created |
 
+### `tc_changes`
+
+The review of the agents' project changes, the data of the window **TcAgent Changes**. TcAgent records every change an agent makes with `tc_plc_write`, `tc_plc_create`, `tc_delete`, `tc_sfc` and `tc_xml_set`: per object the state before the first change of the agent session and after the latest one, in `<solution>\.tcagent\changes` (excluded from Git). ST text is split into blocks: each block can be kept (marked as reviewed - the code is already in the project) or reverted. A revert changes only the lines of that block and only while they still read as the agent left them; lines edited afterwards are a conflict and stay as they are. Added objects are deleted again (with a backup), deleted ones come back from their `tc_delete` backup, SFC chains, tasks and other configuration go back as a whole. Before the first change of an agent session the whole PLC project is exported as PLCopen XML (`.tcagent\changes\checkpoints`, the last 10 kept; `TCAGENT_CHANGES_CHECKPOINT=0` turns it off). Calls that change many objects at once (`tc_plaintext import`, `tc_refactor apply`, `tc_import`) are covered by that checkpoint only. When the user reverts something, the agent of that session reads it with its next tool result. `TCAGENT_CHANGES=0` stops the log. `list`, `diff` and `checkpoints` only read; `keep`, `revert` and `undo` are the user's decisions - an agent calls them only when asked to.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `action` | string | no | `list` (default), `diff`, `keep`, `revert`, `undo`, `checkpoints` |
+| `path` | string | diff/keep/revert/undo | tree path of the changed object |
+| `block` | string | no | block id from `list`/`diff`, `object` or `all` (default) |
+| `group` | string | no | the agent session (id from `list`); default: the newest one that changed the object |
+| `history` | boolean | no | `list`: also reviewed objects of the last 7 days |
+| `json` | boolean | no | machine-readable answer (review window) |
+
 ### `tc_save`
 
 Saves all modified files of the solution to disk (like Ctrl+Shift+S). Otherwise tool changes exist only in the IDE.

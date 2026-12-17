@@ -303,6 +303,7 @@ public sealed partial class ToolRegistry
         RegisterLibraryInventory();
         RegisterPlainText();
         RegisterAskUser();
+        RegisterChanges();
         RegisterKnowledge();
         RegisterSkills();
         RegisterWorkflows();
@@ -2298,6 +2299,8 @@ public sealed partial class ToolRegistry
                         KnowledgeBackup.BeforeWrite(SolutionDir(), name + " " + (Str(args, "action") ?? ""));
                 },
             });
+            // the change log of the review window (ChangeTool.cs, #434): the objects' state before this call
+            changeCapture = ChangesBefore(name, args);
             Log.Info($"{name} started{LogAttrs(args)}");
             // crash diagnostics (IdeWatch.cs): the IDE process is followed, the running call is named when it ends meanwhile
             IdeWatch.Watch(tc.AttachedPid);
@@ -2307,6 +2310,7 @@ public sealed partial class ToolRegistry
         }
         catch (Exception ex) { text = "Error: " + ErrorText(ex) + Guards.TreeOverflowHint(name, ex) + Guards.LoggedInHint(ex) + MissingItemHint(ex); isError = true; Log.Error($"{name}: {ex}"); }
         finally { try { File.Delete(busy); } catch { } IdeWatch.ToolEnded(name, !isError); }
+        text += ChangesAfter(Interlocked.Exchange(ref changeCapture, null), isError) + ChangeNotes();
         IdeWatch.Watch(tc.AttachedPid);                          // after tc_attach/tc_open: the new IDE
         if (name != "tc_attach") text += tc.TakeConnectNote();
         text += IdeWatch.TakeExitNote();

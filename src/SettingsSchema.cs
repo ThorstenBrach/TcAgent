@@ -103,6 +103,14 @@ public static class SettingsSchema
         new("TCAGENT_LESSONS_RECALL", "gates", "onoff", "1", OnOff,
             "Recall lessons on errors", "Bei Fehlern an Lessons erinnern",
             "On an error, TcAgent adds matching lessons to the answer.", "Bei einem Fehler hängt TcAgent passende Lessons an die Antwort.") { ValueLabels = OnOffLabels },
+        new("TCAGENT_CHANGES", "gates", "onoff", "1", OnOff,
+            "Change log for the review window", "Änderungslog für das Review-Fenster",
+            "TcAgent records every code change of an agent (before/after) in <solution>\\.tcagent\\changes, so you can keep or revert it per block in the window TcAgent Changes.",
+            "TcAgent merkt sich jede Code-Änderung eines Agents (vorher/nachher) in <Solution>\\.tcagent\\changes, damit du sie im Fenster TcAgent Changes pro Block behalten oder zurücknehmen kannst.") { ValueLabels = OnOffLabels },
+        new("TCAGENT_CHANGES_CHECKPOINT", "gates", "onoff", "1", OnOff,
+            "Checkpoint before the first change", "Checkpoint vor der ersten Änderung",
+            "Before the first change of an agent session, the whole PLC project is exported (PLCopen XML) as a safety net; the last 10 per solution are kept. Takes a few seconds in large projects.",
+            "Vor der ersten Änderung einer Agent-Session wird das ganze PLC-Projekt exportiert (PLCopen-XML) - als Sicherheitsnetz; die letzten 10 pro Solution bleiben. Dauert bei großen Projekten einige Sekunden.") { ValueLabels = OnOffLabels },
 
         // ---------------------------------------------------------------- knowledge
         new("TCAGENT_COMPANY", "knowledge", "path", "", null,

@@ -2719,6 +2719,8 @@ client.
 | `TCAGENT_LOCAL_LLM_KEY_VAR` | – | Only for a server with a key: name of the Windows environment variable that holds it (TcAgent never stores the key) |
 | `TCAGENT_TEAM` | – | Team level(s) of the knowledge: shared folder or Git repository per team, `;`-separated – between your user level and the platform |
 | `TCAGENT_LESSONS_RECALL` | on | `0` turns off the automatic recall of lessons on errors |
+| `TCAGENT_CHANGES` | on | `0` stops the change log of the review window (`<solution>\.tcagent\changes`, tool `tc_changes`) |
+| `TCAGENT_CHANGES_CHECKPOINT` | on | `0` skips the whole-project PLCopen export before the first change of an agent session |
 | `TCAGENT_DOC_TEMPLATES` | – | Additional example manuals for `tc_userdoc` (`;`-separated files/folders) |
 | `TCAGENT_FEEDBACK` | TcAgent folder | Feedback store: a `.jsonl` file or a (shared) folder/UNC path |
 | `TCAGENT_JOB_WAIT` | `45` | Seconds `tc_refactor apply/result` waits for your decisions before returning progress |
