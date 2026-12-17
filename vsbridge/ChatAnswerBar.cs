@@ -1,0 +1,248 @@
+// TcAgent Chat - the action bar under every finished answer (TcAgent-internal#579): 👍 / 👎 / Regenerate / Copy / Delete.
+//   👍          a rating record in the local feedback store (TcAgent.exe feedback rate, Ratings.cs); a second click takes it back
+//   👎          a small picker under the answer: reasons, a comment, "Let the agent propose a lesson"; Send writes the rating and a
+//              feedback entry (Knowledge > Feedback, tc_feedback list); the lesson goes through a question card, never silently
+//   ↻          sends the same question again; a turn that changed something (writing tool calls) asks first - the changes stay
+//   ⧉          copies the answer text (without the tool lines)
+//   🗑          removes the question and the answer from the conversation and from its saved history; the agent's own session
+//              still knows them
+// Only ids and metadata are stored, no prompt text or code. Local only, nothing leaves the PC. Rules: ChatTurnActions.cs.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Microsoft.VisualStudio.PlatformUI;
+
+namespace TcAgentBridge
+{
+    /// <summary>One question and its answer in this chat window (#579).</summary>
+    sealed class ChatTurn
+    {
+        public string Id, Text, Ctx, Backend, Model, Effort, Workflow, Rating;
+        public List<Attachment> Att = new List<Attachment>();
+        public List<KeyValuePair<string, string>> Calls = new List<KeyValuePair<string, string>>();   // tool, short arguments
+        public List<UIElement> Elements = new List<UIElement>();                                       // question ... bar
+        public KeyValuePair<string, string> Pair;                                                      // in history
+        public double? Seconds, Cost; public long? In, Out;
+    }
+
+    public sealed partial class ChatControl
+    {
+        readonly List<KeyValuePair<string, string>> turnCalls = new List<KeyValuePair<string, string>>();   // the calls of the running turn
+        string turnWorkflow;                    // the workflow of the running turn (also when it finished in the turn)
+
+        /// <summary>The bar under the finished answer of this turn (UI thread, end of Send).</summary>
+        void AddAnswerBar(ChatTurn turn, TurnStats st, KeyValuePair<string, string> pair, UIElement firstElement)
+        {
+            turn.Pair = pair;
+            lock (turnCalls) turn.Calls = turnCalls.ToList();
+            turn.Model = st?.Model; turn.Effort = st?.Effort; turn.Workflow = turnWorkflow ?? workflowName;
+            turn.Seconds = st?.Seconds; turn.In = st?.In; turn.Out = st?.Out; turn.Cost = st?.Cost;
+
+            var outer = new StackPanel { Margin = new Thickness(44, -2, 16, 4), HorizontalAlignment = HorizontalAlignment.Left };
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Opacity = 0.55 };
+            outer.MouseEnter += (s, e) => bar.Opacity = 1;
+            outer.MouseLeave += (s, e) => bar.Opacity = 0.55;
+            outer.Children.Add(bar);
+            var below = new StackPanel();          // the 👎 picker, the Regenerate and Delete questions
+            outer.Children.Add(below);
+
+            var up = BarButton("👍", "Good answer (saved locally; click again to take it back)");
+            var down = BarButton("👎", "Not a good answer: pick the reasons (saved locally as feedback)");
+            var regen = BarButton("↻", "Regenerate: send the same question again");
+            var copy = BarButton("⧉", "Copy this answer");
+            var del = BarButton("🗑", "Delete this question and answer from the conversation and its saved history (the agent's session still knows them)");
+            foreach (var b in new[] { up, down, regen, copy, del }) bar.Children.Add(b);
+
+            void Mark()
+            {
+                up.FontWeight = turn.Rating == "up" ? FontWeights.Bold : FontWeights.Normal;
+                up.Opacity = turn.Rating == "down" ? 0.4 : 1;
+                down.Opacity = turn.Rating == "up" ? 0.4 : 1;
+                up.ToolTip = turn.Rating == "up" ? "Rated good - click to take it back" : "Good answer (saved locally; click again to take it back)";
+            }
+
+            up.Click += (s, e) =>
+            {
+                below.Children.Clear();
+                turn.Rating = turn.Rating == "up" ? null : "up";
+                Mark();
+                SaveRating(turn, turn.Rating ?? "clear", null, null);
+                status.Text = turn.Rating == "up" ? "Thanks - rated good (saved locally)." : "Rating taken back.";
+            };
+            down.Click += (s, e) => { below.Children.Clear(); below.Children.Add(DownPicker(turn, below, Mark)); };
+            regen.Click += (s, e) =>
+            {
+                below.Children.Clear();
+                if (busy) { status.Text = "The agent is still working - Regenerate after its answer."; return; }
+                var writes = ChatTurnActions.WritingLines(turn.Calls);
+                if (writes.Count == 0) { Regenerate(turn); return; }
+                below.Children.Add(Ask("This answer changed things: " + string.Join(", ", writes) + ". Regenerating does not undo them - " +
+                                       "the changes stay and the agent works on the current state.",
+                                       "Regenerate anyway (changes stay)", () => { below.Children.Clear(); Regenerate(turn); }, () => below.Children.Clear()));
+            };
+            copy.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(turn.Pair.Value ?? ""); status.Text = "Answer copied."; }
+                catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
+            };
+            del.Click += (s, e) =>
+            {
+                below.Children.Clear();
+                if (busy) { status.Text = "The agent is still working - delete after its answer."; return; }
+                below.Children.Add(Ask("Delete this question and its answer from the conversation and its saved history? The agent's own session still knows them.",
+                                       "Delete", () => DeleteTurn(turn), () => below.Children.Clear()));
+            };
+
+            AddMessage(outer);
+            var start = firstElement != null ? msgs.Children.IndexOf(firstElement) : -1;
+            if (start < 0) start = msgs.Children.IndexOf(outer);
+            for (var i = Math.Max(0, start); i < msgs.Children.Count; i++) turn.Elements.Add(msgs.Children[i]);
+        }
+
+        static Button BarButton(string text, string tip)
+        {
+            var b = new Button
+            {
+                Content = text, ToolTip = tip, Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 0, 2, 0), MinWidth = 26,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontSize = 12.5, Cursor = System.Windows.Input.Cursors.Hand,
+                Focusable = true
+            };
+            b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            System.Windows.Automation.AutomationProperties.SetName(b, tip);
+            return b;
+        }
+
+        // a small question under the answer: text, the action button, Cancel
+        FrameworkElement Ask(string text, string action, Action yes, Action no)
+        {
+            var p = new StackPanel { Margin = new Thickness(4, 4, 0, 4), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
+            var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
+            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            p.Children.Add(t);
+            var row = new WrapPanel();
+            var go = CardButton(action, true); go.Click += (s, e) => yes();
+            var cancel = CardButton("Cancel", no: true); cancel.Click += (s, e) => no();
+            row.Children.Add(go); row.Children.Add(cancel);
+            p.Children.Add(row);
+            return p;
+        }
+
+        // the 👎 picker: reasons (several), a comment, "Let the agent propose a lesson", Send / Cancel
+        FrameworkElement DownPicker(ChatTurn turn, Panel below, Action mark)
+        {
+            var p = new StackPanel { Margin = new Thickness(4, 4, 0, 4), MaxWidth = 560, HorizontalAlignment = HorizontalAlignment.Left };
+            var head = new TextBlock { Text = "What was not good? (several possible)", FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
+            head.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            p.Children.Add(head);
+            var chips = new WrapPanel();
+            var toggles = new List<ToggleButton>();
+            foreach (var r in ChatTurnActions.Reasons)
+            {
+                var tb = new ToggleButton { Content = r, Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(0, 0, 4, 4), FontSize = 11.5 };
+                toggles.Add(tb); chips.Children.Add(tb);
+            }
+            p.Children.Add(chips);
+            var comment = new TextBox { MinHeight = 24, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, Margin = new Thickness(0, 0, 0, 4),
+                                        ToolTip = "Optional: what should have happened" };
+            p.Children.Add(comment);
+            var lesson = new CheckBox { Content = "Let the agent propose a lesson (you confirm it on a card)", Margin = new Thickness(0, 0, 0, 6) };
+            lesson.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            p.Children.Add(lesson);
+            var row = new WrapPanel();
+            var send = CardButton("Send", true);
+            var cancel = CardButton("Cancel", no: true);
+            send.Click += (s, e) =>
+            {
+                var reasons = toggles.Where(t => t.IsChecked == true).Select(t => (string)t.Content).ToList();
+                turn.Rating = "down";
+                mark();
+                below.Children.Clear();
+                SaveRating(turn, "down", reasons, comment.Text);
+                status.Text = "Thanks - rated not good" + (reasons.Count + comment.Text.Trim().Length > 0 ? " and saved as feedback (Knowledge > Feedback)." : " (saved locally).");
+                if (lesson.IsChecked == true)
+                {
+                    if (busy) status.Text += " The agent is busy - ask for the lesson after its answer.";
+                    else Send(ChatTurnActions.LessonPrompt(reasons, comment.Text));
+                }
+            };
+            cancel.Click += (s, e) => below.Children.Clear();
+            row.Children.Add(send); row.Children.Add(cancel);
+            p.Children.Add(row);
+            return p;
+        }
+
+        // the same question again; the old answer stays, dimmed, as "previous answer"
+        void Regenerate(ChatTurn turn)
+        {
+            foreach (var e in turn.Elements) if (e is FrameworkElement fe) fe.Opacity = 0.55;
+            if (turn.Elements.LastOrDefault() is StackPanel bar && bar.Children.Count > 0 && bar.Children[0] is Panel buttons)
+            {
+                buttons.IsEnabled = false;
+                var note = new TextBlock { Text = "previous answer - regenerated below", FontSize = 11, Opacity = 0.8, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                note.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                buttons.Children.Add(note);
+            }
+            Send(turn.Text, turn.Ctx, turn);
+        }
+
+        // out of the conversation, the history the chat sends along (non-persistent backends) and the saved file
+        void DeleteTurn(ChatTurn turn)
+        {
+            foreach (var e in turn.Elements) msgs.Children.Remove(e);
+            history.Remove(turn.Pair);
+            Record("deleted", new Dictionary<string, object> { ["turn"] = turn.Id });
+            ShowEmptyState();
+            status.Text = "Question and answer deleted from the conversation and its saved history.";
+        }
+
+        // TcAgent.exe feedback rate --file <json>: the store of tc_feedback (TCAGENT_FEEDBACK), in the background
+        void SaveRating(ChatTurn turn, string value, IList<string> reasons, string comment)
+        {
+            var exe = TcUnitControl.TcAgentExe();
+            if (exe == null) { status.Text = "Rating not saved: TcAgent.exe not found."; return; }
+            var meta = new Dictionary<string, object>
+            {
+                ["turn"] = turn.Id, ["value"] = value, ["conversation"] = convFile != null ? Path.GetFileNameWithoutExtension(convFile) : null,
+                ["backend"] = turn.Backend, ["model"] = turn.Model, ["effort"] = turn.Effort, ["workflow"] = turn.Workflow,
+                ["seconds"] = turn.Seconds != null ? (object)Math.Round(turn.Seconds.Value) : null,
+                ["tokensIn"] = turn.In, ["tokensOut"] = turn.Out, ["cost"] = turn.Cost,
+                ["tools"] = turn.Calls.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => (object)g.Count()),
+                ["solution"] = SolutionDir()
+            };
+            if (reasons != null) meta["reasons"] = reasons.ToList();
+            if (!string.IsNullOrWhiteSpace(comment)) meta["comment"] = comment.Trim();
+            foreach (var k in meta.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList()) meta.Remove(k);
+            var json = new JavaScriptSerializer().Serialize(meta);
+            Task.Run(() =>
+            {
+                var file = Path.Combine(Path.GetTempPath(), "tcagent-rating-" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    File.WriteAllText(file, json);
+                    var psi = new ProcessStartInfo(exe, "feedback rate --file \"" + file + "\"")
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                    using (var pr = Process.Start(psi))
+                    {
+                        var err = pr.StandardError.ReadToEnd();
+                        pr.StandardOutput.ReadToEnd();
+                        if (!pr.WaitForExit(30000)) { try { pr.Kill(); } catch { } }
+                        if (pr.ExitCode != 0)
+                            Dispatcher.BeginInvoke(new Action(() => status.Text = "Rating not saved: " + (err ?? "").Trim()));
+                    }
+                }
+                catch (Exception ex) { Dispatcher.BeginInvoke(new Action(() => status.Text = "Rating not saved: " + ex.Message)); }
+                finally { try { File.Delete(file); } catch { } }
+            });
+        }
+    }
+}

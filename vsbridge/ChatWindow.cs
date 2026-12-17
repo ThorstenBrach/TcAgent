@@ -848,7 +848,8 @@ namespace TcAgentBridge
             return "Claude (Claude Code)";
         }
 
-        async void Send(string external = null, string externalCtx = null)
+        // regen: a question sent again by Regenerate (its context and attachments as before, #579)
+        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null)
         {
             if (busy) return;
             ReloadSettingsIfChanged();
@@ -857,12 +858,15 @@ namespace TcAgentBridge
             var be = Current;
             if (be == null) return;
 
-            string ctx = external != null ? (contextBox.IsChecked == true ? externalCtx : null)
+            string ctx = regen != null ? regen.Ctx
+                       : external != null ? (contextBox.IsChecked == true ? externalCtx : null)
                                           : (contextBox.IsChecked == true && !contextOff ? EditorContext() : null);
             contextOff = false;
-            var att = external == null ? TakeAttachments() : new List<Attachment>();
-            AddUserBubble(text, ctx, att, external != null);
-            RecordQuestion(text, ctx, att);
+            var att = regen != null ? new List<Attachment>(regen.Att) : external == null ? TakeAttachments() : new List<Attachment>();
+            var turn = new ChatTurn { Id = ChatTurnActions.NewTurnId(), Text = text, Ctx = ctx, Att = att, Backend = ShortName(be.Name) };
+            AddUserBubble(text, ctx, att, external != null && regen == null);
+            var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
+            RecordQuestion(text, ctx, att, turn.Id);
             TokensTurnStart(text);
             var answered = history.Count;
             if (external == null) { RememberPrompt(text); input.Clear(); }
@@ -870,6 +874,7 @@ namespace TcAgentBridge
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
             busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
             turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
+            lock (turnCalls) turnCalls.Clear(); turnWorkflow = workflowName;
             SetState(be, "working");
             turnClock.Start();
             ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)
@@ -898,7 +903,11 @@ namespace TcAgentBridge
                 var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
                 FlushAgent(); cur = null; busy = false; SetWorking(null);
                 UpdatePendingBubble();          // the open cards without "thinking" (#580)
-                SetFinishedFigure(figure, CurrentStats((DateTime.Now - turnStart).TotalSeconds)); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
+                var stats = CurrentStats((DateTime.Now - turnStart).TotalSeconds);
+                if (history.Count > answered && !stoppedByUser)
+                    try { AddAnswerBar(turn, stats, history[answered], firstElement); }       // 👍 👎 ↻ ⧉ 🗑 (ChatAnswerBar.cs, #579)
+                    catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
+                SetFinishedFigure(figure, stats); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);
                 status.Text = doneText ?? status.Text;

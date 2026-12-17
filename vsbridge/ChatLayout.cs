@@ -200,7 +200,7 @@ namespace TcAgentBridge
             string S(string k) => input.TryGetValue(k, out var v) ? Convert.ToString(v, CultureInfo.InvariantCulture) : null;
             switch ((S("action") ?? "").ToLowerInvariant())
             {
-                case "start": workflowName = S("name"); workflowStep = null; workflowSteps = 0; break;
+                case "start": workflowName = S("name"); workflowStep = null; workflowSteps = 0; turnWorkflow = workflowName; break;
                 case "step": if (workflowName != null) { workflowSteps++; workflowStep = S("step"); } break;
                 case "finish": workflowName = null; workflowStep = null; workflowSteps = 0; break;
             }

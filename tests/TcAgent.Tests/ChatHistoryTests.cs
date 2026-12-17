@@ -172,4 +172,21 @@ public sealed class ChatHistoryTests : IDisposable
         Assert.Equal("\"" + folder + "\"", ChatHistory.ExplorerArgs(folder, null)); // no selection: the folder
         Assert.Equal("\"" + folder + "\"", ChatHistory.ExplorerArgs(folder, Path.Combine(folder, "gone.jsonl")));
     }
+
+    [Fact]
+    public void A_deleted_question_and_its_answer_are_left_out()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "start", new() { ["backend"] = "Claude Code" }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "first", ["turn"] = "t1" }, T0.AddMinutes(1));
+        ChatHistory.Append(f, "tool", new() { ["name"] = "tc_check", ["ok"] = true }, T0.AddMinutes(2));
+        ChatHistory.Append(f, "answer", new() { ["text"] = "one" }, T0.AddMinutes(3));
+        ChatHistory.Append(f, "question", new() { ["text"] = "second", ["turn"] = "t2" }, T0.AddMinutes(4));
+        ChatHistory.Append(f, "answer", new() { ["text"] = "two" }, T0.AddMinutes(5));
+        ChatHistory.Append(f, "question", new() { ["text"] = "old file without turn" }, T0.AddMinutes(6));
+        ChatHistory.Append(f, "deleted", new() { ["turn"] = "t1" }, T0.AddMinutes(7));
+        var c = ChatHistory.Load(f);
+        Assert.Equal(new[] { "start", "question", "answer", "question" }, c.Entries.Select(e => e.Type));
+        Assert.Equal("second", c.Entries[1].S("text"));
+    }
 }

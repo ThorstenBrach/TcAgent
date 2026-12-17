@@ -9,6 +9,7 @@
 // Records (one JSON object per line):
 //   entry   {id, time, status:"open", type, severity, tool, summary, details, expected, workaround, serverVersion, client, machine, solution}
 //   status  {kind:"status", id, status: resolved|wontfix|duplicate|open, note, version, time, machine}
+//   rating  {kind:"rating", turn, value: up|down|clear, ...} - 👍/👎 of a chat answer (Ratings.cs, #579); not an entry
 //   Delete removes an entry and its status records from the file(s) - for good.
 // Status changes are appended as own records instead of editing lines - safe with several writers. The newest status wins.
 // Entries of older versions without id get a stable id derived from time, tool and summary.
@@ -96,6 +97,7 @@ public static class Feedback
                 try { o = JsonNode.Parse(l) as JsonObject; } catch { continue; }
                 if (o == null) continue;
                 if (S(o, "kind") == "status") { changes.Add(o); continue; }
+                if (S(o, "kind") == "rating") continue;          // 👍/👎 of chat answers (Ratings.cs) - not a report
                 var id = S(o, "id") ?? StableId(o);
                 if (items.ContainsKey(id)) continue;
                 items[id] = new Item
@@ -374,8 +376,40 @@ public static class Feedback
     }
 
     /// <summary>TcAgent.exe feedback [--open] [--markdown out.md] [--path file-or-folder] [--summary]</summary>
+    /// <summary>All lines of the store (every file), for the ratings of `TcAgent.exe stats`.</summary>
+    public static List<string> AllLines(string overridePath = null)
+    {
+        var lines = new List<string>();
+        foreach (var f in ReadFiles(overridePath))
+            try { lines.AddRange(SharedFile.ReadLines(f)); } catch (Exception ex) { Log.Error($"Feedback not readable ({f}): {ex.Message}"); }
+        return lines;
+    }
+
+    /// <summary>`TcAgent.exe feedback rate --file <json>` (the TcAgent Chat, #579): a rating record; a 👎 with reasons or a
+    /// comment also gets a feedback entry. Prints the entry id, if any.</summary>
+    static int RateCli(string[] args)
+    {
+        string file = null;
+        for (int i = 2; i < args.Length; i++)
+            if (args[i] is "--file" && i + 1 < args.Length) file = args[++i];
+        if (file == null || !File.Exists(file)) { Console.Error.WriteLine("Error: feedback rate needs --file <json>"); return Cli.Usage; }
+        try
+        {
+            Program.ClientName = "chat:rating";
+            var meta = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
+            var record = Ratings.Record(meta, DateTime.Now, Environment.MachineName, Program.ServerVersion);
+            Append(WriteFile(), record);
+            Console.WriteLine($"[tcagent] rating {record["value"]} saved");
+            if ((record["value"] as JsonValue)?.ToString() == "down" && Ratings.DownReport(meta) is { } report)
+                Console.WriteLine(Report(k => report.TryGetValue(k, out var v) ? v : null, (meta["solution"] as JsonValue)?.ToString()));
+            return Cli.Ok;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback rate): " + ex.Message); return Cli.Infra; }
+    }
+
     public static int RunCli(string[] args)
     {
+        if (args.Length > 1 && args[1].Equals("rate", StringComparison.OrdinalIgnoreCase)) return RateCli(args);
         bool open = false, summary = false; string md = null, path = null;
         for (int i = 1; i < args.Length; i++)
         {

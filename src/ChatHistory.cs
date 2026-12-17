@@ -8,6 +8,8 @@
 // An event is one JSON object: {"t":"2026-11-11T17:42:03","type":"question","text":"..."}. Types:
 //   start {backend}   question {text, where, attachments[]}   answer {text, seconds, tools}   tool {name, ok, result}
 //   plan {items[{text, status}]}   card {question, answer}   stopped {}   session {id}
+//   question {turn} = the id of the question; deleted {turn} = the user deleted that question and its answer in the chat
+//   (#579): Load leaves out everything from that question up to the next one
 // Only names and first lines of tool results are kept, no attachment contents.
 //
 // The chat window writes (vsbridge links this file, .NET Framework), tc_chat_history reads (TcAgent server, .NET 8) - so this
@@ -219,7 +221,22 @@ namespace TcAgent
                 DateTime.TryParse(d.TryGetValue("t", out var t) ? Convert.ToString(t) : "", CultureInfo.InvariantCulture, DateTimeStyles.None, out e.Time);
                 c.Entries.Add(e);
             }
+            RemoveDeleted(c.Entries);
             return c;
+        }
+
+        /// <summary>Leaves out the questions deleted in the chat ("deleted" {turn}) with everything up to the next question.</summary>
+        public static void RemoveDeleted(List<Entry> entries)
+        {
+            var gone = new HashSet<string>(entries.Where(e => e.Type == "deleted").Select(e => e.S("turn")).Where(t => !string.IsNullOrEmpty(t)), StringComparer.Ordinal);
+            entries.RemoveAll(e => e.Type == "deleted");
+            if (gone.Count == 0) return;
+            var skip = false;
+            entries.RemoveAll(e =>
+            {
+                if (e.Type == "question") skip = gone.Contains(e.S("turn") ?? "");
+                return skip;
+            });
         }
 
         /// <summary>The newest conversation of the project that has a question, or null.</summary>

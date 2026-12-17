@@ -519,17 +519,8 @@ namespace TcAgentBridge
             box.Document = new FlowDocument { PagePadding = new Thickness(0) };
             box.Document.Blocks.Add(new Paragraph(new Run("…")) { Margin = new Thickness(0), Foreground = DimBrush });
             var m = new AgentMsg { Box = box };
-            // header: the backend, "Copy" for the whole answer (without the tool lines)
+            // header: the backend ("Copy" is in the action bar under the finished answer, ChatAnswerBar.cs)
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-            var copy = new TextBlock { FontSize = 11, Opacity = 0.7 };
-            var link = new Hyperlink(new Run("Copy")) { ToolTip = "Copy this answer" };
-            link.Click += (s, e) =>
-            {
-                var text = string.Join("\n", m.Raw.ToString().Replace("\r", "").Split('\n').Where(l => l.Length == 0 || l[0] != ToolMark)).Trim();
-                try { Clipboard.SetText(text); status.Text = "Answer copied."; } catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
-            };
-            copy.Inlines.Add(link);
-            DockPanel.SetDock(copy, Dock.Right); head.Children.Add(copy);
             var who = new TextBlock { Text = ShortName(name), FontSize = 11, Opacity = 0.6 };
             who.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             head.Children.Add(who);
@@ -607,6 +598,7 @@ namespace TcAgentBridge
             lock (toolCalls) toolCalls[call.Id] = call;
             System.Threading.Interlocked.Increment(ref turnTools);
             lastTool = name; runningCall = call;
+            lock (turnCalls) turnCalls.Add(new KeyValuePair<string, string>(name, call.Args));     // for the action bar (#579)
             NoteWorkflow(name, input);
             ChatSounds.WorkToolStarted(this, call.Id, name);     // the typing sound follows the tool calls (ChatSounds.cs, #581)
             return ToolMark + "#" + call.Id + "\n";

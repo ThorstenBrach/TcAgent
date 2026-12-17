@@ -141,6 +141,22 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-stats.png" width="390" alt="The cloud with the statistics of a finished answer">
+- **Action bar under each answer** – when an answer is finished, a small bar under it offers **👍 👎 ↻ ⧉ 🗑** (faint
+  until the mouse is over it):
+  - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong
+    code, did not build, wrong / missing tool used, too slow, too many tokens, did not ask first, changed too much,
+    misunderstood the task, other), an optional comment and **Let the agent propose a lesson**. Ratings are kept in the
+    local feedback store (the file or team folder of `tc_feedback`, `TCAGENT_FEEDBACK`) with the metadata of the turn only
+    (backend, model, effort, workflow, tool names and counts, time, tokens) – no question text, no code, nothing leaves
+    the PC. A 👎 with reasons or a comment also creates a feedback entry (Knowledge > Feedback, `tc_feedback action=list`).
+    The lesson is a follow-up question to the agent: it proposes one lesson and asks you on a card before it saves it.
+    `TcAgent.exe stats` shows the ratings per backend, model, workflow and tool and the top 👎 reasons.
+  - **↻ Regenerate** sends the same question again (with its editor context and attachments); the old answer stays,
+    dimmed. If the turn changed something (writing tool calls such as `tc_plc_write`, `tc_delete`, `ads_write`, file
+    edits), it lists them and asks first – nothing is undone, the agent works on the current state.
+  - **⧉ Copy** copies the answer without the tool lines (it was the *Copy* link in the answer's header).
+  - **🗑 Delete** removes the question and its answer from the conversation and from its saved history, after a
+    question. The agent's own session still knows them.
 - **Open cards** – while a card waits for your answer (a confirmation, a question, a refactoring proposal, a permission),
   a bubble at the bottom left of the conversation says *"2 cards waiting for you"* (with *"· thinking …"* while the agent
   still works), and the tab caption shows the number too: *TcAgent Chat (2)*. Rest the mouse on the bubble for the list

@@ -59,13 +59,14 @@ namespace TcAgentBridge
             }
         }
 
-        void RecordQuestion(string text, string ctx, IList<Attachment> att)
+        void RecordQuestion(string text, string ctx, IList<Attachment> att, string turn = null)
         {
             stoppedByUser = false;
             var where = ContextLabel(ctx);
             Record("question", new Dictionary<string, object>
             {
                 ["text"] = text,
+                ["turn"] = turn,            // the id the action bar deletes by (#579)
                 ["where"] = where == null ? null : Regex.Replace(where, @"^\S+\s+", ""),      // without the 📄
                 ["attachments"] = att != null && att.Count > 0 ? att.Select(a => (object)a.Name).ToList() : null
             });

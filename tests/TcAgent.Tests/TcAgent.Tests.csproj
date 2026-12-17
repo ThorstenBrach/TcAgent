@@ -24,6 +24,7 @@
     <Compile Include="..\..\src\TcUnitDiscovery.cs" Link="src\TcUnitDiscovery.cs" />
     <Compile Include="..\..\src\Guards.cs" Link="src\Guards.cs" />
     <Compile Include="..\..\src\DeleteTargets.cs" Link="src\DeleteTargets.cs" />
+    <Compile Include="..\..\src\Ratings.cs" Link="src\Ratings.cs" />
     <Compile Include="..\..\src\PlcTemplates.cs" Link="src\PlcTemplates.cs" />
     <Compile Include="..\..\src\PlcCreateInfo.cs" Link="src\PlcCreateInfo.cs" />
     <Compile Include="..\..\src\TcpkgTrust.cs" Link="src\TcpkgTrust.cs" />
@@ -88,6 +89,7 @@
     <!-- the sound pack of the chat notices: pure logic of the VS extension, no WPF -->
     <Compile Include="..\..\vsbridge\SoundPack.cs" Link="vsbridge\SoundPack.cs" />
     <Compile Include="..\..\vsbridge\PendingCards.cs" Link="vsbridge\PendingCards.cs" />
+    <Compile Include="..\..\vsbridge\ChatTurnActions.cs" Link="vsbridge\ChatTurnActions.cs" />
     <!-- the link of a new GitHub issue (formatter wish, sound wish): pure, no WPF -->
     <Compile Include="..\..\vsbridge\GitHubIssue.cs" Link="vsbridge\GitHubIssue.cs" />
     <!-- the string table of localised window texts (en, de): pure, no WPF -->
