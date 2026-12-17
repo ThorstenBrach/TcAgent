@@ -211,13 +211,16 @@ work without the extension. The extension runs **inside** the IDE process and ad
   each with its text in the voice language, so you can listen to them; the agent does not say them yet, so their check
   box cannot be switched on. Without quip files it shows *"No quips installed yet."*
 
-  **Work sound** – in the same dialog, *"Play a typing sound now and then while the agent works"* (off by default) plays a
-  short, quiet keyboard sound every 1, 2, 3 (default), 5 or 10 minutes of agent work while a turn runs – the first time
-  after one interval, so short answers stay silent. It follows the mode (off / not in focus / always), pauses while a card
-  or a manual step waits for you (that time does not count; the clock goes on after your answer, so a turn with many
-  cards still ticks), and a notice always comes first: a
-  notice stops the typing, and a tick while another sound plays is left out. ▶ plays it. Saved as `"workSound"` and
-  `"workSoundIntervalMinutes"` in `chat-backends.json`.
+  **Work sound** – in the same dialog, *"Play a typing sound when the agent calls tools"* (off by default) plays a
+  short, quiet keyboard sound that follows the agent's tool calls, with one interval (*at most every* … *seconds* /
+  *minutes*, default 10 seconds) for two rules: a tool call that starts types only if the last typing is one interval
+  ago, so a quick series of read calls types once; and a single call that still runs after one interval (build,
+  activation, test run) types again, every interval, as a sign of life. `0` types on every tool call and never repeats.
+  The interval is a whole number from 0 seconds to 60 minutes. It follows the mode (off / not in focus / always), is
+  silent while a card or a manual step waits for you (a call that waited counts again from your answer) and after the
+  turn, and a notice always comes first: a notice stops the typing, and a typing while another sound plays is left out.
+  ▶ plays it. Saved as `"workSound"` and `"workSoundIntervalSeconds"` in `chat-backends.json`; an older
+  `"workSoundIntervalMinutes"` is taken over (minutes × 60) and replaced on the next save.
 
   **Suggest a sound …** (bottom of the dialog) opens a new issue on GitHub in the browser with the fields of a sound
   wish – what kind (voice line, effect or character), when it should play, example wording and language. You check the
@@ -2589,7 +2592,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalMinutes`, `flashMode` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalSeconds`, `flashMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

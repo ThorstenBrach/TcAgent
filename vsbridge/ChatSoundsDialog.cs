@@ -10,7 +10,7 @@
 //   Custom          a character per notice (question, confirmation, done) "voiceCustom"
 //   listen          a grid: a row per character and Custom, a column per notice, a play button with the line in each cell
 //                   (the line in the voice language); "Play all" plays them one after the other
-//   work sound      a typing sound now and then while the agent works, interval, preview  "workSound", "workSoundIntervalMinutes" (#533)
+//   work sound      a typing sound now and then while the agent works, interval, preview  "workSound", "workSoundIntervalSeconds" (#533, #581)
 //   suggest         "Suggest a sound ..." opens a new GitHub issue with the fields of a sound wish (GitHubIssue.cs)
 //   agent quips     a teaser: the quips of sounds.json whose file is installed can be played, not switched on yet (#520)
 // The texts of the dialog: UiText.cs (German for German, else English). Playback and the rules: ChatSounds.cs, SoundPack.cs.
@@ -52,7 +52,9 @@ namespace TcAgentBridge
             var stCharacter = ChatSounds.Character;
             var stCustom = ChatSounds.Custom;
             var stWork = ChatSounds.WorkSound;
-            var stEvery = ChatSounds.WorkIntervalMinutes;
+            var (everyValue, everyMinutes) = SoundPack.WorkIntervalDisplay(ChatSounds.WorkIntervalSeconds);
+            var stEvery = everyValue.ToString(CultureInfo.InvariantCulture);  // the number as typed and its unit (#581)
+            var stEveryMinutes = everyMinutes;
             var stFlash = ChatSounds.Flash;
             var sequence = false;                                  // "Play all" runs
             Button playAllNow = null;
@@ -242,15 +244,18 @@ namespace TcAgentBridge
                 var workOn = new CheckBox { Content = T("sounds.work.check"), IsChecked = stWork, VerticalAlignment = VerticalAlignment.Center };
                 workRow.Children.Add(workOn);
                 workRow.Children.Add(new TextBlock { Text = T("sounds.work.every"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 4, 0) });
-                var workEvery = new ComboBox { MinWidth = 52, VerticalAlignment = VerticalAlignment.Center };
-                foreach (var m in SoundPack.WorkIntervals) workEvery.Items.Add(m);
-                workEvery.SelectedItem = stEvery;
+                var workEvery = new TextBox { Text = stEvery, Width = 48, HorizontalContentAlignment = HorizontalAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center,
+                                              VerticalAlignment = VerticalAlignment.Center, ToolTip = T("sounds.work.every.tip") };
                 workRow.Children.Add(workEvery);
-                workRow.Children.Add(new TextBlock { Text = T("sounds.work.minutes"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0) });
+                var workUnit = new ComboBox { MinWidth = 70, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 8, 0), ToolTip = T("sounds.work.every.tip") };
+                workUnit.Items.Add(T("sounds.work.seconds"));
+                workUnit.Items.Add(T("sounds.work.minutes"));
+                workUnit.SelectedIndex = stEveryMinutes ? 1 : 0;
+                workRow.Children.Add(workUnit);
                 var workPlay = new Button { Content = "▶", Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center, ToolTip = T("sounds.work.listen.tip") };
                 workPlay.Click += (s, e) => Played(ChatSounds.PlayWorkPreview());
                 workRow.Children.Add(workPlay);
-                void WorkEnabled() => workEvery.IsEnabled = workOn.IsChecked == true;
+                void WorkEnabled() => workEvery.IsEnabled = workUnit.IsEnabled = workOn.IsChecked == true;
                 workOn.Checked += (s, e) => WorkEnabled();
                 workOn.Unchecked += (s, e) => WorkEnabled();
                 WorkEnabled();
@@ -295,7 +300,8 @@ namespace TcAgentBridge
                     stCharacter = CharacterNow();
                     stCustom = CustomNow();
                     stWork = workOn.IsChecked == true;
-                    stEvery = workEvery.SelectedItem is int wm ? wm : SoundPack.DefaultWorkIntervalMinutes;
+                    stEvery = workEvery.Text;
+                    stEveryMinutes = workUnit.SelectedIndex == 1;
                     stFlash = flashOn.IsChecked == true;
                 };
 
@@ -321,6 +327,13 @@ namespace TcAgentBridge
                         return;
                     }
                     capture();
+                    var everySecs = SoundPack.WorkIntervalInput(stEvery, stEveryMinutes);
+                    if (everySecs == null)
+                    {
+                        info.Text = T("sounds.work.invalid", SoundPack.MaxWorkIntervalSeconds / 60);
+                        workEvery.Focus(); workEvery.SelectAll();
+                        return;
+                    }
                     // the general answer language first (also the voice): the same setting as ... > Answer language
                     if (!string.Equals(langSetting ?? "", answerLanguage ?? "", StringComparison.OrdinalIgnoreCase)) SetAnswerLanguage(langSetting);
                     var err = SaveSoundSettings(js =>
@@ -330,10 +343,11 @@ namespace TcAgentBridge
                         js["voiceCharacter"] = stCharacter;
                         js["voiceCustom"] = stCustom.ToDictionary(kv => kv.Key, kv => (object)kv.Value);
                         js["workSound"] = stWork;
-                        js["workSoundIntervalMinutes"] = stEvery;
+                        js["workSoundIntervalSeconds"] = everySecs.Value;
+                        js.Remove("workSoundIntervalMinutes");          // the old setting (before #581), migrated
                         js["flashMode"] = SoundPack.FlashName(stFlash);
                     });
-                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, stEvery, stFlash);
+                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, everySecs.Value, stFlash);
                     UpdateSoundButton();
                     this.status.Text = err != null ? ST("sounds.status.save.failed", err)
                                      : ST("sounds.status.saved", SoundModeText(stMode), ChatSounds.CharacterLabel, secs);

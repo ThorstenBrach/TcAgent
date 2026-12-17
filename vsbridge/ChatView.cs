@@ -607,6 +607,7 @@ namespace TcAgentBridge
             System.Threading.Interlocked.Increment(ref turnTools);
             lastTool = name; runningCall = call;
             NoteWorkflow(name, input);
+            ChatSounds.WorkToolStarted(this, call.Id, name);     // the typing sound follows the tool calls (ChatSounds.cs, #581)
             return ToolMark + "#" + call.Id + "\n";
         }
 
@@ -616,6 +617,7 @@ namespace TcAgentBridge
             ToolCall call;
             lock (toolCalls) toolCalls.TryGetValue(id ?? "", out call);
             if (call == null) return;
+            ChatSounds.WorkToolEnded(this, call.Id);
             call.End = t; call.Ok = ok;
             if (!ok) System.Threading.Interlocked.Increment(ref turnFails);
             var first = (result ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != "{" && l != "[") ?? "";
