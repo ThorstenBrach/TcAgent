@@ -227,6 +227,28 @@ public sealed class SoundPackTests
     }
 
     [Fact]
+    public void Calls_one_interval_apart_all_type_even_with_a_long_wait_call_between_them()
+    {
+        // the agent spaces five reads 11 s apart with a sleep call between them: every read types, the sleep types
+        // once as a long call (the typing of a long call does not swallow the next call's typing)
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        work.TurnStarted("chat");
+        var reads = 0;
+        for (var i = 0; i < 5; i++)
+        {
+            if (work.ToolStarted("chat", "read" + i, Ten)) reads++;
+            work.ToolEnded("chat", "read" + i);
+            t = t.AddMilliseconds(500);
+            Assert.False(work.ToolStarted("chat", "sleep" + i, Ten));   // 0.5 s after the read
+            for (var s = 0; s < 10; s++) { t = t.AddSeconds(1); work.Due(Ten); }
+            work.ToolEnded("chat", "sleep" + i);
+            t = t.AddMilliseconds(500);
+        }
+        Assert.Equal(5, reads);
+    }
+
+    [Fact]
     public void Zero_types_on_every_call_and_never_repeats_a_long_call()
     {
         var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);

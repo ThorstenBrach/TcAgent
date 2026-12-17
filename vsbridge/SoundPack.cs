@@ -106,7 +106,9 @@ namespace TcAgentBridge
         readonly HashSet<object> turns = new HashSet<object>();
         readonly Dictionary<(object Chat, string Id), DateTime> calls = new Dictionary<(object, string), DateTime>();   // running tool calls -> start
         int waits;
-        DateTime? lastTyping;   // the last typing (played or left out) of the running turns
+        DateTime? lastTyping;   // the last typing (played or left out) of the running turns, also of a long call
+        DateTime? lastCallTyping;   // the last typing at a call start: calls are spaced by this one only, so a long call in
+                                    // between (a wait, a sleep) does not swallow the typing of the next call
         DateTime resumed;       // the last answer of the user: long calls count from here
 
         public WorkSoundTimer(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
@@ -125,7 +127,7 @@ namespace TcAgentBridge
         {
             lock (gate)
             {
-                if (turns.Count == 0) { lastTyping = null; calls.Clear(); resumed = now(); }
+                if (turns.Count == 0) { lastTyping = null; lastCallTyping = null; calls.Clear(); resumed = now(); }
                 return turns.Add(chat ?? this) && turns.Count == 1;
             }
         }
@@ -156,8 +158,9 @@ namespace TcAgentBridge
             }
         }
 
-        /// <summary>A tool call of this chat starts: true if the typing sound is due now (spacing rule). A due typing counts
-        /// as done (played or left out).</summary>
+        /// <summary>A tool call of this chat starts: true if the typing sound is due now (spacing rule: one interval after
+        /// the last typing at a call start; the typing of a long call does not count). A due typing counts as done (played
+        /// or left out).</summary>
         public bool ToolStarted(object chat, string id, TimeSpan interval)
         {
             lock (gate)
@@ -165,8 +168,8 @@ namespace TcAgentBridge
                 var t = now();
                 calls[(chat ?? this, id ?? "")] = t;
                 if (turns.Count == 0 || waits > 0) return false;
-                if (interval > TimeSpan.Zero && lastTyping is DateTime last && t - last < interval) return false;
-                lastTyping = t;
+                if (interval > TimeSpan.Zero && lastCallTyping is DateTime last && t - last < interval) return false;
+                lastTyping = lastCallTyping = t;
                 return true;
             }
         }
