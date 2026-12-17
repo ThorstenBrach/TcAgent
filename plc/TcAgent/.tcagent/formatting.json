@@ -1,5 +1,9 @@
 {
   "rules": {
+    "indent.style": "spaces",
+    "indent.size": 2,
+    "space.tabs": "replace",
+    "layout.then": "own-line",
     "indent.continuation": "indent",
     "comment.decl-position": "above",
     "layout.blocks": "expand",

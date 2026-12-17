@@ -19,8 +19,11 @@
 - No `ADR`/pointer code without a justification in a comment.
 
 ## Formatting
-- Indent 4 spaces, align `:=` in declaration blocks.
+- Indent 2 spaces, never tabs; align `:=` in declaration blocks.
 - Keywords in upper case, one statement per line.
+- THEN, ELSE and ELSIF on their own line, never behind the condition.
+- Every condition and every sub-condition in brackets: `IF (Ready) AND (NOT Error)`.
+- Keep code symmetric: branches of one IF or CASE and pairs such as open/close are written the same way.
 
 ## Tests
 - New FBs get a TcUnit test suite `FB_<Name>_Test` in the `Tests` folder.

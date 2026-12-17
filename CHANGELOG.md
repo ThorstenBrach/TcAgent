@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Changed
+
+- Agent guide: results go stale after a change (only a new `tc_check`/`tc_build` counts, an unfinished build is pending), and every report says how far a change is proven (read, checked, built, unit-tested, operator-tested, tested on the target or at the machine); the user's verb is taken literally (add = new object, change/fix = the named one); `TON`, `TOF`, `TP`, `R_TRIG`, `F_TRIG` need no signature lookup; installed, referenced, documented and licensed are kept apart; documentation searches answer from the hits and stop after 3 searches without one; each PLC project compiles alone; more run-time traps in the new skill `plc-st-semantics`. (TcAgent-internal#584)
+- Built-in knowledge: new skill `plc-st-semantics` (references and pointers, FB_init/FB_exit and online change, RETAIN/PERSISTENT, data shared between tasks, `__NEW`, strings and arrays, conversions, interfaces), notes on asynchronous blocks in `plc-st-patterns`, "Not for ..." in every skill description, a baseline of existing errors in `plc-fix-compile`, hand-over to subagents in the reviews, proof levels at the end of the workflows. (TcAgent-internal#584)
+- Code examples of the built-in knowledge, the example coding rules and the formatting of the TcAgent PLC library: 2 spaces instead of tabs, THEN, ELSE and ELSIF on their own line, every condition in brackets. (TcAgent-internal#585)
+
 ## [0.62.0] – 2026-12-17
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 (unchanged). TcUnit test output, Stop for chat runs and no more autostart switching, proxy for the chat's AI clients, license diagnosis, PLC load after activation instead of an Invalid port, SFC embedded actions, ads_write TIME and many fixes.
