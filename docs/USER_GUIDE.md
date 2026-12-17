@@ -157,9 +157,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **⧉ Copy** copies the answer without the tool lines (it was the *Copy* link in the answer's header).
   - **🗑 Delete** removes the question and its answer from the conversation and from its saved history, after a
     question. The agent's own session still knows them.
-- **Elapsed time** – while the agent works, a small pill **⏱ 1:23** at the bottom left of the conversation shows the
-  time since the question was sent, live, also while a card waits for you; the status line and *Done in …* use the same
-  `m:ss` format (from one hour `h:mm:ss`).
+- **Elapsed time** – while the agent works, its own line at the bottom left of the chat window (the side of the agent) shows **⏱ 1:23**, the
+  time since the question was sent, live, also while a card waits for you; afterwards it keeps the time of the last
+  answer, dimmed. The status line and *Done in …* use the same `m:ss` format (from one hour `h:mm:ss`).
 - **Open cards** – while a card waits for your answer (a confirmation, a question, a refactoring proposal, a permission),
   a bubble at the bottom left of the conversation says *"2 cards waiting for you"* (with *"· thinking …"* while the agent
   still works), and the tab caption shows the number too: *TcAgent Chat (2)*. Rest the mouse on the bubble for the list

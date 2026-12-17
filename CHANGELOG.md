@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
-- TcAgent Chat: the **elapsed time** of the running turn, live as *⏱ 1:23* at the bottom left of the conversation (also while a card waits); the status line and *Done in …* show `m:ss` too. (TcAgent-internal#588)
+- TcAgent Chat: the **elapsed time** of the running turn, live as *⏱ 1:23* in its own line at the bottom left of the chat window (also while a card waits); the status line and *Done in …* show `m:ss` too. (TcAgent-internal#588)
 - TcAgent Chat: an **action bar under each finished answer** – 👍 / 👎 / Regenerate / Copy / Delete. Ratings go into the local feedback store with the metadata of the turn only (no question text or code); a 👎 has a picker with reasons, a comment and "Let the agent propose a lesson" (confirmed on a card), and with reasons or a comment it creates a feedback entry. Regenerate sends the question again and asks first when the turn changed something; Delete removes the question and answer from the conversation and its saved history. `TcAgent.exe stats` shows the ratings per backend, model, workflow and tool and the top 👎 reasons; new `TcAgent.exe feedback rate --file <json>`. The *Copy* link in the answer header moved into the bar. (TcAgent-internal#579)
 - TcAgent Chat: the number of **open cards** in a bubble at the bottom left of the conversation (*"2 cards waiting for you · thinking …"*) and in the tab caption (*TcAgent Chat (2)*), so a card that scrolled out of view is not missed. The mouse on the bubble lists the cards, a click scrolls to the oldest and highlights it, Ctrl+Alt+N goes to the next. (TcAgent-internal#580)
 

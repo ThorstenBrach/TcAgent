@@ -22,8 +22,11 @@ namespace TcAgentBridge
 
         readonly PendingCards openCardList = new PendingCards();
         readonly Dictionary<long, FrameworkElement> pendingElements = new Dictionary<long, FrameworkElement>();
-        Border pendingBubble, elapsedPill;
-        TextBlock pendingCount, pendingText, elapsedText;
+        Border pendingBubble;
+        TextBlock pendingCount, pendingText;
+        // the elapsed time of the running turn: its own line at the bottom left of the chat window (the agent side), under the status (#588)
+        readonly TextBlock elapsedLine = new TextBlock { HorizontalAlignment = HorizontalAlignment.Left, FontSize = 11.5, Margin = new Thickness(8, 0, 10, 4),
+                                                         ToolTip = "Time since the question was sent" };
 
         /// <summary>The number of open cards changed (UI thread): the pane sets its caption.</summary>
         internal event Action<int> PendingCountChanged;
@@ -43,21 +46,12 @@ namespace TcAgentBridge
                 VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 0),
                 Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, Focusable = false
             };
-            // the elapsed time of the running turn, live (#588)
-            elapsedText = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontFamily = new FontFamily("Segoe UI"), Margin = new Thickness(0, 0, 0, 1) };
-            elapsedText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            elapsedPill = new Border
-            {
-                Child = elapsedText, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1.5), Padding = new Thickness(10, 4, 10, 4),
-                VerticalAlignment = VerticalAlignment.Bottom, Visibility = Visibility.Collapsed, ToolTip = "Time since the question was sent", BorderBrush = DimBrush
-            };
-            elapsedPill.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             var corner = new StackPanel
             {
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(52, 0, 0, 10)
             };
-            corner.Children.Add(elapsedPill); corner.Children.Add(pendingBubble);
+            corner.Children.Add(pendingBubble);
             pendingBubble.BorderBrush = DimBrush;
             pendingBubble.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             pendingBubble.ToolTip = new ToolTip();          // filled when it opens
@@ -76,15 +70,15 @@ namespace TcAgentBridge
             };
         }
 
-        /// <summary>The live time of the running turn (UI thread, every second and at the start and end of a turn).</summary>
+        /// <summary>The live time of the running turn (UI thread, every second and at the start and end of a turn); after the
+        /// turn the line keeps the time of the last answer, dimmed, so the layout does not jump.</summary>
         void UpdateElapsed()
         {
-            if (elapsedPill == null) return;
-            elapsedPill.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
-            if (!busy) return;
+            if (turnStart == default) return;
             var t = ChatTurnActions.Elapsed(DateTime.Now - turnStart);
-            elapsedText.Text = "⏱ " + t;
-            System.Windows.Automation.AutomationProperties.SetName(elapsedPill, "Working for " + t);
+            if (busy) { elapsedLine.Text = "⏱ " + t; elapsedLine.Opacity = 0.9; }
+            else { elapsedLine.Text = "⏱ " + t + " (last answer)"; elapsedLine.Opacity = 0.5; }
+            System.Windows.Automation.AutomationProperties.SetName(elapsedLine, (busy ? "Working for " : "Last answer took ") + t);
         }
 
         /// <summary>A card is shown (UI thread): counted until PendingRemoved.</summary>

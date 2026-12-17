@@ -141,6 +141,8 @@ namespace TcAgentBridge
             keys.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             var bottom = new DockPanel();
+            elapsedLine.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            DockPanel.SetDock(elapsedLine, Dock.Bottom); bottom.Children.Add(elapsedLine);     // ⏱ m:ss, bottom left - the agent side (#588)
             DockPanel.SetDock(status, Dock.Bottom);
             status.Margin = new Thickness(8, 2, 8, 4);
             status.TextTrimming = TextTrimming.CharacterEllipsis;
