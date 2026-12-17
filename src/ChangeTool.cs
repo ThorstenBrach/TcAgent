@@ -386,7 +386,7 @@ public sealed partial class ToolRegistry
 
     // ------------------------------------------------------------------ JSON for the window
 
-    static JsonObject ChangesJson(List<ChangeLog.GroupView> groups, bool history) => new()
+    internal static JsonObject ChangesJson(List<ChangeLog.GroupView> groups, bool history) => new()
     {
         ["groups"] = new JsonArray(groups.Select(g => (JsonNode)new JsonObject
         {
@@ -396,7 +396,7 @@ public sealed partial class ToolRegistry
         }).ToArray()),
     };
 
-    static JsonObject EntryJson(ChangeLog.Entry e, string group) => new()
+    internal static JsonObject EntryJson(ChangeLog.Entry e, string group) => new()
     {
         ["group"] = group, ["path"] = e.Path, ["kind"] = e.Kind, ["change"] = e.Change, ["summary"] = e.Summary, ["backup"] = e.Backup,
         ["open"] = ChangeLog.OpenCount(e),

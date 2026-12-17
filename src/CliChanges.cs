@@ -1,0 +1,83 @@
+// TcAgent.exe changes: the review window "TcAgent Changes" (vsbridge) reads and decides through this (TcAgent-internal#434).
+//
+//   changes list  --solution <sln|dir> [--history]                              files only, JSON
+//   changes diff  --solution <sln|dir> --path <tree path> [--group <id>]        files only, JSON
+//   changes keep  --solution <sln|dir> --path <p> [--block <id|object|all>] [--group <id>]   files only
+//   changes revert|undo --attach <IDE pid> --path <p> [--block ...] [--group <id>]
+//                                                    through the IDE (tc_changes), then tc_check; JSON {ok, text, check}
+//
+// SPDX-License-Identifier: MIT
+using System.Text.Json.Nodes;
+
+namespace TcAgent;
+
+public static class CliChanges
+{
+    public static int Run(string[] args)
+    {
+        Program.ClientName = "cli:changes";
+        string action = args.Length > 1 ? args[1].ToLowerInvariant() : "list";
+        string Opt(string name) { var i = Array.FindIndex(args, a => a.Equals("--" + name, StringComparison.OrdinalIgnoreCase)); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        bool Flag(string name) => args.Any(a => a.Equals("--" + name, StringComparison.OrdinalIgnoreCase));
+        try
+        {
+            var sln = Opt("solution");
+            var dir = sln == null ? null : Directory.Exists(sln) ? sln : Path.GetDirectoryName(Path.GetFullPath(sln));
+            var call = new JsonObject { ["action"] = action, ["path"] = Opt("path"), ["block"] = Opt("block"), ["group"] = Opt("group"), ["json"] = true };
+            switch (action)
+            {
+                case "list":
+                    Console.WriteLine(ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history")).ToJsonString());
+                    return 0;
+                case "diff":
+                case "keep":
+                {
+                    var path = Opt("path") ?? throw new Exception("--path is required");
+                    var g = ChangeLog.List(Need(dir), prune: false).FirstOrDefault(x => (Opt("group") == null || x.Group.Id == Opt("group")) &&
+                                                                                      x.Entries.Any(e => string.Equals(e.Path, path, StringComparison.OrdinalIgnoreCase)))
+                            ?? throw new Exception("No recorded agent change of " + path);
+                    var e = g.Entries.First(x => string.Equals(x.Path, path, StringComparison.OrdinalIgnoreCase));
+                    if (action == "keep")
+                    {
+                        var block = Opt("block");
+                        var units = string.IsNullOrEmpty(block) || block == "all" ? ChangeLog.Units(e) : new List<string> { block };
+                        foreach (var u in units) ChangeLog.SetState(dir, g.Group.Id, e.Path, u, ChangeLog.Kept);
+                        Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept: {e.Path} ({units.Count})" }.ToJsonString());
+                        return 0;
+                    }
+                    Console.WriteLine(ToolRegistry.EntryJson(e, g.Group.Id).ToJsonString());
+                    return 0;
+                }
+                case "revert":
+                case "undo":
+                {
+                    var attach = Opt("attach") ?? throw new Exception("--attach <IDE process id> is required");
+                    int.TryParse(attach, out var pid);
+                    var sta = new StaWorker();
+                    var tc = new TwinCatSession(sta);
+                    sta.Run(() => tc.Attach(pid > 0 ? null : attach, pid));
+                    var tools = new ToolRegistry(tc);
+                    var r = tools.Call("tc_changes", call);
+                    var text = r["content"]?[0]?["text"]?.GetValue<string>() ?? "";
+                    bool ok = r["isError"]?.GetValue<bool>() != true;
+                    string check = null;
+                    if (ok && !Flag("no-check"))
+                    {
+                        var c = tools.Call("tc_check", new JsonObject());
+                        check = c["content"]?[0]?["text"]?.GetValue<string>();
+                    }
+                    Console.WriteLine(new JsonObject { ["ok"] = ok, ["text"] = text, ["check"] = check }.ToJsonString());
+                    return ok ? 0 : 1;
+                }
+                default: throw new Exception("changes list|diff|keep|revert|undo");
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(new JsonObject { ["ok"] = false, ["text"] = ex.Message }.ToJsonString());
+            return 2;
+        }
+    }
+
+    static string Need(string dir) => dir ?? throw new Exception("--solution <.sln or its folder> is required");
+}

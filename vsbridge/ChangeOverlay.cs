@@ -1,0 +1,427 @@
+// Review of agent changes directly in the TwinCAT ST editor (TcAgent-internal#434, stage 2 spike): an overlay over the
+// editor's text area tints the lines an agent changed (green; orange = conflict), marks removed lines, and puts Keep / Undo
+// at each block - the way VS Code shows agent edits. The TwinCAT editor (_3S SynEdControl, WinForms) cannot hold such
+// elements itself, so two borderless windows follow it: one click-through window for the tints, one for the buttons
+// (transparent pixels let the mouse through to the editor). Geometry from the editor (verified by the probe of
+// 2026-11): SynEdControl.FirstLine (first visible screen line), VisibleLineCount, FindScreenLineByOffset (folding),
+// TextArea.LineHeight; the text of each half from SynEdControl.Text.
+//
+// Data: `TcAgent.exe changes list` (src/CliChanges.cs) for the open solution, read again when <solution>\.tcagent\changes
+// changes. Keep marks a block reviewed (files only); Undo reverts it through `changes revert --attach <this IDE>` and runs
+// tc_check. Only the active editor gets an overlay. TCAGENT_CHANGES_OVERLAY=0 switches it off.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Rectangle = System.Windows.Shapes.Rectangle;
+using System.Windows.Threading;
+using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
+
+namespace TcAgentBridge
+{
+    public sealed partial class BridgePackage
+    {
+        ChangeOverlay changeOverlay;
+
+        /// <summary>Started once from InitializeAsync (UI thread, idle).</summary>
+        void StartChangeOverlay()
+        {
+            if (Environment.GetEnvironmentVariable("TCAGENT_CHANGES_OVERLAY") == "0" || Environment.GetEnvironmentVariable("TCAGENT_CHANGES") == "0") return;
+            try { changeOverlay = new ChangeOverlay(this); }
+            catch (Exception ex) { Log("Change overlay: " + ex.Message); }
+        }
+
+        sealed class ChangeOverlay
+        {
+            readonly BridgePackage pkg;
+            readonly DispatcherTimer timer;
+            readonly Layer[] layers = new Layer[2];
+            string sln, watchedDir;
+            FileSystemWatcher watcher;
+            volatile bool dirty = true, loading;
+            DateTime nextSolutionCheck;
+            List<Dictionary<string, object>> objects = new List<Dictionary<string, object>>();
+            bool busy;                                   // a Keep/Undo runs
+            string lastError;
+
+            public ChangeOverlay(BridgePackage p)
+            {
+                pkg = p;
+                layers[0] = new Layer(this, "decl");
+                layers[1] = new Layer(this, "impl");
+                timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) };
+                timer.Tick += (s, e) => { try { Tick(); } catch (Exception ex) { if (ex.Message != lastError) pkg.Log("Change overlay: " + ex); lastError = ex.Message; HideAll(); } };
+                timer.Start();
+                pkg.Log("Change overlay started");
+            }
+
+            void HideAll() { foreach (var l in layers) l.Hide(); }
+
+            void Tick()
+            {
+                if (DateTime.Now >= nextSolutionCheck)
+                {
+                    nextSolutionCheck = DateTime.Now.AddSeconds(2);
+                    var s = TcUnitControl.SolutionPath();
+                    if (!string.Equals(s, sln, StringComparison.OrdinalIgnoreCase)) { sln = s; dirty = true; objects = new List<Dictionary<string, object>>(); }
+                    Watch();
+                }
+                if (dirty && !loading && !string.IsNullOrEmpty(sln)) Load();
+                if (objects.Count == 0) { HideAll(); return; }
+
+                // the active TwinCAT editor and its object
+                var view = SafeGet(SafeGet(pkg.EnvProp("Engine"), "Frame"), "ActiveView");
+                var caption = ActiveCaption();
+                var entry = view == null || caption == null ? null : Match(caption);
+                if (entry == null) { HideAll(); return; }
+                var parts = new[] { "InterfaceEditorView", "ImplementationEditorView" };
+                for (int i = 0; i < 2; i++)
+                {
+                    var syn = Syn(SafeGet(view, parts[i]) as System.Windows.Forms.Control);
+                    layers[i].Update(syn, entry);
+                }
+            }
+
+            // ------------------------------------------------------------ data
+
+            void Watch()
+            {
+                var dir = string.IsNullOrEmpty(sln) ? null : Path.Combine(Path.GetDirectoryName(sln) ?? "", ".tcagent", "changes");
+                if (dir == watchedDir && (watcher != null || dir == null)) return;
+                watcher?.Dispose(); watcher = null; watchedDir = dir;
+                if (dir == null) return;
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                    watcher = new FileSystemWatcher(dir) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName };
+                    FileSystemEventHandler h = (s, e) => { if (!e.FullPath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) dirty = true; };
+                    watcher.Changed += h; watcher.Created += h; watcher.Deleted += h; watcher.Renamed += (s, e) => dirty = true;
+                    watcher.EnableRaisingEvents = true;
+                }
+                catch (Exception ex) { pkg.Log("Change overlay: watcher " + ex.Message); watchedDir = null; }
+            }
+
+            void Load()
+            {
+                loading = true; dirty = false;
+                var solution = sln;
+                System.Threading.Tasks.Task.Run(() =>
+                {
+                    List<Dictionary<string, object>> list = null;
+                    try
+                    {
+                        var (code, output) = RunCli($"changes list --solution \"{solution}\"", 20000);
+                        var root = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output) as Dictionary<string, object>;
+                        list = new List<Dictionary<string, object>>();
+                        if (root != null && root.TryGetValue("groups", out var g) && g is object[] groups)
+                            foreach (var grp in groups.OfType<Dictionary<string, object>>())
+                                if (grp.TryGetValue("objects", out var o) && o is object[] objs)
+                                    list.AddRange(objs.OfType<Dictionary<string, object>>());
+                    }
+                    catch (Exception ex) { pkg.Log("Change overlay: list " + ex.Message); }
+                    pkg.ui?.BeginInvoke(new Action(() => { if (list != null && solution == sln) objects = list; loading = false; }));
+                });
+            }
+
+            static (int code, string output) RunCli(string args, int timeoutMs)
+            {
+                var exe = TcUnitControl.TcAgentExe() ?? throw new Exception("TcAgent.exe not found");
+                var psi = new ProcessStartInfo(exe, args)
+                {
+                    UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                };
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardInput.Close();
+                    var outTask = p.StandardOutput.ReadToEndAsync();
+                    p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } throw new Exception("TcAgent.exe " + args.Split(' ')[0] + " did not answer"); }
+                    return (p.ExitCode, outTask.Result);
+                }
+            }
+
+            /// <summary>The changed object shown in the editor with this caption ("FB_X", "FB_X.Method"), or null.</summary>
+            Dictionary<string, object> Match(string caption)
+            {
+                var c = caption.TrimEnd('*', ' ');
+                var cut = c.IndexOf(" [", StringComparison.Ordinal); if (cut > 0) c = c.Substring(0, cut);
+                cut = c.IndexOf(" (", StringComparison.Ordinal); if (cut > 0) c = c.Substring(0, cut);
+                foreach (var o in objects)
+                {
+                    var path = Str(o, "path") ?? "";
+                    var segs = path.Split('^');
+                    var last = segs.Last();
+                    var two = segs.Length >= 2 ? segs[segs.Length - 2] + "." + last : last;
+                    if (string.Equals(c, last, StringComparison.OrdinalIgnoreCase) || string.Equals(c, two, StringComparison.OrdinalIgnoreCase)) return o;
+                }
+                return null;
+            }
+
+            static string ActiveCaption()
+            {
+                try
+                {
+                    var mon = (IVsMonitorSelection)Package.GetGlobalService(typeof(SVsShellMonitorSelection));
+                    mon.GetCurrentElementValue(2 /* SEID_DocumentFrame */, out object fo);
+                    if (fo is IVsWindowFrame frame) { frame.GetProperty((int)__VSFPROPID.VSFPROPID_Caption, out object cap); return cap?.ToString(); }
+                }
+                catch { }
+                return null;
+            }
+
+            static System.Windows.Forms.Control Syn(System.Windows.Forms.Control ctl)
+            {
+                if (ctl == null) return null;
+                return ctl.GetType().Name.IndexOf("SynEd", StringComparison.Ordinal) >= 0 ? ctl
+                     : Descendants(ctl).FirstOrDefault(c => c.GetType().Name.IndexOf("SynEd", StringComparison.Ordinal) >= 0);
+            }
+
+            // ------------------------------------------------------------ actions
+
+            internal async void Decide(Dictionary<string, object> entry, string blockId, bool keep)
+            {
+                if (busy) return;
+                busy = true;
+                try
+                {
+                    var path = Str(entry, "path"); var group = Str(entry, "group");
+                    var pid = Process.GetCurrentProcess().Id;
+                    var args = keep
+                        ? $"changes keep --solution \"{sln}\" --path \"{path}\" --block {blockId} --group {group}"
+                        : $"changes revert --attach {pid} --path \"{path}\" --block {blockId} --group {group}";
+                    pkg.Notify(keep ? "TcAgent: keeping the change …" : "TcAgent: undoing the change …");
+                    var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 180000));
+                    var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
+                    var text = Str(r, "text") ?? output;
+                    var check = Str(r, "check");
+                    if (code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b))
+                        MessageBox.Show(text, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    else pkg.Notify("TcAgent: " + text + (check != null ? "  ·  " + FirstLine(check) : ""));
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Error); }
+                finally { busy = false; dirty = true; }
+            }
+
+            static string FirstLine(string s) { var i = s.IndexOf('\n'); return i < 0 ? s : s.Substring(0, i); }
+
+            // ------------------------------------------------------------ one half of the editor
+
+            sealed class Layer
+            {
+                readonly ChangeOverlay owner;
+                readonly string part;
+                OverlayWindow tint, buttons;
+                string lastKey;
+
+                public Layer(ChangeOverlay o, string part) { owner = o; this.part = part; }
+
+                public void Hide() { tint?.Hide(); buttons?.Hide(); lastKey = null; }
+
+                public void Update(System.Windows.Forms.Control syn, Dictionary<string, object> entry)
+                {
+                    var blocks = Blocks(entry);
+                    var area = syn == null ? null : SafeGet(syn, "TextArea") as System.Windows.Forms.Control;
+                    if (blocks.Count == 0 || area == null || area.IsDisposed || !area.IsHandleCreated || !area.Visible || !Visible(area)) { Hide(); return; }
+
+                    var text = SafeGet(syn, "Text") as string ?? "";
+                    int first = SafeGet(syn, "FirstLine") is int f ? f : 0;
+                    int lh = SafeGet(area, "LineHeight") is int h && h > 0 ? h : area.Font.Height;
+                    var rect = area.RectangleToScreen(area.ClientRectangle);
+                    var key = $"{rect}|{first}|{lh}|{text.GetHashCode()}|{string.Join(",", blocks.Select(b => Str(b, "id") + Str(b, "state")))}|{owner.busy}";
+                    if (key == lastKey && tint != null && tint.IsVisible) return;
+                    lastKey = key;
+
+                    var nl = text.Contains("\r\n") ? 2 : 1;
+                    var lines = text.Replace("\r\n", "\n").Split('\n');
+                    var offsets = new int[lines.Length + 1];
+                    for (int i = 0; i < lines.Length; i++) offsets[i + 1] = offsets[i] + lines[i].Length + nl;
+                    var find = syn.GetType().GetMethod("FindScreenLineByOffset", new[] { typeof(int) });
+                    int Y(int line)                                       // pixel top of a physical line, relative to the area
+                    {
+                        int screen = line;
+                        if (find != null) try { screen = (int)find.Invoke(syn, new object[] { offsets[Math.Min(line, lines.Length)] }); } catch { }
+                        return (screen - first) * lh;
+                    }
+
+                    tint = tint ?? new OverlayWindow(clickThrough: true);
+                    buttons = buttons ?? new OverlayWindow(clickThrough: false);
+                    tint.Place(rect); buttons.Place(rect);
+                    var scale = tint.Scale;
+                    tint.Canvas.Children.Clear(); buttons.Canvas.Children.Clear();
+                    double W = rect.Width / scale;
+
+                    foreach (var b in blocks)
+                    {
+                        var state = Str(b, "state");
+                        var newLines = Arr(b, "new"); var oldLines = Arr(b, "old");
+                        int at = Locate(lines, newLines, Str(b, "before"), Int(b, "newStart") - 1);
+                        if (at < 0) continue;                              // not found as the agent left it (edited meanwhile)
+                        int top = Y(at), bottom = newLines.Count > 0 ? Y(at + newLines.Count - 1) + lh : top;
+                        if (bottom < 0 || top > rect.Height) continue;
+                        bool conflict = state == "conflict";
+                        var color = conflict ? Color.FromArgb(70, 230, 140, 0) : Color.FromArgb(55, 60, 180, 75);
+                        if (newLines.Count > 0)
+                        {
+                            var r = new Rectangle { Width = W, Height = (bottom - top) / scale, Fill = new SolidColorBrush(color) };
+                            Canvas.SetLeft(r, 0); Canvas.SetTop(r, top / scale); tint.Canvas.Children.Add(r);
+                            var bar = new Rectangle { Width = 3, Height = (bottom - top) / scale, Fill = new SolidColorBrush(conflict ? Color.FromRgb(230, 140, 0) : Color.FromRgb(60, 170, 75)) };
+                            Canvas.SetLeft(bar, 0); Canvas.SetTop(bar, top / scale); tint.Canvas.Children.Add(bar);
+                        }
+                        if (oldLines.Count > 0)
+                        {
+                            // removed or replaced lines: a red mark at the top edge of the block, the old lines in the tooltip
+                            var mark = new Rectangle { Width = W, Height = 2, Fill = new SolidColorBrush(Color.FromArgb(200, 210, 60, 50)) };
+                            Canvas.SetLeft(mark, 0); Canvas.SetTop(mark, Math.Max(0, top / scale - 1)); tint.Canvas.Children.Add(mark);
+                        }
+                        // the toolbar of the block: right edge, on its first line
+                        var bar2 = new StackPanel { Orientation = Orientation.Horizontal, Background = new SolidColorBrush(Color.FromArgb(235, 250, 250, 250)) };
+                        if (oldLines.Count > 0)
+                            bar2.Children.Add(new TextBlock
+                            {
+                                Text = $"−{oldLines.Count}", Foreground = Brushes.Firebrick, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
+                                ToolTip = new TextBlock { Text = T("Lines before the agent's change:\n", "Zeilen vor der Änderung des Agents:\n") + string.Join("\n", oldLines), FontFamily = new FontFamily("Consolas") },
+                            });
+                        var id = Str(b, "id");
+                        if (conflict)
+                            bar2.Children.Add(new TextBlock
+                            {
+                                Text = "⚠", Foreground = Brushes.DarkOrange, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
+                                ToolTip = T("Changed after the agent - Undo is refused so your edit is not lost. Keep marks it reviewed.",
+                                            "Nach dem Agent geändert - Rückgängig wird verweigert, damit deine Änderung nicht verloren geht. Behalten markiert ihn als geprüft."),
+                            });
+                        bar2.Children.Add(Btn("✓ " + T("Keep", "Behalten"), T("Keep this change (marks it reviewed - the code stays)", "Änderung behalten (als geprüft markieren - der Code bleibt)"),
+                                              () => owner.Decide(entryRef(b), id, keep: true)));
+                        if (!conflict)
+                            bar2.Children.Add(Btn("↶ " + T("Undo", "Rückgängig"), T("Take this block back out of the project; tc_check runs afterwards", "Diesen Block wieder aus dem Projekt nehmen; danach läuft tc_check"),
+                                                  () => owner.Decide(entryRef(b), id, keep: false)));
+                        bar2.IsEnabled = !owner.busy;
+                        bar2.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Canvas.SetLeft(bar2, Math.Max(0, W - bar2.DesiredSize.Width - 22));
+                        Canvas.SetTop(bar2, Math.Max(0, top / scale));
+                        buttons.Canvas.Children.Add(bar2);
+                    }
+                    if (tint.Canvas.Children.Count == 0 && buttons.Canvas.Children.Count == 0) { Hide(); return; }
+                    tint.ShowNoActivate(); buttons.ShowNoActivate();
+
+                    Dictionary<string, object> entryRef(Dictionary<string, object> blk) => current;
+                }
+
+                Dictionary<string, object> current;
+
+                List<Dictionary<string, object>> Blocks(Dictionary<string, object> entry)
+                {
+                    current = entry;
+                    var list = new List<Dictionary<string, object>>();
+                    if (entry != null && entry.TryGetValue("blocks", out var b) && b is object[] arr)
+                        foreach (var x in arr.OfType<Dictionary<string, object>>())
+                            if (Str(x, "part") == part && Str(x, "state") is "open" or "conflict") list.Add(x);
+                    return list;
+                }
+
+                static Button Btn(string text, string tip, Action click)
+                {
+                    var b = new Button { Content = text, ToolTip = tip, Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(2, 0, 0, 0), FontSize = 11, Cursor = System.Windows.Input.Cursors.Hand };
+                    b.Click += (s, e) => click();
+                    return b;
+                }
+
+                /// <summary>Where the block's lines are now: the agent's lines as one run, nearest to where the agent left them;
+                /// for a pure removal the line after the 'before' context line. -1 = not there any more.</summary>
+                static int Locate(string[] lines, List<string> run, string before, int hint)
+                {
+                    if (run.Count == 0)
+                    {
+                        if (string.IsNullOrEmpty(before)) return hint <= 0 ? 0 : -1;
+                        int best = -1;
+                        for (int i = 0; i < lines.Length; i++)
+                            if (lines[i] == before && (best < 0 || Math.Abs(i + 1 - hint) < Math.Abs(best - hint))) best = i + 1;
+                        return best;
+                    }
+                    int found = -1;
+                    for (int i = 0; i + run.Count <= lines.Length; i++)
+                    {
+                        bool ok = true;
+                        for (int k = 0; k < run.Count && ok; k++) ok = lines[i + k] == run[k];
+                        if (ok && (found < 0 || Math.Abs(i - hint) < Math.Abs(found - hint))) found = i;
+                    }
+                    return found;
+                }
+
+                /// <summary>The text area is really on top at its centre (no other tool window or dialog over it).</summary>
+                static bool Visible(System.Windows.Forms.Control area)
+                {
+                    var r = area.RectangleToScreen(area.ClientRectangle);
+                    if (r.Width < 20 || r.Height < 10) return false;
+                    var h = WindowFromPoint(new POINT { X = r.Left + r.Width / 2, Y = r.Top + r.Height / 2 });
+                    return h == area.Handle || IsChild(area.Handle, h);
+                }
+            }
+
+            static List<string> Arr(Dictionary<string, object> d, string k) =>
+                d != null && d.TryGetValue(k, out var v) && v is object[] a ? a.Select(x => x?.ToString() ?? "").ToList() : new List<string>();
+            static int Int(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is int i ? i : 0;
+            static string T(string en, string de) =>
+                System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de" ? de : en;
+
+            // ------------------------------------------------------------ the borderless windows
+
+            sealed class OverlayWindow : Window
+            {
+                readonly bool clickThrough;
+                public readonly Canvas Canvas = new Canvas();
+                IntPtr hwnd;
+
+                public OverlayWindow(bool clickThrough)
+                {
+                    this.clickThrough = clickThrough;
+                    WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
+                    ShowInTaskbar = false; ShowActivated = false; Topmost = false; ResizeMode = ResizeMode.NoResize;
+                    Content = Canvas;
+                    var main = IntPtr.Zero; try { main = (Package.GetGlobalService(typeof(EnvDTE.DTE)) as EnvDTE.DTE)?.MainWindow?.HWnd ?? IntPtr.Zero; } catch { }
+                    var helper = new WindowInteropHelper(this) { Owner = main };
+                    hwnd = helper.EnsureHandle();
+                    var ex = GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
+                    if (clickThrough) ex |= WS_EX_TRANSPARENT;
+                    SetWindowLong(hwnd, GWL_EXSTYLE, ex);
+                }
+
+                public double Scale
+                {
+                    get { var s = PresentationSource.FromVisual(this); return s?.CompositionTarget?.TransformToDevice.M11 ?? 1.0; }
+                }
+
+                public void Place(System.Drawing.Rectangle r) =>
+                    SetWindowPos(hwnd, IntPtr.Zero, r.Left, r.Top, r.Width, r.Height, SWP_NOACTIVATE | SWP_NOZORDER);
+
+                public void ShowNoActivate()
+                {
+                    if (!IsVisible) { Show(); }
+                    ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                }
+            }
+
+            const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000, WS_EX_NOACTIVATE = 0x08000000;
+            const uint SWP_NOACTIVATE = 0x10, SWP_NOZORDER = 0x4;
+            const int SW_SHOWNOACTIVATE = 4;
+            [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+            [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+            [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+            [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+            [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+            [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+            [DllImport("user32.dll")] static extern bool IsChild(IntPtr parent, IntPtr child);
+        }
+    }
+}

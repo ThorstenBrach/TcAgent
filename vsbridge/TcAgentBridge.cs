@@ -70,6 +70,8 @@ namespace TcAgentBridge
                 ui?.BeginInvoke(new Action(InstallHotkey), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // inline completion test bed: ghost text at the caret (GhostText.cs, TcAgent-internal#587, TCAGENT_GHOST)
                 ui?.BeginInvoke(new Action(StartGhostText), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // review of agent changes directly in the ST editor (ChangeOverlay.cs, TcAgent-internal#434)
+                ui?.BeginInvoke(new Action(StartChangeOverlay), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // VSIX installation: deploy TcAgent, generate interop, set up AI clients (first time after confirmation)
                 System.Threading.Tasks.Task.Run(() =>
                 {
