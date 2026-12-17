@@ -1,0 +1,127 @@
+// TcAgent Chat - the number of open cards (TcAgent-internal#580): a thought bubble at the bottom left of the conversation,
+// next to the agent figure, says "2 cards waiting for you" (with "· thinking …" while the turn runs); the mouse on it shows the
+// list (label and time), a click scrolls to the oldest open card and highlights it, Ctrl+Alt+N goes to the next one. The tab
+// caption shows the number too ("TcAgent Chat (2)"), so it is seen when the chat is docked behind other windows. 0 = nothing.
+// Only the cards the chat itself shows are counted (ChatCards.cs). The count logic: PendingCards.cs.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.VisualStudio.PlatformUI;
+
+namespace TcAgentBridge
+{
+    public sealed partial class ChatControl
+    {
+        static readonly Brush PendingBadge = Freeze(new SolidColorBrush(Color.FromRgb(0xC8, 0x10, 0x2E)));
+
+        readonly PendingCards openCardList = new PendingCards();
+        readonly Dictionary<long, FrameworkElement> pendingElements = new Dictionary<long, FrameworkElement>();
+        Border pendingBubble;
+        TextBlock pendingCount, pendingText;
+
+        /// <summary>The number of open cards changed (UI thread): the pane sets its caption.</summary>
+        internal event Action<int> PendingCountChanged;
+
+        /// <summary>The bubble over the conversation (called once by BuildView with the grid of the conversation).</summary>
+        void BuildPendingBubble(Grid area)
+        {
+            pendingCount = new TextBlock { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var badge = new Border { Background = PendingBadge, CornerRadius = new CornerRadius(10), MinWidth = 20, Height = 20, Padding = new Thickness(5, 0, 5, 0), Child = pendingCount, VerticalAlignment = VerticalAlignment.Center };
+            pendingText = new TextBlock { Margin = new Thickness(7, 0, 0, 1), VerticalAlignment = VerticalAlignment.Center };
+            pendingText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(badge); row.Children.Add(pendingText);
+            pendingBubble = new Border
+            {
+                Child = row, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1.5), Padding = new Thickness(6, 4, 12, 4),
+                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(52, 0, 0, 10),
+                Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, Focusable = false
+            };
+            pendingBubble.BorderBrush = DimBrush;
+            pendingBubble.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            pendingBubble.ToolTip = new ToolTip();          // filled when it opens
+            ToolTipService.SetInitialShowDelay(pendingBubble, 200);
+            pendingBubble.ToolTipOpening += (s, e) => pendingBubble.ToolTip = PendingList();
+            pendingBubble.MouseLeftButtonUp += (s, e) => { JumpToCard(openCardList.Oldest()); e.Handled = true; };
+            area.Children.Add(pendingBubble);
+            openCardList.Changed += () => Dispatcher.BeginInvoke(new Action(UpdatePendingBubble));
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.N && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && openCardList.Count > 0)
+                {
+                    JumpToCard(openCardList.Next());
+                    e.Handled = true;
+                }
+            };
+        }
+
+        /// <summary>A card is shown (UI thread): counted until PendingRemoved.</summary>
+        long PendingAdded(string label, FrameworkElement card)
+        {
+            var id = openCardList.Add(label, DateTime.Now);
+            pendingElements[id] = card;
+            return id;
+        }
+
+        /// <summary>A card is answered or cancelled (any thread; 0 = nothing).</summary>
+        void PendingRemoved(long id)
+        {
+            if (id == 0) return;
+            openCardList.Remove(id);
+            Dispatcher.BeginInvoke(new Action(() => pendingElements.Remove(id)));
+        }
+
+        /// <summary>The bubble, the screen-reader name and the tab caption follow the count (UI thread).</summary>
+        void UpdatePendingBubble()
+        {
+            if (pendingBubble == null) return;
+            var n = openCardList.Count;
+            pendingBubble.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            pendingCount.Text = n.ToString();
+            pendingText.Text = PendingCards.Summary(n) + (busy ? " · thinking …" : "");
+            System.Windows.Automation.AutomationProperties.SetName(pendingBubble, PendingCards.Summary(n));
+            try { PendingCountChanged?.Invoke(n); } catch { }
+        }
+
+        /// <summary>The list in the tooltip: one line per open card, oldest first, and the keys.</summary>
+        ToolTip PendingList()
+        {
+            var panel = new StackPanel { MaxWidth = 460 };
+            var i = 0;
+            foreach (var c in openCardList.Items)
+                panel.Children.Add(new TextBlock { Text = $"{++i}  {c.Label} · {c.Shown:HH:mm}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
+            panel.Children.Add(new TextBlock { Text = "Click: jump to the oldest · Ctrl+Alt+N: next card", Opacity = 0.6, FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
+            return new ToolTip { Content = panel };
+        }
+
+        /// <summary>Scrolls the card into view and lets its frame light up for a moment (UI thread).</summary>
+        void JumpToCard(long? id)
+        {
+            if (id == null || !pendingElements.TryGetValue(id.Value, out var card)) return;
+            card.BringIntoView();
+            if (!(card is Border b)) return;
+            var brush = b.BorderBrush; var thick = b.BorderThickness;
+            b.BorderBrush = WarnBrush; b.BorderThickness = new Thickness(3);
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
+            t.Tick += (s, e) => { t.Stop(); b.BorderBrush = brush; b.BorderThickness = thick; };
+            t.Start();
+            var primary = FindPrimary(b);
+            primary?.Focus();
+        }
+
+        // the primary button of a card (Tag "primary"), so Enter answers after the jump
+        static Button FindPrimary(DependencyObject d)
+        {
+            if (d is Button btn && btn.Tag as string == "primary" && btn.IsVisible && btn.IsEnabled) return btn;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(d); i++)
+                if (FindPrimary(VisualTreeHelper.GetChild(d, i)) is Button found) return found;
+            return null;
+        }
+    }
+}

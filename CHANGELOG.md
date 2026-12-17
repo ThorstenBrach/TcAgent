@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- TcAgent Chat: the number of **open cards** in a bubble at the bottom left of the conversation (*"2 cards waiting for you · thinking …"*) and in the tab caption (*TcAgent Chat (2)*), so a card that scrolled out of view is not missed. The mouse on the bubble lists the cards, a click scrolls to the oldest and highlights it, Ctrl+Alt+N goes to the next. (TcAgent-internal#580)
+
 ### Changed
 
 - `tc_delete` deletes several objects with **one** confirmation: the new parameter `paths` (full tree paths, at most 50) shows one card that lists every object, with its backup and warnings; if one backup cannot be written, nothing is deleted. The agent guide asks to collect the candidates of a clean-up first and delete them in one call. Confirmation and choice cards of TcAgent (delete, activation, refactoring ...) are now kept in the chat history with the answer, like the question cards. (TcAgent-internal#586)

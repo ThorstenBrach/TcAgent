@@ -53,7 +53,9 @@ namespace TcAgentBridge
         {
             Caption = "TcAgent Chat";
             SetIcon(this, FigureImages, 1);              // the TcAgent figure on the tab (TcAgentBridge.imagemanifest)
-            Content = new ChatControl();
+            var chat = new ChatControl();
+            chat.PendingCountChanged += n => Caption = PendingCards.Caption("TcAgent Chat", n);     // "TcAgent Chat (2)" (#580)
+            Content = chat;
         }
     }
 
@@ -871,6 +873,7 @@ namespace TcAgentBridge
             SetState(be, "working");
             turnClock.Start();
             ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)
+            UpdatePendingBubble();             // "· thinking …" next to the open cards (#580)
             bool failed = false;
             try
             {
@@ -894,6 +897,7 @@ namespace TcAgentBridge
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
                 var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
                 FlushAgent(); cur = null; busy = false; SetWorking(null);
+                UpdatePendingBubble();          // the open cards without "thinking" (#580)
                 SetFinishedFigure(figure, CurrentStats((DateTime.Now - turnStart).TotalSeconds)); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);

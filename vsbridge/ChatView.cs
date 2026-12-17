@@ -116,6 +116,7 @@ namespace TcAgentBridge
             BuildEmptyState();
             var area = new Grid();
             area.Children.Add(scroller); area.Children.Add(emptyState); area.Children.Add(BuildPromptPanel());
+            BuildPendingBubble(area);      // the number of open cards (ChatPendingCards.cs, #580)
 
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
             // the row wraps when the window is narrow; Send stays at the right end (FlowRow, ChatLayout.cs)

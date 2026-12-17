@@ -87,6 +87,7 @@
     <Compile Include="..\..\src\TcUnitOutput.cs" Link="src\TcUnitOutput.cs" />
     <!-- the sound pack of the chat notices: pure logic of the VS extension, no WPF -->
     <Compile Include="..\..\vsbridge\SoundPack.cs" Link="vsbridge\SoundPack.cs" />
+    <Compile Include="..\..\vsbridge\PendingCards.cs" Link="vsbridge\PendingCards.cs" />
     <!-- the link of a new GitHub issue (formatter wish, sound wish): pure, no WPF -->
     <Compile Include="..\..\vsbridge\GitHubIssue.cs" Link="vsbridge\GitHubIssue.cs" />
     <!-- the string table of localised window texts (en, de): pure, no WPF -->
