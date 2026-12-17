@@ -110,6 +110,11 @@ namespace TcAgentBridge
             }
         }
 
+        /// <summary>A gate or choice card of TcAgent (confirmation before tc_delete, an activation ...) and the user's answer -
+        /// in the chat history like the question cards, so a run can be checked afterwards (#586). Any thread.</summary>
+        internal void RecordGate(string title, string text, string answer) =>
+            Record("card", new Dictionary<string, object> { ["kind"] = "confirm", ["title"] = title ?? "", ["question"] = text ?? "", ["answer"] = answer ?? "(none)" });
+
         /// <summary>The session to continue for this backend, once: Claude Code only if its session file is still there.</summary>
         string TakeResume(Backend be)
         {

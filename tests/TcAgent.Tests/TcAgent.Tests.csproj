@@ -23,6 +23,7 @@
     <Compile Include="..\..\src\PlainText.cs" Link="src\PlainText.cs" />
     <Compile Include="..\..\src\TcUnitDiscovery.cs" Link="src\TcUnitDiscovery.cs" />
     <Compile Include="..\..\src\Guards.cs" Link="src\Guards.cs" />
+    <Compile Include="..\..\src\DeleteTargets.cs" Link="src\DeleteTargets.cs" />
     <Compile Include="..\..\src\PlcTemplates.cs" Link="src\PlcTemplates.cs" />
     <Compile Include="..\..\src\PlcCreateInfo.cs" Link="src\PlcCreateInfo.cs" />
     <Compile Include="..\..\src\TcpkgTrust.cs" Link="src\TcpkgTrust.cs" />

@@ -860,6 +860,9 @@ exist only in the IDE. A good agent saves at the end of a task; ask for it if yo
 If no backup can be written, nothing is deleted. **You are always asked before** an object is deleted (unless
 `TCAGENT_CONFIRM=off`); the question names the backup file. Afterwards TcAgent saves the TwinCAT project, because
 TwinCAT removes the object's file at once and the project file must not keep listing it.
+*"Delete all POUs that are not used anywhere."* – the agent collects the candidates first and deletes them with **one**
+`tc_delete` call (`paths`): you get **one** card that lists every object, and your answer applies to exactly these objects.
+The card and your answer are kept in the chat history like the question cards.
 To restore: *"Restore FB_Old from the delete backup"* – `tc_import kind=plcopen` with the backup file; the object goes
 back into its original folder.
 

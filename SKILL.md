@@ -256,6 +256,8 @@ treat them like project rules for that library.
 - Never delete action objects because they look empty: graphical actions (FBD/LD/CFC) and embedded step actions are shown
   without text. `tc_delete` writes a backup (`<solution>\.tcagent\backup\delete`, restore with `tc_import kind=plcopen`)
   and always asks the user; without a backup it deletes nothing. After deleting a PLC object it saves the TwinCAT project.
+- Clean-up of unused objects: find all candidates first (a program called only by a task is used), then ONE `tc_delete`
+  with `paths` - the user confirms the whole list once. Never one call per object.
 - New chain: `tc_plc_create language=SFC`, then the actions (`tc_plc_create kind=action parentPath=<POU>`, ST code) and
   transitions with code if needed (`kind=transition`), then `tc_sfc action=write chain=...` with the complete chain.
   A transition line holds an ST condition (`bDone AND NOT bError`) or the name of a transition object.

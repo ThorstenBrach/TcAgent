@@ -296,6 +296,7 @@ namespace TcAgentBridge
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ConfirmAction(title, text, target, local)));
             bool ok = chat.AskGate(title, text, target, local);
             Log("Confirmation '" + text + "': " + (ok ? "yes" : "no"));
+            try { chat.RecordGate(title, text, ok ? "execute" : "do not execute"); } catch { }       // in the chat history (#586)
             return new Dictionary<string, object> { ["confirmed"] = ok };
         }
 
@@ -308,6 +309,7 @@ namespace TcAgentBridge
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ChoiceAction(title, text)));
             var result = chat.AskChoice(title, text);
             Log("Choice '" + (title ?? "") + "' (card): " + result);
+            try { chat.RecordGate(title, text, result); } catch { }
             return new Dictionary<string, object> { ["choice"] = result };
         }
 
