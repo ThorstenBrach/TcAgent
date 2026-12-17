@@ -118,6 +118,8 @@ namespace TcAgentBridge
         {
             var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, Opacity = opacity, Margin = new Thickness(0, 1, 0, 1) };
             if (mono) t.FontFamily = new FontFamily("Consolas");
+            // raw tree paths on every card (goal, question, options) as clickable breadcrumbs (ChatBreadcrumb.cs, #575)
+            if (!mono && !RawPaths && TcAgent.TreePaths.Find(text).Count > 0) { t.Text = ""; AddPathText(t.Inlines, text); }
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             return t;
         }

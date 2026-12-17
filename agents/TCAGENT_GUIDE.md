@@ -232,8 +232,9 @@ treat them like project rules for that library.
   and always asks the user; without a backup it deletes nothing. After deleting a PLC object it saves the TwinCAT project.
 - Clean-up of unused objects: find all candidates first (a program called only by a task is used), then ONE `tc_delete`
   with `paths` - the user confirms the whole list once. Never one call per object.
-- Tree paths for people: in answers write them readable (`POUs › Conveyor › ConveyorFB`, PLC project once); raw `^`
-  paths only in tool arguments and when the user asks for them.
+- Tree paths for people: write the full raw path in backticks (`TIPC^Plc^Plc Project^POUs^ConveyorFB`), also in
+  tc_ask_user questions - the TcAgent Chat shows it as a clickable breadcrumb (PLC › Plc › POUs › ConveyorFB). Never
+  write a hand-made `A › B › C` path: it cannot be clicked.
 - New chain: `tc_plc_create language=SFC`, then the actions (`tc_plc_create kind=action parentPath=<POU>`, ST code) and
   transitions with code if needed (`kind=transition`), then `tc_sfc action=write chain=...` with the complete chain.
   A transition line holds an ST condition (`bDone AND NOT bError`) or the name of a transition object.
