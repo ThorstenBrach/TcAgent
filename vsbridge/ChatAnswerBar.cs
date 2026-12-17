@@ -1,4 +1,5 @@
-// TcAgent Chat - the action bar under every finished answer (TcAgent-internal#579): 👍 / 👎 / Regenerate / Copy / Delete.
+// TcAgent Chat - the action bar under every finished answer (TcAgent-internal#579): 👍 / 👎 / Regenerate / Copy / Delete,
+// drawn as line icons (ChatIcons.cs); a rated thumb is shown filled.
 //   👍          a rating record in the local feedback store (TcAgent.exe feedback rate, Ratings.cs); a second click takes it back
 //   👎          a small picker under the answer: reasons, a comment, "Let the agent propose a lesson"; Send writes the rating and a
 //              feedback entry (Knowledge > Feedback, tc_feedback list); the lesson goes through a question card, never silently
@@ -56,16 +57,17 @@ namespace TcAgentBridge
             var below = new StackPanel();          // the 👎 picker, the Regenerate and Delete questions
             outer.Children.Add(below);
 
-            var up = BarButton("👍", "Good answer (saved locally; click again to take it back)");
-            var down = BarButton("👎", "Not a good answer: pick the reasons (saved locally as feedback)");
-            var regen = BarButton("↻", "Regenerate: send the same question again");
-            var copy = BarButton("⧉", "Copy this answer");
-            var del = BarButton("🗑", "Delete this question and answer from the conversation and its saved history (the agent's session still knows them)");
+            var up = BarButton(ChatIcons.ThumbUp, "Good answer (saved locally; click again to take it back)");
+            var down = BarButton(ChatIcons.ThumbDown, "Not a good answer: pick the reasons (saved locally as feedback)");
+            var regen = BarButton(ChatIcons.Regenerate, "Regenerate: send the same question again");
+            var copy = BarButton(ChatIcons.Copy, "Copy this answer");
+            var del = BarButton(ChatIcons.Delete, "Delete this question and answer from the conversation and its saved history (the agent's session still knows them)");
             foreach (var b in new[] { up, down, regen, copy, del }) bar.Children.Add(b);
 
             void Mark()
             {
-                up.FontWeight = turn.Rating == "up" ? FontWeights.Bold : FontWeights.Normal;
+                up.Content = ChatIcons.Icon(turn.Rating == "up" ? ChatIcons.ThumbUpFilled : ChatIcons.ThumbUp);
+                down.Content = ChatIcons.Icon(turn.Rating == "down" ? ChatIcons.ThumbDownFilled : ChatIcons.ThumbDown);
                 up.Opacity = turn.Rating == "down" ? 0.4 : 1;
                 down.Opacity = turn.Rating == "up" ? 0.4 : 1;
                 up.ToolTip = turn.Rating == "up" ? "Rated good - click to take it back" : "Good answer (saved locally; click again to take it back)";
@@ -109,11 +111,11 @@ namespace TcAgentBridge
             for (var i = Math.Max(0, start); i < msgs.Children.Count; i++) turn.Elements.Add(msgs.Children[i]);
         }
 
-        static Button BarButton(string text, string tip)
+        static Button BarButton(string icon, string tip)
         {
             var b = new Button
             {
-                Content = text, ToolTip = tip, Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 0, 2, 0), MinWidth = 26,
+                Content = ChatIcons.Icon(icon), ToolTip = tip, Padding = new Thickness(5, 3, 5, 3), Margin = new Thickness(0, 0, 2, 0), MinWidth = 26,
                 Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontSize = 12.5, Cursor = System.Windows.Input.Cursors.Hand,
                 Focusable = true
             };

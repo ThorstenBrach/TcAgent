@@ -141,8 +141,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-stats.png" width="390" alt="The cloud with the statistics of a finished answer">
-- **Action bar under each answer** – when an answer is finished, a small bar under it offers **👍 👎 ↻ ⧉ 🗑** (faint
-  until the mouse is over it):
+- **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
+  filled; the bar is faint until the mouse is over it):
   - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong
     code, did not build, wrong / missing tool used, too slow, too many tokens, did not ask first, changed too much,
     misunderstood the task, other), an optional comment and **Let the agent propose a lesson**. Ratings are kept in the
