@@ -24,15 +24,17 @@ namespace TcAgentBridge
         readonly Dictionary<long, FrameworkElement> pendingElements = new Dictionary<long, FrameworkElement>();
         Border pendingBubble;
         TextBlock pendingCount, pendingText;
-        // the elapsed time of the running turn: its own line at the bottom left of the chat window (the agent side), under the status (#588)
-        readonly TextBlock elapsedLine = new TextBlock { HorizontalAlignment = HorizontalAlignment.Left, FontSize = 11.5, Margin = new Thickness(8, 0, 10, 4),
-                                                         ToolTip = "Time since the question was sent" };
+        // the elapsed time of the running turn (#588): a pill in the strip under the conversation, left - the agent side
+        readonly TextBlock elapsedLine = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+        Border elapsedPill;
+        StackPanel agentStrip;     // the strip under the conversation: ⏱ time · open cards (never over a card)
 
         /// <summary>The number of open cards changed (UI thread): the pane sets its caption.</summary>
         internal event Action<int> PendingCountChanged;
 
-        /// <summary>The bubble over the conversation (called once by BuildView with the grid of the conversation).</summary>
-        void BuildPendingBubble(Grid area)
+        /// <summary>The strip under the conversation with the time and the open cards (called once by BuildView; it docks the
+        /// strip under the conversation, so it never covers a card).</summary>
+        FrameworkElement BuildAgentStrip()
         {
             pendingCount = new TextBlock { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var badge = new Border { Background = PendingBadge, CornerRadius = new CornerRadius(10), MinWidth = 20, Height = 20, Padding = new Thickness(5, 0, 5, 0), Child = pendingCount, VerticalAlignment = VerticalAlignment.Center };
@@ -43,22 +45,29 @@ namespace TcAgentBridge
             pendingBubble = new Border
             {
                 Child = row, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1.5), Padding = new Thickness(6, 4, 12, 4),
-                VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
                 Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, Focusable = false
             };
-            var corner = new StackPanel
+            elapsedLine.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            elapsedPill = new Border
             {
-                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
-                Margin = new Thickness(52, 0, 0, 10)
+                Child = elapsedLine, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1.5), Padding = new Thickness(10, 4, 12, 4),
+                VerticalAlignment = VerticalAlignment.Center, BorderBrush = DimBrush, ToolTip = "Time since the question was sent", Visibility = Visibility.Collapsed
             };
-            corner.Children.Add(pendingBubble);
+            elapsedPill.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            agentStrip = new StackPanel
+            {
+                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(46, 4, 0, 4), Visibility = Visibility.Collapsed
+            };
+            agentStrip.Children.Add(elapsedPill);
+            agentStrip.Children.Add(pendingBubble);
             pendingBubble.BorderBrush = DimBrush;
             pendingBubble.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             pendingBubble.ToolTip = new ToolTip();          // filled when it opens
             ToolTipService.SetInitialShowDelay(pendingBubble, 200);
             pendingBubble.ToolTipOpening += (s, e) => pendingBubble.ToolTip = PendingList();
             pendingBubble.MouseLeftButtonUp += (s, e) => { JumpToCard(openCardList.Oldest()); e.Handled = true; };
-            area.Children.Add(corner);
             openCardList.Changed += () => Dispatcher.BeginInvoke(new Action(UpdatePendingBubble));
             PreviewKeyDown += (s, e) =>
             {
@@ -68,6 +77,16 @@ namespace TcAgentBridge
                     e.Handled = true;
                 }
             };
+            return agentStrip;
+        }
+
+        // the strip is there while the agent works, while a card waits, and after a turn (the time of the last answer, dimmed)
+        void UpdateAgentStrip()
+        {
+            if (agentStrip == null) return;
+            elapsedPill.Visibility = turnStart == default ? Visibility.Collapsed : Visibility.Visible;
+            agentStrip.Visibility = elapsedPill.Visibility == Visibility.Visible || pendingBubble.Visibility == Visibility.Visible
+                                    ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>The live time of the running turn (UI thread, every second and at the start and end of a turn); after the
@@ -76,9 +95,10 @@ namespace TcAgentBridge
         {
             if (turnStart == default) return;
             var t = ChatTurnActions.Elapsed(DateTime.Now - turnStart);
-            if (busy) { elapsedLine.Text = "⏱ " + t; elapsedLine.Opacity = 0.9; }
-            else { elapsedLine.Text = "⏱ " + t + " (last answer)"; elapsedLine.Opacity = 0.5; }
+            elapsedLine.Text = busy ? "⏱ " + t : "⏱ " + t + " (last answer)";
             System.Windows.Automation.AutomationProperties.SetName(elapsedLine, (busy ? "Working for " : "Last answer took ") + t);
+            if (elapsedPill != null) elapsedPill.Opacity = busy ? 1 : 0.6;
+            UpdateAgentStrip();
         }
 
         /// <summary>A card is shown (UI thread): counted until PendingRemoved.</summary>
@@ -106,6 +126,7 @@ namespace TcAgentBridge
             pendingCount.Text = n.ToString();
             pendingText.Text = PendingCards.Summary(n) + (busy ? " · thinking …" : "");
             System.Windows.Automation.AutomationProperties.SetName(pendingBubble, PendingCards.Summary(n));
+            UpdateAgentStrip();
             try { PendingCountChanged?.Invoke(n); } catch { }
         }
 

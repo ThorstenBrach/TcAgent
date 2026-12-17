@@ -116,7 +116,11 @@ namespace TcAgentBridge
             BuildEmptyState();
             var area = new Grid();
             area.Children.Add(scroller); area.Children.Add(emptyState); area.Children.Add(BuildPromptPanel());
-            BuildPendingBubble(area);      // the number of open cards (ChatPendingCards.cs, #580)
+            // under the conversation, never over it: ⏱ time of the turn and the open cards (ChatPendingCards.cs, #588 #580)
+            var conversation = new DockPanel();
+            var strip = BuildAgentStrip();
+            DockPanel.SetDock(strip, Dock.Bottom);
+            conversation.Children.Add(strip); conversation.Children.Add(area);
 
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
             // the row wraps when the window is narrow; Send stays at the right end (FlowRow, ChatLayout.cs)
@@ -141,8 +145,6 @@ namespace TcAgentBridge
             keys.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             var bottom = new DockPanel();
-            elapsedLine.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            DockPanel.SetDock(elapsedLine, Dock.Bottom); bottom.Children.Add(elapsedLine);     // ⏱ m:ss, bottom left - the agent side (#588)
             DockPanel.SetDock(status, Dock.Bottom);
             status.Margin = new Thickness(8, 2, 8, 4);
             status.TextTrimming = TextTrimming.CharacterEllipsis;
@@ -153,7 +155,7 @@ namespace TcAgentBridge
             var root = new DockPanel();
             DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
             // the conversation and the input with a splitter between them (ChatLayout.cs)
-            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
+            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(conversation, bottom, field));
 
             input.BorderThickness = new Thickness(0);
             input.Padding = new Thickness(4);
