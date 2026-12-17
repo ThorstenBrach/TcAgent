@@ -821,14 +821,15 @@ namespace TcAgentBridge
 
         void ShowWorking()
         {
+            UpdateElapsed();                   // the live time next to the figure, also while a card waits (#588)
             if (!busy) return;
             if (status.Text.StartsWith("Waiting for your answer")) return;   // an open card says what is needed
             var n = turnTools;
-            status.Text = $"◐ {workingName} is working · {n} tool call{(n == 1 ? "" : "s")} · {(DateTime.Now - turnStart).TotalSeconds:0} s" + (lastTool != null ? " · " + lastTool : "");
+            status.Text = $"◐ {workingName} is working · {n} tool call{(n == 1 ? "" : "s")} · {ChatTurnActions.Elapsed(DateTime.Now - turnStart)}" + (lastTool != null ? " · " + lastTool : "");
             UpdateThinkingInfo();
         }
 
-        string Done(double sec) => $"✓ Done in {sec:0} s · {turnTools} tool call{(turnTools == 1 ? "" : "s")}";
+        string Done(double sec) => $"✓ Done in {ChatTurnActions.Elapsed(TimeSpan.FromSeconds(sec))} · {turnTools} tool call{(turnTools == 1 ? "" : "s")}";
 
         // Question from outside (inline box in the code window); the context was already captured there
         internal void SendExternal(string text, string ctx) => Send(text, ctx);
@@ -879,6 +880,7 @@ namespace TcAgentBridge
             turnClock.Start();
             ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)
             UpdatePendingBubble();             // "· thinking …" next to the open cards (#580)
+            UpdateElapsed();                   // ⏱ 0:00 (#588)
             bool failed = false;
             try
             {
@@ -903,6 +905,7 @@ namespace TcAgentBridge
                 var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
                 FlushAgent(); cur = null; busy = false; SetWorking(null);
                 UpdatePendingBubble();          // the open cards without "thinking" (#580)
+                UpdateElapsed();                // the time goes (#588)
                 var stats = CurrentStats((DateTime.Now - turnStart).TotalSeconds);
                 if (history.Count > answered && !stoppedByUser)
                     try { AddAnswerBar(turn, stats, history[answered], firstElement); }       // 👍 👎 ↻ ⧉ 🗑 (ChatAnswerBar.cs, #579)

@@ -54,4 +54,14 @@ public class ChatTurnActionsTests
         Assert.Contains("tc_ask_user before you save it with tc_lessons", p);
         Assert.Contains("English", p);
     }
+
+    [Theory]
+    [InlineData(0, "0:00")]
+    [InlineData(7, "0:07")]
+    [InlineData(83, "1:23")]
+    [InlineData(754, "12:34")]
+    [InlineData(3723, "1:02:03")]
+    [InlineData(-5, "0:00")]
+    public void The_elapsed_time_is_minutes_and_seconds(int seconds, string text) =>
+        Assert.Equal(text, ChatTurnActions.Elapsed(TimeSpan.FromSeconds(seconds)));
 }

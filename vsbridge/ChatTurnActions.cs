@@ -62,6 +62,13 @@ namespace TcAgentBridge
                    "Write the lesson in English. Do not change the project now.";
         }
 
+        /// <summary>The elapsed time of a turn: "0:07", "12:34", from one hour "1:02:03" (#588).</summary>
+        public static string Elapsed(TimeSpan t)
+        {
+            if (t < TimeSpan.Zero) t = TimeSpan.Zero;
+            return t.TotalHours >= 1 ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}" : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+        }
+
         /// <summary>A new id for a question and its answer.</summary>
         public static string NewTurnId() => DateTime.Now.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N").Substring(0, 6);
     }
