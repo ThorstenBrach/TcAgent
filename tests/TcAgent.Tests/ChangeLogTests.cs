@@ -1,0 +1,164 @@
+// Tests for the change log of the review window (ChangeLog.cs, TcAgent-internal#434): blocks, revert of one block,
+// conflicts when lines were edited after the agent, undo, record/states/storage and the events for the agent.
+//
+// SPDX-License-Identifier: MIT
+using Xunit;
+
+namespace TcAgent.Tests;
+
+public sealed class ChangeLogTests : IDisposable
+{
+    readonly string sln = Path.Combine(Path.GetTempPath(), "tcagent-changes-" + Guid.NewGuid().ToString("N"));
+
+    public ChangeLogTests() => Directory.CreateDirectory(sln);
+    public void Dispose() { try { Directory.Delete(sln, true); } catch { } }
+
+    const string Before = "IF (bStart)\nTHEN\n  nState := 10;\nEND_IF\nCASE nState OF\n  20: nState := 30;\nEND_CASE";
+    const string After = "IF (bStart)\nTHEN\n  fbConveyor(bEnable := TRUE);\n  nState := 10;\nEND_IF\nCASE nState OF\n  20:\n    nState := 30;\nEND_CASE";
+
+    [Fact]
+    public void Blocks_are_the_runs_of_changed_lines()
+    {
+        var b = ChangeLog.Blocks("impl", Before, After);
+        Assert.Equal(2, b.Count);
+        Assert.Empty(b[0].Old);
+        Assert.Equal(new[] { "  fbConveyor(bEnable := TRUE);" }, b[0].New);
+        Assert.Equal(2, b[0].NewStart);
+        Assert.Equal(new[] { "  20: nState := 30;" }, b[1].Old);
+        Assert.Equal(new[] { "  20:", "    nState := 30;" }, b[1].New);
+        Assert.NotEqual(b[0].Id, b[1].Id);
+        // the id depends on the content only: the same block keeps its id when another block changes
+        var again = ChangeLog.Blocks("impl", Before, After.Replace("  20:\n    nState := 30;", "  20: nState := 30;"));
+        Assert.Single(again);
+        Assert.Equal(b[0].Id, again[0].Id);
+    }
+
+    [Fact]
+    public void Revert_of_one_block_leaves_the_other()
+    {
+        var blocks = ChangeLog.Blocks("impl", Before, After);
+        var r = ChangeLog.RevertBlock(After, After, blocks[1]);
+        Assert.Equal("IF (bStart)\nTHEN\n  fbConveyor(bEnable := TRUE);\n  nState := 10;\nEND_IF\nCASE nState OF\n  20: nState := 30;\nEND_CASE", r);
+        var both = ChangeLog.RevertBlock(r, After, blocks[0]);
+        Assert.Equal(Before, both);
+    }
+
+    [Fact]
+    public void Revert_works_when_the_user_changed_other_lines_and_keeps_crlf()
+    {
+        var blocks = ChangeLog.Blocks("impl", Before, After);
+        var current = ("// header added by the user\n" + After + "\n// footer").Replace("\n", "\r\n");
+        var r = ChangeLog.RevertBlock(current, After, blocks[0]);
+        Assert.NotNull(r);
+        Assert.DoesNotContain("fbConveyor", r);
+        Assert.StartsWith("// header added by the user\r\nIF (bStart)\r\nTHEN\r\n  nState := 10;", r);
+        Assert.EndsWith("// footer", r);
+    }
+
+    [Fact]
+    public void Lines_edited_after_the_agent_are_a_conflict()
+    {
+        var blocks = ChangeLog.Blocks("impl", Before, After);
+        var edited = After.Replace("fbConveyor(bEnable := TRUE);", "fbConveyor(bEnable := bAuto);");
+        Assert.Null(ChangeLog.RevertBlock(edited, After, blocks[0]));
+        // a line inserted into the block is a conflict too
+        var inserted = After.Replace("  20:\n", "  20:\n    // user note\n");
+        Assert.Null(ChangeLog.RevertBlock(inserted, After, blocks[1]));
+        // ... but the other block can still be reverted
+        Assert.NotNull(ChangeLog.RevertBlock(edited, After, blocks[1]));
+    }
+
+    [Fact]
+    public void A_pure_removal_is_put_back_at_its_place()
+    {
+        var before = "a\nb\nc\nd";
+        var after = "a\nd";
+        var blocks = ChangeLog.Blocks("decl", before, after);
+        Assert.Single(blocks);
+        Assert.Equal("a\nb\nc\nd", ChangeLog.RevertBlock(after, after, blocks[0]));
+        // the anchor line was edited: conflict
+        Assert.Null(ChangeLog.RevertBlock("a2\nd", after, blocks[0]));
+    }
+
+    [Fact]
+    public void Undo_of_a_revert_applies_the_block_again()
+    {
+        var blocks = ChangeLog.Blocks("impl", Before, After);
+        var reverted = ChangeLog.RevertBlock(After, After, blocks[1]);
+        // the reference for undo is 'before': the block's old lines must still be there
+        var bAfter = ChangeLog.Blocks("impl", Before, After)[1];
+        var again = ChangeLog.ReapplyBlock(reverted, Before, bAfter);
+        Assert.Equal(After, again);
+    }
+
+    [Fact]
+    public void Record_keeps_the_first_before_and_the_latest_after()
+    {
+        var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g1", Client = "test", Started = DateTime.Now });
+        Assert.True(File.Exists(Path.Combine(sln, ".tcagent", ".gitignore")));
+        var path = "TIPC^Machine^Machine Project^POUs^MAIN";
+        ChangeLog.Record(sln, g.Id, path, "st", St("VAR END_VAR", Before), St("VAR END_VAR", After), "tc_plc_write", DateTime.Now);
+        var mid = After + "\n// more";
+        var e = ChangeLog.Record(sln, g.Id, path, "st", St("VAR END_VAR", After), St("VAR END_VAR", mid), "tc_plc_write", DateTime.Now);
+        Assert.Equal(Before, e.Before!["impl"]);
+        Assert.Equal(mid, e.After!["impl"]);
+        Assert.Equal(2, e.Calls.Count);
+        Assert.Equal(3, ChangeLog.OpenCount(e));
+
+        var unit = ChangeLog.Units(e)[0];
+        ChangeLog.SetState(sln, g.Id, path, unit, ChangeLog.Kept);
+        var list = ChangeLog.List(sln);
+        Assert.Single(list);
+        Assert.Equal(2, list[0].Open);
+        Assert.Equal(ChangeLog.Kept, ChangeLog.StateOf(list[0].Entries[0], unit));
+    }
+
+    [Fact]
+    public void An_object_written_back_to_its_start_leaves_the_log()
+    {
+        ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g2", Started = DateTime.Now });
+        ChangeLog.Record(sln, "g2", "P^X", "st", St("d", "a"), St("d", "b"), "tc_plc_write", DateTime.Now);
+        ChangeLog.Record(sln, "g2", "P^X", "st", St("d", "b"), St("d", "a"), "tc_plc_write", DateTime.Now);
+        Assert.Empty(ChangeLog.List(sln)[0].Entries);
+        // created and deleted again: nothing left either
+        ChangeLog.Record(sln, "g2", "P^Y", "st", null, St("d", "a"), "tc_plc_create", DateTime.Now);
+        ChangeLog.Record(sln, "g2", "P^Y", "st", St("d", "a"), null, "tc_delete", DateTime.Now);
+        Assert.Empty(ChangeLog.List(sln)[0].Entries);
+    }
+
+    [Fact]
+    public void Added_deleted_and_xml_objects_are_one_unit()
+    {
+        ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g3", Started = DateTime.Now });
+        var added = ChangeLog.Record(sln, "g3", "P^New", "st", null, St("d", "i"), "tc_plc_create", DateTime.Now);
+        var task = ChangeLog.Record(sln, "g3", "TIRT^PlcTask", "xml", new() { ["xml"] = "<a/>" }, new() { ["xml"] = "<b/>" }, "tc_xml_set", DateTime.Now);
+        Assert.Equal("added", added.Change);
+        Assert.Equal(new[] { "object" }, ChangeLog.Units(added));
+        Assert.Equal(new[] { "object" }, ChangeLog.Units(task));
+        Assert.Empty(ChangeLog.Blocks(task));
+    }
+
+    [Fact]
+    public void Events_are_passed_once()
+    {
+        ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g4", Started = DateTime.Now });
+        ChangeLog.AddEvent(sln, "g4", "The user reverted MAIN block 2.");
+        Assert.Equal(new[] { "The user reverted MAIN block 2." }, ChangeLog.TakeEvents(sln, "g4"));
+        Assert.Empty(ChangeLog.TakeEvents(sln, "g4"));
+        ChangeLog.AddEvent(sln, "g4", "second");
+        Assert.Equal(new[] { "second" }, ChangeLog.TakeEvents(sln, "g4"));
+    }
+
+    [Fact]
+    public void Reviewed_groups_older_than_the_history_are_pruned()
+    {
+        var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "old", Started = DateTime.Now.AddDays(-30) });
+        var e = ChangeLog.Record(sln, g.Id, "P^X", "st", St("d", "a"), St("d", "b"), "tc_plc_write", DateTime.Now.AddDays(-30));
+        Assert.Single(ChangeLog.List(sln));                      // still open: stays however old
+        ChangeLog.SetState(sln, g.Id, "P^X", ChangeLog.Units(e)[0], ChangeLog.Kept);
+        Assert.Empty(ChangeLog.List(sln));
+        Assert.False(Directory.Exists(Path.Combine(ChangeLog.Root(sln), "old")));
+    }
+
+    static Dictionary<string, string> St(string decl, string impl) => new() { ["decl"] = decl, ["impl"] = impl };
+}
