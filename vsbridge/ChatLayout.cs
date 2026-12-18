@@ -145,7 +145,8 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ the thought cloud of the thinking figure
-        readonly ControlTemplate CloudTemplate = (ControlTemplate)XamlReader.Parse(
+        static ControlTemplate cloudTemplate;       // created on the UI thread with the first use
+        static ControlTemplate CloudTemplate => cloudTemplate ?? (cloudTemplate = (ControlTemplate)XamlReader.Parse(
             "<ControlTemplate TargetType='ToolTip' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'>" +
             "<Grid><Grid.RowDefinitions><RowDefinition/><RowDefinition Height='22'/></Grid.RowDefinitions>" +
             "<Border CornerRadius='16' BorderThickness='1.5' BorderBrush='{TemplateBinding BorderBrush}' Background='{TemplateBinding Background}' Padding='14,9,14,10'>" +
@@ -153,7 +154,16 @@ namespace TcAgentBridge
             "<Ellipse Grid.Row='1' Width='10' Height='10' HorizontalAlignment='Left' VerticalAlignment='Top' Margin='20,3,0,0' StrokeThickness='1.5' " +
             "Stroke='{TemplateBinding BorderBrush}' Fill='{TemplateBinding Background}'/>" +
             "<Ellipse Grid.Row='1' Width='6' Height='6' HorizontalAlignment='Left' VerticalAlignment='Top' Margin='14,14,0,0' StrokeThickness='1.5' " +
-            "Stroke='{TemplateBinding BorderBrush}' Fill='{TemplateBinding Background}'/></Grid></ControlTemplate>");
+            "Stroke='{TemplateBinding BorderBrush}' Fill='{TemplateBinding Background}'/></Grid></ControlTemplate>"));
+
+        /// <summary>A tooltip in the look of the clouds of the chat, in the colours of the theme.</summary>
+        internal static ToolTip Cloud(object content)
+        {
+            var tip = new ToolTip { Template = CloudTemplate, Content = content, HasDropShadow = false, BorderBrush = DimBrush };
+            tip.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            tip.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            return tip;
+        }
 
         ToolTip thinkingTip;
         readonly Grid thinkingInfo = new Grid { MaxWidth = 340 };
@@ -243,7 +253,7 @@ namespace TcAgentBridge
         }
 
         /// <summary>The content of a thought cloud: a heading, lines "label  value", a note in small print.</summary>
-        static void FillCloud(Grid g, string head, List<KeyValuePair<string, string>> lines, string foot)
+        internal static void FillCloud(Grid g, string head, List<KeyValuePair<string, string>> lines, string foot)
         {
             g.Children.Clear(); g.RowDefinitions.Clear();
             if (g.ColumnDefinitions.Count == 0)
@@ -258,7 +268,7 @@ namespace TcAgentBridge
                 Grid.SetRow(e, r); Grid.SetColumn(e, col); Grid.SetColumnSpan(e, span);
                 g.Children.Add(e);
             }
-            Add(new TextBlock { Text = head, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 4) }, 0, 2); r++;
+            Add(new TextBlock { Text = head, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) }, 0, 2); r++;
             foreach (var l in lines)
             {
                 Add(new TextBlock { Text = l.Key, Opacity = 0.65, Margin = new Thickness(0, 1, 10, 1) }, 0);

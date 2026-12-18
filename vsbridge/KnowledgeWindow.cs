@@ -89,7 +89,9 @@ namespace TcAgentBridge
             public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; } public string C8 { get; set; }
             public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; } public int N4 { get; set; }     // numbers: sorted as such
             public bool Few { get; set; }          // too few ratings to compare: greyed, always at the end (Ratings tab)
-            public double RatingOpacity => Few ? 0.5 : 1; public string RatingTip { get; set; }       // the column Ratings of the Files tab
+            public double RatingOpacity => Few ? 0.5 : 1; 
+            // the cloud of the column Ratings of the Files tab and of a rated answer; built when the row is shown
+            public Func<object> Cloud; public object RatingTip => Cloud?.Invoke();
             public Brush Mark { get; set; }
             bool on;
             public bool On { get => on; set { if (on == value) return; on = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(On))); } }   // ticked in a list with check boxes (the box in the head of a kind group follows it)

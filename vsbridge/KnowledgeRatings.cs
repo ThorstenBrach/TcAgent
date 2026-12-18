@@ -103,6 +103,7 @@ namespace TcAgentBridge
             text.SetBinding(TextBlock.TextProperty, new Binding(nameof(Line.C8)));
             text.SetBinding(OpacityProperty, new Binding(nameof(Line.RatingOpacity)) { Mode = BindingMode.OneWay });
             text.SetBinding(ToolTipProperty, new Binding(nameof(Line.RatingTip)));
+            text.SetValue(ToolTipService.ShowDurationProperty, int.MaxValue);       // there is something to read
             text.SetValue(TagProperty, "ratings");
             var col = ((GridView)entries.View).Columns[4];
             col.DisplayMemberBinding = null;
@@ -121,11 +122,77 @@ namespace TcAgentBridge
             l.Few = B(r, "few");
             if (up + down > 0) l.N3 = ChatTurnActions.GoodPercent(up, down);
             var why = Strings(r, "reasons");
-            l.RatingTip = (up + down > 0 ? $"{l.N3} % good of {up + down} rating(s) from {models.Count} model{(models.Count == 1 ? "" : "s")}" : "No rating of the current text yet") + (l.Few ? " - fewer than 5, not meaningful yet" : "") +
-                          string.Concat(models.Select(m => $"\n    {S(m, "backend") ?? "–"}{(S(m, "model") is string n ? " / " + n : "")}: {N(m, "up") ?? 0} 👍 {N(m, "down") ?? 0} 👎, {ChatTurnActions.GoodPercent((int)(N(m, "up") ?? 0), (int)(N(m, "down") ?? 0))} % good")) +
-                          (why.Count > 0 ? "\nLast 👎: " + string.Join("\n             ", why) : "") +
-                          (older > 0 ? $"\n{older} older: rated before the file was last changed, or with a TcAgent before 0.62.33" : "") +
-                          "\n\nA rating applies to the whole answer, not only to this file. Double-click: show these ratings.";
+            l.Cloud = () => RatingsCloud(l.N3, up, down, older, l.Few, models, why);
+        }
+
+        // the ratings of a file: the share of good answers, a table per model, the last reasons of a 👎 and the notes in small print
+        static ToolTip RatingsCloud(int percent, int up, int down, int older, bool few, List<Dictionary<string, object>> models, List<string> why)
+        {
+            var p = new StackPanel { MaxWidth = 380 };
+            string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+            p.Children.Add(new TextBlock { FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6),
+                                           Text = up + down == 0 ? "No rating of the current text yet" : $"{percent} % good · {Count(up + down, "rating")} · {Count(models.Count, "model")}" });
+            if (models.Count > 0)
+            {
+                var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left };
+                for (int c = 0; c < 4; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                void Cell(FrameworkElement e, int row, int col)
+                {
+                    while (g.RowDefinitions.Count <= row) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    e.Margin = new Thickness(col == 0 ? 0 : 18, 2, 0, 2);
+                    e.HorizontalAlignment = col == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                    Grid.SetRow(e, row); Grid.SetColumn(e, col);
+                    g.Children.Add(e);
+                }
+                Cell(new TextBlock { Text = "Model", Opacity = 0.65 }, 0, 0);
+                Cell(ChatIcons.Icon(ChatIcons.ThumbUp, 14), 0, 1);
+                Cell(ChatIcons.Icon(ChatIcons.ThumbDown, 14), 0, 2);
+                Cell(new TextBlock { Text = "Good %", Opacity = 0.65 }, 0, 3);
+                g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var line = new Border { Height = 1, Opacity = 0.35, Margin = new Thickness(0, 1, 0, 2) };
+                line.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                Grid.SetRow(line, 1); Grid.SetColumnSpan(line, 4);
+                g.Children.Add(line);
+                int r = 2;
+                foreach (var m in models)
+                {
+                    int mu = (int)(N(m, "up") ?? 0), md = (int)(N(m, "down") ?? 0);
+                    Cell(new TextBlock { Text = (S(m, "backend") ?? "–") + (S(m, "model") is string n ? " / " + n : ""), MaxWidth = 230, TextTrimming = TextTrimming.CharacterEllipsis }, r, 0);
+                    Cell(new TextBlock { Text = mu.ToString() }, r, 1);
+                    Cell(new TextBlock { Text = md.ToString() }, r, 2);
+                    Cell(new TextBlock { Text = ChatTurnActions.GoodPercent(mu, md).ToString() }, r++, 3);
+                }
+                p.Children.Add(g);
+            }
+            if (why.Count > 0)
+            {
+                p.Children.Add(new TextBlock { Text = "Last reasons of a bad rating", Opacity = 0.65, Margin = new Thickness(0, 7, 0, 1) });
+                foreach (var w in why) p.Children.Add(new TextBlock { Text = "• " + w, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
+            }
+            var notes = new List<string>();
+            if (few && up + down > 0) notes.Add("Fewer than 5 ratings, not meaningful yet.");
+            if (older > 0) notes.Add($"{older} older: rated before the file was last changed, or with a TcAgent before 0.62.33.");
+            notes.Add("A rating applies to the whole answer, not only to this file.");
+            notes.Add("Double-click: show these ratings");
+            p.Children.Add(new TextBlock { Text = string.Join("\n", notes), Opacity = 0.55, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 7, 0, 0) });
+            return ChatControl.Cloud(p);
+        }
+
+        // a rated answer: its question and what it used, with the titles of the lessons
+        static ToolTip AnswerCloud(Dictionary<string, object> x, Dictionary<string, object> titles)
+        {
+            string Names(string k) => Strings(x, k) is List<string> l && l.Count > 0 ? string.Join(", ", l.Select(c => c.Substring(c.IndexOf('/') + 1))) : null;
+            var lines = new List<KeyValuePair<string, string>>();
+            void Add(string label, string text) { if (!string.IsNullOrEmpty(text)) lines.Add(new KeyValuePair<string, string>(label, text)); }
+            Add("Workflow", S(x, "workflow") is string w ? w + (S(x, "step") is string st ? " (" + st + ")" : "") : null);
+            Add("Skills", Names("skills"));
+            Add("Lessons", string.Join("\n", Strings(x, "lessons").Select(id => id + (S(titles, id) is string t ? "  " + t : ""))));
+            if (lines.Count == 0) Add("Used", x.TryGetValue("skills", out var k0) && k0 != null ? "no skill, lesson or workflow" : "not recorded (older version)");
+            Add("Loaded earlier in this chat", Names("earlier"));
+            Add("Changed since", Names("changed"));
+            var g = new Grid { MaxWidth = 440 };
+            ChatControl.FillCloud(g, S(x, "question") ?? "The conversation of this answer was deleted or cleaned up.", lines, "Double-click: show the answer");
+            return ChatControl.Cloud(g);
         }
 
         FrameworkElement RatingsPage()
@@ -142,7 +209,8 @@ namespace TcAgentBridge
                 l.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 var item = new Style(typeof(ListViewItem));
                 item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
-                item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Line.Tip))));
+                item.Setters.Add(new Setter(ToolTipProperty, new Binding(l == ratingList ? nameof(Line.RatingTip) : nameof(Line.Tip))));
+                item.Setters.Add(new Setter(ToolTipService.ShowDurationProperty, int.MaxValue));
                 var few = new DataTrigger { Binding = new Binding(nameof(Line.Few)), Value = true };
                 few.Setters.Add(new Setter(OpacityProperty, 0.5));
                 item.Triggers.Add(few);
@@ -211,19 +279,14 @@ namespace TcAgentBridge
                 D = x, C1 = S(x, "value") == "up" ? "👍 good" : "👎 bad", Mark = S(x, "value") == "up" ? Green : Red,
                 C2 = RatingTime(S(x, "time")), C3 = S(x, "backend") ?? "–", C4 = S(x, "model") ?? "–",
                 C5 = string.Join(", ", Strings(x, "reasons")), C6 = S(x, "comment"), C7 = S(x, "question") ?? "(conversation no longer saved)",
-                C8 = RatingUsed(x) is string used && used.Length > 0 ? used : x.TryGetValue("skills", out var known) && known != null ? "none" : "–", Tip = (S(x, "question") ?? "The conversation of this answer was deleted or cleaned up.") + (RatingUsed(x, titles) is string u && u.Length > 0 ? "\n\n" + u
-                    : x.TryGetValue("skills", out var k) && k != null ? "\n\nNo skill, lesson or workflow used." : "\n\nUsed skills and lessons: not recorded (older version).")
-                    + (Strings(x, "earlier") is List<string> ea && ea.Count > 0 ? "\nLoaded earlier in this chat: " + string.Join(", ", ea.Select(c => c.Substring(c.IndexOf('/') + 1))) : "")
-                    + (Strings(x, "changed") is List<string> ch && ch.Count > 0 ? "\nChanged since this answer: " + string.Join(", ", ch.Select(c => c.Substring(c.IndexOf('/') + 1))) : "")
+                C8 = RatingUsed(x) is string used && used.Length > 0 ? used : x.TryGetValue("skills", out var known) && known != null ? "none" : "–", Cloud = () => AnswerCloud(x, titles)
             }).ToList();
             Summary();
         }
 
         // the workflow with its step, the skills and the lessons the answer used (#603), empty if none or not recorded. In one line
-        // for the list; with the titles of the lessons (null allowed) one below the other for the tooltip.
+        // for the list.
         static string RatingUsed(Dictionary<string, object> x) => string.Join(" · ", RatingParts(x, l => string.Join(", ", l)));
-        static string RatingUsed(Dictionary<string, object> x, Dictionary<string, object> titles) =>
-            string.Join("\n", RatingParts(x, l => string.Concat(l.Select(id => "\n    " + id + (S(titles, id) is string t ? "  " + t : "")))));
 
         static IEnumerable<string> RatingParts(Dictionary<string, object> x, Func<List<string>, string> lessons)
         {
