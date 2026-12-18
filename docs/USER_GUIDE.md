@@ -137,6 +137,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **on the figure of a finished answer**, the cloud shows the history of that question: time, tool calls (failed ones
     counted), backend, model and effort, tokens, cache, cost, context fill at the end and the largest tool results. It is
     saved with the conversation, so an earlier conversation shown again has it too.
+  - **when the mouse keeps coming back** (three tooltips within 10 seconds), the figure answers with a short quip in a cloud for
+    about 4 seconds, matching the **Voice character** of the sounds; then it keeps quiet about it for 2 minutes.
 
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;

@@ -635,6 +635,57 @@ public sealed class SoundPackTests
         Assert.False(SoundPack.ShouldFlash(false, ideFocused: false));
     }
 
+    // ------------------------------------------------------------------ the mouse keeps coming back to the figure (#600)
+    [Fact]
+    public void Hover_quips_ship_for_every_character_in_English_and_German()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal(pack.Characters.Select(c => c.Key).OrderBy(x => x), pack.HoverQuips.Keys.OrderBy(x => x));
+        foreach (var q in pack.HoverQuips.Values.SelectMany(x => x))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(q.Text));
+            Assert.NotEqual(q.Text, q.TextIn("de"));
+            Assert.Equal(q.Text, q.TextIn("fr"));                                  // no such language: English
+            if (q.File != null) Assert.NotNull(pack.VoicePath(Sounds, "de", q));    // a named file must ship
+        }
+        Assert.All(pack.HoverQuips.Values, l => Assert.True(l.Count >= 2));         // never the same twice in a row
+    }
+
+    [Fact]
+    public void A_hover_quip_fits_the_character_and_is_not_the_last_one()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        foreach (var (setting, expected) in new[] { ("funny", "funny"), ("Sarcastic", "sarcastic"), ("custom", "normal"), ("grumpy", "normal"), (null, "normal") })
+        {
+            string last = null;
+            for (var i = 0; i < 100; i++)
+            {
+                var q = pack.PickHoverQuip(setting, last);
+                Assert.Contains(q, pack.HoverQuips[expected]);
+                Assert.NotEqual(last, q.Text);
+                last = q.Text;
+            }
+        }
+        var all = pack.HoverQuips.Values.SelectMany(x => x).ToList();
+        Assert.Equal(all, Enumerable.Range(0, all.Count).Select(i => pack.PickHoverQuip("random", null, _ => i)));
+        Assert.Null(new SoundPack().PickHoverQuip("funny", null));
+        var one = Parse("{ \"hoverQuips\": { \"normal\": [ { \"text\": \"Hi\" }, { \"file\": \"x.wav\" } ], \"random\": [ { \"text\": \"No\" } ] } }");
+        Assert.Equal("Hi", one.PickHoverQuip("normal", "Hi").Text);                 // the only one: again
+        Assert.Single(one.HoverQuips);
+    }
+
+    [Fact]
+    public void The_third_tooltip_within_10_s_triggers_a_quip_then_2_minutes_nothing()
+    {
+        var t = new DateTime(2026, 1, 1);
+        var h = new HoverQuipTrigger(() => t);
+        bool At(double s) { t = new DateTime(2026, 1, 1).AddSeconds(s); return h.Opened(); }
+        Assert.False(At(0)); Assert.False(At(6)); Assert.False(At(11));             // the first one is older than 10 s
+        Assert.True(At(15));
+        Assert.False(At(16)); Assert.False(At(17)); Assert.False(At(18)); Assert.False(At(134));
+        Assert.False(At(135)); Assert.False(At(136)); Assert.True(At(145));          // the pause is over: counted anew
+    }
+
     // ------------------------------------------------------------------ the choice "Random" (#531)
     [Fact]
     public void Random_picks_only_real_characters_and_covers_all_of_them()

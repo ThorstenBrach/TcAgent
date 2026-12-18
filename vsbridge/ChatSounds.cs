@@ -321,6 +321,21 @@ namespace TcAgentBridge
             catch (Exception ex) { Log("quip " + key + ": " + ex.Message); return false; }
         }
 
+        /// <summary>What the agent says when the mouse keeps coming back to its figure (#600), in the current character; not the
+        /// last one again. Null if the pack has none.</summary>
+        internal static SoundEntry HoverQuip(string lastText) => Pack().PickHoverQuip(Character, lastText);
+
+        /// <summary>The voice of a hover quip, if its entry names a file that is there and the sound mode plays now.</summary>
+        internal static bool PlayHoverQuip(SoundEntry quip)
+        {
+            try
+            {
+                if (quip == null || !SoundPack.ShouldPlay(Mode, IdeFocused()) || Pack().VoicePath(Root, Language, quip) == null) return false;
+                return Play(quip, "hover quip", chime: false);
+            }
+            catch (Exception ex) { Log("hover quip: " + ex.Message); return false; }
+        }
+
         /// <summary>The "question" notice of the chosen character, whatever the mode (the menu item "Play test sound").</summary>
         internal static bool PlayTest()
         {

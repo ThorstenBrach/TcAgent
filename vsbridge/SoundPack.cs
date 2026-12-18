@@ -4,7 +4,8 @@
 // Layout of a sound pack (next to TcAgentBridge.dll):
 //   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text, texts: { "de": ... } } },
 //                                "characters": { key: { label, labels: { "de": ... }, texts: { notice: { text, texts: { "de": ... } } } } },
-//                                "quips": { key: { file, text, texts: { "de": ... } } } }   (text = English)
+//                                "quips": { key: { file, text, texts: { "de": ... } } },
+//                                "hoverQuips": { character: [ { text, texts: { "de": ... }, file } ] } }   (text = English)
 //   sounds\chime.wav           played before every voice file
 //   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
 //                              the three notices in the voice of a character ("normal", "serious", "funny", "sarcastic"),
@@ -17,6 +18,7 @@
 //                         -> <lang>\normal\<file> -> <fallback>\normal\<file> -> en\normal\<file>
 //                         (fallback = "fallbackLanguage", normally en)
 // Quips are character independent for now: <lang>\<file> -> <fallback>\<file> -> en\<file>.
+// Hover quips (#600, the mouse keeps coming back to the figure) have a list per character; "file" is optional, found like a quip.
 //
 // The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else normal) is the
 // first step of the agent character (internal ticket #520); its presets may later map onto these characters. "custom" picks
@@ -196,6 +198,32 @@ namespace TcAgentBridge
         }
     }
 
+    /// <summary>The mouse keeps coming back to the figure of the agent (#600): true on the 3rd tooltip within 10 s, then
+    /// nothing for 2 minutes. The clock is injected for the tests.</summary>
+    internal sealed class HoverQuipTrigger
+    {
+        public const int Times = 3;
+        public static readonly TimeSpan Window = TimeSpan.FromSeconds(10), Pause = TimeSpan.FromMinutes(2);
+        readonly Func<DateTime> now;
+        readonly Queue<DateTime> opened = new Queue<DateTime>();
+        DateTime? last;
+
+        public HoverQuipTrigger(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
+
+        /// <summary>A tooltip of the figure opens; true if a quip is due now.</summary>
+        public bool Opened()
+        {
+            var t = now();
+            if (last is DateTime l && t - l < Pause) return false;
+            opened.Enqueue(t);
+            while (t - opened.Peek() > Window) opened.Dequeue();
+            if (opened.Count < Times) return false;
+            opened.Clear();
+            last = t;
+            return true;
+        }
+    }
+
     internal sealed class SoundPack
     {
         public const string DefaultLanguage = "en";
@@ -206,6 +234,8 @@ namespace TcAgentBridge
         public string DefaultCharacter = DefaultCharacterKey;
         public readonly Dictionary<string, SoundEntry> Events = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, SoundEntry> Quips = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>What the agent says when the mouse keeps coming back to its figure (sounds.json "hoverQuips"): per character.</summary>
+        public readonly Dictionary<string, List<SoundEntry>> HoverQuips = new Dictionary<string, List<SoundEntry>>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Language independent effects (sounds.json "effects"): the file is a path inside the pack ("effects/x.wav").</summary>
         public readonly Dictionary<string, SoundEntry> Effects = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The key of the typing sound in "effects".</summary>
@@ -290,6 +320,21 @@ namespace TcAgentBridge
                 lastRandom = pick;
                 return pick;
             }
+        }
+
+        /// <summary>A hover quip of the character of the setting, at random but not the last one again (lastText, English);
+        /// "random" picks from all characters, "custom" and a character without quips from "normal". Null if there is none.</summary>
+        public SoundEntry PickHoverQuip(string setting, string lastText, Func<int, int> next = null)
+        {
+            var c = CharacterOf(setting);
+            List<SoundEntry> list;
+            if (c == RandomCharacterKey) list = HoverQuips.Values.SelectMany(x => x).ToList();
+            else if (!HoverQuips.TryGetValue(c, out list) && !HoverQuips.TryGetValue(DefaultCharacterKey, out list)) return null;
+            var fresh = list.Where(q => q.Text != lastText).ToList();
+            if (fresh.Count == 0) fresh = list;
+            if (fresh.Count == 0) return null;
+            if (next != null) return fresh[Math.Max(0, Math.Min(fresh.Count - 1, next(fresh.Count)))];
+            lock (random) return fresh[random.Next(fresh.Count)];
         }
 
         /// <summary>The three notices in the order of the menu and the dialog.</summary>
@@ -550,7 +595,34 @@ namespace TcAgentBridge
             Entries(js, "quips", pack.Quips);
             Entries(js, "effects", pack.Effects);
             CharacterEntries(js, pack.Characters);
+            HoverEntries(js, pack.HoverQuips);
             return pack;
+        }
+
+        // "hoverQuips": { "funny": [ { "text": "English", "texts": { "de": "Deutsch" }, "file": "optional.wav" } ], ... }
+        static void HoverEntries(IDictionary<string, object> js, Dictionary<string, List<SoundEntry>> into)
+        {
+            if (!js.TryGetValue("hoverQuips", out var o) || !(o is IDictionary<string, object> d)) return;
+            foreach (var kv in d)
+            {
+                if (Reserved((kv.Key ?? "").Trim().ToLowerInvariant()) || kv.Value is string || !(kv.Value is System.Collections.IEnumerable items)) continue;
+                var list = new List<SoundEntry>();
+                foreach (var v in items.OfType<IDictionary<string, object>>())
+                {
+                    var e = new SoundEntry { File = Str(v, "file"), Text = Str(v, "text") };
+                    if (string.IsNullOrWhiteSpace(e.Text)) continue;
+                    ReadTexts(v, e);
+                    list.Add(e);
+                }
+                if (list.Count > 0) into[kv.Key.Trim()] = list;
+            }
+        }
+
+        static void ReadTexts(IDictionary<string, object> v, SoundEntry e)
+        {
+            if (!v.TryGetValue("texts", out var to) || !(to is IDictionary<string, object> texts)) return;
+            foreach (var t in texts)
+                if (t.Value is string ts && Neutral(t.Key) is string lang) e.Texts[lang] = ts;
         }
 
         // "characters": { "funny": { "label": "Funny", "texts": { "question": "...", ... } }, ... }  or short  "funny": "Funny"
@@ -596,9 +668,7 @@ namespace TcAgentBridge
                 // "question": { "file": "question.wav", "text": "...", "texts": { "de": "..." } }  or short  "question": "question.wav"
                 var e = kv.Value is IDictionary<string, object> v ? new SoundEntry { File = Str(v, "file"), Text = Str(v, "text") }
                       : kv.Value is string s ? new SoundEntry { File = s } : null;
-                if (e != null && kv.Value is IDictionary<string, object> vt && vt.TryGetValue("texts", out var to) && to is IDictionary<string, object> texts)
-                    foreach (var t in texts)
-                        if (t.Value is string ts && Neutral(t.Key) is string lang) e.Texts[lang] = ts;
+                if (e != null && kv.Value is IDictionary<string, object> vt) ReadTexts(vt, e);
                 if (e != null && !string.IsNullOrWhiteSpace(e.File)) into[kv.Key] = e;
             }
         }
