@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.63.0] – 2026-12-18
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 plus the new skills `plc-st-semantics` and `plc-sfc-step-chain`. The TcAgent Chat gets ratings and an action bar under each answer, readable tree paths, clickable file paths, compacting and the number of open cards; the Knowledge window gets the tab Ratings; the Solution Explorer gets Copy Path.
+
 ### Added
 
 - TcAgent Chat: the answers of a **saved conversation** that is shown again have the action bar too, with the rating given before; rating, deleting and regenerating work there like under a new answer. (TcAgent-internal#579)
@@ -32,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - `tc_delete` deletes several objects with **one** confirmation: the new parameter `paths` (full tree paths, at most 50) shows one card that lists every object, with its backup and warnings; if one backup cannot be written, nothing is deleted. The agent guide asks to collect the candidates of a clean-up first and delete them in one call. Confirmation and choice cards of TcAgent (delete, activation, refactoring ...) are now kept in the chat history with the answer, like the question cards. (TcAgent-internal#586)
 - TcAgent Chat, **Work sound**: the typing sound now follows the agent's tool calls instead of a fixed timer. A tool call types if the last typing at a call start is one interval ago (the typing of a long call, for example a wait, does not count), and a call that still runs after one interval types again, every interval. The interval is a number with a unit (seconds or minutes, 0 s to 60 min, default 10 s, `0` = every tool call), saved as `"workSoundIntervalSeconds"`; the old `"workSoundIntervalMinutes"` is taken over. (TcAgent-internal#581)
 - Agent guide: results go stale after a change (only a new `tc_check`/`tc_build` counts, an unfinished build is pending), and every report says how far a change is proven (read, checked, built, unit-tested, operator-tested, tested on the target or at the machine); the user's verb is taken literally (add = new object, change/fix = the named one); `TON`, `TOF`, `TP`, `R_TRIG`, `F_TRIG` need no signature lookup; installed, referenced, documented and licensed are kept apart; documentation searches answer from the hits and stop after 3 searches without one; each PLC project compiles alone; more run-time traps in the new skill `plc-st-semantics`. (TcAgent-internal#584)
+- Built-in knowledge: new skill `plc-sfc-step-chain` (build and restructure SFC step chains: step names, transitions, embedded step actions, a timeout on every wait, layout). (TcAgent-internal#553)
 - Built-in knowledge: new skill `plc-st-semantics` (references and pointers, FB_init/FB_exit and online change, RETAIN/PERSISTENT, data shared between tasks, `__NEW`, strings and arrays, conversions, interfaces), notes on asynchronous blocks in `plc-st-patterns`, "Not for ..." in every skill description, a baseline of existing errors in `plc-fix-compile`, hand-over to subagents in the reviews, proof levels at the end of the workflows. (TcAgent-internal#584)
 - Agent guide: after a failed call with a wrong or missing parameter the agent corrects it and repeats it once, then reads the current state instead of trying more variants; a writing call with an unclear result is never repeated before reading back whether it was applied. (TcAgent-internal#593)
 - Built-in knowledge: `plc-st-semantics` adds structure layout and padding (`pack_mode`, `MEMCMP` over padding, data exchanged as bytes, `UNION`, 32/64 bit), exceptions (`__TRY`/`__CATCH`, which builds and platforms), conditional code and suppressed warnings (a branch that is not active is not compiled; `warning disable` only with the user's OK), `call_after_init`, `init_on_onlchange`, `no_copy` and `VAR_GENERIC CONSTANT`; `plc-debugging` reads the task information for timing faults. (TcAgent-internal#593)
@@ -1742,7 +1747,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.62.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.63.0...HEAD
+[0.63.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.59.0...v0.60.0
