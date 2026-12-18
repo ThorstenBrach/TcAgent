@@ -67,33 +67,19 @@
   "hoverQuips": {
     "normal": [
       { "file": "hover-still-here.wav", "text": "Yes, that's me. Still here.",
-        "texts": { "de": "Ja, das bin ich. Immer noch da." } },
-      { "text": "Need something? Just ask.",
-        "texts": { "de": "Brauchst du was? Frag einfach." } }
+        "texts": { "de": "Ja, das bin ich. Immer noch da." } }
     ],
     "serious": [
       { "file": "hover-agent-status.wav", "text": "Agent status: ready. Hovering does not change it.",
-        "texts": { "de": "Agentenstatus: einsatzbereit. Auch wenn du mit der Maus über mir schwebst, ändert sich daran nichts." } },
-      { "text": "Please enter your request in the input field.",
-        "texts": { "de": "Bitte gib dein Anliegen im Eingabefeld ein." } }
+        "texts": { "de": "Agentenstatus: einsatzbereit. Auch wenn du mit der Maus über mir schwebst, ändert sich daran nichts." } }
     ],
     "funny": [
-      { "text": "Hey, that tickles!",
-        "texts": { "de": "Hey, das kitzelt!" } },
-      { "text": "Take the mouse out of my face, please!",
-        "texts": { "de": "Nimm mal die Maus aus meinem Gesicht!" } },
       { "file": "hover-petting-zoo.wav", "text": "I'm a tooltip, not a petting zoo!",
         "texts": { "de": "Ich bin ein Tooltip und kein Streichelzoo!" } }
     ],
     "sarcastic": [
       { "file": "hover-mouse-out-of-my-face.wav", "text": "If you don't get that mouse out of my face, I'm gonna shit in your chat window!",
-        "texts": { "de": "Wenn du die Maus nicht aus meinem Gesicht nimmst, dann scheiß ich dir ins Chatfenster!" } },
-      { "text": "Still the same tooltip. I checked.",
-        "texts": { "de": "Immer noch derselbe Tooltip. Hab nachgesehen." } },
-      { "text": "Third time. Shall I print it for you?",
-        "texts": { "de": "Zum dritten Mal. Soll ich's dir ausdrucken?" } },
-      { "text": "Great, the mouse found me. Again.",
-        "texts": { "de": "Toll, die Maus hat mich gefunden. Schon wieder." } }
+        "texts": { "de": "Wenn du die Maus nicht aus meinem Gesicht nimmst, dann scheiß ich dir ins Chatfenster!" } }
     ]
   },
   "quips": {

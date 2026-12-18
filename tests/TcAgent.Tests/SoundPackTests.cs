@@ -646,27 +646,32 @@ public sealed class SoundPackTests
             Assert.False(string.IsNullOrWhiteSpace(q.Text));
             Assert.NotEqual(q.Text, q.TextIn("de"));
             Assert.Equal(q.Text, q.TextIn("fr"));                                  // no such language: English
-            if (q.File != null)                                                     // a named file ships in both languages
-                foreach (var lang in new[] { "en", "de" }) Assert.Equal(Path.Combine(Sounds, lang, q.File), pack.VoicePath(Sounds, lang, q));
+            Assert.NotNull(q.File);                                                 // every quip is spoken, in both languages
+            foreach (var lang in new[] { "en", "de" }) Assert.Equal(Path.Combine(Sounds, lang, q.File), pack.VoicePath(Sounds, lang, q));
         }
-        Assert.All(pack.HoverQuips.Values, l => Assert.True(l.Count >= 2));         // never the same twice in a row
-        Assert.All(pack.HoverQuips.Values, l => Assert.Single(l, q => q.File != null));      // one spoken quip per character
+        Assert.All(pack.HoverQuips.Values, l => Assert.Single(l));                  // one per character
     }
 
     [Fact]
-    public void A_hover_quip_fits_the_character_and_is_not_the_last_one()
+    public void A_hover_quip_fits_the_character_and_random_never_repeats_the_last_one()
     {
         var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
         foreach (var (setting, expected) in new[] { ("funny", "funny"), ("Sarcastic", "sarcastic"), ("custom", "normal"), ("grumpy", "normal"), (null, "normal") })
         {
             string last = null;
-            for (var i = 0; i < 100; i++)
+            for (var i = 0; i < 3; i++)                                            // the only one of its character: again
             {
                 var q = pack.PickHoverQuip(setting, last);
                 Assert.Contains(q, pack.HoverQuips[expected]);
-                Assert.NotEqual(last, q.Text);
                 last = q.Text;
             }
+        }
+        string before = null;
+        for (var i = 0; i < 200; i++)
+        {
+            var q = pack.PickHoverQuip("random", before);
+            Assert.NotEqual(before, q.Text);
+            before = q.Text;
         }
         var all = pack.HoverQuips.Values.SelectMany(x => x).ToList();
         Assert.Equal(all, Enumerable.Range(0, all.Count).Select(i => pack.PickHoverQuip("random", null, _ => i)));
