@@ -82,10 +82,9 @@ namespace TcAgentBridge
         static Func<string, IEnumerable<string>> ChildNames(EnvDTE.Project project) => path =>
         {
             var names = new List<string>();
-            var it = TreeItem(project, path);
-            if (it == null) return names;
-            for (int i = 1, n = Convert.ToInt32(Com(it, "ChildCount", BindingFlags.GetProperty)); i <= n; i++)      // 1-based
-                names.Add(Com(Com(it, "Child", BindingFlags.GetProperty, i), "Name", BindingFlags.GetProperty) as string);
+            // the enumerator gives every child; ChildCount/Child(i) of a terminal count only the boxes below it, not its variables
+            if (TreeItem(project, path) is System.Collections.IEnumerable children)
+                foreach (var c in children) names.Add(Com(c, "Name", BindingFlags.GetProperty) as string);
             return names;
         };
 
