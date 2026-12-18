@@ -970,7 +970,8 @@ namespace TcAgentBridge
                 var spec = (ChatControl.TcSetting("TCAGENT_GHOST_COLOR") ?? "green").Trim();
                 Color Mix(System.Drawing.Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
                 Color textColor; Color backColor;
-                if (spec.Equals("grey", StringComparison.OrdinalIgnoreCase) || spec.Equals("gray", StringComparison.OrdinalIgnoreCase))
+                bool isGrey = spec.Equals("grey", StringComparison.OrdinalIgnoreCase) || spec.Equals("gray", StringComparison.OrdinalIgnoreCase);
+                if (isGrey)
                 { textColor = Mix(bg, Color.FromRgb(fg.R, fg.G, fg.B), 0.33); backColor = Color.FromRgb(bg.R, bg.G, bg.B); }
                 else
                 {
@@ -985,12 +986,35 @@ namespace TcAgentBridge
                 var rows = ghost.Replace("\r\n", "\n").Split('\n');
                 lines.Children.Clear();
                 while (root.Children.Count > 1) root.Children.RemoveAt(1);
-                TextBlock Row(string t, double left) => new TextBlock
+                // the code in the editor's colours (keywords blue, literals, comments) on the green tint (Thorsten, 2026-12-18);
+                // TCAGENT_GHOST_SYNTAX=off or the grey look give plain one-colour text
+                bool syntax = !isGrey && !string.Equals(ChatControl.TcSetting("TCAGENT_GHOST_SYNTAX"), "off", StringComparison.OrdinalIgnoreCase);
+                bool lightSyn = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
+                var cKey = new SolidColorBrush(lightSyn ? Color.FromRgb(0x00, 0x00, 0xFF) : Color.FromRgb(0x56, 0x9C, 0xD6));
+                var cLit = new SolidColorBrush(lightSyn ? Color.FromRgb(0x80, 0x80, 0x00) : Color.FromRgb(0xB5, 0xCE, 0xA8));
+                var cCom = new SolidColorBrush(lightSyn ? Color.FromRgb(0x00, 0x80, 0x00) : Color.FromRgb(0x57, 0xA6, 0x4A));
+                var cIdent = new SolidColorBrush(Color.FromRgb(fg.R, fg.G, fg.B));
+                bool inComment = false;                                                        // a (* comment *) over several rows
+                TextBlock Row(string t, double left)
                 {
-                    Text = t.Replace("\t", "    "), FontFamily = family, FontSize = size, Foreground = grey, Background = back,
-                    FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                    HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
-                };
+                    var tb = new TextBlock
+                    {
+                        FontFamily = family, FontSize = size, Foreground = syntax ? cIdent : grey, Background = back,
+                        FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                        HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
+                    };
+                    t = t.Replace("\t", "    ");
+                    if (!syntax) { tb.Text = t; return tb; }
+                    foreach (var (part, kind) in Tokens(t, ref inComment))
+                    {
+                        var run = new System.Windows.Documents.Run(part);
+                        if (kind == 'k') { run.Foreground = cKey; run.FontWeight = FontWeights.Bold; }
+                        else if (kind == 'l') run.Foreground = cLit;
+                        else if (kind == 'c') run.Foreground = cCom;
+                        tb.Inlines.Add(run);
+                    }
+                    return tb;
+                }
                 // the buttons for a block of three or more lines: take it, another one, drop it. They stand outside the
                 // suggestion, left of its box, one above the other, in the editor's normal colours (Thorsten, 2026-12-18)
                 var fgB = new SolidColorBrush(Color.FromRgb(fg.R, fg.G, fg.B));
@@ -1051,6 +1075,7 @@ namespace TcAgentBridge
                     // real code below: the whole block, as it will read after Tab (the caret line's columns as blanks), in a
                     // framed box right of that code, its top on the caret line - so the indentation of every line is visible
                     var peek = new StackPanel();
+                    inComment = false;
                     peek.Children.Add(Clickable(Row(new string(' ', col) + rows[0], 0)));
                     for (int i = 1; i < rows.Length; i++) peek.Children.Add(Clickable(Row(rows[i], 0)));
                     // the buttons left of the box, at a place that does not depend on the suggestion's width
@@ -1066,6 +1091,47 @@ namespace TcAgentBridge
                 }
                 // the first line starts at the caret, the window starts at column 0
                 lines.Tag = col * charW;
+            }
+
+            static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "IF","THEN","ELSIF","ELSE","END_IF","CASE","OF","END_CASE","FOR","TO","BY","DO","END_FOR","WHILE","END_WHILE","REPEAT","UNTIL","END_REPEAT",
+                "EXIT","CONTINUE","RETURN","JMP","AND","OR","XOR","NOT","MOD","AND_THEN","OR_ELSE","VAR","VAR_INPUT","VAR_OUTPUT","VAR_IN_OUT","VAR_GLOBAL",
+                "VAR_TEMP","VAR_STAT","VAR_INST","VAR_EXTERNAL","VAR_CONFIG","END_VAR","CONSTANT","RETAIN","PERSISTENT","AT","FUNCTION","END_FUNCTION",
+                "FUNCTION_BLOCK","END_FUNCTION_BLOCK","PROGRAM","END_PROGRAM","METHOD","END_METHOD","PROPERTY","END_PROPERTY","INTERFACE","END_INTERFACE",
+                "ACTION","END_ACTION","TYPE","END_TYPE","STRUCT","END_STRUCT","UNION","END_UNION","EXTENDS","IMPLEMENTS","ABSTRACT","FINAL","PUBLIC",
+                "PRIVATE","PROTECTED","INTERNAL","THIS","SUPER","ARRAY","POINTER","REFERENCE","REF","REF=","ADR","SIZEOF","NEW","__NEW","__DELETE","__QUERYINTERFACE",
+                "BOOL","BYTE","WORD","DWORD","LWORD","SINT","USINT","INT","UINT","DINT","UDINT","LINT","ULINT","REAL","LREAL","TIME","LTIME","DATE","LDATE",
+                "TIME_OF_DAY","TOD","LTOD","DATE_AND_TIME","DT","LDT","STRING","WSTRING","ANY","ANY_NUM","ANY_INT","ANY_REAL","BIT",
+            };
+
+            /// <summary>Splits one row of ST into keywords (k), literals (l), comments (c) and the rest (-). A (* comment *)
+            /// may go on in the next row.</summary>
+            static IEnumerable<(string, char)> Tokens(string t, ref bool inComment)
+            {
+                var list = new List<(string, char)>();
+                int i = 0;
+                if (inComment)
+                {
+                    int e = t.IndexOf("*)", StringComparison.Ordinal);
+                    if (e < 0) { list.Add((t, 'c')); return list; }
+                    list.Add((t.Substring(0, e + 2), 'c')); i = e + 2; inComment = false;
+                }
+                var rx = new Regex(@"\G(?:(?<c>//.*|\(\*.*?(\*\)|$))|(?<l>'(?:\$.|[^'])*'?|""(?:\$.|[^""])*""?|\b[A-Za-z_]+#[\w.#:\-+]+|\b\d+#[\w.]+|\b\d[\d_]*(?:\.\d+)?(?:[eE][-+]?\d+)?\b|\b(?:TRUE|FALSE)\b)|(?<w>[A-Za-z_]\w*)|(?<o>[\s\S]))", RegexOptions.IgnoreCase);
+                var sb = new StringBuilder();
+                void Flush() { if (sb.Length > 0) { list.Add((sb.ToString(), '-')); sb.Clear(); } }
+                while (i < t.Length)
+                {
+                    var m = rx.Match(t, i);
+                    if (!m.Success || m.Length == 0) { sb.Append(t[i++]); continue; }
+                    if (m.Groups["c"].Success) { Flush(); list.Add((m.Value, 'c')); if (m.Value.StartsWith("(*") && !m.Value.EndsWith("*)")) inComment = true; }
+                    else if (m.Groups["l"].Success) { Flush(); list.Add((m.Value, 'l')); }
+                    else if (m.Groups["w"].Success && Keywords.Contains(m.Value)) { Flush(); list.Add((m.Value, 'k')); }
+                    else sb.Append(m.Value);
+                    i += m.Length;
+                }
+                Flush();
+                return list;
             }
 
             /// <summary>While another suggestion is on its way the arrows button shows dots.</summary>
