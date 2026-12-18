@@ -510,6 +510,11 @@ windows; check light and dark theme and a narrow width.
 
 ## Feedback - mandatory
 
+**When a call fails:** read the error first. If it names a wrong or missing parameter, correct the call against the tool's
+description and repeat it once. If it fails again, do not try more variants: find out why from the current state
+(`tc_status`, `tc_tree`, `tc_plc_read`), then report it. Never repeat a writing call whose result is unclear (timeout, lost
+connection) before reading back whether it was applied - a second delete or create can hit the wrong object.
+
 Call `tc_feedback` whenever
 - a tool fails or returns an unexpected result (type=bug),
 - a task could only be solved via a workaround or not at all because a tool is missing (type=missing_feature),
