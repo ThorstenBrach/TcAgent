@@ -130,9 +130,46 @@ namespace TcAgentBridge
         static Button CardButton(string label, bool primary = false, bool no = false)
         {
             var b = new Button { Content = label, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 6, 0), MinWidth = 70, Tag = primary ? "primary" : no ? "no" : null };
-            if (primary) { b.FontWeight = FontWeights.SemiBold; b.Background = CardBorder; b.Foreground = Brushes.White; b.BorderBrush = CardBorder; }
+            if (primary)
+            {
+                b.FontWeight = FontWeights.SemiBold;
+                PrimaryLook(b);
+                b.IsEnabledChanged += (s, e) => PrimaryLook(b);
+            }
             if (no) b.ToolTip = "Esc";
             return b;
+        }
+
+        // Accent color with white text; disabled only an outline with the dimmed text of the theme: the button template draws a light
+        // grey background when disabled, on which the white text cannot be read (#601).
+        static void PrimaryLook(Button b)
+        {
+            if (b.IsEnabled)
+            {
+                b.ClearValue(Control.TemplateProperty); b.ClearValue(UIElement.OpacityProperty);
+                b.Background = CardBorder; b.Foreground = Brushes.White; b.BorderBrush = CardBorder;
+                return;
+            }
+            b.Template = DisabledPrimary;
+            b.Opacity = 0.65;
+            b.Background = Brushes.Transparent;
+            b.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            b.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
+        }
+
+        static readonly ControlTemplate DisabledPrimary = DisabledPrimaryTemplate();
+        static ControlTemplate DisabledPrimaryTemplate()
+        {
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(content);
+            return new ControlTemplate(typeof(Button)) { VisualTree = border };
         }
 
         // Goal / Consequence / Gate: what the card is about, in three short lines
