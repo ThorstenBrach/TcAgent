@@ -122,11 +122,19 @@ namespace TcAgent
                     && string.Compare(text, m.Index + len, " Project", 0, 8, StringComparison.Ordinal) == 0
                     && (m.Index + len + 8 == text.Length || !char.IsLetterOrDigit(text[m.Index + len + 8])))
                     len += 8;
+                // I/O names have spaces: "Term 2 (EL6001)", "Device 1 (EtherCAT)" - take " 2 (EL6001)" / " (EtherCAT)" along
+                if (len == m.Length)
+                {
+                    var io = IoTail.Match(text, m.Index + len);
+                    if (io.Success && io.Index == m.Index + len) len += io.Length;
+                }
                 if (hits.Any(h => m.Index < h.Item1 + h.Item2 && h.Item1 < m.Index + len)) continue;
                 hits.Add((m.Index, len));
             }
             return hits.Where(h => IsPath(text.Substring(h.Item1, h.Item2))).OrderBy(h => h.Item1).ToList();
         }
+
+        static readonly Regex IoTail = new Regex(@"\G(?: \d+)? \([^()\r\n^]{1,40}\)");
 
         static int Count(string s, char c, int len)
         {

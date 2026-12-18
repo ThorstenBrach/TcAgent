@@ -69,6 +69,15 @@ public class TreePathsTests
     }
 
     [Fact]
+    public void Io_paths_inside_a_sentence()
+    {
+        Assert.Equal("Added I/O › Devices › Device 1 (EtherCAT) › Term 2 (EL6001) with 2 channels.",
+                     TreePaths.ReplaceAll("Added TIID^Device 1 (EtherCAT)^Term 2 (EL6001) with 2 channels."));
+        Assert.Equal("Box I/O › Devices › Device 1 (EtherCAT) is online.", TreePaths.ReplaceAll("Box TIID^Device 1 (EtherCAT) is online."));
+        Assert.Equal("Term 2 (EL6001) under I/O › Devices › Device 1 (EtherCAT)", TreePaths.ReplaceAll("Term 2 (EL6001) under TIID^Device 1 (EtherCAT)"));
+    }
+
+    [Fact]
     public void Raw_setting()
     {
         Assert.True(TreePaths.WantsRaw(" Raw "));
