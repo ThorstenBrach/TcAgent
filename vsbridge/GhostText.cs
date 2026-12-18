@@ -306,6 +306,10 @@ namespace TcAgentBridge
                         if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
                         var answer = Trim(t.Result, linePrefix, restOfLine);
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
+                        var checkedAnswer = Check(answer, other, linePrefix, out var why);
+                        if (why != null) Write($"#{id} check: {why}");
+                        if (string.IsNullOrEmpty(checkedAnswer)) return;
+                        answer = checkedAnswer;
                         Show(s, hwnd, off, text, pt, answer, id, sw, "model");
                     })));
                 });
@@ -373,6 +377,73 @@ namespace TcAgentBridge
                         return first.TryGetValue("text", out var t) ? t as string : null;
                     throw new Exception("answer without choices[0].text");
                 }
+            }
+
+            // ------------------------------------------------------------ check before showing
+
+            /// <summary>Cheap checks that catch code which cannot compile, before it is shown:
+            ///  - an assignment to a name that is not declared (only in a POU's own implementation, where the declaration lists
+            ///    every local name; methods, actions and properties also see the names of their FB, so they are not checked),
+            ///  - brackets that do not close.
+            /// A bad line is left out; a bad first line drops the suggestion. why says what was cut, for the log.</summary>
+            static string Check(string answer, string decl, string linePrefix, out string why)
+            {
+                why = null;
+                var rows = answer.Replace("\r\n", "\n").Split('\n').ToList();
+                var names = DeclaredNames(decl, out var pou);
+                if (names != null)
+                {
+                    // inside an open bracket (a call over several lines) "PT := ..." names a parameter, not a variable
+                    int inCall = 0;
+                    for (int i = 0; i < rows.Count; i++)
+                    {
+                        // the first line continues the caret line: its target may start before the caret
+                        var line = i == 0 ? linePrefix + rows[0] : rows[i];
+                        var m = Regex.Match(line, @"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*:=");
+                        var depthBefore = inCall;
+                        foreach (var ch in StripStringsAndComments(line)) { if (ch == '(') inCall++; else if (ch == ')') inCall--; }
+                        if (m.Success && depthBefore <= 0 && !names.Contains(m.Groups[1].Value))
+                        {
+                            why = (why == null ? "" : why + "; ") + $"'{m.Groups[1].Value}' is not declared in {pou}" + (i == 0 ? " - suggestion dropped" : $" - line {i + 1} left out");
+                            if (i == 0) return null;
+                            // leave only that line out, so a closing END_IF after it stays
+                            rows.RemoveAt(i); i--;
+                            inCall = depthBefore;
+                        }
+                    }
+                }
+                var r = string.Join("\r\n", rows).TrimEnd();
+                int depth = 0, sq = 0;
+                foreach (var ch in StripStringsAndComments(r)) { if (ch == '(') depth++; else if (ch == ')') depth--; else if (ch == '[') sq++; else if (ch == ']') sq--; }
+                // a suggestion may close a bracket the caret line opened, never open one it does not close
+                int open = 0; foreach (var ch in StripStringsAndComments(linePrefix)) { if (ch == '(') open++; else if (ch == ')') open--; }
+                if (depth > 0 || depth < -Math.Max(0, open) || sq != 0)
+                {
+                    why = (why == null ? "" : why + "; ") + $"brackets do not close (round {depth:+0;-0;0}, square {sq:+0;-0;0}) - suggestion dropped";
+                    return null;
+                }
+                return r;
+            }
+
+            static string StripStringsAndComments(string s) =>
+                Regex.Replace(s, @"'[^']*'|""[^""]*""|\(\*.*?\*\)|//[^\n]*", "", RegexOptions.Singleline);
+
+            static readonly HashSet<string> Implicit = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "THIS", "SUPER" };
+
+            /// <summary>The local names of a FUNCTION_BLOCK, PROGRAM or FUNCTION declaration (and the function's own name), or null
+            /// when the declaration is of another kind (METHOD, ACTION, PROPERTY: they also see the FB's names) or missing.</summary>
+            static HashSet<string> DeclaredNames(string decl, out string pou)
+            {
+                pou = null;
+                if (string.IsNullOrWhiteSpace(decl)) return null;
+                var code = StripStringsAndComments(decl);
+                var head = Regex.Match(code, @"^\s*(?:\{[^}]*\}\s*)*(FUNCTION_BLOCK|PROGRAM|FUNCTION)\s+(?:(?:PUBLIC|PRIVATE|INTERNAL|PROTECTED|ABSTRACT|FINAL)\s+)*([A-Za-z_]\w*)", RegexOptions.IgnoreCase);
+                if (!head.Success) return null;
+                pou = head.Groups[2].Value;
+                var names = new HashSet<string>(Implicit, StringComparer.OrdinalIgnoreCase) { pou };
+                foreach (Match m in Regex.Matches(code, @"^\s*([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?:AT\s+%\S+\s*)?:(?!=)", RegexOptions.Multiline))
+                    foreach (var n in m.Groups[1].Value.Split(',')) names.Add(n.Trim());
+                return names;
             }
 
             static int Indent(string l) { int c = 0; foreach (var ch in l) { if (ch == ' ') c++; else if (ch == '\t') c += 2; else break; } return c; }
@@ -711,7 +782,8 @@ namespace TcAgentBridge
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
                 };
                 // first line at the caret, where Tab puts it
-                lines.Children.Add(Row(rows[0], col * charW * px));
+                // first line at the caret, where Tab puts it; with the box only an arrow there, the box holds the whole block
+                lines.Children.Add(Row(peekCols == 0 ? rows[0] : "→", col * charW * px));
                 if (peekCols == 0)
                     // following lines from column 0, where they land - only when the lines there are empty
                     for (int i = 1; i < rows.Length; i++) lines.Children.Add(Row(rows[i], 0));
