@@ -125,7 +125,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
   afterwards "✓ Done in 14 s · 6 tool calls"; the two symbols at its right end open the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
-  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
+  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Actions* for the active editor (Format ST code, Condition at the cursor, Inline-Scope at the cursor,
+  Rewrite condition), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics, **Logs**,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
 - **The TcAgent figure** – every answer of the agent comes from the small figure on the left. While the agent works,
@@ -171,6 +172,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **⧉ Copy** copies the answer without the tool lines (it was the *Copy* link in the answer's header).
   - **🗑 Delete** removes the question and its answer from the conversation and from its saved history, after a
     question. The agent's own session still knows them.
+
+  <img src="img/chat/answer.png" width="470" alt="A conversation: the question on the right, the answer with a breadcrumb path on the left, under it the action bar, the last answer rated good">
+
 - **Elapsed time** – while the agent works, a strip under the conversation, on the left (the side of the agent), shows **⏱ 1:23**, the
   time since the question was sent, live, also while a card waits for you; afterwards it keeps the time of the last
   answer, dimmed. The status line and *Done in …* use the same `m:ss` format (from one hour `h:mm:ss`).
@@ -185,7 +189,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   merged by teams in several countries. When a text the agent saves does not look like English, TcAgent tells the agent to
   rewrite it (a hint only, nothing is blocked).
 
-  <img src="img/chat/answer-language.png" width="540" alt="The menu of the chat with the answer languages">
+  <img src="img/chat/answer-language.png" width="264" alt="The choices of Answer language">
 - **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
   question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
   permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more
@@ -234,7 +238,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
   OK saves, Cancel changes nothing.
 
-  <img src="img/chat/sound-settings.png" width="620" alt="The Sound settings dialog: language, mode, taskbar flash, the two pauses, character, the listen grid with a row per character, work sound and the agent quips">
+  <img src="img/chat/sound-settings.png" width="560" alt="The Sound settings dialog: language, mode, taskbar flash, the two pauses, character, the listen grid with a row per character, work sound and the agent quips">
 
   **Language of the dialog and the voice** – at the top, *Sprache / Language* picks the language with the same choices
   as **⋯ > Answer language** (language of Windows, language of the question, the installed languages). The dialog
@@ -379,7 +383,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   **Continue**) brings its statistics back; conversations saved before this version have none. Next to
   it, **Balanced** is a preview of the coming token profile (lean / balanced / max quality): greyed out, without effect.
 
-  <img src="img/chat/tokens.png" width="440" alt="The tokens of a conversation: per question, a chart and the tools with the largest results">
+  <img src="img/chat/ring-tooltip.png" width="300" alt="The tooltip of the ring: context fill, tokens of the last question and of the conversation, cost">
+
+  <img src="img/chat/tokens.png" width="520" alt="The tokens of a conversation: Compact conversation, per question, a chart and the tools with the largest results">
 
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
@@ -2447,7 +2453,7 @@ without agreement.** The agent cannot widen the list - only you can.
 
 **In the IDE:** Tools > **TcAgent settings …** (or ⋯ > Settings … in the TcAgent Chat) > **Target systems**.
 
-<p><img src="img/settings/targets.png" width="820" alt="Target systems: this PC, a test rig taken over from the ADS routes and the user mode runtime, each released for writing"></p>
+<p><img src="img/settings/targets.png" width="820" alt="Target systems: this PC and a test rig taken over from the ADS routes, both released for writing"></p>
 
 | Column | Meaning |
 |---|---|
