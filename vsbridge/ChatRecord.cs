@@ -139,17 +139,19 @@ namespace TcAgentBridge
 
         void RecordAnswer(string text, double seconds)
         {
+            string step; lock (turnCalls) step = turnKnowledge.Step;
             // model, effort and failed tool calls for the statistics of the answer (ChatLayout.cs)
             Record("answer", new Dictionary<string, object> { ["text"] = text, ["seconds"] = Math.Round(seconds), ["tools"] = turnTools, ["fails"] = turnFails,
+                                                              ["workflow"] = turnWorkflow ?? workflowName, ["step"] = step, ["backend"] = workingName,      // for a rating after a restart (#579)
                                                               ["model"] = modelBox.Visibility == Visibility.Visible ? modelBox.Selected?.Name : null,
                                                               ["effort"] = effortBox.Visibility == Visibility.Visible ? effortBox.Selected?.Name : null });
             if (stoppedByUser) Record("stopped");
         }
 
-        void RecordTool(string name, bool ok, string first)
+        void RecordTool(string name, bool ok, string first, string action = null)
         {
             if (name == "TodoWrite") return;        // its content is the plan
-            Record("tool", new Dictionary<string, object> { ["name"] = name, ["ok"] = ok, ["result"] = first });
+            Record("tool", new Dictionary<string, object> { ["name"] = name, ["ok"] = ok, ["result"] = first, ["action"] = action ?? "" });
         }
 
         /// <summary>The task list of the agent: Claude Code's TodoWrite {todos:[{content, status}]}, ACP plan {entries:[{content, status}]}.</summary>
@@ -200,19 +202,23 @@ namespace TcAgentBridge
             var skip = Math.Max(0, pairs.Count - 10);
             var shown = pairs.Skip(skip).ToList();
             var stats = SavedStats(c);          // the statistics of each answer, on its figure (ChatLayout.cs)
-            var ids = c.Questions.Select(q => q.S("turn")).ToList();          // one per pair (#597)
+            var saved = SavedTurn.From(c);      // one per pair (#597), for the bar under each answer (#579)
             for (int i = 0; i < shown.Count; i++)
             {
                 var p = shown[i];
                 AddUserBubble(p.Key, null, null, false);
-                if (skip + i < ids.Count && ids[skip + i] is string id) turnQuestions[id] = msgs.Children[msgs.Children.Count - 1];
+                var question = msgs.Children[msgs.Children.Count - 1];
+                if (saved[skip + i].Id is string id) turnQuestions[id] = question;
                 if (string.IsNullOrEmpty(p.Value)) continue;
                 StartAgent(c.Backend ?? "Agent");
                 cur.Raw.Append(p.Value);
                 Render(cur);
                 cur = null;
                 if (skip + i < stats.Count) SetFinishedFigure(LastFigure(), stats[skip + i]);
+                try { AddSavedBar(c, saved[skip + i], skip + i < stats.Count ? stats[skip + i] : null, p, question); }
+                catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
             }
+            if (saved.Any(x => x.Id != null)) LoadRatings(System.IO.Path.GetFileNameWithoutExtension(c.File));
             // the agent's own session of that conversation, continued natively with the next start if the backend is the same
             var se = c.Entries.LastOrDefault(e => e.Type == "session");
             var native = goesOn && se?.S("id") != null && se.S("backend") == Current?.Key && (Current?.Format == "claude-stream" || IsAcp(Current));

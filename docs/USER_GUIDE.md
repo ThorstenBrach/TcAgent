@@ -155,7 +155,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   positions from the terminal on, counted from 0 among all siblings: `{0}^{0}^{2}` is the third element of the first variable
   of the first channel. The positions change with the PDO selection of the terminal.
 - **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
-  filled; the bar is faint until the mouse is over it):
+  filled; the bar is faint until the mouse is over it). The answers of a saved conversation have it too, with the rating you gave:
   - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong
     code, did not build, wrong / missing tool used, too slow, too many tokens, did not ask first, changed too much,
     misunderstood the task, other), an optional comment and **Let the agent propose a lesson**. Ratings are kept in the
@@ -166,7 +166,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
     The **[Ratings](#ratings)** tab of the Knowledge window shows them; `TcAgent.exe stats` also counts them per workflow and tool.
   - **↻ Regenerate** sends the same question again (with its editor context and attachments); the old answer stays,
     dimmed. If the turn changed something (writing tool calls such as `tc_plc_write`, `tc_delete`, `ads_write`, file
-    edits), it lists them and asks first – nothing is undone, the agent works on the current state.
+    edits), it lists them and asks first – nothing is undone, the agent works on the current state. In a saved conversation
+    only the text of the question is sent again; the bar says so.
   - **⧉ Copy** copies the answer without the tool lines (it was the *Copy* link in the answer's header).
   - **🗑 Delete** removes the question and its answer from the conversation and from its saved history, after a
     question. The agent's own session still knows them.

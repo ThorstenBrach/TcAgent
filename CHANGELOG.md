@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- TcAgent Chat: the answers of a **saved conversation** that is shown again have the action bar too, with the rating given before; rating, deleting and regenerating work there like under a new answer. (TcAgent-internal#579)
 - Knowledge window, tab **Platforms**: **Delete …** (Del) works on several selected platforms with one question; platforms of a connected folder are detached, their files stay. (TcAgent-internal#59)
 - TcAgent Chat: a symbol in front of the token profile, the **model** and the **effort** in the input bar; without a choice both just say *Default*. (TcAgent-internal#42)
 - TcAgent Chat: two buttons at the right end of the status line open the **Knowledge** window and the **Settings**. (TcAgent-internal#42)

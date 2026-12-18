@@ -689,7 +689,7 @@ namespace TcAgentBridge
             var first = (result ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != "{" && l != "[") ?? "";
             call.Short = Short(first, 90); call.First = first;
             call.Full = Tail((result ?? "").Trim(), 3000);
-            RecordTool(call.Name, ok, call.Short);
+            RecordTool(call.Name, ok, call.Short, call.Input != null && call.Input.TryGetValue("action", out var act) ? act as string : null);
             TokensTool(call.Name, result);
             lock (turnCalls) turnKnowledge.Note(call.Name, call.Input, result, ok);      // for the rating (#603)
             ToolChanged(call.Id);

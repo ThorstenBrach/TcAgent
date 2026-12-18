@@ -37,12 +37,15 @@ namespace TcAgentBridge
         public List<UIElement> Elements = new List<UIElement>();                                       // question ... bar
         public KeyValuePair<string, string> Pair;                                                      // in history
         public double? Seconds, Cost; public long? In, Out;
+        public string File;                                                                            // of a saved conversation that is shown (#579); null: the running one
+        public bool ActionsKnown = true, HadContext, Touched;                                          // Touched: rated in this window since it is shown
     }
 
     public sealed partial class ChatControl
     {
         readonly List<KeyValuePair<string, string>> turnCalls = new List<KeyValuePair<string, string>>();   // the calls of the running turn
         readonly ChatTurnActions.Knowledge turnKnowledge = new ChatTurnActions.Knowledge();                // what the running turn used (#603), lock turnCalls
+        readonly Dictionary<string, Action<Dictionary<string, object>>> showRating = new Dictionary<string, Action<Dictionary<string, object>>>(StringComparer.Ordinal);   // turn id: its bar shows this saved rating
         readonly Dictionary<string, Action> unmark = new Dictionary<string, Action>(StringComparer.Ordinal);      // turn id: its bar shows no rating any more
         string turnWorkflow;                    // the workflow of the running turn (also when it finished in the turn)
 
@@ -53,12 +56,16 @@ namespace TcAgentBridge
         void AddAnswerBar(ChatTurn turn, TurnStats st, KeyValuePair<string, string> pair, UIElement firstElement)
         {
             turn.Pair = pair;
-            lock (turnCalls)
+            if (turn.File == null)
             {
-                turn.Calls = turnCalls.ToList();
-                turn.Step = turnKnowledge.Step;
+                lock (turnCalls)
+                {
+                    turn.Calls = turnCalls.ToList();
+                    turn.Step = turnKnowledge.Step;
+                }
+                turn.Workflow = turnWorkflow ?? workflowName;
             }
-            turn.Model = st?.Model; turn.Effort = st?.Effort; turn.Workflow = turnWorkflow ?? workflowName;
+            turn.Model = st?.Model; turn.Effort = st?.Effort;
             turn.Seconds = st?.Seconds; turn.In = st?.In; turn.Out = st?.Out; turn.Cost = st?.Cost;
 
             var outer = new StackPanel { Margin = new Thickness(44, -2, 16, 4), HorizontalAlignment = HorizontalAlignment.Left };
@@ -85,7 +92,19 @@ namespace TcAgentBridge
                 up.ToolTip = turn.Rating == "up" ? "Rated good - click to take it back" : "Good answer (saved locally; click again to take it back)";
             }
 
-            unmark[turn.Id] = () => { turn.Rating = null; below.Children.Clear(); Mark(); };
+            unmark[turn.Id] = () => { turn.Rating = null; turn.Touched = true; below.Children.Clear(); Mark(); };
+            showRating[turn.Id] = r =>
+            {
+                if (turn.Touched) return;                   // clicked while the store was read: the click is newer
+                string R(string k) => r.TryGetValue(k, out var v) ? v as string : null;
+                List<string> L(string k) => r.TryGetValue(k, out var v) && v is System.Collections.IEnumerable l && !(v is string) ? l.Cast<object>().Select(Convert.ToString).ToList() : null;
+                turn.Rating = R("value");
+                // what the rating knew then: a changed rating keeps it
+                turn.Model = R("model") ?? turn.Model; turn.Effort = R("effort") ?? turn.Effort; turn.Workflow = R("workflow") ?? turn.Workflow; turn.Step = R("step") ?? turn.Step;
+                turn.Skills = L("skills") ?? turn.Skills; turn.Lessons = L("lessons") ?? turn.Lessons; turn.Earlier = L("earlier") ?? turn.Earlier;
+                if (r.TryGetValue("hashes", out var ho) && ho is Dictionary<string, object> h) lock (turn.Hashes) foreach (var kv in h) turn.Hashes[kv.Key] = kv.Value;
+                Mark();
+            };
             up.Click += (s, e) =>
             {
                 below.Children.Clear();
@@ -99,11 +118,9 @@ namespace TcAgentBridge
             {
                 below.Children.Clear();
                 if (busy) { status.Text = "The agent is still working - Regenerate after its answer."; return; }
-                var writes = ChatTurnActions.WritingLines(turn.Calls);
-                if (writes.Count == 0) { Regenerate(turn); return; }
-                ShowBelow(below, Ask("This answer changed things: " + string.Join(", ", writes) + ". Regenerating does not undo them - " +
-                                       "the changes stay and the agent works on the current state.",
-                                       "Regenerate anyway (changes stay)", () => { below.Children.Clear(); Regenerate(turn); }, () => below.Children.Clear()));
+                var ask = SavedTurn.RegenerateQuestion(turn.Calls, turn.ActionsKnown, turn.HadContext);
+                if (ask == null) { Regenerate(turn); return; }
+                ShowBelow(below, Ask(ask, "Regenerate anyway", () => { below.Children.Clear(); Regenerate(turn); }, () => below.Children.Clear()));
             };
             copy.Click += (s, e) =>
             {
@@ -222,7 +239,14 @@ namespace TcAgentBridge
         {
             foreach (var e in turn.Elements) msgs.Children.Remove(e);
             history.Remove(turn.Pair);
-            Record("deleted", new Dictionary<string, object> { ["turn"] = turn.Id });
+            var gone = new Dictionary<string, object> { ["turn"] = turn.Id };
+            if (turn.File == null) Record("deleted", gone);
+            else lock (writesLock) writes = writes.ContinueWith(_ => TcAgent.ChatHistory.Append(turn.File, "deleted", gone), TaskScheduler.Default);      // maybe not the conversation that is written now
+            if (handover != null && handover.File == turn.File)
+            {
+                handover.Entries.Add(new TcAgent.ChatHistory.Entry { Type = "deleted", Data = gone, Time = handover.Last });
+                TcAgent.ChatHistory.RemoveDeleted(handover.Entries);             // not in the summary for the agent either
+            }
             ShowEmptyState();
             status.Text = "Question and answer deleted from the conversation and its saved history.";
         }
@@ -271,14 +295,55 @@ namespace TcAgentBridge
             });
         }
 
+        /// <summary>The bar under an answer of a saved conversation (ShowConversation, ChatRecord.cs); ratings come with LoadRatings.</summary>
+        void AddSavedBar(TcAgent.ChatHistory.Conversation c, SavedTurn t, TurnStats st, KeyValuePair<string, string> pair, UIElement question)
+        {
+            if (string.IsNullOrEmpty(t.Id) || t.Stopped) return;         // a question of an old TcAgent has no id to rate or delete it by
+            var turn = new ChatTurn
+            {
+                Id = t.Id, Text = pair.Key, Backend = st?.Backend ?? c.Backend, File = c.File, Workflow = t.Workflow, Step = t.Step,
+                Calls = t.Calls, Skills = t.Skills, Lessons = t.Lessons, Earlier = t.Earlier, Hashes = t.Hashes, ActionsKnown = t.ActionsKnown, HadContext = t.HadContext
+            };
+            AddAnswerBar(turn, st, pair, question);
+        }
+
+        /// <summary>The saved ratings of a conversation, read in the background (TcAgent.exe feedback ratings): the rated thumbs are filled.</summary>
+        void LoadRatings(string conversation)
+        {
+            var exe = TcUnitControl.TcAgentExe();
+            if (exe == null) return;
+            Task.Run(() =>
+            {
+                try
+                {
+                    var psi = new ProcessStartInfo(exe, "feedback ratings --conversation \"" + conversation + "\"")
+                    { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+                    string o;
+                    using (var pr = Process.Start(psi))
+                    {
+                        o = pr.StandardOutput.ReadToEnd();
+                        if (!pr.WaitForExit(30000)) { try { pr.Kill(); } catch { } return; }
+                        if (pr.ExitCode != 0) return;
+                    }
+                    var all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(o);
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        foreach (var kv in all) if (kv.Value is Dictionary<string, object> r && showRating.TryGetValue(kv.Key, out var show)) show(r);
+                    }));
+                }
+                catch { }                        // the thumbs stay empty, the ratings are safe in the store
+            });
+        }
+
         // TcAgent.exe feedback rate --file <json>: the store of tc_feedback (TCAGENT_FEEDBACK), in the background
         void SaveRating(ChatTurn turn, string value, IList<string> reasons, string comment)
         {
+            turn.Touched = true;
             var exe = TcUnitControl.TcAgentExe();
             if (exe == null) { status.Text = "Rating not saved: TcAgent.exe not found."; return; }
             var meta = new Dictionary<string, object>
             {
-                ["turn"] = turn.Id, ["value"] = value, ["conversation"] = convFile != null ? Path.GetFileNameWithoutExtension(convFile) : null,
+                ["turn"] = turn.Id, ["value"] = value, ["conversation"] = (turn.File ?? convFile) is string cf ? Path.GetFileNameWithoutExtension(cf) : null,
                 ["backend"] = turn.Backend, ["model"] = turn.Model, ["effort"] = turn.Effort, ["workflow"] = turn.Workflow, ["step"] = turn.Workflow != null ? turn.Step : null,
                 ["skills"] = turn.Skills, ["lessons"] = turn.Lessons, ["earlier"] = turn.Earlier,
                 ["seconds"] = turn.Seconds != null ? (object)Math.Round(turn.Seconds.Value) : null,

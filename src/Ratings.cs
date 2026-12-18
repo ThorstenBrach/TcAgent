@@ -123,6 +123,10 @@ public static class Ratings
         return last.Values.Where(o => S(o, "value") is "up" or "down").ToList();
     }
 
+    /// <summary>The current ratings of one conversation by turn id, as saved: the chat shows them again after a restart (#579).</summary>
+    public static JsonObject OfConversation(IEnumerable<string> lines, string conversation) =>
+        new(Current(lines).Where(o => S(o, "conversation") == conversation).Select(o => KeyValuePair.Create(S(o, "turn"), (JsonNode)o.DeepClone())));
+
     /// <summary>With fewer ratings the share of good answers says nothing yet (one 👍 = 100 %): greyed and at the end of the table.</summary>
     public const int MinMeaningful = 5;
 

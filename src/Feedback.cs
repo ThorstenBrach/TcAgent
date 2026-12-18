@@ -464,8 +464,20 @@ public static class Feedback
         catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback unrate): " + ex.Message); return Cli.Infra; }
     }
 
+    /// <summary>`TcAgent.exe feedback ratings --conversation <id>` (the chat, a saved conversation is shown): its current ratings as
+    /// JSON {turn: record}. Writes nothing.</summary>
+    static int RatingsCli(string[] args)
+    {
+        var i = Array.IndexOf(args, "--conversation");
+        var id = i > 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (string.IsNullOrWhiteSpace(id)) { Console.Error.WriteLine("Error: feedback ratings needs --conversation <id>"); return Cli.Usage; }
+        try { Console.WriteLine(Ratings.OfConversation(AllLines(), id).ToJsonString()); return Cli.Ok; }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback ratings): " + ex.Message); return Cli.Infra; }
+    }
+
     public static int RunCli(string[] args)
     {
+        if (args.Length > 1 && args[1].Equals("ratings", StringComparison.OrdinalIgnoreCase)) return RatingsCli(args);
         if (args.Length > 1 && args[1].Equals("hashes", StringComparison.OrdinalIgnoreCase)) return HashesCli(args);
         if (args.Length > 1 && args[1].Equals("unrate", StringComparison.OrdinalIgnoreCase)) return UnrateCli(args);
         if (args.Length > 1 && args[1].Equals("rate", StringComparison.OrdinalIgnoreCase)) return RateCli(args);
