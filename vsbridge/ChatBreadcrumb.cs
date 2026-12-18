@@ -93,7 +93,7 @@ namespace TcAgentBridge
                 var seg = shown[i];
                 if (i > 0)
                 {
-                    var sep = new TextBlock { Text = "\u203A", Margin = new Thickness(3, 0, 3, 0), Opacity = 0.6, VerticalAlignment = VerticalAlignment.Center };
+                    var sep = new TextBlock { Text = "\u203A", Margin = new Thickness(4, 0, 4, 1), Opacity = 0.55, VerticalAlignment = VerticalAlignment.Center };
                     sep.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                     panel.Children.Add(sep);
                 }
@@ -139,17 +139,42 @@ namespace TcAgentBridge
             return panel;
         }
 
+        // the pills (variant A of the mockup, Thorsten 2026-12-18): a rounded chip per segment, the last one stronger;
+        // half-transparent so they fit the light and the dark theme
+        static readonly Brush PillBack = Freeze(new SolidColorBrush(Color.FromArgb(0x22, 0x80, 0x80, 0x80)));
+        static readonly Brush PillHover = Freeze(new SolidColorBrush(Color.FromArgb(0x44, 0x80, 0x80, 0x80)));
+        static readonly Brush PillLast = Freeze(new SolidColorBrush(Color.FromArgb(0x38, 0x3A, 0x86, 0xD8)));
+        static readonly Brush PillLastHover = Freeze(new SolidColorBrush(Color.FromArgb(0x60, 0x3A, 0x86, 0xD8)));
+        static ControlTemplate pillTemplate;
+
+        static ControlTemplate PillTemplate()
+        {
+            if (pillTemplate != null) return pillTemplate;
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+            border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding("Background") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            border.SetBinding(Border.PaddingProperty, new System.Windows.Data.Binding("Padding") { RelativeSource = System.Windows.Data.RelativeSource.TemplatedParent });
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(content);
+            pillTemplate = new ControlTemplate(typeof(Button)) { VisualTree = border };
+            pillTemplate.Seal();
+            return pillTemplate;
+        }
+
         static Button SegmentButton(string text, bool last)
         {
-            var t = new TextBlock { Text = text, FontWeight = last ? FontWeights.SemiBold : FontWeights.Normal };
+            var t = new TextBlock { Text = text, FontWeight = last ? FontWeights.SemiBold : FontWeights.Normal, FontSize = 12 };
+            var normal = last ? PillLast : PillBack;
+            var hover = last ? PillLastHover : PillHover;
             var b = new Button
             {
-                Content = t, Padding = new Thickness(1, 0, 1, 0), Margin = new Thickness(0), Background = Brushes.Transparent,
+                Content = t, Template = PillTemplate(), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(0, 1, 0, 1), Background = normal,
                 BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Focusable = true, VerticalAlignment = VerticalAlignment.Center
             };
             b.SetResourceReference(ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
-            b.MouseEnter += (s, e) => t.TextDecorations = TextDecorations.Underline;
-            b.MouseLeave += (s, e) => t.TextDecorations = null;
+            b.MouseEnter += (s, e) => b.Background = hover;
+            b.MouseLeave += (s, e) => b.Background = normal;
             b.GotKeyboardFocus += (s, e) => t.TextDecorations = TextDecorations.Underline;
             b.LostKeyboardFocus += (s, e) => t.TextDecorations = null;
             AutomationName(b, text);
