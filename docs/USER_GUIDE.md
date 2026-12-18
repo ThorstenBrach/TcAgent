@@ -138,7 +138,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
     counted), backend, model and effort, tokens, cache, cost, context fill at the end and the largest tool results. It is
     saved with the conversation, so an earlier conversation shown again has it too.
   - **when the mouse keeps coming back** (three tooltips within 10 seconds), the figure answers with the quip of the
-    **Voice character** of the sounds in a cloud (at least 4 seconds); then it keeps quiet about it for 2 minutes.
+    **Voice character** of the sounds in a cloud (at least 4 seconds); then it keeps quiet for a pause you set in the
+    **Sound settings** (default 30 seconds, `0` = none; `"hoverQuipPauseSeconds"` in `chat-backends.json`).
     It is also spoken, with the sound mode **Always** only.
 
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
@@ -2635,7 +2636,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalSeconds`, `flashMode` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalSeconds`, `hoverQuipPauseSeconds`, `flashMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

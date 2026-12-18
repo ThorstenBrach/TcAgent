@@ -58,6 +58,7 @@ namespace TcAgentBridge
         static bool workSound;              // "workSound": the typing sound while the agent works (default off)
         static int workIntervalSeconds = SoundPack.DefaultWorkIntervalSeconds;
         static readonly WorkSoundTimer work = new WorkSoundTimer();
+        static int hoverPauseSeconds = SoundPack.DefaultHoverPauseSeconds;
         static Timer workClock;             // checks every second while a turn runs (long tool calls)
         static volatile SoundPlayer effectPlayer;   // the effect that plays now - a notice stops it
         static bool flash = true;           // "flashMode": flash the taskbar button for a waiting card (#417)
@@ -96,7 +97,7 @@ namespace TcAgentBridge
 
         /// <summary>The dialog "Sound settings" has saved: everything at once (the file is already written, if it exists).</summary>
         internal static void UseSettings(SoundMode newMode, int cooldownSecs, string character, IDictionary<string, string> custom,
-                                         bool workOn, int workSeconds, bool flashOn)
+                                         bool workOn, int workSeconds, bool flashOn, int hoverPauseSecs)
         {
             lock (gate)
             {
@@ -104,6 +105,7 @@ namespace TcAgentBridge
                 flash = flashOn;
                 workSound = workOn;
                 workIntervalSeconds = SoundPack.ParseWorkIntervalSeconds(workSeconds);
+                hoverPauseSeconds = SoundPack.ParseHoverPause(hoverPauseSecs);
                 cooldownSeconds = Math.Max(0, Math.Min(SoundPack.MaxCooldownSeconds, cooldownSecs));
                 voiceCharacter = character;
                 voiceCustom = new Dictionary<string, string>(custom ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
@@ -120,6 +122,9 @@ namespace TcAgentBridge
 
         /// <summary>The interval of the typing sound in seconds ("workSoundIntervalSeconds" 0..3600, default 10; 0 = every tool call).</summary>
         internal static int WorkIntervalSeconds { get { Refresh(); lock (gate) return workIntervalSeconds; } }
+
+        /// <summary>The pause between two hover quips of the figure in seconds ("hoverQuipPauseSeconds", 0 = none, #600).</summary>
+        internal static int HoverPauseSeconds { get { Refresh(); lock (gate) return hoverPauseSeconds; } }
 
         /// <summary>The pause between equal notices in seconds (0 = none).</summary>
         internal static int CooldownSeconds { get { Refresh(); lock (gate) return cooldownSeconds; } }
@@ -186,6 +191,7 @@ namespace TcAgentBridge
                     workSound = SoundPack.ParseWorkSound(js != null && js.TryGetValue("workSound", out var ws) ? ws : null);
                     workIntervalSeconds = SoundPack.ParseWorkIntervalSeconds(js != null && js.TryGetValue("workSoundIntervalSeconds", out var wi) ? wi : null,
                                                                             js != null && js.TryGetValue("workSoundIntervalMinutes", out var wm) ? wm : null);
+                    hoverPauseSeconds = SoundPack.ParseHoverPause(js != null && js.TryGetValue("hoverQuipPauseSeconds", out var hp) ? hp : null);
                     flash = SoundPack.ParseFlash(js != null && js.TryGetValue("flashMode", out var fm) ? fm : null);
                     after = mode;
                     characterChanged = !string.Equals(characterBefore, voiceCharacter, StringComparison.OrdinalIgnoreCase);

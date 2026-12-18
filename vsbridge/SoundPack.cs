@@ -199,22 +199,22 @@ namespace TcAgentBridge
     }
 
     /// <summary>The mouse keeps coming back to the figure of the agent (#600): true on the 3rd tooltip within 10 s, then
-    /// nothing for 2 minutes. The clock is injected for the tests.</summary>
+    /// nothing for the pause ("hoverQuipPauseSeconds"). The clock is injected for the tests.</summary>
     internal sealed class HoverQuipTrigger
     {
         public const int Times = 3;
-        public static readonly TimeSpan Window = TimeSpan.FromSeconds(10), Pause = TimeSpan.FromMinutes(2);
+        public static readonly TimeSpan Window = TimeSpan.FromSeconds(10);
         readonly Func<DateTime> now;
         readonly Queue<DateTime> opened = new Queue<DateTime>();
         DateTime? last;
 
         public HoverQuipTrigger(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
 
-        /// <summary>A tooltip of the figure opens; true if a quip is due now.</summary>
-        public bool Opened()
+        /// <summary>A tooltip of the figure opens; true if a quip is due now. pause: since the last quip (zero: none).</summary>
+        public bool Opened(TimeSpan pause)
         {
             var t = now();
-            if (last is DateTime l && t - l < Pause) return false;
+            if (last is DateTime l && t - l < pause) return false;
             opened.Enqueue(t);
             while (t - opened.Peek() > Window) opened.Dequeue();
             if (opened.Count < Times) return false;
@@ -419,6 +419,14 @@ namespace TcAgentBridge
             var p = Path.Combine(new[] { root }.Concat(parts).ToArray());
             return (exists ?? System.IO.File.Exists)(p) ? p : null;
         }
+
+        // ------------------------------------------------------------------ pause between hover quips (chat-backends.json "hoverQuipPauseSeconds", #600)
+        public const int DefaultHoverPauseSeconds = 30;
+        public const int MaxHoverPauseSeconds = 3600;
+
+        /// <summary>The pause in seconds: a whole number (also as text) from 0 (no pause) to 3600; missing or invalid: 30.</summary>
+        public static int ParseHoverPause(object value) =>
+            Number(value) is double s && s >= 0 && s <= MaxHoverPauseSeconds && s == Math.Floor(s) ? (int)s : DefaultHoverPauseSeconds;
 
         // ------------------------------------------------------------------ pause between equal notices (chat-backends.json "soundCooldownSeconds")
         public const int DefaultCooldownSeconds = 10;

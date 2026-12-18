@@ -91,6 +91,9 @@ namespace TcAgentBridge
                                      "0 = every card sounds. Default {0} s, at most {1} s.",
                                      "Nach einer Frage, Bestätigung oder Fertig-Meldung bleibt dieselbe Art so lange still – die Karten erscheinen trotzdem. " +
                                      "0 = jede Karte klingt. Standard {0} s, höchstens {1} s.");
+            Add("sounds.hoverpause.heading", "Pause between hover quips", "Pause zwischen Sprüchen beim Drüberfahren");
+            Add("sounds.hoverpause.hint", "Three tooltips on the TcAgent figure within 10 seconds bring a quip, then nothing for this time. 0 = no pause; default {0}, at most {1}.",
+                                          "Drei Tooltips an der TcAgent-Figur in 10 Sekunden lösen einen Spruch aus, danach ist so lange Ruhe. 0 = keine Pause; Standard {0}, höchstens {1}.");
             Add("sounds.pause.invalid", "The pause must be a whole number of seconds from 0 to {0}.", "Die Pause muss eine ganze Zahl von 0 bis {0} Sekunden sein.");
             Add("sounds.character.heading", "Character", "Charakter");
             Add("sounds.character.custom.tip", "Your own profile: pick a character for each notice below", "Dein eigenes Profil: Wähle unten für jeden Hinweis einen Charakter");

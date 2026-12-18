@@ -1,6 +1,7 @@
 // TcAgent Chat - the agent reacts when the mouse keeps coming back (TcAgent-internal#600): the tooltip of a TcAgent figure
 // opens for the 3rd time within 10 s - instead of the tooltip a cloud with a short quip of the sound character shows for
-// about 4 s, or as long as its voice (sounds.json "hoverQuips"), then nothing for 2 minutes. It is not a message of the conversation.
+// about 4 s, or as long as its voice (sounds.json "hoverQuips"), then nothing for the
+// pause of the Sound settings ("hoverQuipPauseSeconds", default 30 s). It is not a message of the conversation.
 // When and which one: HoverQuipTrigger and SoundPack.PickHoverQuip (SoundPack.cs); the sound: ChatSounds.PlayHoverQuip.
 //
 // SPDX-License-Identifier: MIT
@@ -29,7 +30,7 @@ namespace TcAgentBridge
                 try
                 {
                     if (quipCloud != null && quipCloud.IsOpen) { e.Handled = true; return; }   // never two clouds at one figure
-                    if (hoverTrigger.Opened() && ShowHoverQuip(avatar)) e.Handled = true;
+                    if (hoverTrigger.Opened(TimeSpan.FromSeconds(ChatSounds.HoverPauseSeconds)) && ShowHoverQuip(avatar)) e.Handled = true;
                 }
                 catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: hover quip: " + ex.Message); }
             };

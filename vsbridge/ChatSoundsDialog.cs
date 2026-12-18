@@ -6,6 +6,7 @@
 //   mode            off / only when the IDE is not in focus / always       chat-backends.json "soundMode"
 //   flash           flash the taskbar button for a waiting card while the IDE is not in front  "flashMode" (#417)
 //   pause           seconds between equal notices (0 = none, default 10)   "soundCooldownSeconds"
+//   hover pause     seconds between two quips of the figure (0 = none, default 30)  "hoverQuipPauseSeconds" (#600)
 //   character       Normal / Serious / Funny / Sarcastic / Random / Custom "voiceCharacter" (Random: a character per notice at random, #531)
 //   Custom          a character per notice (question, confirmation, done) "voiceCustom"
 //   listen          a grid: a row per character and Custom, a column per notice, a play button with the line in each cell
@@ -49,6 +50,7 @@ namespace TcAgentBridge
             var langSetting = answerLanguage;                      // null = Windows, "request" = language of the question, else a tag
             var stMode = ChatSounds.Mode;
             var stPause = ChatSounds.CooldownSeconds.ToString(CultureInfo.InvariantCulture);
+            var stHoverPause = ChatSounds.HoverPauseSeconds.ToString(CultureInfo.InvariantCulture);
             var stCharacter = ChatSounds.Character;
             var stCustom = ChatSounds.Custom;
             var stWork = ChatSounds.WorkSound;
@@ -132,6 +134,15 @@ namespace TcAgentBridge
                 pauseRow.Children.Add(new TextBlock { Text = T("sounds.pause.seconds"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
                 body.Children.Add(pauseRow);
                 body.Children.Add(Hint(T("sounds.pause.hint", SoundPack.DefaultCooldownSeconds, SoundPack.MaxCooldownSeconds)));
+
+                // ------------------------------------------------------------ pause between hover quips (#600)
+                Heading(T("sounds.hoverpause.heading"));
+                var hoverRow = new StackPanel { Orientation = Orientation.Horizontal };
+                var hoverPause = new TextBox { Text = stHoverPause, Width = 56, HorizontalContentAlignment = HorizontalAlignment.Right, VerticalContentAlignment = VerticalAlignment.Center };
+                hoverRow.Children.Add(hoverPause);
+                hoverRow.Children.Add(new TextBlock { Text = T("sounds.pause.seconds"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) });
+                body.Children.Add(hoverRow);
+                body.Children.Add(Hint(T("sounds.hoverpause.hint", SoundPack.DefaultHoverPauseSeconds, SoundPack.MaxHoverPauseSeconds)));
 
                 // ------------------------------------------------------------ character
                 Heading(T("sounds.character.heading"));
@@ -303,6 +314,7 @@ namespace TcAgentBridge
                     stEvery = workEvery.Text;
                     stEveryMinutes = workUnit.SelectedIndex == 1;
                     stFlash = flashOn.IsChecked == true;
+                    stHoverPause = hoverPause.Text;
                 };
 
                 // ------------------------------------------------------------ buttons
@@ -326,6 +338,12 @@ namespace TcAgentBridge
                         pause.Focus(); pause.SelectAll();
                         return;
                     }
+                    if (!int.TryParse(hoverPause.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hoverSecs) || hoverSecs > SoundPack.MaxHoverPauseSeconds)
+                    {
+                        info.Text = T("sounds.pause.invalid", SoundPack.MaxHoverPauseSeconds);
+                        hoverPause.Focus(); hoverPause.SelectAll();
+                        return;
+                    }
                     capture();
                     var everySecs = SoundPack.WorkIntervalInput(stEvery, stEveryMinutes);
                     if (everySecs == null)
@@ -345,9 +363,10 @@ namespace TcAgentBridge
                         js["workSound"] = stWork;
                         js["workSoundIntervalSeconds"] = everySecs.Value;
                         js.Remove("workSoundIntervalMinutes");          // the old setting (before #581), migrated
+                        js["hoverQuipPauseSeconds"] = hoverSecs;
                         js["flashMode"] = SoundPack.FlashName(stFlash);
                     });
-                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, everySecs.Value, stFlash);
+                    ChatSounds.UseSettings(stMode, secs, stCharacter, stCustom, stWork, everySecs.Value, stFlash, hoverSecs);
                     UpdateSoundButton();
                     this.status.Text = err != null ? ST("sounds.status.save.failed", err)
                                      : ST("sounds.status.saved", SoundModeText(stMode), ChatSounds.CharacterLabel, secs);

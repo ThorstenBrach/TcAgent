@@ -682,15 +682,33 @@ public sealed class SoundPackTests
     }
 
     [Fact]
-    public void The_third_tooltip_within_10_s_triggers_a_quip_then_2_minutes_nothing()
+    public void The_third_tooltip_within_10_s_triggers_a_quip_then_nothing_for_the_pause()
     {
         var t = new DateTime(2026, 1, 1);
         var h = new HoverQuipTrigger(() => t);
-        bool At(double s) { t = new DateTime(2026, 1, 1).AddSeconds(s); return h.Opened(); }
+        var pause = TimeSpan.FromSeconds(120);
+        bool At(double s) { t = new DateTime(2026, 1, 1).AddSeconds(s); return h.Opened(pause); }
         Assert.False(At(0)); Assert.False(At(6)); Assert.False(At(11));             // the first one is older than 10 s
         Assert.True(At(15));
         Assert.False(At(16)); Assert.False(At(17)); Assert.False(At(18)); Assert.False(At(134));
         Assert.False(At(135)); Assert.False(At(136)); Assert.True(At(145));          // the pause is over: counted anew
+        pause = TimeSpan.Zero;                                                      // no pause: every third tooltip
+        Assert.False(At(146)); Assert.False(At(147)); Assert.True(At(148)); Assert.False(At(149)); Assert.False(At(150)); Assert.True(At(151));
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("0", 0)]
+    [InlineData(" 45 ", 45)]
+    [InlineData("3600", 3600)]
+    [InlineData("3601", 30)]
+    [InlineData("-1", 30)]
+    [InlineData("1.5", 30)]
+    [InlineData("x", 30)]
+    public void The_pause_between_hover_quips_is_0_to_3600_s_default_30(string value, int expected)
+    {
+        Assert.Equal(expected, SoundPack.ParseHoverPause(value));
+        Assert.Equal(12, SoundPack.ParseHoverPause(12m));
     }
 
     // ------------------------------------------------------------------ the choice "Random" (#531)
