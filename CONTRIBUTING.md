@@ -70,7 +70,8 @@ Every change can be traced from the issue to the commit and to the version that 
   `tools/publish-marketplace.ps1` runs the same check). The patterns there are globs: `*` stays inside one folder, so
   the voice character folders (`sounds/<language>/<character>/`) need their own row, e.g. `de/*/*.wav`.
 * **Release assets:** `build-vsix.ps1 -Release` writes `bin\SHA256SUMS` (sha256 of the VSIX, the XAE Shell ZIP and the
-  three `*-vsix.cmd`); it is uploaded with every release.
+  three `*-vsix.cmd`) and the same list as `bin\SHA256SUMS.txt`; upload **both** with every release: the update from the chat
+  reads `SHA256SUMS.txt`.
 * **Releases:** the public issues resolved in a release are listed in its release text, and every done issue gets a
   comment with the commit hash(es) and the TcAgent version that contains them. `tools/release-tickets.ps1` does both
   (needs the GitHub CLI `gh`); it changes nothing without `-Apply`:

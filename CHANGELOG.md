@@ -47,6 +47,7 @@ The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 plus the new s
 - TcAgent Chat: a disabled *Answer* button on a question card is readable (it was white on light grey), and the tables in the token details show their column headers again. (TcAgent-internal#601)
 - TcAgent Chat: the line of a tool call that asked with a card changes from ◐ to ✓ / ✗ when the call ends. (TcAgent-internal#601)
 - TcAgent Chat: the cost per question is right when a saved conversation continues; before, the first question after that got the cost of the whole session. In a conversation saved by an older version that question shows no cost; rows saved with a wrong cost stay as they are. (TcAgent-internal#602)
+- Update from the chat (**Download and install …**) and `TcAgent.exe update`: the releases 0.60.0 to 0.62.0 lacked the checksum file `SHA256SUMS.txt`, so the download failed; releases have it again. (TcAgent-internal#607)
 
 ## [0.62.0] – 2026-12-17
 

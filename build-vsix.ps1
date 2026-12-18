@@ -140,7 +140,8 @@ foreach ($c in 'install', 'uninstall', 'update') { Copy-Item "$here\vsbridge\set
 # SHA256SUMS of every release asset (part of each release; check: sha256sum -c SHA256SUMS), "<lowercase sha256>  <file>"
 $assets = @($vsix, $shellZip) + ('install', 'uninstall', 'update' | ForEach-Object { Join-Path $here "bin\$_-vsix.cmd" })
 $sums = foreach ($a in $assets) { (Get-FileHash $a -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + (Split-Path $a -Leaf) }
-[IO.File]::WriteAllText((Join-Path $here 'bin\SHA256SUMS'), ($sums -join "`n") + "`n", (New-Object Text.UTF8Encoding($false)))
+# the same list as SHA256SUMS.txt: the download of the chat and of 'TcAgent.exe update' reads that name (src\Updates.cs)
+foreach ($n in 'SHA256SUMS', 'SHA256SUMS.txt') { [IO.File]::WriteAllText((Join-Path $here "bin\$n"), ($sums -join "`n") + "`n", (New-Object Text.UTF8Encoding($false))) }
 Write-Host "Checksums: $(Join-Path $here 'bin\SHA256SUMS')"
 Write-Host "XAE Shell package: $shellZip ($((Get-ChildItem $pkg -Directory -Filter 'bridge-vs*' | ForEach-Object Name) -join ', '))"
 # 4) the developer build too, when there is one: AI clients registered from the source folder (setup-clients.ps1) start
