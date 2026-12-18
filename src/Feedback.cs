@@ -413,6 +413,24 @@ public static class Feedback
         catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback rate): " + ex.Message); return Cli.Infra; }
     }
 
+    /// <summary>`TcAgent.exe feedback hashes --file <json>` (the chat, after a question that loaded skills or lessons): prints their
+    /// fingerprints as JSON {key: fingerprint}; see Ratings.AddHashes. Writes nothing.</summary>
+    static int HashesCli(string[] args)
+    {
+        var i = Array.IndexOf(args, "--file");
+        var file = i > 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (file == null || !File.Exists(file)) { Console.Error.WriteLine("Error: feedback hashes needs --file <json>"); return Cli.Usage; }
+        try
+        {
+            var o = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
+            var files = Cli.UsedKnowledge((o["solution"] as JsonValue)?.ToString());
+            Ratings.AddHashes(o, k => files.TryGetValue(k, out var f) ? f : null);
+            Console.WriteLine((o["hashes"] ?? new JsonObject()).ToJsonString());
+            return Cli.Ok;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback hashes): " + ex.Message); return Cli.Infra; }
+    }
+
     /// <summary>`TcAgent.exe feedback unrate --file <json>` (Ratings tab of the Knowledge window): deletes ratings, see Ratings.Delete.
     /// Prints the count and a line "turns: id,id" for the chat.</summary>
     static int UnrateCli(string[] args)
@@ -434,6 +452,7 @@ public static class Feedback
 
     public static int RunCli(string[] args)
     {
+        if (args.Length > 1 && args[1].Equals("hashes", StringComparison.OrdinalIgnoreCase)) return HashesCli(args);
         if (args.Length > 1 && args[1].Equals("unrate", StringComparison.OrdinalIgnoreCase)) return UnrateCli(args);
         if (args.Length > 1 && args[1].Equals("rate", StringComparison.OrdinalIgnoreCase)) return RateCli(args);
         bool open = false, summary = false; string md = null, path = null;

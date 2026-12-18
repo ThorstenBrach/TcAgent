@@ -8,6 +8,7 @@
 // An event is one JSON object: {"t":"2026-11-11T17:42:03","type":"question","text":"..."}. Types:
 //   start {backend}   question {text, where, attachments[]}   answer {text, seconds, tools}   tool {name, ok, result}
 //   plan {items[{text, status}]}   card {question, answer}   stopped {}   session {id}
+//   knowledge {loaded} = the skills and lessons a question loaded, "skills/<name>=<fingerprint>;lessons/<id>=" (internal#603)
 //   question {turn} = the id of the question; deleted {turn} = the user deleted that question and its answer in the chat
 //   (#579): Load leaves out everything from that question up to the next one
 // Only names and first lines of tool results are kept, no attachment contents.
@@ -152,6 +153,18 @@ namespace TcAgent
             public List<Entry> Questions => Entries.Where(e => e.Type == "question").ToList();
             public string Title => Short(Questions.FirstOrDefault()?.S("text"), 80) ?? "(no question)";
             public string SessionId => Entries.LastOrDefault(e => e.Type == "session")?.S("id");
+
+            /// <summary>The skills and lessons the agent has loaded in this conversation, with the fingerprint of the text (null: not known).</summary>
+            public Dictionary<string, string> Loaded()
+            {
+                var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var part in Entries.Where(e => e.Type == "knowledge").SelectMany(e => (e.S("loaded") ?? "").Split(';')))
+                {
+                    var at = part.IndexOf('=');
+                    if (at > 0) r[part.Substring(0, at)] = at + 1 < part.Length ? part.Substring(at + 1) : null;
+                }
+                return r;
+            }
 
             /// <summary>Question and answer pairs, in order (a question without an answer has null).</summary>
             public List<KeyValuePair<string, string>> Pairs()

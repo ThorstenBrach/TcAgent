@@ -205,6 +205,7 @@ namespace TcAgentBridge
                 C5 = string.Join(", ", Strings(x, "reasons")), C6 = S(x, "comment"), C7 = S(x, "question") ?? "(conversation no longer saved)",
                 C8 = RatingUsed(x) is string used && used.Length > 0 ? used : x.TryGetValue("skills", out var known) && known != null ? "none" : "–", Tip = (S(x, "question") ?? "The conversation of this answer was deleted or cleaned up.") + (RatingUsed(x, titles) is string u && u.Length > 0 ? "\n\n" + u
                     : x.TryGetValue("skills", out var k) && k != null ? "\n\nNo skill, lesson or workflow used." : "\n\nUsed skills and lessons: not recorded (older version).")
+                    + (Strings(x, "earlier") is List<string> ea && ea.Count > 0 ? "\nLoaded earlier in this chat: " + string.Join(", ", ea.Select(c => c.Substring(c.IndexOf('/') + 1))) : "")
                     + (Strings(x, "changed") is List<string> ch && ch.Count > 0 ? "\nChanged since this answer: " + string.Join(", ", ch.Select(c => c.Substring(c.IndexOf('/') + 1))) : "")
             }).ToList();
             Summary();

@@ -64,19 +64,61 @@ namespace TcAgentBridge
 
         /// <summary>What knowledge the calls of a turn used, for its rating (TcAgent-internal#603): the skills that were loaded, the
         /// lessons whose text the agent got (a search, or recalled by TcAgent with an error) and the step of the workflow. Titles of
-        /// a list and a new lesson do not count. Not thread-safe: the caller locks.</summary>
+        /// a list and a new lesson do not count. The agent keeps a skill in its session and does not load it again: one loaded by an earlier
+        /// question counts too when the question or the answer names it (not all of them - the ratings of a long chat would go to skills
+        /// of other topics). Not thread-safe: the caller locks.</summary>
         public sealed class Knowledge
         {
             public readonly List<string> Skills = new List<string>(), Lessons = new List<string>();
+            public readonly List<string> Earlier = new List<string>();       // those of them loaded by an earlier question: "skills/<name>", "lessons/<id>"
+            public readonly Dictionary<string, string> Loaded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // all of the session, with the fingerprint when loaded (null: not known)
             public string Step;
+            string backend;                  // another agent does not know what the one before loaded
             string running;                  // the step of a workflow that goes on over several turns
 
             const string Recalled = "Known solutions from earlier sessions (tc_lessons)";      // Lessons.Recall of the server
             static readonly Regex LessonId = new Regex(@"^\s*\[(L[\w-]+)\] ", RegexOptions.Multiline);
             static readonly Regex SkillFile = new Regex(@"[\\/]skills[\\/]([^\\/]+)[\\/]SKILL\.md$", RegexOptions.IgnoreCase);
 
-            public void NewTurn() { Skills.Clear(); Lessons.Clear(); Step = running; }
-            public void Reset() { running = null; Step = null; }
+            public void NewTurn(string backend = null)
+            {
+                if (this.backend != null && backend != null && backend != this.backend) Loaded.Clear();
+                this.backend = backend ?? this.backend;
+                Skills.Clear(); Lessons.Clear(); Earlier.Clear(); Step = running;
+            }
+            public void Reset() { running = null; Step = null; Loaded.Clear(); }
+
+            /// <summary>A saved conversation goes on in the agent's own session: what that session has loaded.</summary>
+            public void Restore(string backend, IDictionary<string, string> loaded)
+            {
+                this.backend = backend; Loaded.Clear();
+                foreach (var kv in loaded) Loaded[kv.Key] = kv.Value;
+            }
+
+            /// <summary>The end of a turn: adds what an earlier one loaded and this one names. Returns the keys this turn loaded itself.</summary>
+            public List<string> EndTurn(string question, string answer)
+            {
+                var now = Skills.Select(s => "skills/" + s).Concat(Lessons.Select(l => "lessons/" + l)).ToList();
+                foreach (var key in Loaded.Keys.Where(k => !now.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList())
+                {
+                    var name = key.Substring(key.IndexOf('/') + 1);
+                    if (!Names(question, name) && !Names(answer, name)) continue;
+                    Earlier.Add(key);
+                    (key.StartsWith("skills/", StringComparison.OrdinalIgnoreCase) ? Skills : Lessons).Add(name);
+                }
+                foreach (var key in now) Loaded[key] = null;
+                return now;
+            }
+
+            /// <summary>Whether a text names a skill or lesson. A name of one word ("run", "ship") is also a normal word: only as `run`, /run,
+            /// "run" or next to the word skill.</summary>
+            public static bool Names(string text, string name)
+            {
+                if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(name)) return false;
+                var n = Regex.Escape(name);
+                return Regex.IsMatch(text, name.IndexOf('-') > 0 || name.Any(char.IsDigit) ? @"(?<![\w-])" + n + @"(?![\w-])"
+                                         : "[`\"'/„“*]" + n + "(?![\\w-])|\\bskill\\s+" + n + "(?![\\w-])|(?<![\\w-])" + n + "[ -]skill\\b", RegexOptions.IgnoreCase);
+            }
 
             public void Note(string tool, IDictionary<string, object> input, string result, bool ok)
             {

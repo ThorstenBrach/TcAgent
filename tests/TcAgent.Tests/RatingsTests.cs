@@ -161,6 +161,18 @@ public class RatingsTests
     }
 
     [Fact]
+    public void A_skill_loaded_earlier_counts_with_the_fingerprint_of_that_moment()
+    {
+        // the file was written again by an update after the skill was loaded: only the fingerprint the chat kept tells which text it was
+        JsonObject Earlier(string? hash) => Used("20261218171201-99066d", "down", "now", more: ",\"earlier\":[\"skills/plc-debugging\"]" + (hash == null ? "" : $",\"hashes\":{{\"skills/plc-debugging\":\"{hash}\",\"skills/other\":\"x\"}}"));
+        Assert.Equal("aaa", (string)Earlier("aaa")["hashes"]!.AsObject().Single().Value!);       // only what it used
+        Assert.Null(Earlier(null)["hashes"]);                                                     // not the text of now by guess
+        Assert.Equal((0, 1, 1), ((int)Ratings.ForFile(new[] { Earlier("aaa"), Earlier(null) }, Skill)!["up"]!, (int)Ratings.ForFile(new[] { Earlier("aaa"), Earlier(null) }, Skill)!["down"]!,
+                                 (int)Ratings.ForFile(new[] { Earlier("aaa"), Earlier(null) }, Skill)!["older"]!));
+        Assert.Equal("skills/plc-debugging", (string)Ratings.Json(new[] { Earlier("aaa").ToJsonString() }, null)["items"]![0]!["earlier"]![0]!);
+    }
+
+    [Fact]
     public void A_changed_file_starts_again_the_former_ratings_are_older()
     {
         var rated = new List<JsonObject>

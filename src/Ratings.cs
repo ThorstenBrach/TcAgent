@@ -5,6 +5,7 @@
 //   rating  {kind:"rating", id, turn, value: up|down|clear, time, machine, serverVersion, conversation, backend, model, effort,
 //            workflow, step, skills[], lessons[], tools:{name:count}, seconds, tokensIn, tokensOut, cost, solution; a 👎 also
 //            reasons[], comment}   (step, skills and lessons since #603: missing = not known, [] = none used)
+//            earlier[] = the keys of those an earlier question of the chat loaded (the agent still knows them, this answer names them)
 //            hashes:{"skills/<name>" | "lessons/<id>" | "workflows/<name>": fingerprint of its text when it was used} - a file
 //            changed later starts again at 0, its former ratings count as older. The tcagent-version of a skill is no help here:
 //            only the built-in skills have it, and it was not raised with every change.
@@ -58,6 +59,13 @@ public static class Ratings
             if (meta[k] is JsonArray used)
                 r[k] = new JsonArray(used.OfType<JsonValue>().Select(x => x.ToString().Trim()).Where(x => x.Length is > 0 and <= 100).Distinct(StringComparer.OrdinalIgnoreCase)
                                          .Take(50).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        if (meta["earlier"] is JsonArray earlier && earlier.Count > 0) r["earlier"] = earlier.DeepClone();
+        if (meta["hashes"] is JsonObject known)                     // the chat knows them from the moment the text was loaded
+        {
+            var h = new JsonObject();
+            foreach (var key in UsedKeys(r)) if (known.FirstOrDefault(kv => kv.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value is JsonValue v) h[key] = v.ToString();
+            if (h.Count > 0) r["hashes"] = h;
+        }
         if (value == "down" && S(meta, "comment")?.Trim() is { Length: > 0 } comment) r["comment"] = comment;     // what the user wrote, also in the report
         return r;
     }
@@ -149,13 +157,16 @@ public static class Ratings
     }
 
     /// <summary>Adds the fingerprints of the used files to a new rating. A file changed after the question was sent gets none: which
-    /// text the agent had is not known then (the rating counts as older). file(key) = its fingerprint now and when it was changed.</summary>
+    /// text the agent had is not known then (the rating counts as older). The same for one loaded by an earlier question: only the
+    /// fingerprint the chat kept counts. file(key) = its fingerprint now and when it was changed.</summary>
     public static void AddHashes(JsonObject rating, Func<string, (string Hash, DateTime Changed)?> file)
     {
         if (!DateTime.TryParseExact((S(rating, "turn") ?? "").Split('-')[0], "yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var asked)) return;
-        var h = new JsonObject();
+        var h = rating["hashes"] as JsonObject ?? new JsonObject();
+        rating.Remove("hashes");
+        var earlier = (rating["earlier"] as JsonArray)?.Select(x => x?.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase) ?? new HashSet<string>();
         foreach (var key in UsedKeys(rating))
-            if (file(key) is { } f && f.Changed <= asked) h[key] = f.Hash;
+            if (!h.ContainsKey(key) && !earlier.Contains(key) && file(key) is { } f && f.Changed <= asked) h[key] = f.Hash;
         if (h.Count > 0) rating["hashes"] = h;
     }
 
@@ -210,7 +221,7 @@ public static class Ratings
                 ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"), ["machine"] = S(o, "machine"),
                 ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
                 ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
-                ["skills"] = (o["skills"] as JsonArray)?.DeepClone(), ["lessons"] = (o["lessons"] as JsonArray)?.DeepClone(),
+                ["skills"] = (o["skills"] as JsonArray)?.DeepClone(), ["lessons"] = (o["lessons"] as JsonArray)?.DeepClone(), ["earlier"] = (o["earlier"] as JsonArray)?.DeepClone(),
                 // used files with another text now than in the rated answer
                 ["changed"] = new JsonArray(UsedKeys(o).Where(k => HashOf(o, k) is { } h && hashNow?.Invoke(k) is { } now && now != h).Select(k => (JsonNode)JsonValue.Create(k)!).ToArray()),
                 ["comment"] = S(o, "comment"), ["question"] = question?.Invoke(S(o, "conversation"), S(o, "turn"))

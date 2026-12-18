@@ -103,4 +103,51 @@ public class ChatTurnActionsTests
         k.NewTurn();
         Assert.Null(k.Step);
     }
+
+    [Fact]
+    public void A_skill_loaded_earlier_counts_when_the_question_or_the_answer_names_it()
+    {
+        var k = new ChatTurnActions.Knowledge();
+        k.NewTurn("claude");
+        k.Note("Skill", In("skill", "plc-debugging"), "", true);
+        k.Note("Skill", In("skill", "plc-retro"), "", true);
+        Assert.Equal(new[] { "skills/plc-debugging", "skills/plc-retro" }, k.EndTurn("Load both", "Done"));
+        Assert.Empty(k.Earlier);
+        k.Loaded["skills/plc-debugging"] = "aaa";
+
+        k.NewTurn("claude");                                       // the agent answers from its session, without a call; plc-fix-compile was never loaded
+        Assert.Empty(k.EndTurn("Lade den Skill plc-debugging und fasse ihn kurz zusammen", "Für Compilerfehler ist `plc-fix-compile` zuständig."));
+        Assert.Equal(new[] { "plc-debugging" }, k.Skills);
+        Assert.Equal(new[] { "skills/plc-debugging" }, k.Earlier);
+        Assert.Equal("aaa", k.Loaded["skills/plc-debugging"]);
+
+        k.NewTurn("claude");
+        k.EndTurn("What does MAIN do?", "It calls the stations.");
+        Assert.Empty(k.Skills);                                    // another topic
+        k.NewTurn("claude");
+        k.Note("Skill", In("skill", "plc-debugging"), "", true);   // loaded again: not earlier, its fingerprint is read again
+        Assert.Single(k.EndTurn("plc-debugging", ""));
+        Assert.Empty(k.Earlier);
+        Assert.Null(k.Loaded["skills/plc-debugging"]);
+
+        k.NewTurn("codex");                                        // another agent knows none of it
+        k.EndTurn("plc-debugging", "");
+        Assert.Empty(k.Skills);
+        k.Restore("claude", new Dictionary<string, string> { ["lessons/L20261101-155706"] = "bbb" });      // after a restart of the IDE
+        k.NewTurn("claude");
+        k.EndTurn("why?", "see lesson L20261101-155706");
+        Assert.Equal(new[] { "L20261101-155706" }, k.Lessons);
+        k.Reset();                                                 // New chat
+        Assert.Empty(k.Loaded);
+    }
+
+    [Theory]
+    [InlineData("use plc-debugging.", "plc-debugging", true)]
+    [InlineData("my-plc-debugging-2", "plc-debugging", false)]
+    [InlineData("run the tests", "run", false)]
+    [InlineData("start `run` now", "run", true)]
+    [InlineData("the skill run", "run", true)]
+    [InlineData("the run skill", "run", true)]
+    [InlineData(null, "run", false)]
+    public void A_skill_is_named(string? text, string name, bool yes) => Assert.Equal(yes, ChatTurnActions.Knowledge.Names(text, name));
 }

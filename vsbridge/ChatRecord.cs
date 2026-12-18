@@ -223,6 +223,7 @@ namespace TcAgentBridge
                 lock (writesLock) { convFile = c.File; convDir = dir; convLast = c.Last; recordedSession = se?.S("id"); }
             }
             resumeSession = native ? se.S("id") : null;
+            if (native) lock (turnCalls) turnKnowledge.Restore(se.S("backend"), c.Loaded());      // the skills that session knows (#603)
             handover = c;
             TokensRestore(c);           // the token statistics of that conversation (ChatTokens.cs)
             var open = c.Plan().Count(i => i.Open);

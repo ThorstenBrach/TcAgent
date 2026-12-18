@@ -30,6 +30,8 @@ namespace TcAgentBridge
     {
         public string Id, Text, Ctx, Backend, Model, Effort, Workflow, Step, Rating;
         public List<string> Skills = new List<string>(), Lessons = new List<string>();      // used in the turn (#603)
+        public List<string> Earlier = new List<string>();                                     // those of them an earlier question loaded (keys)
+        public Dictionary<string, object> Hashes = new Dictionary<string, object>();          // key, fingerprint when loaded; lock it
         public List<Attachment> Att = new List<Attachment>();
         public List<KeyValuePair<string, string>> Calls = new List<KeyValuePair<string, string>>();   // tool, short arguments
         public List<UIElement> Elements = new List<UIElement>();                                       // question ... bar
@@ -54,7 +56,7 @@ namespace TcAgentBridge
             lock (turnCalls)
             {
                 turn.Calls = turnCalls.ToList();
-                turn.Skills = turnKnowledge.Skills.ToList(); turn.Lessons = turnKnowledge.Lessons.ToList(); turn.Step = turnKnowledge.Step;
+                turn.Step = turnKnowledge.Step;
             }
             turn.Model = st?.Model; turn.Effort = st?.Effort; turn.Workflow = turnWorkflow ?? workflowName;
             turn.Seconds = st?.Seconds; turn.In = st?.In; turn.Out = st?.Out; turn.Cost = st?.Cost;
@@ -225,6 +227,50 @@ namespace TcAgentBridge
             status.Text = "Question and answer deleted from the conversation and its saved history.";
         }
 
+        /// <summary>The end of a question: what it used, also from earlier in the chat. What it loaded is written into the conversation with
+        /// the fingerprints of the texts (TcAgent.exe feedback hashes, in the background), so it is known after a restart of the IDE too.</summary>
+        void EndKnowledge(ChatTurn turn, string question, string answer)
+        {
+            List<string> now;
+            lock (turnCalls)
+            {
+                now = turnKnowledge.EndTurn(question, answer);
+                turn.Skills = turnKnowledge.Skills.ToList(); turn.Lessons = turnKnowledge.Lessons.ToList(); turn.Earlier = turnKnowledge.Earlier.ToList();
+                foreach (var k in turn.Earlier) if (turnKnowledge.Loaded.TryGetValue(k, out var h) && h != null) lock (turn.Hashes) turn.Hashes[k] = h;
+            }
+            if (now.Count == 0) return;
+            var exe = TcUnitControl.TcAgentExe();
+            string conv; lock (writesLock) conv = saveHistory ? convFile : null;
+            var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object> { ["turn"] = turn.Id, ["skills"] = turn.Skills, ["lessons"] = turn.Lessons, ["solution"] = SolutionDir() });
+            Task.Run(() =>
+            {
+                var hashes = new Dictionary<string, object>();
+                var file = Path.Combine(Path.GetTempPath(), "tcagent-hashes-" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    if (exe != null)
+                    {
+                        File.WriteAllText(file, json);
+                        var psi = new ProcessStartInfo(exe, "feedback hashes --file \"" + file + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+                        using (var pr = Process.Start(psi))
+                        {
+                            var o = pr.StandardOutput.ReadToEnd();
+                            if (!pr.WaitForExit(30000)) { try { pr.Kill(); } catch { } }
+                            else if (pr.ExitCode == 0) hashes = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(o) ?? hashes;
+                        }
+                    }
+                }
+                catch { }                        // without fingerprints: a later rating counts as older
+                finally { try { File.Delete(file); } catch { } }
+                string Hash(string k) => hashes.TryGetValue(k, out var v) ? v as string : null;
+                lock (turn.Hashes) foreach (var k in now) if (Hash(k) is string h) turn.Hashes[k] = h;
+                lock (turnCalls) foreach (var k in now) if (turnKnowledge.Loaded.ContainsKey(k)) turnKnowledge.Loaded[k] = Hash(k);
+                if (conv == null) return;
+                var data = new Dictionary<string, object> { ["loaded"] = string.Join(";", now.Select(k => k + "=" + Hash(k))) };
+                lock (writesLock) writes = writes.ContinueWith(_ => TcAgent.ChatHistory.Append(conv, "knowledge", data), TaskScheduler.Default);
+            });
+        }
+
         // TcAgent.exe feedback rate --file <json>: the store of tc_feedback (TCAGENT_FEEDBACK), in the background
         void SaveRating(ChatTurn turn, string value, IList<string> reasons, string comment)
         {
@@ -234,7 +280,7 @@ namespace TcAgentBridge
             {
                 ["turn"] = turn.Id, ["value"] = value, ["conversation"] = convFile != null ? Path.GetFileNameWithoutExtension(convFile) : null,
                 ["backend"] = turn.Backend, ["model"] = turn.Model, ["effort"] = turn.Effort, ["workflow"] = turn.Workflow, ["step"] = turn.Workflow != null ? turn.Step : null,
-                ["skills"] = turn.Skills, ["lessons"] = turn.Lessons,
+                ["skills"] = turn.Skills, ["lessons"] = turn.Lessons, ["earlier"] = turn.Earlier,
                 ["seconds"] = turn.Seconds != null ? (object)Math.Round(turn.Seconds.Value) : null,
                 ["tokensIn"] = turn.In, ["tokensOut"] = turn.Out, ["cost"] = turn.Cost,
                 ["tools"] = turn.Calls.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => (object)g.Count()),
@@ -243,7 +289,8 @@ namespace TcAgentBridge
             if (reasons != null) meta["reasons"] = reasons.ToList();
             if (!string.IsNullOrWhiteSpace(comment)) meta["comment"] = comment.Trim();
             foreach (var k in meta.Where(kv => kv.Value == null).Select(kv => kv.Key).ToList()) meta.Remove(k);
-            var json = new JavaScriptSerializer().Serialize(meta);
+            string json;
+            lock (turn.Hashes) { meta["hashes"] = turn.Hashes; json = new JavaScriptSerializer().Serialize(meta); }
             Task.Run(() =>
             {
                 var file = Path.Combine(Path.GetTempPath(), "tcagent-rating-" + Guid.NewGuid().ToString("N") + ".json");

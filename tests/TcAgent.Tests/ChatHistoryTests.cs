@@ -45,6 +45,19 @@ public sealed class ChatHistoryTests : IDisposable
         Assert.Null(ChatHistory.FileOf(null));
     }
 
+    [Fact]
+    public void A_conversation_knows_the_skills_the_agent_loaded()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "?", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "knowledge", new() { ["loaded"] = "skills/plc-debugging=aaa;lessons/L1=" }, T0);
+        ChatHistory.Append(f, "knowledge", new() { ["loaded"] = "skills/plc-debugging=bbb" }, T0);
+        var l = ChatHistory.Load(f).Loaded();
+        Assert.Equal("bbb", l["skills/plc-debugging"]);
+        Assert.Null(l["lessons/L1"]);
+        Assert.Equal(2, l.Count);
+    }
+
     ChatHistory.SessionCost Restored(params (string Type, string Key, object Value)[] lines)
     {
         var f = ChatHistory.NewFile(Sln, T0);
