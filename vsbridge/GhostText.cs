@@ -16,6 +16,7 @@
 //   TCAGENT_GHOST_PAUSE_MS typing pause for auto, default 450
 //   TCAGENT_GHOST_URL      OpenAI-compatible server (default: TCAGENT_LOCAL_LLM_URL); without one a fixed test text is shown
 //   TCAGENT_GHOST_MODEL    model id (default: TCAGENT_LOCAL_LLM_MODEL)
+//   TCAGENT_GHOST_COLOR    green (default: green on a light green tint) | grey (like VS Code) | #RRGGBB text colour
 //   TCAGENT_GHOST_INSERT   force one insert way for testing: method | selectedtext | paste
 //   TCAGENT_GHOST_DX / _DY pixel correction of the window position, for the test only
 // The key of a server that needs one stays in a Windows environment variable named by TCAGENT_LOCAL_LLM_KEY_VAR.
@@ -681,9 +682,22 @@ namespace TcAgentBridge
                 double px = 1 / DpiScale;                                        // one device pixel in WPF units
                 var family = new FontFamily(font.Name);
                 double size = fontPx * px;                                       // the editor's font in WPF units
-                var back = new SolidColorBrush(Color.FromRgb(bg.R, bg.G, bg.B));
-                // grey halfway between text and background, like VS Code's ghost text
-                var grey = new SolidColorBrush(Color.FromRgb((byte)((fg.R + bg.R * 2) / 3), (byte)((fg.G + bg.G * 2) / 3), (byte)((fg.B + bg.B * 2) / 3)));
+                // default: green text on a light green tint of the editor background (Thorsten, 2026-12-18), so a suggestion
+                // stands out from real code; TCAGENT_GHOST_COLOR=grey gives VS Code's grey, #RRGGBB any text colour
+                var spec = (ChatControl.TcSetting("TCAGENT_GHOST_COLOR") ?? "green").Trim();
+                Color Mix(System.Drawing.Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
+                Color textColor; Color backColor;
+                if (spec.Equals("grey", StringComparison.OrdinalIgnoreCase) || spec.Equals("gray", StringComparison.OrdinalIgnoreCase))
+                { textColor = Mix(bg, Color.FromRgb(fg.R, fg.G, fg.B), 0.33); backColor = Color.FromRgb(bg.R, bg.G, bg.B); }
+                else
+                {
+                    Color tint = Color.FromRgb(0x2E, 0x9E, 0x44);
+                    try { if (spec.StartsWith("#")) tint = (Color)ColorConverter.ConvertFromString(spec); } catch { }
+                    textColor = Mix(bg, tint, 0.85);
+                    backColor = Mix(bg, Color.FromRgb(0x4C, 0xC0, 0x5A), 0.14);
+                }
+                var back = new SolidColorBrush(backColor);
+                var grey = new SolidColorBrush(textColor);
                 var rows = ghost.Replace("\r\n", "\n").Split('\n');
                 lines.Children.Clear();
                 StackPanel peek = null;
