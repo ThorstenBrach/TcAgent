@@ -59,9 +59,10 @@ public class DeleteTargetsTests
     }
 
     [Fact]
-    public void The_question_for_one_object_is_unchanged()
+    public void The_question_for_one_object_names_its_full_path()
     {
+        // the full path: the chat shows it as one breadcrumb PLC › P › POUs › F_A (#575)
         var q = DeleteTargets.Describe(new List<(string, string)> { ("TIPC^P^POUs", "F_A") }, new[] { "x.xml" }, new string[] { null });
-        Assert.Equal("Delete F_A from TIPC^P^POUs in the project. Backup: x.xml", q);
+        Assert.Equal("Delete TIPC^P^POUs^F_A from the project. Backup: x.xml", q);
     }
 }

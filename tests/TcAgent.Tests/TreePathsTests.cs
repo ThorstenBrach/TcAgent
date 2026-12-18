@@ -62,6 +62,13 @@ public class TreePathsTests
     }
 
     [Fact]
+    public void Project_node_inside_a_sentence()
+    {
+        Assert.Equal("Delete FB_A from PLC › P in the project.", TreePaths.ReplaceAll("Delete FB_A from TIPC^P^P Project in the project."));
+        Assert.Equal("Delete PLC › P › FB_A from the project.", TreePaths.ReplaceAll("Delete TIPC^P^P Project^FB_A from the project."));
+    }
+
+    [Fact]
     public void Raw_setting()
     {
         Assert.True(TreePaths.WantsRaw(" Raw "));

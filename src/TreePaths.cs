@@ -116,6 +116,12 @@ namespace TcAgent
                 var s = m.Value;
                 while (len > 0 && (s[len - 1] == '.' || s[len - 1] == ':' || (s[len - 1] == ')' && Count(s, '(', len) < Count(s, ')', len)))) len--;
                 if (len <= 0 || !IsPath(s.Substring(0, len))) continue;
+                // "...^Plc^Plc Project": the last segment stops at the space - take " Project" along when it repeats the segment before
+                var parts = s.Substring(0, len).Split('^');
+                if (len == m.Length && parts.Length >= 3 && parts[parts.Length - 1] == parts[parts.Length - 2].Trim()
+                    && string.Compare(text, m.Index + len, " Project", 0, 8, StringComparison.Ordinal) == 0
+                    && (m.Index + len + 8 == text.Length || !char.IsLetterOrDigit(text[m.Index + len + 8])))
+                    len += 8;
                 if (hits.Any(h => m.Index < h.Item1 + h.Item2 && h.Item1 < m.Index + len)) continue;
                 hits.Add((m.Index, len));
             }

@@ -44,7 +44,7 @@ public static class DeleteTargets
     public static string Describe(IReadOnlyList<(string Parent, string Child)> targets, IReadOnlyList<string> backups, IReadOnlyList<string> warnings)
     {
         if (targets.Count == 1)
-            return $"Delete {targets[0].Child} from {targets[0].Parent} in the project. Backup: {At(backups, 0)}" +
+            return $"Delete {targets[0].Parent}^{targets[0].Child} from the project. Backup: {At(backups, 0)}" +
                    (At(warnings, 0) is { } w ? " WARNING: " + w : "");
         var lines = new List<string> { $"Delete these {targets.Count} objects from the project (one backup each, restorable with tc_import kind=plcopen):" };
         for (var i = 0; i < targets.Count; i++)
