@@ -229,12 +229,12 @@ work without the extension. The extension runs **inside** the IDE process and ad
   `chat-backends.json`. A notice left out this way is written to the bridge log.
 
   **Sound settings** – **⋯ > Sounds > Sound settings …**, a right click on the speaker icon or **Settings > Sounds ›** in the TcAgent settings opens a dialog with
-  everything in one place: the mode, the pause, the character and the three choices of **Custom**, the voice language,
+  everything in one place: the mode, the pause between equal notices and the one between hover quips, the character and the three choices of **Custom**, the voice language,
   and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
   OK saves, Cancel changes nothing.
 
-  <img src="img/chat/sound-settings.png" width="620" alt="The Sound settings dialog: language, mode, taskbar flash, pause, character, the listen grid with a row per character, work sound and the agent quips">
+  <img src="img/chat/sound-settings.png" width="620" alt="The Sound settings dialog: language, mode, taskbar flash, the two pauses, character, the listen grid with a row per character, work sound and the agent quips">
 
   **Language of the dialog and the voice** – at the top, *Sprache / Language* picks the language with the same choices
   as **⋯ > Answer language** (language of Windows, language of the question, the installed languages). The dialog
@@ -487,7 +487,7 @@ not use – is shown **light grey** in every list; its tooltip says why. **Show 
 those lines when unticked. This is display only: what the agent loads does not change. Where a tab shows two lists or
 a list and details, a splitter between them changes their heights (drag it, or arrow keys when it has the focus); every
 area keeps a minimum height, the split of each tab is kept for the next start, and a double-click on the splitter goes
-back to the default split.
+back to the default split. While nothing is selected, the details fold to one line and the list gets the space.
 
 *Tiles:* every line of every tab carries a small tile with rounded corners, like an app icon – a white symbol on a
 colour that says what the line is: the kind of a file (coding rules, risk rules, skill, workflow, lessons, doc template,
@@ -535,7 +535,11 @@ built-in and company files are switched off instead), **Copy path**, and **Sourc
 source (the same actions as in the Sources tab). The column **Ratings** counts the 👍 / 👎 of the
 chat answers that used a skill, a workflow or a lesson, e.g. *3 👍 1 👎 2 🤖 (+2 older)* (🤖 = from how many models they come), grey with fewer than 5. Only answers that used the
 text as it is now count; *older* = rated before the file was last changed (or with a TcAgent before 0.62.33). The tooltip has the share of good answers, the counts per model and the last reasons
-of a 👎; a double-click shows these ratings in the Ratings tab. A rating applies to the whole answer, not only to the file. Below the list the selected file: its tile, name, state and
+of a 👎; a double-click shows these ratings in the Ratings tab. A rating applies to the whole answer, not only to the file.
+
+<p><img src="img/knowledge/ratings-tooltip.png" width="390" alt="The tooltip of the Ratings column: share of good answers, counts per model and the last reasons"></p>
+
+Below the list the selected file: its tile, name, state and
 description, level and path, why, source and license, the actions that fit (e.g. *My changes · Update and
 merge … · Propose upstream …* for your changes) and the file itself, folded.
 
@@ -703,6 +707,8 @@ improvements with their values before and after (helped / no effect / worse / re
 than two runs the chart says so instead of staying empty.
 
 ### Ratings
+
+<p><img src="img/knowledge-tab-ratings.png" width="900" alt="The Ratings tab: good and bad answers per model, the reasons, and every rated answer"></p>
 
 The 👍 / 👎 you gave in the bar under the answers of the TcAgent Chat. On top the counts per backend and model with the share
 of good answers, the best first (a click on a header sorts by another column); a model with fewer than 5 ratings is greyed and
@@ -1125,7 +1131,8 @@ format (a folder with `SKILL.md`), so every agent CLI understands them, and come
   `plc-code-review` (static risks, rules and a TwinCAT checklist, standards and requirement separately, findings with location),
   `plc-spec-review` (logic against the requirement before the first test), `plc-fix-compile` (compiler errors with a limit of rounds),
   `plc-alarm-diagnosis` (likely fault from an alarm export), `plc-traceability` (requirement, code, test as a table), `plc-multi-review`
-  (several separate views), `plc-st-patterns` (8 patterns that compile), `plc-skill-authoring` (write and test your own),
+  (several separate views), `plc-st-patterns` (8 patterns that compile), `plc-st-semantics` (where compiled
+  ST still fails at run time), `plc-sfc-step-chain` (build and restructure SFC step chains), `plc-skill-authoring` (write and test your own),
   `plc-retro` (what would make the next session better).
 - **Built-in workflows:** `new-feature`, `bug-fix` (a signal that shows the fault, proven cause, fix, the same signal good),
   `safe-activation` (changes, backup, your release, load, check of the state), `online-change` (risks first, then your release),
@@ -2267,6 +2274,11 @@ For maintainers: *"List the open feedback"* (`tc_feedback action=list`, grouped 
 feedback"* (`action=summary`), *"Mark FB-1A2B3C4D as resolved in 0.22.3"* (`action=resolve id=... note=... version=...
 [status=resolved|wontfix|duplicate|open]`). The Markdown report for GitHub issues comes from the CLI:
 `TcAgent.exe feedback --open --markdown feedback.md`.
+
+The chat stores and reads its [ratings](#ratings) through the same store: `TcAgent.exe feedback rate --file <json>` adds one,
+`TcAgent.exe feedback ratings --conversation <id>` prints the current ratings of a saved conversation, `TcAgent.exe feedback
+hashes --file <json>` the fingerprints of the knowledge files an answer used. You do not need them yourself; for the counts
+use the Ratings tab or `TcAgent.exe stats`.
 
 ### Guardrails and audit (tc_policy)
 

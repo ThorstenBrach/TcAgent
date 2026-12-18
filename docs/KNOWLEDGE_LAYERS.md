@@ -330,6 +330,10 @@ that work with the TcAgent tools; `metadata.tcagent-inspired-by` names the origi
 - `plc-traceability` – requirement, code and test as a table with stable ids
 - `plc-multi-review` – separate views on machine safety, runtime and standards, only on request
 - `plc-st-patterns` – 8 small patterns that compile, as a start for recurring logic
+- `plc-st-semantics` – how ST and the runtime really behave where compiled code still fails: references and pointers, online
+  change, RETAIN/PERSISTENT, data between tasks, structure layout, exceptions, pragmas; one topic file per area
+- `plc-sfc-step-chain` – build or restructure an SFC step chain: step names, transitions, embedded step actions, a timeout
+  on every wait, layout
 - `plc-skill-authoring` – write skills and workflows so that agents follow them, and test them
 
 Later: `plc-verify` (partly hard gates), `tcunit-tdd`, `plc-change-plan`. Built-in skills are not locked – company,

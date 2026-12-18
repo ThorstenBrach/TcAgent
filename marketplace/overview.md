@@ -14,7 +14,8 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
   in the clients it finds; every changed config file is backed up.
 * **TcAgent Chat** in Visual Studio (*View > Other Windows > TcAgent Chat*) and the **inline question** in the editor
   (**Ctrl+Shift+Q**): ask about the object, line or selection you are working on. A chime with a spoken notice (optional,
-  English and German) and a flashing taskbar button tell you when the agent waits for you.
+  English and German) and a flashing taskbar button tell you when the agent waits for you. Rate each answer with 👍 / 👎 and
+  see in the Knowledge window which model and which skill does well – the ratings stay on your PC or in your team folder.
 * **PLC code:** read, change (optionally as a diff to approve), create POUs, methods, properties, DUTs and GVLs; SFC step
   chains as text; the whole project as plain-text `.st` files for reviews and Git diffs.
 * **Check and build:** "check all objects" without generating code, a real build before activation, compiler and runtime
