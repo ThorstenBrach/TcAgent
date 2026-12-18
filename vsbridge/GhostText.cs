@@ -691,10 +691,11 @@ namespace TcAgentBridge
                 { textColor = Mix(bg, Color.FromRgb(fg.R, fg.G, fg.B), 0.33); backColor = Color.FromRgb(bg.R, bg.G, bg.B); }
                 else
                 {
-                    Color tint = Color.FromRgb(0x2E, 0x9E, 0x44);
-                    try { if (spec.StartsWith("#")) tint = (Color)ColorConverter.ConvertFromString(spec); } catch { }
-                    textColor = Mix(bg, tint, 0.85);
-                    backColor = Mix(bg, Color.FromRgb(0x4C, 0xC0, 0x5A), 0.14);
+                    // dark green on light editors, light green on dark ones; contrast about 6:1 (light) and 8:1 (dark) against the tinted background
+                    bool light = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
+                    textColor = light ? Color.FromRgb(0x1B, 0x6B, 0x2A) : Color.FromRgb(0x9B, 0xE8, 0xA6);
+                    try { if (spec.StartsWith("#")) textColor = (Color)ColorConverter.ConvertFromString(spec); } catch { }
+                    backColor = Mix(bg, Color.FromRgb(0x4C, 0xC0, 0x5A), light ? 0.12 : 0.18);
                 }
                 var back = new SolidColorBrush(backColor);
                 var grey = new SolidColorBrush(textColor);
@@ -706,7 +707,7 @@ namespace TcAgentBridge
                     var tb = new TextBlock
                     {
                         Text = rows[i].Replace("\t", "    "), FontFamily = family, FontSize = size, Foreground = grey, Background = back,
-                        FontStyle = FontStyles.Italic, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                        FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                         HorizontalAlignment = HorizontalAlignment.Left,
                         // following lines from column 0: left of the caret by the columns before it
                         Margin = new Thickness(i == 0 ? col * charW * px : 0, 0, 0, 0),
