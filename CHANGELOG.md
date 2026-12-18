@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- TcAgent Chat: two buttons at the right end of the status line open the **Knowledge** window and the **Settings**. (TcAgent-internal#42)
 - TcAgent Chat: the **TcAgent figure** reacts when the mouse keeps coming back: on the third tooltip within 10 seconds a cloud shows the quip of the voice character (one each for Normal, Serious, Funny and Sarcastic; Random takes all four in turn, in a new order each round), in German or English, with a pause you set in the Sound settings (default 30 seconds, `0` = none). It is also spoken, but only with the sound mode *Always* (the IDE is in front when the mouse is there). (TcAgent-internal#600)
 - TcAgent Chat: **compact the conversation** – right-click the context ring (or the button in its details) and choose *Compact conversation*: the agent summarises the conversation so far and goes on with the summary. Works with Claude Code and with ACP agents that offer a compact command; greyed out for backends without a session of their own (Codex, Gemini: New chat empties the context) and while an answer runs. From 80 % the ring's tooltip recommends it. With Claude Code the ring and a line in the chat (*context 64 % → 12 %*) show the new fill right after compacting, without a question to the model. (TcAgent-internal#599)
 - TcAgent Chat: the tooltip of the **context ring** in the input bar is a cloud with a table (context, last question, conversation, cost), like the statistics of an answer. (TcAgent-internal#598)

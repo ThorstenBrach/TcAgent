@@ -147,10 +147,9 @@ namespace TcAgentBridge
             keys.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             var bottom = new DockPanel();
-            DockPanel.SetDock(status, Dock.Bottom);
-            status.Margin = new Thickness(8, 2, 8, 4);
-            status.TextTrimming = TextTrimming.CharacterEllipsis;
-            bottom.Children.Add(status);
+            var statusRow = StatusRow(status);
+            DockPanel.SetDock(statusRow, Dock.Bottom);
+            bottom.Children.Add(statusRow);
             DockPanel.SetDock(keys, Dock.Bottom); bottom.Children.Add(keys);
             bottom.Children.Add(frame);
 
@@ -218,6 +217,29 @@ namespace TcAgentBridge
             Part("M12,42 C12,37.5 28,36 50,36 C72,36 88,37.5 88,42 C88,44.5 84,45 78,44 C70,42.8 60,42.5 50,42.5 C40,42.5 30,42.8 22,44 " +
                  "C16,45 12,44.5 12,42 Z", true);                                                                                       // brim
             return new Viewbox { Width = size, Height = size, Child = c };
+        }
+
+        /// <summary>The last line of the chat: the status and at its right end the Knowledge window and the settings, one click away.</summary>
+        static FrameworkElement StatusRow(TextBlock status)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 4, 2) };
+            void Add(string glyph, string name, string tip, Action open)
+            {
+                var b = new Button { Template = TcUnitControl.FlatButton, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+                Symbol(b, glyph, tip);
+                b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                System.Windows.Automation.AutomationProperties.SetName(b, name);
+                b.Click += (s, e) => { try { open(); } catch (Exception ex) { status.Text = name + ": " + ex.Message; } };
+                DockPanel.SetDock(b, Dock.Right);
+                row.Children.Add(b);
+            }
+            Add("\uE713", "Settings", "Settings: every setting of TcAgent and the target systems the agent may write to", () => BridgePackage.Instance?.ShowSettings());
+            Add("\uE8F1", "Knowledge", "Knowledge: the rules, skills, workflows and lessons the agent gets, the ratings and the feedback", () => BridgePackage.Instance?.ShowKnowledge(true));
+            status.Margin = new Thickness(8, 2, 8, 2);
+            status.VerticalAlignment = VerticalAlignment.Center;
+            status.TextTrimming = TextTrimming.CharacterEllipsis;
+            row.Children.Add(status);
+            return row;
         }
 
         static void Symbol(Button b, string glyph, string tip)

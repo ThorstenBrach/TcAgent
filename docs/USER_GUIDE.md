@@ -124,7 +124,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   *Chat history* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
-  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
+  afterwards "✓ Done in 14 s · 6 tool calls"; the two symbols at its right end open the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
   New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
