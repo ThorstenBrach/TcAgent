@@ -185,6 +185,14 @@
           <ButtonText>Raw (^)</ButtonText>
         </Strings>
       </Button>
+      <!-- only below an I/O terminal or box (BeforeQueryStatus, CopyPathMenu.cs) -->
+      <Button guid="guidTcAgentCmdSet" id="cmdidCopyPathRelative" priority="0x0102" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpCopyPath" />
+        <CommandFlag>DynamicVisibility</CommandFlag>
+        <Strings>
+          <ButtonText>Relative to terminal ({0}^{0})</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
   <CommandPlacements>
@@ -320,6 +328,7 @@
       <IDSymbol name="cmdidCopyPathReadable" value="0x011A" />
       <IDSymbol name="cmdidCopyPathRaw" value="0x011B" />
       <IDSymbol name="grpCopyPathTree" value="0x011C" />
+      <IDSymbol name="cmdidCopyPathRelative" value="0x011D" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">

@@ -150,7 +150,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   Ctrl+click opens the object, `…` lists the hidden segments, the context menu and Ctrl+C copy the raw `^` path. Tools
   and their arguments keep the raw path. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
   In the Solution Explorer, **Copy Path › Readable / Raw (^)** in the context menu copies the path of the selected nodes
-  (PLC, I/O, Motion, tasks, TcCOM objects and C++).
+  (PLC, I/O, Motion, tasks, TcCOM objects and C++). Below an I/O terminal or box, **Relative to terminal** copies the
+  positions from the terminal on, counted from 0 among all siblings: `{0}^{0}^{2}` is the third element of the first variable
+  of the first channel. The positions change with the PDO selection of the terminal.
 - **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
   filled; the bar is faint until the mouse is over it):
   - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong

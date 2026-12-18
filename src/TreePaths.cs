@@ -200,6 +200,44 @@ namespace TcAgent
             return null;
         }
 
+        const int BoxType = 5, TermType = 6;        // ITcSmTreeItem.ItemType of an I/O box / terminal
+
+        /// <summary>The position of the terminal or box in the raw I/O path that a relative path counts from, or -1 if the node is
+        /// not below one: the nearest one (EL1008, not its coupler); modules below "API" of a fieldbus device belong to the
+        /// device. itemType gives the ItemType of a raw path (null: no such node).</summary>
+        public static int RelativeBase(string raw, Func<string, int?> itemType)
+        {
+            if (string.IsNullOrEmpty(raw) || !raw.StartsWith("TIID^", StringComparison.OrdinalIgnoreCase)) return -1;
+            var parts = raw.Split('^');
+            var at = -1;
+            for (var i = 2; i < parts.Length; i++)                    // 0 = TIID, 1 = the device (master)
+            {
+                if (at >= 0 && parts[i] == "API") break;
+                var t = itemType(string.Join("^", parts.Take(i + 1)));
+                if (t == BoxType || t == TermType) at = i;
+                else if (t == null) return -1;
+            }
+            return at == parts.Length - 1 ? -1 : at;                  // the terminal itself has no path below it
+        }
+
+        /// <summary>The path below its terminal as positions counted from 0 among all siblings: "{0}^{2}" (third element of the
+        /// first child of the terminal); null if the node is not below a terminal or box. children gives the names of the
+        /// child nodes of a raw path in tree order.</summary>
+        public static string Relative(string raw, Func<string, int?> itemType, Func<string, IEnumerable<string>> children)
+        {
+            var at = RelativeBase(raw, itemType);
+            if (at < 0) return null;
+            var parts = raw.Split('^');
+            var r = new List<string>();
+            for (var i = at + 1; i < parts.Length; i++)
+            {
+                var n = (children(string.Join("^", parts.Take(i))) ?? Enumerable.Empty<string>()).ToList().IndexOf(parts[i]);
+                if (n < 0) return null;
+                r.Add("{" + n + "}");
+            }
+            return string.Join("^", r);
+        }
+
         /// <summary>Whether the display style setting (TCAGENT_PATHS) asks for raw paths ("raw"); anything else is readable.</summary>
         public static bool WantsRaw(string setting) => string.Equals((setting ?? "").Trim(), "raw", StringComparison.OrdinalIgnoreCase);
     }

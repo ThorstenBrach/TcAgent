@@ -86,6 +86,38 @@ public class TreePathsTests
     }
 
     [Fact]
+    public void Relative_path_counts_from_the_terminal_on()
+    {
+        // path -> type and children in tree order: a coupler with a terminal, and a fieldbus device with modules below "API"
+        var tree = new Dictionary<string, (int Type, string[] Children)>
+        {
+            ["TIID^Dev"] = (2, new[] { "Image", "Coupler", "Box" }),
+            ["TIID^Dev^Coupler"] = (5, new[] { "InfoData", "Term" }),
+            ["TIID^Dev^Coupler^InfoData"] = (8, new[] { "State" }),
+            ["TIID^Dev^Coupler^InfoData^State"] = (7, new string[0]),
+            ["TIID^Dev^Coupler^Term"] = (5, new[] { "COM Inputs", "COM Outputs", "WcState" }),
+            ["TIID^Dev^Coupler^Term^COM Outputs"] = (8, new[] { "Ctrl", "Data Out 0" }),
+            ["TIID^Dev^Coupler^Term^COM Outputs^Ctrl"] = (7, new[] { "Bit a", "Bit b", "Bit c" }),
+            ["TIID^Dev^Coupler^Term^COM Outputs^Ctrl^Bit c"] = (7, new string[0]),
+            ["TIID^Dev^Box"] = (5, new[] { "Inputs", "Outputs", "API" }),
+            ["TIID^Dev^Box^API"] = (0, new[] { "Term 1", "Term 2" }),
+            ["TIID^Dev^Box^API^Term 2"] = (6, new[] { "Inputs" }),
+            ["TIID^Dev^Box^API^Term 2^Inputs"] = (8, new[] { "Inputs[0]", "Inputs[1]" }),
+            ["TIID^Dev^Box^API^Term 2^Inputs^Inputs[1]"] = (7, new string[0]),
+        };
+        string Rel(string p) => TreePaths.Relative(p, x => tree.TryGetValue(x, out var n) ? n.Type : (int?)null, x => tree[x].Children);
+        Assert.Equal("{1}^{0}^{2}", Rel("TIID^Dev^Coupler^Term^COM Outputs^Ctrl^Bit c"));
+        Assert.Equal("{1}", Rel("TIID^Dev^Coupler^Term^COM Outputs"));
+        Assert.Equal("{0}^{0}", Rel("TIID^Dev^Coupler^InfoData^State"));
+        Assert.Equal("{2}^{1}^{0}^{1}", Rel("TIID^Dev^Box^API^Term 2^Inputs^Inputs[1]"));
+        Assert.Null(Rel("TIID^Dev^Coupler^Term"));                  // the terminal itself
+        Assert.Null(Rel("TIID^Dev"));
+        Assert.Null(Rel("TIID^Dev^Coupler^Term^No such node"));
+        Assert.Null(Rel("TIPC^PlcProject^PlcProject Project^MAIN"));
+        Assert.Null(Rel(null));
+    }
+
+    [Fact]
     public void Path_from_the_Solution_Explorer_names()
     {
         var sol = "Solution 'Demo' (1 project)";
