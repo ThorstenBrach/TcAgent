@@ -1280,7 +1280,9 @@ Whether the agent gives **new** names type prefixes (Hungarian notation) is a se
 - Set it in **Tools > TcAgent settings > Code style** (`TCAGENT_NAMING_STYLE`) for all your projects, or per project in
   `.tcagent\config.json` (`"namingStyle": "plain"`, versioned with Git) – the project wins. The agent can save the
   project value for you (`tc_coding_rules_add namingStyle=plain`) after asking.
-- `tc_coding_rules` shows the effective style and where it comes from (for `auto` the count with examples).
+- `tc_coding_rules` shows the effective style and where it comes from (for `auto` the count with examples); on the
+  command line `TcAgent.exe naming --solution <sln> [--json]` (JSON: `style` = `plain`/`prefixed`/`auto`, `undecided`,
+  `source`, `project`, `user`, `detected`).
 - **Existing names are never renamed** because of the setting – only new or changed identifiers follow it. A rename to
   the other style only on request (`tc_refactor`). Names given by TwinCAT, IEC or libraries stay (`FB_init`,
   `bInCopyCode`, `F_TRIG`, `TcUnit.FB_TestSuite`).

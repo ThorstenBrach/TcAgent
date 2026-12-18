@@ -221,6 +221,45 @@ public static class NamingStyle
         return f;
     }
 
+    // ------------------------------------------------------------------ command line
+    /// <summary>TcAgent.exe naming [--solution &lt;sln or folder&gt;] [--json] - the effective naming style of a solution (for
+    /// the extension, e.g. the inline completions, and pipelines). JSON: {"style":"plain|prefixed|auto","undecided":bool,
+    /// "source":"...","project":..,"user":..,"detected":{"prefixed":n,"plain":n,"files":n,"examples":{...}}}.</summary>
+    public static int RunCli(string[] args)
+    {
+        string solution = null; bool json = false;
+        for (int i = 1; i < args.Length; i++)
+            switch (args[i].ToLowerInvariant())
+            {
+                case "--solution" when i + 1 < args.Length: solution = args[++i]; break;
+                case "--json": json = true; break;
+                default:
+                    Console.Error.WriteLine("Error: unknown option " + args[i]);
+                    Console.Error.WriteLine("TcAgent.exe naming [--solution <sln or folder>] [--json]");
+                    return 2;
+            }
+        string dir = solution == null ? null : Directory.Exists(solution) ? Path.GetFullPath(solution) : Path.GetDirectoryName(Path.GetFullPath(solution));
+        var e = Resolve(dir);
+        if (!json) { Console.WriteLine(Text(e)); return 0; }
+        var o = new JsonObject
+        {
+            ["style"] = Name(e.Style), ["undecided"] = e.Undecided, ["source"] = e.Source,
+            ["project"] = ProjectSetting(dir) is Style p ? Name(p) : null, ["user"] = UserSetting() is Style u ? Name(u) : null
+        };
+        if (e.Detection is { } d)
+            o["detected"] = new JsonObject
+            {
+                ["prefixed"] = d.Prefixed, ["plain"] = d.Plain, ["files"] = d.Files,
+                ["examples"] = new JsonObject
+                {
+                    ["prefixed"] = new JsonArray(d.PrefixedExamples.Select(x => (JsonNode)x).ToArray()),
+                    ["plain"] = new JsonArray(d.PlainExamples.Select(x => (JsonNode)x).ToArray())
+                }
+            };
+        Console.WriteLine(o.ToJsonString());
+        return 0;
+    }
+
     // ------------------------------------------------------------------ TcUnit enable bools
     /// <summary>The enable bool of a suite: RunSuite (plain) or bRunSuite (prefixed, and auto as before).</summary>
     public static string RunSuiteVar(Style s) => s == Style.Plain ? "RunSuite" : "bRunSuite";

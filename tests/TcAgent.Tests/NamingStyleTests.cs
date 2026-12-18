@@ -171,4 +171,18 @@ public sealed class NamingStyleTests : IDisposable
         Assert.Equal("ConveyorTest", TestSkeleton.SuiteName("Conveyor", null, NamingStyle.Style.Plain));
         Assert.Equal("FB_Conveyor_Test", TestSkeleton.SuiteName("FB_Conveyor", null));
     }
+
+    [Fact]
+    public void Command_line_prints_the_effective_style_as_json()
+    {
+        NamingStyle.SetProject(dir, NamingStyle.Style.Plain);
+        var o = Console.Out; var w = new StringWriter();
+        Console.SetOut(w);
+        try { Assert.Equal(0, NamingStyle.RunCli(new[] { "naming", "--solution", dir, "--json" })); }
+        finally { Console.SetOut(o); }
+        var j = System.Text.Json.Nodes.JsonNode.Parse(w.ToString())!;
+        Assert.Equal("plain", j["style"]!.ToString());
+        Assert.Equal("plain", j["project"]!.ToString());
+        Assert.False((bool)j["undecided"]!);
+    }
 }
