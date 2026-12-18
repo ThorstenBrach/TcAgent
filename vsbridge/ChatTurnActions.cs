@@ -12,6 +12,9 @@ namespace TcAgentBridge
 {
     internal static class ChatTurnActions
     {
+        /// <summary>The share of good answers in whole percent, rounded to the nearest (2 of 3 = 67); 0 without a rating.</summary>
+        public static int GoodPercent(int up, int down) => up + down == 0 ? 0 : (int)Math.Round(100.0 * up / (up + down), MidpointRounding.AwayFromZero);
+
         /// <summary>The reasons of a 👎, in the order of the picker (= Ratings.Reasons of the server).</summary>
         public static readonly string[] Reasons =
         {

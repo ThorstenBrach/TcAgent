@@ -142,6 +142,14 @@ public class ChatTurnActionsTests
     }
 
     [Theory]
+    [InlineData(2, 1, 67)]
+    [InlineData(1, 2, 33)]
+    [InlineData(1, 7, 13)]
+    [InlineData(5, 0, 100)]
+    [InlineData(0, 0, 0)]
+    public void The_share_of_good_answers_is_rounded(int up, int down, int percent) => Assert.Equal(percent, ChatTurnActions.GoodPercent(up, down));
+
+    [Theory]
     [InlineData("use plc-debugging.", "plc-debugging", true)]
     [InlineData("my-plc-debugging-2", "plc-debugging", false)]
     [InlineData("run the tests", "run", false)]

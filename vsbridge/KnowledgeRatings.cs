@@ -119,10 +119,10 @@ namespace TcAgentBridge
             var models = Arr(r.TryGetValue("models", out var mo) ? mo : null).ToList();
             l.C8 = $"{up} 👍 {down} 👎" + (models.Count > 0 ? $" {models.Count} 🤖" : "") + (older > 0 ? $" (+{older} older)" : "");
             l.Few = B(r, "few");
-            if (up + down > 0) l.N3 = 100 * up / (up + down);
+            if (up + down > 0) l.N3 = ChatTurnActions.GoodPercent(up, down);
             var why = Strings(r, "reasons");
             l.RatingTip = (up + down > 0 ? $"{l.N3} % good of {up + down} rating(s) from {models.Count} model{(models.Count == 1 ? "" : "s")}" : "No rating of the current text yet") + (l.Few ? " - fewer than 5, not meaningful yet" : "") +
-                          string.Concat(models.Select(m => $"\n    {S(m, "backend") ?? "–"}{(S(m, "model") is string n ? " / " + n : "")}: {N(m, "up") ?? 0} 👍 {N(m, "down") ?? 0} 👎, {100 * (N(m, "up") ?? 0) / Math.Max(1, (N(m, "up") ?? 0) + (N(m, "down") ?? 0)):0} % good")) +
+                          string.Concat(models.Select(m => $"\n    {S(m, "backend") ?? "–"}{(S(m, "model") is string n ? " / " + n : "")}: {N(m, "up") ?? 0} 👍 {N(m, "down") ?? 0} 👎, {ChatTurnActions.GoodPercent((int)(N(m, "up") ?? 0), (int)(N(m, "down") ?? 0))} % good")) +
                           (why.Count > 0 ? "\nLast 👎: " + string.Join("\n             ", why) : "") +
                           (older > 0 ? $"\n{older} older: rated before the file was last changed, or with a TcAgent before 0.62.33" : "") +
                           "\n\nA rating applies to the whole answer, not only to this file. Double-click: show these ratings.";
@@ -197,10 +197,10 @@ namespace TcAgentBridge
             int I(Dictionary<string, object> d, string k) => (int)(N(d, k) ?? 0);
             int up = I(r, "up"), down = I(r, "down");
             Heading(ratingsHeading, "Answer ratings", up + down == 0 ? "the 👍 / 👎 of the chat answers, kept on this PC or in your team folder"
-                                                                    : $"{up} 👍 · {down} 👎 · {100 * up / (up + down)} % good");
+                                                                    : $"{up} 👍 · {down} 👎 · {ChatTurnActions.GoodPercent(up, down)} % good");
             ratingModels.ItemsSource = Part("models").Select(m => new Line
             {
-                D = m, C1 = S(m, "backend") ?? "–", C2 = S(m, "model") ?? "–", N1 = I(m, "up"), N2 = I(m, "down"), N3 = 100 * I(m, "up") / Math.Max(1, I(m, "up") + I(m, "down")), N4 = I(m, "up") + I(m, "down"),
+                D = m, C1 = S(m, "backend") ?? "–", C2 = S(m, "model") ?? "–", N1 = I(m, "up"), N2 = I(m, "down"), N3 = ChatTurnActions.GoodPercent(I(m, "up"), I(m, "down")), N4 = I(m, "up") + I(m, "down"),
                 Few = B(m, "few"), Tip = B(m, "few") ? "fewer than 5 ratings - not meaningful yet" : null
             }).ToList();
             ratingReasons.ItemsSource = Part("reasons").Select(x => new Line { D = x, C1 = S(x, "reason"), N1 = I(x, "count") }).ToList();
