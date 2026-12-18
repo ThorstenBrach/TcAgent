@@ -16,6 +16,8 @@
 //   TCAGENT_GHOST_PAUSE_MS typing pause for auto, default 450
 //   TCAGENT_GHOST_URL      OpenAI-compatible server (default: TCAGENT_LOCAL_LLM_URL); without one a fixed test text is shown
 //   TCAGENT_GHOST_MODEL    model id (default: TCAGENT_LOCAL_LLM_MODEL)
+//   TCAGENT_GHOST_LAYOUT   auto (default: at the caret, a box right of the code when code is below) | column (always in one
+//                          column right of the whole code, an arrow at the caret)
 //   TCAGENT_GHOST_COLOR    green (default: green on a light green tint) | grey (like VS Code) | #RRGGBB text colour
 //   TCAGENT_GHOST_INSERT   force one insert way for testing: method | selectedtext | paste
 //   TCAGENT_GHOST_DX / _DY pixel correction of the window position, for the test only
@@ -79,6 +81,7 @@ namespace TcAgentBridge
             readonly System.Windows.Forms.Keys key, mods;
             readonly int pauseMs, dx, dy;
             readonly string url, model, keyVar, forceInsert;
+            readonly bool column;                        // TCAGENT_GHOST_LAYOUT=column
             readonly string logFile, probeFile;
             readonly DispatcherTimer follow, pause;
             bool probed;
@@ -109,6 +112,7 @@ namespace TcAgentBridge
                 model = ChatControl.TcSetting("TCAGENT_GHOST_MODEL") ?? ChatControl.TcSetting("TCAGENT_LOCAL_LLM_MODEL");
                 keyVar = ChatControl.TcSetting("TCAGENT_LOCAL_LLM_KEY_VAR");
                 forceInsert = ChatControl.TcSetting("TCAGENT_GHOST_INSERT")?.ToLowerInvariant();
+                column = string.Equals(ChatControl.TcSetting("TCAGENT_GHOST_LAYOUT"), "column", StringComparison.OrdinalIgnoreCase);
 
                 follow = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
                 follow.Tick += (s, e) => Guard("follow", Follow);
@@ -118,7 +122,7 @@ namespace TcAgentBridge
                 keyProc = OnKey;
                 hook = SetWindowsHookEx(2 /* WH_KEYBOARD */, keyProc, IntPtr.Zero, GetCurrentThreadId());
                 Write($"==== started: bridge {BridgePackage.BridgeVersion}, mode {(auto ? "auto" : "hotkey")}, key {mods}+{key}, pause {pauseMs} ms, " +
-                      $"source {(url == null ? "fixed test text" : url + " / " + (model ?? "(no model)"))}, insert {forceInsert ?? "auto"}" +
+                      $"layout {(column ? "column" : "auto")}, source {(url == null ? "fixed test text" : url + " / " + (model ?? "(no model)"))}, insert {forceInsert ?? "auto"}" +
                       (hook == IntPtr.Zero ? $", HOOK FAILED ({Marshal.GetLastWin32Error()})" : ""));
                 pkg.Log("Ghost text test bed started (logs\\ghost-text.log)");
             }
@@ -506,6 +510,15 @@ namespace TcAgentBridge
                 var rows = ghost.Replace("\r\n", "\n").Split('\n').Length;
                 var covered = text.Substring(lineStart).Replace("\r\n", "\n").Split('\n').Take(rows).ToList();     // caret line and the lines below
                 int peekCols = rows > 1 && covered.Skip(1).Any(l => l.Trim().Length > 0) ? covered.Max(l => Columns(l)) + 4 : 0;
+                // layout "column": every suggestion in one column right of the whole code, like a second table column
+                if (column) peekCols = text.Replace("\r\n", "\n").Split('\n').Max(l => Columns(l)) + 4;
+                // the box must stay inside the editor: for long lines or a narrow window it covers the line ends instead
+                if (peekCols > 0 && charW > 0)
+                {
+                    int areaCols = (int)(area.ClientSize.Width / charW) - 1;
+                    int boxCols = ghost.Replace("\r\n", "\n").Split('\n').Select((l, i) => Columns(l) + (i == 0 ? col : 0)).Max() + 2;
+                    if (peekCols + boxCols > areaCols) peekCols = Math.Max(col + 2, areaCols - boxCols);
+                }
                 win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols);
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
