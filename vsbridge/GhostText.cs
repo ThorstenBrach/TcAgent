@@ -176,7 +176,9 @@ namespace TcAgentBridge
 
                     if (vk == (int)key && m == mods)
                     {
-                        if (!repeat) pkg.ui.BeginInvoke(new Action(() => Guard("hotkey", () => Request(true))));
+                        // with a suggestion on screen the key asks for another one (like Alt+. in Visual Studio)
+                        bool alt = Visible;
+                        if (!repeat) pkg.ui.BeginInvoke(new Action(() => Guard("hotkey", () => Request(true, alt))));
                         return (IntPtr)1;
                     }
 
@@ -277,7 +279,11 @@ namespace TcAgentBridge
 
             // ------------------------------------------------------------ request
 
-            void Request(bool manual)
+            // suggestions already shown for this text and caret, so "another suggestion" does not show the same again
+            readonly List<string> seen = new List<string>();
+            string seenFor;
+
+            void Request(bool manual, bool alternative = false)
             {
                 var s = FocusedSyn(out var hwnd);
                 if (s == null) { if (manual) Write("hotkey: the focus is not in an ST editor (" + FocusName(hwnd) + ")"); return; }
@@ -289,7 +295,11 @@ namespace TcAgentBridge
                 int off = Caret(s, text);
                 if (off < 0) { Write("caret offset unknown (CaretPosition = " + Short(SafeGet(s, "CaretPosition"), 40) + ")"); return; }
                 if (!CaretScreen(s, hwnd, out var pt)) { Write("caret position unknown: " + where); return; }
-                Dismiss(null);
+                var seenKey = off + "|" + text;
+                if (seenKey != seenFor) { seen.Clear(); seenFor = seenKey; }
+                // another suggestion: the current one stays on screen until the new one is there
+                if (!alternative) Dismiss(null);
+                else if (Visible) win.Busy(true);
 
                 var id = ++request;
                 var sw = Stopwatch.StartNew();
@@ -306,10 +316,21 @@ namespace TcAgentBridge
                     return;
                 }
                 var other = OtherPart(s);
-                Task.Run(() => Complete(before, after, other)).ContinueWith(t =>
+                var known = seen.ToList();
+                Task.Run(() =>
+                {
+                    // another suggestion: sampled more freely, and asked again (up to 3 times) while it only repeats one already shown
+                    for (int i = 0; ; i++)
+                    {
+                        var r = Complete(before, after, other, alternative ? 0.7 + 0.15 * i : 0.2);
+                        var t = Trim(r, linePrefix, restOfLine);
+                        if (!alternative || i >= 2 || string.IsNullOrEmpty(t) || !known.Any(k => Same(k, t))) return r;
+                    }
+                }).ContinueWith(t =>
                 {
                     pkg.ui.BeginInvoke(new Action(() => Guard("answer", () =>
                     {
+                        if (Visible) win.Busy(false);
                         if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
                         var answer = Trim(t.Result, linePrefix, restOfLine);
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
@@ -320,10 +341,13 @@ namespace TcAgentBridge
                         if (why != null) Write($"#{id} check: {why}");
                         if (string.IsNullOrEmpty(checkedAnswer)) return;
                         answer = checkedAnswer;
-                        Show(s, hwnd, off, text, pt, answer, id, sw, "model");
+                        if (alternative && seen.Any(k => Same(k, answer))) { Write($"#{id} no other suggestion, the model repeats itself"); return; }
+                        Show(s, hwnd, off, text, pt, answer, id, sw, alternative ? $"model, alternative {seen.Count + 1}" : "model");
                     })));
                 });
             }
+
+            static bool Same(string a, string b) => Regex.Replace(a, @"\s+", " ").Trim() == Regex.Replace(b, @"\s+", " ").Trim();
 
             /// <summary>The declaration when the caret is in the implementation, and the other way round - context for the model.</summary>
             string OtherPart(System.Windows.Forms.Control s)
@@ -357,7 +381,7 @@ namespace TcAgentBridge
             }
 
             /// <summary>Fill in the middle over an OpenAI-compatible /v1/completions endpoint (prompt + suffix).</summary>
-            string Complete(string before, string after, string other)
+            string Complete(string before, string after, string other, double temperature)
             {
                 var head = string.IsNullOrEmpty(other) ? "" : "(* other part of this object *)\n" + Tail(other, 2000) + "\n(* this part *)\n";
                 if (naming == "plain") head = "(* naming: plain names without type prefixes, e.g. Speed, MotorFB *)\n" + head;
@@ -367,7 +391,7 @@ namespace TcAgentBridge
                     ["prompt"] = head + Tail(before, 4000),
                     ["suffix"] = after.Length > 1500 ? after.Substring(0, 1500) : after,
                     ["max_tokens"] = 96,
-                    ["temperature"] = 0.2,
+                    ["temperature"] = temperature,
                     ["stream"] = false,
                 };
                 var u = url.TrimEnd('/');
@@ -627,6 +651,8 @@ namespace TcAgentBridge
                 { Write($"#{id} dropped after {sw.ElapsedMilliseconds} ms, the text or caret changed"); return; }
 
                 syn = s; focusHwnd = hwnd; offset = off; textAtShow = text; suggestion = ghost; caretAtShow = pt;
+                if (off + "|" + text != seenFor) { seen.Clear(); seenFor = off + "|" + text; }
+                if (!seen.Any(k => Same(k, ghost))) seen.Add(ghost);
                 var area = TextAreaOf(s, hwnd) ?? s;
                 var font = area.Font ?? s.Font;
                 int lineH = SafeGet(area, "LineHeight") is int lh && lh > 0 ? lh : font.Height;
@@ -639,7 +665,20 @@ namespace TcAgentBridge
                 var col = Columns(text.Substring(lineStart, off - lineStart));
                 var bg = area.BackColor; var fg = area.ForeColor;
 
-                if (win == null) win = new GhostWindow();
+                if (win == null)
+                {
+                    win = new GhostWindow();
+                    var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString();
+                    win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k;
+                    // the mouse: a click on the suggestion or on its check mark takes it, the cross drops it, the arrows ask for another
+                    win.Clicked += what => pkg.ui.BeginInvoke(new Action(() => Guard("click " + what, () =>
+                    {
+                        Write("click: " + what);
+                        if (what == "accept") Accept(false);
+                        else if (what == "another") Request(true, true);
+                        else Dismiss("click on the cross");
+                    })));
+                }
                 float areaDpi = 96; try { using (var g = area.CreateGraphics()) areaDpi = g.DpiY; } catch { }
                 // further lines go where they will be after Tab - unless real code is there: then into a box right of that code
                 var rows = ghost.Replace("\r\n", "\n").Split('\n').Length;
@@ -864,7 +903,9 @@ namespace TcAgentBridge
             }
         }
 
-        /// <summary>Borderless, click-through window that never takes the focus: the grey suggestion at the caret.</summary>
+        /// <summary>Borderless window that never takes the focus: the suggestion at the caret. Its empty parts let clicks through to
+        /// the editor (fully transparent pixels of a layered window); a click on the suggestion takes it, and three small buttons
+        /// beside its first line take it, ask for another one or drop it. The editor keeps the keyboard focus throughout.</summary>
         sealed class GhostWindow : Window
         {
             [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
@@ -872,6 +913,12 @@ namespace TcAgentBridge
             [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
             const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
             const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+            const int WM_MOUSEACTIVATE = 0x21, MA_NOACTIVATE = 3;
+
+            /// <summary>"accept", "another" or "dismiss".</summary>
+            internal event Action<string> Clicked;
+            internal string HotkeyText = "Alt+.";
+            Border anotherButton;
 
             readonly StackPanel lines = new StackPanel();
             readonly Grid root = new Grid();
@@ -882,14 +929,20 @@ namespace TcAgentBridge
             {
                 WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
                 Background = Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Focusable = false;
-                SizeToContent = SizeToContent.WidthAndHeight; IsHitTestVisible = false;
+                SizeToContent = SizeToContent.WidthAndHeight;
                 try { Owner = Application.Current?.MainWindow; } catch { }
                 root.Children.Add(lines);
                 Content = root;
                 SourceInitialized += (s, e) =>
                 {
                     hwnd = new WindowInteropHelper(this).Handle;
-                    SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+                    SetWindowLong(hwnd, GWL_EXSTYLE, (GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE) & ~WS_EX_TRANSPARENT);
+                    // a click must not activate this window: the IDE and the editor keep the focus, the caret stays
+                    HwndSource.FromHwnd(hwnd)?.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) =>
+                    {
+                        if (msg == WM_MOUSEACTIVATE) { handled = true; return (IntPtr)MA_NOACTIVATE; }
+                        return IntPtr.Zero;
+                    });
                 };
             }
 
@@ -929,19 +982,55 @@ namespace TcAgentBridge
                     FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
                 };
-                // first line at the caret, where Tab puts it
+                // the buttons beside the first line of the suggestion: take it, another one, drop it
+                Border Button(string glyph, string tip, string what)
+                {
+                    var b = new Border
+                    {
+                        Child = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = size * 0.85, Foreground = grey, VerticalAlignment = VerticalAlignment.Center },
+                        Background = back, BorderBrush = grey, BorderThickness = new Thickness(px), CornerRadius = new CornerRadius(2 * px),
+                        Height = lineH * px, MinWidth = lineH * px, Padding = new Thickness(3 * px, 0, 3 * px, 0), Margin = new Thickness(3 * px, 0, 0, 0),
+                        Cursor = System.Windows.Input.Cursors.Hand, ToolTip = tip, Focusable = false,
+                    };
+                    var hover = new SolidColorBrush(Color.FromArgb(0x40, textColor.R, textColor.G, textColor.B));
+                    b.MouseEnter += (s, e) => b.Background = hover;
+                    b.MouseLeave += (s, e) => b.Background = back;
+                    b.MouseLeftButtonDown += (s, e) => e.Handled = true;
+                    b.MouseLeftButtonUp += (s, e) => { e.Handled = true; Clicked?.Invoke(what); };
+                    return b;
+                }
+                FrameworkElement WithButtons(TextBlock first)
+                {
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = first.Margin };
+                    first.Margin = new Thickness(0);
+                    row.Children.Add(first);
+                    row.Children.Add(Button("✓", "Accept (Tab)", "accept"));
+                    row.Children.Add(anotherButton = Button("↻", "Another suggestion (" + HotkeyText + ")", "another"));
+                    row.Children.Add(Button("✕", "Dismiss (Esc)", "dismiss"));
+                    return row;
+                }
+                // a click on the suggestion itself takes it, too
+                TextBlock Clickable(TextBlock t)
+                {
+                    t.Cursor = System.Windows.Input.Cursors.Hand; t.ToolTip = "Click or Tab to accept";
+                    t.MouseLeftButtonDown += (s, e) => e.Handled = true;
+                    t.MouseLeftButtonUp += (s, e) => { e.Handled = true; Clicked?.Invoke("accept"); };
+                    return t;
+                }
+
                 // first line at the caret, where Tab puts it; with the box only an arrow there, the box holds the whole block
-                lines.Children.Add(Row(peekCols == 0 ? rows[0] : "→", col * charW * px));
+                var head = Clickable(Row(peekCols == 0 ? rows[0] : "→", col * charW * px));
+                lines.Children.Add(peekCols == 0 ? WithButtons(head) : head);
                 if (peekCols == 0)
                     // following lines from column 0, where they land - only when the lines there are empty
-                    for (int i = 1; i < rows.Length; i++) lines.Children.Add(Row(rows[i], 0));
+                    for (int i = 1; i < rows.Length; i++) lines.Children.Add(Clickable(Row(rows[i], 0)));
                 else
                 {
                     // real code below: the whole block, as it will read after Tab (the caret line's columns as blanks), in a
                     // framed box right of that code, its top on the caret line - so the indentation of every line is visible
                     var peek = new StackPanel();
-                    peek.Children.Add(Row(new string(' ', col) + rows[0], 0));
-                    for (int i = 1; i < rows.Length; i++) peek.Children.Add(Row(rows[i], 0));
+                    peek.Children.Add(WithButtons(Clickable(Row(new string(' ', col) + rows[0], 0))));
+                    for (int i = 1; i < rows.Length; i++) peek.Children.Add(Clickable(Row(rows[i], 0)));
                     root.Children.Add(new Border
                     {
                         Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
@@ -951,6 +1040,12 @@ namespace TcAgentBridge
                 }
                 // the first line starts at the caret, the window starts at column 0
                 lines.Tag = col * charW;
+            }
+
+            /// <summary>While another suggestion is on its way the arrows button shows dots.</summary>
+            internal void Busy(bool on)
+            {
+                if (anotherButton?.Child is TextBlock t) t.Text = on ? "…" : "↻";
             }
 
             internal void ShowAt(int caretX, int caretY)
