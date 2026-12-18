@@ -298,38 +298,51 @@ namespace TcAgentBridge
         /// <summary>The next character of "Random": a shuffle bag over RandomChoices - each character once per round, the
         /// round shuffled anew when it is empty, and its first one never the last one played, so the same character never
         /// speaks twice in a row (with at least two characters). next(n) gives a number from 0 to n-1 (injected for the tests).</summary>
-        public string PickRandom(Func<int, int> next = null)
+        public string PickRandom(Func<int, int> next = null) { lock (bag) return Draw(bag, RandomChoices(), ref lastRandom, next); }
+
+        // the next one of a shuffle bag (the caller locks it)
+        static string Draw(List<string> bag, List<string> choices, ref string last, Func<int, int> next)
         {
             int Next(int n)
             {
                 if (next != null) return Math.Max(0, Math.Min(n - 1, next(n)));
                 lock (random) return random.Next(n);
             }
-            lock (bag)
+            bag.RemoveAll(c => !choices.Contains(c));       // the pack changed: only its characters
+            if (bag.Count == 0)
             {
-                var choices = RandomChoices();
-                bag.RemoveAll(c => !choices.Contains(c));       // the pack changed: only its characters
-                if (bag.Count == 0)
-                {
-                    bag.AddRange(choices);
-                    for (var i = bag.Count - 1; i > 0; i--) { var j = Next(i + 1); var t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
-                    if (bag.Count > 1 && bag[0] == lastRandom) { var j = 1 + Next(bag.Count - 1); var t = bag[0]; bag[0] = bag[j]; bag[j] = t; }
-                }
-                var pick = bag[0];
-                bag.RemoveAt(0);
-                lastRandom = pick;
-                return pick;
+                bag.AddRange(choices);
+                for (var i = bag.Count - 1; i > 0; i--) { var j = Next(i + 1); var t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+                if (bag.Count > 1 && bag[0] == last) { var j = 1 + Next(bag.Count - 1); var t = bag[0]; bag[0] = bag[j]; bag[j] = t; }
             }
+            var pick = bag[0];
+            bag.RemoveAt(0);
+            last = pick;
+            return pick;
         }
 
+        // the hover quips of "Random" have a bag of their own: the notices in between do not break their round
+        readonly List<string> hoverBag = new List<string>();
+        string lastHover;
+
         /// <summary>A hover quip of the character of the setting, at random but not the last one again (lastText, English);
-        /// "random" picks from all characters, "custom" and a character without quips from "normal". Null if there is none.</summary>
+        /// "random" takes all characters, every quip once per round (a shuffle bag like PickRandom), "custom" and a character without quips from "normal". Null if there is none.</summary>
         public SoundEntry PickHoverQuip(string setting, string lastText, Func<int, int> next = null)
         {
             var c = CharacterOf(setting);
             List<SoundEntry> list;
-            if (c == RandomCharacterKey) list = HoverQuips.Values.SelectMany(x => x).ToList();
-            else if (!HoverQuips.TryGetValue(c, out list) && !HoverQuips.TryGetValue(DefaultCharacterKey, out list)) return null;
+            if (c == RandomCharacterKey)
+            {
+                list = HoverQuips.Values.SelectMany(x => x).ToList();
+                if (list.Count == 0) return null;
+                lock (hoverBag)
+                {
+                    lastHover = lastHover ?? lastText;
+                    var text = Draw(hoverBag, list.Select(q => q.Text).Distinct().ToList(), ref lastHover, next);
+                    return list.First(q => q.Text == text);
+                }
+            }
+            if (!HoverQuips.TryGetValue(c, out list) && !HoverQuips.TryGetValue(DefaultCharacterKey, out list)) return null;
             var fresh = list.Where(q => q.Text != lastText).ToList();
             if (fresh.Count == 0) fresh = list;
             if (fresh.Count == 0) return null;

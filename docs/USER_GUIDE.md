@@ -138,7 +138,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
     counted), backend, model and effort, tokens, cache, cost, context fill at the end and the largest tool results. It is
     saved with the conversation, so an earlier conversation shown again has it too.
   - **when the mouse keeps coming back** (three tooltips within 10 seconds), the figure answers with the quip of the
-    **Voice character** of the sounds in a cloud (at least 4 seconds); then it keeps quiet for a pause you set in the
+    **Voice character** of the sounds in a cloud (at least 4 seconds; *Random* takes the quips of all characters in turn, in a new order each round); then it keeps quiet for a pause you set in the
     **Sound settings** (default 30 seconds, `0` = none; `"hoverQuipPauseSeconds"` in `chat-backends.json`).
     It is also spoken, with the sound mode **Always** only.
 

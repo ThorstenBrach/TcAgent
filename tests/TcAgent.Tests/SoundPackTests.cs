@@ -673,8 +673,18 @@ public sealed class SoundPackTests
             Assert.NotEqual(before, q.Text);
             before = q.Text;
         }
-        var all = pack.HoverQuips.Values.SelectMany(x => x).ToList();
-        Assert.Equal(all, Enumerable.Range(0, all.Count).Select(i => pack.PickHoverQuip("random", null, _ => i)));
+        // "Random": every quip once per round, the notices in between do not count, a new round never starts with the last one
+        var all = pack.HoverQuips.Values.SelectMany(x => x).Select(q => q.Text).OrderBy(x => x).ToList();
+        var round = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        string end = null;
+        for (var r = 0; r < 50; r++)
+        {
+            var said = all.Select(_ => { round.PickRandom(); return round.PickHoverQuip("random", null).Text; }).ToList();
+            Assert.Equal(all, said.OrderBy(x => x));
+            Assert.NotEqual(end, said[0]);
+            end = said[^1];
+        }
+        Assert.Null(new SoundPack().PickHoverQuip("random", null));
         Assert.Null(new SoundPack().PickHoverQuip("funny", null));
         var one = Parse("{ \"hoverQuips\": { \"normal\": [ { \"text\": \"Hi\" }, { \"file\": \"x.wav\" } ], \"random\": [ { \"text\": \"No\" } ] } }");
         Assert.Equal("Hi", one.PickHoverQuip("normal", "Hi").Text);                 // the only one: again
