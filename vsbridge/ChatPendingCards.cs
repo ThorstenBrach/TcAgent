@@ -25,40 +25,40 @@ namespace TcAgentBridge
         Border pendingBubble;
         TextBlock pendingCount, pendingText;
         // the elapsed time of the running turn (#588): a pill in the strip under the conversation, left - the agent side
-        readonly TextBlock elapsedLine = new TextBlock { FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock elapsedLine = new TextBlock { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
         Border elapsedPill;
-        StackPanel agentStrip;     // the strip under the conversation: ⏱ time · open cards (never over a card)
+        StackPanel agentStrip;     // right end of the chips row in the input frame: ⏱ time · open cards (never over a card)
 
         /// <summary>The number of open cards changed (UI thread): the pane sets its caption.</summary>
         internal event Action<int> PendingCountChanged;
 
         /// <summary>The strip under the conversation with the time and the open cards (called once by BuildView; it docks the
-        /// strip under the conversation, so it never covers a card).</summary>
+        /// right end of the chips row at the top of the input frame, so it never covers a card).</summary>
         FrameworkElement BuildAgentStrip()
         {
-            pendingCount = new TextBlock { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var badge = new Border { Background = PendingBadge, CornerRadius = new CornerRadius(10), MinWidth = 20, Height = 20, Padding = new Thickness(5, 0, 5, 0), Child = pendingCount, VerticalAlignment = VerticalAlignment.Center };
-            pendingText = new TextBlock { Margin = new Thickness(7, 0, 0, 1), VerticalAlignment = VerticalAlignment.Center };
+            pendingCount = new TextBlock { Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var badge = new Border { Background = PendingBadge, CornerRadius = new CornerRadius(8), MinWidth = 16, Height = 16, Padding = new Thickness(4, 0, 4, 0), Child = pendingCount, VerticalAlignment = VerticalAlignment.Center };
+            pendingText = new TextBlock { Margin = new Thickness(5, 0, 0, 1), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             pendingText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(badge); row.Children.Add(pendingText);
             pendingBubble = new Border
             {
-                Child = row, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1.5), Padding = new Thickness(6, 4, 12, 4),
+                Child = row, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Padding = new Thickness(3, 1, 9, 1),
                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
                 Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, Focusable = false
             };
             elapsedLine.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             elapsedPill = new Border
             {
-                Child = elapsedLine, CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(1.5), Padding = new Thickness(10, 4, 12, 4),
+                Child = elapsedLine, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Padding = new Thickness(8, 1, 9, 1),
                 VerticalAlignment = VerticalAlignment.Center, BorderBrush = DimBrush, ToolTip = "Time since the question was sent", Visibility = Visibility.Collapsed
             };
             elapsedPill.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             agentStrip = new StackPanel
             {
-                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left,
-                Margin = new Thickness(46, 4, 0, 4), Visibility = Visibility.Collapsed
+                Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(6, 4, 6, 0), Visibility = Visibility.Collapsed
             };
             agentStrip.Children.Add(elapsedPill);
             agentStrip.Children.Add(pendingBubble);

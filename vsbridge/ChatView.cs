@@ -118,11 +118,6 @@ namespace TcAgentBridge
             BuildEmptyState();
             var area = new Grid();
             area.Children.Add(scroller); area.Children.Add(emptyState); area.Children.Add(BuildPromptPanel());
-            // under the conversation, never over it: ⏱ time of the turn and the open cards (ChatPendingCards.cs, #588 #580)
-            var conversation = new DockPanel();
-            var strip = BuildAgentStrip();
-            DockPanel.SetDock(strip, Dock.Bottom);
-            conversation.Children.Add(strip); conversation.Children.Add(area);
 
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
             // the row wraps when the window is narrow; Send stays at the right end (FlowRow, ChatLayout.cs)
@@ -137,8 +132,13 @@ namespace TcAgentBridge
             field.Children.Add(input); field.Children.Add(placeholder);
             input.TextChanged += (s, e) => placeholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             var box = new DockPanel();
-            DockPanel.SetDock(chips, Dock.Top); DockPanel.SetDock(row, Dock.Bottom);
-            box.Children.Add(chips); box.Children.Add(row); box.Children.Add(field);
+            // chips left, ⏱ time of the turn and the open cards right in the same row: never over the conversation (ChatPendingCards.cs, #588 #580)
+            var chipsRow = new DockPanel();
+            var strip = BuildAgentStrip();
+            DockPanel.SetDock(strip, Dock.Right);
+            chipsRow.Children.Add(strip); chipsRow.Children.Add(chips);
+            DockPanel.SetDock(chipsRow, Dock.Top); DockPanel.SetDock(row, Dock.Bottom);
+            box.Children.Add(chipsRow); box.Children.Add(row); box.Children.Add(field);
             var frame = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Margin = new Thickness(6, 2, 6, 0), Child = box };
             frame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             // the keys in full, wrapped when the window is narrow (never cut off)
@@ -157,7 +157,7 @@ namespace TcAgentBridge
             var root = new DockPanel();
             DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
             // the conversation and the input with a splitter between them (ChatLayout.cs)
-            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(conversation, bottom, field));
+            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
 
             input.BorderThickness = new Thickness(0);
             input.Padding = new Thickness(4);
