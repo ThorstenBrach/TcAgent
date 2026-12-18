@@ -20,6 +20,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -234,7 +235,8 @@ namespace TcAgentBridge
                 tokenText.Text = "–";
                 tokenArc.Data = Geometry.Empty;
                 tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                tokenButton.ToolTip = "Context window and tokens: no data yet - they come with the first answer\n(if the backend reports them)\nClick: details";
+                FillCloud(TokenTip(), "Context window", new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Tokens", "no data yet") },
+                          "They come with the first answer (if the backend reports them). Click: details");
                 tokenButton.Visibility = Visibility.Visible;
                 return;
             }
@@ -249,13 +251,31 @@ namespace TcAgentBridge
                 tokenArc.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             }
-            var tip = new List<string>();
-            tip.Add(pct != null ? $"Context window: {pct.Value * 100:0}% full ({K(used)} of {K(size)} tokens)" : used != null ? $"Context: {K(used)} tokens (window size not reported)" : "Context window: not reported");
-            if (last != null) tip.Add($"Last question: {K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
-            tip.Add($"This conversation: {K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read" + (cost != null ? $" · ${cost.Value.ToString("0.00", CultureInfo.InvariantCulture)}" : ""));
-            tip.Add("Click: details");
-            tokenButton.ToolTip = string.Join("\n", tip);
+            // the same cloud as the statistics of an answer: heading, "label  value" table, hint in small print
+            var lines = new List<KeyValuePair<string, string>>();
+            void Line(string k, string v) => lines.Add(new KeyValuePair<string, string>(k, v));
+            Line("Context", pct != null ? $"{pct.Value * 100:0} % full ({K(used)} of {K(size)} tokens)" : used != null ? $"{K(used)} tokens (window size not reported)" : "not reported");
+            if (last != null) Line("Last question", $"{K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
+            Line("Conversation", $"{K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read");
+            if (cost != null) Line("Cost", "$" + cost.Value.ToString("0.00", CultureInfo.InvariantCulture));
+            FillCloud(TokenTip(), "Context window", lines, "Click: details");
             tokenButton.Visibility = Visibility.Visible;
+        }
+
+        Grid tokenTipGrid;
+
+        /// <summary>The cloud tooltip of the context ring (#598), created once; returns its content grid.</summary>
+        Grid TokenTip()
+        {
+            if (tokenTipGrid != null) return tokenTipGrid;
+            tokenTipGrid = new Grid { MaxWidth = 380 };
+            var tip = new ToolTip { Template = CloudTemplate, Content = tokenTipGrid, Placement = PlacementMode.Top, HasDropShadow = false, BorderBrush = DimBrush };
+            tip.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            tip.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            tokenButton.ToolTip = tip;
+            ToolTipService.SetShowDuration(tokenButton, int.MaxValue);
+            ToolTipService.SetInitialShowDelay(tokenButton, 250);
+            return tokenTipGrid;
         }
 
         /// <summary>The arc of a ring of radius r (centre r, r) from the top, clockwise, for the share p.</summary>

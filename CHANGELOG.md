@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- TcAgent Chat: the tooltip of the **context ring** in the input bar is a cloud with a table (context, last question, conversation, cost), like the statistics of an answer. (TcAgent-internal#598)
 - TcAgent Chat: **file paths** in cards and answers (`C:\...`, `\\server\share\...`, `%LOCALAPPDATA%\...`, also in commands and `code`) are links: click shows the file in Windows Explorer, Ctrl+click opens it with its app (programs and scripts are never started, only their folder is shown), right-click copies the path. A path that does not exist on this PC is only copied. (TcAgent-internal#596)
 - Solution Explorer: **Copy Path › Readable / Raw (^)** in the context menu of PLC nodes (next to Export/Import ST): `PLC › PlcProject › POUs › FB_Blinker` or `TIPC^PlcProject^PlcProject Project^POUs^FB_Blinker` for the agent and the `tc_*` tools; several selected nodes give one path per line. (TcAgent-internal#595)
 - TcAgent Chat: the *details* box of a tool call has a **copy button** in its top right corner (parameters and result). (TcAgent-internal#590)
