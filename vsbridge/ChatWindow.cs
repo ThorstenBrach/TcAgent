@@ -850,7 +850,8 @@ namespace TcAgentBridge
         }
 
         // regen: a question sent again by Regenerate (its context and attachments as before, #579)
-        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null)
+        // compact: "/compact" goes to the agent's own session as it is (no prompt around it, no question bubble, no answer bar) - #599
+        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false)
         {
             if (busy) return;
             ReloadSettingsIfChanged();
@@ -859,15 +860,18 @@ namespace TcAgentBridge
             var be = Current;
             if (be == null) return;
 
-            string ctx = regen != null ? regen.Ctx
+            string ctx = compact ? null
+                       : regen != null ? regen.Ctx
                        : external != null ? (contextBox.IsChecked == true ? externalCtx : null)
                                           : (contextBox.IsChecked == true && !contextOff ? EditorContext() : null);
             contextOff = false;
-            var att = regen != null ? new List<Attachment>(regen.Att) : external == null ? TakeAttachments() : new List<Attachment>();
+            var att = regen != null ? new List<Attachment>(regen.Att) : external == null && !compact ? TakeAttachments() : new List<Attachment>();
             var turn = new ChatTurn { Id = ChatTurnActions.NewTurnId(), Text = text, Ctx = ctx, Att = att, Backend = ShortName(be.Name) };
-            AddUserBubble(text, ctx, att, external != null && regen == null);
+            if (compact) SystemLine("⇣ Compacting the conversation …");
+            else AddUserBubble(text, ctx, att, external != null && regen == null);
             var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
-            RecordQuestion(text, ctx, att, turn.Id);
+            if (!compact) RecordQuestion(text, ctx, att, turn.Id);
+            var before = ContextPercent();
             TokensTurnStart(text);
             var answered = history.Count;
             if (external == null) { RememberPrompt(text); input.Clear(); }
@@ -882,6 +886,7 @@ namespace TcAgentBridge
             UpdatePendingBubble();             // "· thinking …" next to the open cards (#580)
             UpdateElapsed();                   // ⏱ 0:00 (#588)
             bool failed = false;
+            compacting = compact;
             try
             {
                 if (IsPersistent(be)) await SendPersistent(be, text, ctx);
@@ -898,6 +903,7 @@ namespace TcAgentBridge
             finally
             {
                 turnClock.Stop();
+                compacting = false;
                 ChatSounds.WorkEnded(this);
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
@@ -907,7 +913,8 @@ namespace TcAgentBridge
                 UpdatePendingBubble();          // the open cards without "thinking" (#580)
                 UpdateElapsed();                // the time goes (#588)
                 var stats = CurrentStats((DateTime.Now - turnStart).TotalSeconds);
-                if (history.Count > answered && !stoppedByUser)
+                if (compact && !failed && !stoppedByUser) CompactDone(before);
+                if (history.Count > answered && !stoppedByUser && !compact)
                     try { AddAnswerBar(turn, stats, history[answered], firstElement); }       // 👍 👎 ↻ ⧉ 🗑 (ChatAnswerBar.cs, #579)
                     catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
                 SetFinishedFigure(figure, stats); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
@@ -928,9 +935,9 @@ namespace TcAgentBridge
             s.Answer.Clear(); s.Summary = null; s.Interrupted = false;
             s.TurnSw = Stopwatch.StartNew();
             s.Turn = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var prompt = BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
-            s.Greeted = true;
-            status.Text = $"{be.Name} is working ... ({(warm ? "session running" : "session starting")})";
+            var prompt = compacting ? text : BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
+            if (!compacting) s.Greeted = true;
+            status.Text = compacting ? $"{be.Name} is compacting the conversation ..." : $"{be.Name} is working ... ({(warm ? "session running" : "session starting")})";
             StartAgent(be.Name);
             var msg = new Dictionary<string, object>
             {
@@ -960,7 +967,7 @@ namespace TcAgentBridge
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
             if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
-            if (answer.Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (answer.Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
         }
 
         async Task SendOnce(Backend be, string text, string ctx)

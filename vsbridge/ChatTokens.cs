@@ -70,6 +70,21 @@ namespace TcAgentBridge
             sp.Children.Add(ring); sp.Children.Add(tokenText);
             tokenButton.Content = sp;
             tokenButton.Click += (s, e) => ShowTokens();
+            // right-click: compact the conversation (#599); the item is greyed where the backend or the moment does not allow it
+            var menu = new ContextMenu();
+            var compactItem = new MenuItem { Header = "Compact conversation" };
+            compactItem.Click += (s, e) => CompactConversation();
+            var details = new MenuItem { Header = "Details …" };
+            details.Click += (s, e) => ShowTokens();
+            menu.Items.Add(compactItem); menu.Items.Add(details);
+            menu.Opened += (s, e) =>
+            {
+                var why = CompactBlocked();
+                compactItem.IsEnabled = why == null;
+                compactItem.ToolTip = why;
+                ToolTipService.SetShowOnDisabled(compactItem, true);
+            };
+            tokenButton.ContextMenu = menu;
 
             // token profile: a preview of a coming setting - visible, greyed out, without any effect
             profileBox.Set(new List<PickOption>
@@ -258,11 +273,56 @@ namespace TcAgentBridge
             if (last != null) Line("Last question", $"{K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
             Line("Conversation", $"{K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read");
             if (cost != null) Line("Cost", "$" + cost.Value.ToString("0.00", CultureInfo.InvariantCulture));
-            FillCloud(TokenTip(), "Context window", lines, "Click: details");
+            if (pct >= 0.8) Line("Tip", "Compact recommended - right-click the ring");
+            FillCloud(TokenTip(), "Context window", lines, "Click: details · right-click: compact");
             tokenButton.Visibility = Visibility.Visible;
         }
 
         Grid tokenTipGrid;
+
+        // ------------------------------------------------------------------ compact the conversation (#599)
+        // Claude Code: "/compact" in the open stream-json session. ACP backends: "/compact" as the prompt, only when the agent
+        // offers a "compact" command (available_commands_update, ChatAcp.cs). Codex and Gemini start a new process per question
+        // and get the history from the chat: there is no agent session to compact - New chat empties the context.
+        bool compacting;
+
+        /// <summary>Why Compact is not possible now (null = it is).</summary>
+        string CompactBlocked()
+        {
+            var be = Current;
+            if (be == null) return "No backend selected.";
+            if (!IsPersistent(be)) return be.Name + " has no session of its own (a new process per question) - New chat empties the context.";
+            if (busy) return "Not while an answer is running.";
+            var s = sess;
+            if (s == null || s.Exited || s.Be != be || !s.Greeted) return "No conversation yet.";
+            if (IsAcp(be))
+            {
+                bool has; lock (s.Acp.Commands) has = s.Acp.Commands.Contains("compact");
+                if (!has) return be.Name + " does not offer a compact command.";
+            }
+            return null;
+        }
+
+        void CompactConversation()
+        {
+            var why = CompactBlocked();
+            if (why != null) { status.Text = "Compact: " + why; return; }
+            Send("/compact", null, null, compact: true);
+        }
+
+        /// <summary>The fill of the context window in percent, null if not known.</summary>
+        double? ContextPercent()
+        {
+            lock (tokenLock) return contextUsed != null && contextSize > 0 ? 100.0 * contextUsed.Value / contextSize.Value : (double?)null;
+        }
+
+        void CompactDone(double? before)
+        {
+            var after = ContextPercent();
+            SystemLine(before != null && after != null && after < before
+                ? $"✓ Conversation compacted - context {before:0} % → {after:0} %"
+                : "✓ Conversation compacted" + (before != null ? $" (before: {before:0} %)" : "") + " - the ring shows the new size with the next answer.");
+        }
 
         /// <summary>The cloud tooltip of the context ring (#598), created once; returns its content grid.</summary>
         Grid TokenTip()
@@ -380,6 +440,17 @@ namespace TcAgentBridge
                  : used != null ? $"Context: {K(used)} tokens (the backend does not report the window size)"
                  : !anyData ? "No data yet - the numbers come with the first answer, if the backend reports them."
                  : "Context window: not reported by this backend");
+            {
+                // compact the conversation from here too (#599)
+                var why = CompactBlocked();
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+                var b = new Button { Content = "Compact conversation", Padding = new Thickness(10, 2, 10, 2), IsEnabled = why == null };
+                b.Click += (s, e) => { w.Close(); CompactConversation(); };
+                row.Children.Add(b);
+                row.Children.Add(new TextBlock { Text = why ?? "The agent summarises the conversation so far and goes on with the summary.", Opacity = 0.65,
+                                                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
+                body.Children.Add(row);
+            }
 
             Head("PER QUESTION");
             if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);
