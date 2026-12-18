@@ -358,7 +358,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   answer (the session stays open), and permission questions come as cards. Sign in once with `copilot login` in a terminal.
   Other ACP agents can be added in `chat-backends.json` with `"format": "acp"` (e.g. Gemini CLI with
   `--experimental-acp`).
-- **Model and reasoning effort** – next to **Send**, two choices (flat text with a small arrow, a click opens the menu)
+- **Model and reasoning effort** – next to **Send**, two choices (🤖 model and 🧠 effort, flat text with a small arrow, a click opens the menu;
+  *Default* = the default of the CLI)
   set the model and the reasoning effort for the next question, with exactly the values the backend offers: for an ACP backend the session's own options (Copilot: its model
   list and low … max), for Claude Code its model aliases and `--effort` levels (Claude restarts the session with
   `--resume`, so the conversation goes on). A backend that offers nothing (Gemini, Codex one-shot) shows no drop-down. The

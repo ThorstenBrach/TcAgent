@@ -50,7 +50,7 @@ namespace TcAgentBridge
         readonly Button tokenButton = new Button { Visibility = Visibility.Collapsed };
         readonly Path tokenArc = new Path { StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         readonly TextBlock tokenText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
-        readonly ChatPicker profileBox = new ChatPicker(110);
+        readonly ChatPicker profileBox = new ChatPicker(110, "⚖", "Token profile");
 
         static readonly Brush WarnFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E))), FullFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x31, 0x2B)));
 
@@ -92,7 +92,7 @@ namespace TcAgentBridge
             profileBox.Set(new List<PickOption>
             {
                 new PickOption { Value = "lean", Name = "Lean" }, new PickOption { Value = "balanced", Name = "Balanced" }, new PickOption { Value = "max-quality", Name = "Max quality" },
-            }, "balanced", "Token profile (preview - not active yet): lean, balanced or max quality. It has no effect in this version.", "Token profile");
+            }, "balanced", "Preview, not active yet: lean, balanced or max quality. It has no effect in this version.", "Token profile");
             profileBox.IsEnabled = false;
             ToolTipService.SetShowOnDisabled(profileBox, true);
             UpdateTokens();
