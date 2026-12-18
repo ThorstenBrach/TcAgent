@@ -914,6 +914,7 @@ namespace TcAgentBridge
                 UpdateElapsed();                // the time goes (#588)
                 var stats = CurrentStats((DateTime.Now - turnStart).TotalSeconds);
                 if (compact && !failed && !stoppedByUser) CompactDone(before);
+                else if (!compact && !failed) CompactAfterNextAnswer();
                 if (history.Count > answered && !stoppedByUser && !compact)
                     try { AddAnswerBar(turn, stats, history[answered], firstElement); }       // 👍 👎 ↻ ⧉ 🗑 (ChatAnswerBar.cs, #579)
                     catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
@@ -1039,6 +1040,7 @@ namespace TcAgentBridge
             catch { return (line + "\n", null, null, null, false); }   // not JSON -> show raw
             if (e == null) return (null, null, null, null, false);
             var type = e.TryGetValue("type", out var ty) ? ty as string : null;
+            CompactEvent(type, e);              // /compact: its boundary and result (ChatTokens.cs, #599)
             if (type == "system" && (e.TryGetValue("subtype", out var st) ? st as string : null) == "init")
             {
                 if (e.TryGetValue("session_id", out var sid)) NoteSession(sid as string, sess?.Be);     // for a later --resume (ChatRecord.cs); not the combo box: a reader thread

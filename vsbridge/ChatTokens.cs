@@ -307,6 +307,7 @@ namespace TcAgentBridge
         {
             var why = CompactBlocked();
             if (why != null) { status.Text = "Compact: " + why; return; }
+            compactSeen = false; compactError = null;
             Send("/compact", null, null, compact: true);
         }
 
@@ -316,12 +317,42 @@ namespace TcAgentBridge
             lock (tokenLock) return contextUsed != null && contextSize > 0 ? 100.0 * contextUsed.Value / contextSize.Value : (double?)null;
         }
 
+        // Claude Code reports a compaction as {"type":"system","subtype":"compact_boundary",...}; a failure comes as a
+        // "compact_result" other than success. It sends no new fill: the ring shows it with the next answer, and so does the line.
+        volatile bool compactSeen; volatile string compactError;
+        double? compactBefore;             // the fill before the last compaction, shown once the next answer has the new one
+
+        void CompactEvent(string type, Dictionary<string, object> e)
+        {
+            if (!compacting) return;
+            if (type == "system" && (e.TryGetValue("subtype", out var st) ? st as string : null) == "compact_boundary") compactSeen = true;
+            if (e.TryGetValue("compact_result", out var cr) && cr != null)
+            {
+                var r = cr as string ?? (cr is Dictionary<string, object> d && d.TryGetValue("status", out var s) ? s as string : Convert.ToString(cr));
+                if (r != null && r.IndexOf("success", StringComparison.OrdinalIgnoreCase) < 0) compactError = r;
+                else compactSeen = true;
+            }
+            if (type == "result" && e.TryGetValue("is_error", out var ie) && ie is bool b && b)
+                compactError = compactError ?? (e.TryGetValue("result", out var rr) ? rr as string : null) ?? "error";
+        }
+
         void CompactDone(double? before)
         {
-            var after = ContextPercent();
-            SystemLine(before != null && after != null && after < before
-                ? $"✓ Conversation compacted - context {before:0} % → {after:0} %"
-                : "✓ Conversation compacted" + (before != null ? $" (before: {before:0} %)" : "") + " - the ring shows the new size with the next answer.");
+            var claude = Current?.Format == "claude-stream";
+            var err = compactError; var seen = compactSeen;
+            compactError = null; compactSeen = false;
+            if (err != null) { SystemLine("✗ Compacting failed: " + err, true); return; }
+            if (claude && !seen) { SystemLine("⚠ The agent did not confirm the compaction - the conversation may be unchanged.", true); return; }
+            compactBefore = before;
+            SystemLine("✓ Conversation compacted" + (before != null ? $" (context before: {before:0} %)" : "") + " - the new size comes with the next answer.");
+        }
+
+        /// <summary>After the first answer that follows a compaction: the fill before and now.</summary>
+        void CompactAfterNextAnswer()
+        {
+            var before = compactBefore; compactBefore = null;
+            var now = ContextPercent();
+            if (before != null && now != null) SystemLine($"Context after compacting: {before:0} % → {now:0} %");
         }
 
         /// <summary>The cloud tooltip of the context ring (#598), created once; returns its content grid.</summary>
