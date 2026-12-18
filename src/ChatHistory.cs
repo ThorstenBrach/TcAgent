@@ -229,6 +229,25 @@ namespace TcAgent
             return Directory.GetFiles(folder, "*.jsonl").OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal).ToList();
         }
 
+        /// <summary>The file of a conversation by its id (the file name without extension), in whatever project; null if it is gone.</summary>
+        public static string FileOf(string id)
+        {
+            if (string.IsNullOrEmpty(id) || !Regex.IsMatch(id, @"^[\w-]{1,80}$") || !Directory.Exists(Root)) return null;
+            return Directory.EnumerateDirectories(Root).Select(d => Path.Combine(d, id + ".jsonl")).FirstOrDefault(File.Exists);
+        }
+
+        /// <summary>One question and its answer as text (the rated answer of the Ratings tab, TcAgent-internal#597), null if it is gone.</summary>
+        public static string TurnText(string conversation, string turn)
+        {
+            var f = FileOf(conversation);
+            if (f == null || string.IsNullOrEmpty(turn)) return null;
+            var entries = Load(f).Entries;
+            var at = entries.FindIndex(e => e.Type == "question" && e.S("turn") == turn);
+            if (at < 0) return null;
+            var answer = entries.Skip(at + 1).TakeWhile(e => e.Type != "question").Where(e => e.Type == "answer").Select(e => e.S("text")).ToList();
+            return "Question\n" + entries[at].S("text") + "\n\nAnswer\n" + (answer.Count == 0 ? "(no answer saved)" : string.Join("\n\n", answer));
+        }
+
         /// <summary>The arguments for explorer.exe that show the folder of the conversations: the file marked when it exists,
         /// otherwise the folder itself; null when the folder does not exist (nothing is created).</summary>
         public static string ExplorerArgs(string folder, string selectedFile)

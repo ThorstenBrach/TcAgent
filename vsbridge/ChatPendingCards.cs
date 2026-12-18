@@ -7,6 +7,7 @@
 // SPDX-License-Identifier: MIT
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -140,6 +141,14 @@ namespace TcAgentBridge
             if (id == null || !pendingElements.TryGetValue(id.Value, out var card)) return;
             card.BringIntoView();
             if (!(card is Border b)) return;
+            Flash(b);
+            var primary = FindPrimary(b);
+            primary?.Focus();
+        }
+
+        /// <summary>The frame of a card or bubble lights up for a moment.</summary>
+        void Flash(Border b)
+        {
             EndFlash();                      // a second jump must not take the highlight as the card's own frame
             flashCard = b; flashBrush = b.BorderBrush; flashThick = b.BorderThickness;
             b.BorderBrush = WarnBrush; b.BorderThickness = new Thickness(3);
@@ -151,8 +160,29 @@ namespace TcAgentBridge
                 PreviewMouseDown += (s, e) => EndFlash();
             }
             flashTimer.Stop(); flashTimer.Start();
-            var primary = FindPrimary(b);
-            primary?.Focus();
+        }
+
+        // ------------------------------------------------------------------ jump to a rated answer (Ratings tab, #597)
+        readonly Dictionary<string, UIElement> turnQuestions = new Dictionary<string, UIElement>(StringComparer.Ordinal);   // turn id, its question in the chat
+
+        /// <summary>Whether the question with this id is shown in the chat now (UI thread).</summary>
+        internal bool HasTurn(string id) => !string.IsNullOrEmpty(id) && turnQuestions.TryGetValue(id, out var q) && msgs.Children.Contains(q);
+
+        /// <summary>Scrolls the question to the top and lets its answer light up for a moment (UI thread).</summary>
+        internal void JumpToTurn(string id)
+        {
+            if (!HasTurn(id)) return;
+            var q = turnQuestions[id];
+            Border Bubble(UIElement e) => e as Border ?? (e as Grid)?.Children.OfType<Border>().FirstOrDefault(b => b.Tag is string);
+            var answer = msgs.Children.OfType<UIElement>().Skip(msgs.Children.IndexOf(q) + 1).Select(Bubble).Where(b => b != null)
+                             .TakeWhile(b => b.Tag as string != "user").FirstOrDefault(b => b.Tag as string == "agent");
+            // after the layout: the chat window may only just have been opened
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!msgs.Children.Contains(q)) return;
+                scroller.ScrollToVerticalOffset(Math.Max(0, q.TranslatePoint(new Point(0, 0), msgs).Y - 4));
+                if ((answer ?? Bubble(q)) is Border b) Flash(b);
+            }), DispatcherPriority.Loaded);
         }
 
         Border flashCard; Brush flashBrush; Thickness flashThick; DispatcherTimer flashTimer;

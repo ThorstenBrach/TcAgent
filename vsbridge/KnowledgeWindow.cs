@@ -13,6 +13,7 @@
 //   Platforms      the known platforms with their detection, which apply to the project; new, edit platform.md, set / detect
 //   Modules        the groups of tools the agent sees (on/off for me or this project) and the plugins (approve) - KnowledgeModules.cs
 //   Reference      what tc_docs looks things up in; add links, folders and documents; search like the agent
+//   Ratings        the 👍 / 👎 of the chat answers: per backend and model, the reasons, every rated answer (KnowledgeRatings.cs)
 //   Feedback       the tc_feedback reports; the selected ones as an anonymized, editable issue text - copy, save, share with
 //                  the TcAgent developers (a new issue in the browser, sent by the user), set the status
 //   Backups        the backups of the knowledge levels (KnowledgeBackup.cs): back up, compare, restore, delete
@@ -86,6 +87,7 @@ namespace TcAgentBridge
             public string this[string k] => S(D, k);
             public string C1 { get; set; } public string C2 { get; set; } public string C3 { get; set; }
             public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; }
+            public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; }     // numbers: sorted as such
             public Brush Mark { get; set; }
             bool on;
             public bool On { get => on; set { if (on == value) return; on = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(On))); } }   // ticked in a list with check boxes (the box in the head of a kind group follows it)
@@ -123,8 +125,8 @@ namespace TcAgentBridge
                               InfoBack = TcUnitControl.Frozen(Color.FromArgb(0x30, 0xE8, 0xB0, 0x1A)), InfoBorder = TcUnitControl.Frozen(Color.FromArgb(0x80, 0xE8, 0xB0, 0x1A));
 
         readonly ToggleButton tOverview = Tab("Overview"), tEffective = Tab("Files"), tSources = Tab("Sources"), tPlatforms = Tab("Platforms"), tDocs = Tab("Reference"),
-                              tFeedback = Tab("Feedback"), tBackups = Tab("Backups"), tHistory = Tab("Workflow runs"), tModules = Tab("Modules"), tAdvisor = Tab("Advisor"), tStorage = Tab("Storage");
-        ToggleButton[] AllTabs => new[] { tOverview, tEffective, tSources, tPlatforms, tModules, tDocs, tAdvisor, tFeedback, tBackups, tHistory, tStorage };
+                              tFeedback = Tab("Feedback"), tRatings = Tab("Ratings"), tBackups = Tab("Backups"), tHistory = Tab("Workflow runs"), tModules = Tab("Modules"), tAdvisor = Tab("Advisor"), tStorage = Tab("Storage");
+        ToggleButton[] AllTabs => new[] { tOverview, tEffective, tSources, tPlatforms, tModules, tDocs, tAdvisor, tFeedback, tRatings, tBackups, tHistory, tStorage };
         readonly ContentControl page = new ContentControl();
         readonly TextBlock status = new TextBlock { Margin = new Thickness(6, 2, 6, 4), Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly TextBlock summary = new TextBlock { Margin = new Thickness(12, 2, 6, 4), Opacity = 0.8 };
@@ -804,7 +806,7 @@ namespace TcAgentBridge
             try
             {
                 page.Content = tab == tOverview ? OverviewPage() : tab == tEffective ? EffectivePage() : tab == tSources ? SourcesPage()
-                             : tab == tPlatforms ? PlatformsPage() : tab == tModules ? ModulesPage() : tab == tDocs ? DocsPage() : tab == tAdvisor ? AdvisorPage() : tab == tFeedback ? FeedbackPage() : tab == tBackups ? BackupsPage() : tab == tStorage ? StoragePage() : (object)HistoryPage();
+                             : tab == tPlatforms ? PlatformsPage() : tab == tModules ? ModulesPage() : tab == tDocs ? DocsPage() : tab == tAdvisor ? AdvisorPage() : tab == tFeedback ? FeedbackPage() : tab == tRatings ? RatingsPage() : tab == tBackups ? BackupsPage() : tab == tStorage ? StoragePage() : (object)HistoryPage();
             }
             catch (Exception ex)
             {
@@ -837,6 +839,7 @@ namespace TcAgentBridge
             else if (tDocs.IsChecked == true) summary.Text = $"{docsSources} source(s) · {docsDocuments} document(s) in folders" + (docsUnreachable > 0 ? $" · {docsUnreachable} not reachable" : "");
             else if (tAdvisor.IsChecked == true) summary.Text = $"{Count(adviceList.ItemsSource as IEnumerable<Line>)} advice shown" + read;
             else if (tFeedback.IsChecked == true) summary.Text = $"{Count(feedbackList.ItemsSource as IEnumerable<Line>)} report(s) shown" + read;
+            else if (tRatings.IsChecked == true) summary.Text = $"{Count(ratingList.ItemsSource as IEnumerable<Line>)} rating(s) shown" + read;
             else if (tBackups.IsChecked == true) summary.Text = $"{Count(backupList.ItemsSource as IEnumerable<Line>)} backup(s) · the last 20 per level are kept";
             else if (tStorage.IsChecked == true) summary.Text = storageData == null ? "" : $"{Mb(storageData["total"])} in total · {Arr(storageData["areas"]).Sum(a => L(a, "removable"))} item(s) to remove";
             else if (tHistory.IsChecked == true) summary.Text = Workflow() is Dictionary<string, object> w ? $"{Arr(w["series"]).Count()} run(s) of {S(w, "name")}" + read : "";
@@ -1249,6 +1252,7 @@ namespace TcAgentBridge
             FillSources();
             FillPlatforms();
             FillFeedback();
+            FillRatings();
             var names = Arr(data["workflows"]).Select(w => S(w, "name")).ToList();
             var keep = wfBox.SelectedItem as string;
             wfBox.ItemsSource = names;

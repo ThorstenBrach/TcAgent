@@ -316,6 +316,20 @@ public static partial class Cli
             }).ToArray());
         }
         catch { o["feedback"] = new JsonArray(); }
+
+        // 👍/👎 of the chat answers (#597), each with the beginning of its question from the saved conversation
+        try
+        {
+            var chats = new Dictionary<string, ChatHistory.Conversation>(StringComparer.OrdinalIgnoreCase);
+            o["ratings"] = Ratings.Json(Feedback.AllLines(), (conversation, turn) =>
+            {
+                if (conversation == null) return null;
+                if (!chats.TryGetValue(conversation, out var c)) chats[conversation] = c = ChatHistory.FileOf(conversation) is { } f ? ChatHistory.Load(f) : null;
+                var q = c?.Questions.FirstOrDefault(x => x.S("turn") == turn)?.S("text")?.Replace("\r", "").Replace('\n', ' ').Trim();
+                return q is { Length: > 200 } ? q[..200] + " …" : q;
+            });
+        }
+        catch (Exception ex) { Log.Error("Ratings not readable: " + ex.Message); }
         o["entries"] = entries;
         o["counts"] = counts;
 

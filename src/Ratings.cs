@@ -3,10 +3,11 @@
 // 👎 with reasons also creates a normal feedback entry. No prompt text or code is stored, only ids and metadata of the turn.
 //
 //   rating  {kind:"rating", id, turn, value: up|down|clear, time, machine, serverVersion, conversation, backend, model, effort,
-//            workflow, tools:{name:count}, seconds, tokensIn, tokensOut, cost, reasons[], solution}
+//            workflow, tools:{name:count}, seconds, tokensIn, tokensOut, cost, solution; a 👎 also reasons[], comment}
 //
 // The newest record of a turn wins (a second click on 👍 writes "clear"). `TcAgent.exe stats` adds the counts per backend,
-// model, workflow and tool and the top 👎 reasons. Pure logic, linked into the unit tests.
+// model, workflow and tool and the top 👎 reasons, the Ratings tab of the Knowledge window shows them with every rated answer
+// (Json, #597). Pure logic, linked into the unit tests.
 //
 // SPDX-License-Identifier: MIT
 using System.Security.Cryptography;
@@ -49,6 +50,7 @@ public static class Ratings
         if (value == "down" && meta["reasons"] is JsonArray reasons)
             r["reasons"] = new JsonArray(reasons.OfType<JsonValue>().Select(x => x.ToString()).Where(x => Reasons.Contains(x)).Distinct()
                                                 .Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        if (value == "down" && S(meta, "comment")?.Trim() is { Length: > 0 } comment) r["comment"] = comment;     // what the user wrote, also in the report
         return r;
     }
 
@@ -89,8 +91,8 @@ public static class Ratings
         public List<KeyValuePair<string, int>> Reasons = new();
     }
 
-    /// <summary>The current rating of every turn (the newest record wins, "clear" removes it), counted.</summary>
-    public static Summary Summarise(IEnumerable<string> lines)
+    /// <summary>The current rating of every turn: the newest record wins, "clear" removes it.</summary>
+    static List<JsonObject> Current(IEnumerable<string> lines)
     {
         var last = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         foreach (var l in lines ?? Enumerable.Empty<string>())
@@ -102,8 +104,38 @@ public static class Ratings
             if (last.TryGetValue(turn, out var before) && string.CompareOrdinal(S(before, "time"), S(o, "time")) > 0) continue;
             last[turn] = o;
         }
+        return last.Values.Where(o => S(o, "value") is "up" or "down").ToList();
+    }
+
+    /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
+    /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone.</summary>
+    public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500)
+    {
+        var all = lines?.ToList();
+        var rated = Current(all);
+        var s = Summarise(all);
+        return new JsonObject
+        {
+            ["up"] = s.Up, ["down"] = s.Down,
+            ["models"] = new JsonArray(rated.GroupBy(o => (Backend: S(o, "backend"), Model: S(o, "model")))
+                .Select(g => (g.Key, Up: g.Count(o => S(o, "value") == "up"), All: g.Count()))
+                .OrderByDescending(g => g.All).ThenBy(g => g.Key.Backend, StringComparer.Ordinal).ThenBy(g => g.Key.Model, StringComparer.Ordinal)
+                .Select(g => (JsonNode)new JsonObject { ["backend"] = g.Key.Backend, ["model"] = g.Key.Model, ["up"] = g.Up, ["down"] = g.All - g.Up }).ToArray()),
+            ["reasons"] = new JsonArray(s.Reasons.Select(kv => (JsonNode)new JsonObject { ["reason"] = kv.Key, ["count"] = kv.Value }).ToArray()),
+            ["items"] = new JsonArray(rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal).Take(max).Select(o => (JsonNode)new JsonObject
+            {
+                ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"),
+                ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
+                ["comment"] = S(o, "comment"), ["question"] = question?.Invoke(S(o, "conversation"), S(o, "turn"))
+            }).ToArray())
+        };
+    }
+
+    /// <summary>The current ratings, counted.</summary>
+    public static Summary Summarise(IEnumerable<string> lines)
+    {
         var s = new Summary();
-        var rated = last.Values.Where(o => S(o, "value") is "up" or "down").ToList();
+        var rated = Current(lines);
         s.Up = rated.Count(o => S(o, "value") == "up");
         s.Down = rated.Count - s.Up;
         List<Row> By(Func<JsonObject, IEnumerable<string>> keys) =>

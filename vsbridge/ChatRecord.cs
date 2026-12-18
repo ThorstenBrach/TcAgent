@@ -200,10 +200,12 @@ namespace TcAgentBridge
             var skip = Math.Max(0, pairs.Count - 10);
             var shown = pairs.Skip(skip).ToList();
             var stats = SavedStats(c);          // the statistics of each answer, on its figure (ChatLayout.cs)
+            var ids = c.Questions.Select(q => q.S("turn")).ToList();          // one per pair (#597)
             for (int i = 0; i < shown.Count; i++)
             {
                 var p = shown[i];
                 AddUserBubble(p.Key, null, null, false);
+                if (skip + i < ids.Count && ids[skip + i] is string id) turnQuestions[id] = msgs.Children[msgs.Children.Count - 1];
                 if (string.IsNullOrEmpty(p.Value)) continue;
                 StartAgent(c.Backend ?? "Agent");
                 cur.Raw.Append(p.Value);

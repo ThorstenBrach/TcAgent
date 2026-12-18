@@ -872,6 +872,7 @@ namespace TcAgentBridge
             if (compact) SystemLine("⇣ Compacting the conversation …");
             else AddUserBubble(text, ctx, att, external != null && regen == null);
             var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
+            if (!compact && firstElement != null) turnQuestions[turn.Id] = firstElement;                            // for the Ratings tab (#597)
             if (!compact) RecordQuestion(text, ctx, att, turn.Id);
             var before = ContextPercent();
             TokensTurnStart(text);

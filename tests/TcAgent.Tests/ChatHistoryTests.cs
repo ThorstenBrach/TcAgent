@@ -26,6 +26,25 @@ public sealed class ChatHistoryTests : IDisposable
         try { Directory.Delete(dir, true); } catch { }
     }
 
+    [Fact]
+    public void A_rated_answer_is_found_by_conversation_and_turn()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "First?", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "answer", new() { ["text"] = "One" }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "Second?", ["turn"] = "t2" }, T0);
+        var id = Path.GetFileNameWithoutExtension(f);
+        Assert.Equal(f, ChatHistory.FileOf(id));
+        Assert.Equal("Question\nFirst?\n\nAnswer\nOne", ChatHistory.TurnText(id, "t1"));
+        Assert.Contains("(no answer saved)", ChatHistory.TurnText(id, "t2"));
+        Assert.Null(ChatHistory.TurnText(id, "t3"));
+        ChatHistory.Append(f, "deleted", new() { ["turn"] = "t1" }, T0);
+        Assert.Null(ChatHistory.TurnText(id, "t1"));
+        Assert.Null(ChatHistory.FileOf("missing"));
+        Assert.Null(ChatHistory.FileOf(@"..\" + id));
+        Assert.Null(ChatHistory.FileOf(null));
+    }
+
     ChatHistory.SessionCost Restored(params (string Type, string Key, object Value)[] lines)
     {
         var f = ChatHistory.NewFile(Sln, T0);

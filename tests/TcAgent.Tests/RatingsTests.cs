@@ -63,6 +63,34 @@ public class RatingsTests
     }
 
     [Fact]
+    public void The_ratings_tab_gets_counts_reasons_and_the_rated_answers_newest_first()
+    {
+        var j = Ratings.Json(new[]
+        {
+            Line("a", "up", 1), Line("a", "down", 2, reasons: "[\"did not build\",\"too slow\"]"),
+            Line("b", "up", 3), Line("c", "up", 1), Line("c", "clear", 4),
+            Line("d", "down", 5, backend: "Codex", reasons: "[\"too slow\"]"), "not json"
+        }, (conversation, turn) => turn == "d" ? null : "Question " + turn);
+        Assert.Equal((1, 2), ((int)j["up"]!, (int)j["down"]!));
+        Assert.Equal(new[] { "Claude Code/m1 1 1", "Codex/m1 0 1" }, j["models"]!.AsArray().Select(m => $"{m!["backend"]}/{m["model"]} {m["up"]} {m["down"]}"));
+        Assert.Equal(new[] { "too slow 2", "did not build 1" }, j["reasons"]!.AsArray().Select(r => $"{r!["reason"]} {r["count"]}"));
+        var items = j["items"]!.AsArray();
+        Assert.Equal(new[] { "d down", "b up", "a down" }, items.Select(i => $"{i!["turn"]} {i["value"]}"));
+        Assert.Null(items[0]!["question"]);                        // its conversation is gone
+        Assert.Equal("Question b", (string)items[1]!["question"]!);
+        Assert.Equal(2, items[2]!["reasons"]!.AsArray().Count);
+    }
+
+    [Fact]
+    public void The_ratings_tab_without_ratings_and_the_comment_of_a_down()
+    {
+        var j = Ratings.Json(Array.Empty<string>(), null);
+        Assert.Equal(0, (int)j["up"]! + (int)j["down"]! + j["items"]!.AsArray().Count + j["models"]!.AsArray().Count);
+        Assert.Equal("too long", (string)Ratings.Record(J("{\"turn\":\"t1\",\"value\":\"down\",\"comment\":\" too long \"}"), T, "PC", "1")["comment"]!);
+        Assert.Null(Ratings.Record(J("{\"turn\":\"t1\",\"value\":\"up\",\"comment\":\"x\"}"), T, "PC", "1")["comment"]);
+    }
+
+    [Fact]
     public void Without_ratings_stats_says_so() => Assert.Contains("none yet", Ratings.Format(Ratings.Summarise(Array.Empty<string>())));
 
     [Fact]

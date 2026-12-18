@@ -239,7 +239,7 @@ public sealed class KnowledgeIconCatalogTests : IDisposable
 
         // the tabs with two lists, and every page with a splitter keeps its split
         var all = string.Concat(files.Select(File.ReadAllText));
-        foreach (var tab in new[] { "sources", "platforms", "modules", "reference", "storage", "files", "feedback", "advisor", "backups" })
+        foreach (var tab in new[] { "sources", "platforms", "modules", "reference", "storage", "files", "feedback", "ratings", "advisor", "backups" })
             Assert.Matches(@"Remember\(Rows\([^;]*\(Splitter\(\), AutoH, 0\)[^;]*\), """ + tab + @"""\);", all);
         // Platforms, Modules and Sources (list | installed | detail, internal#567) have two splitters each
         Assert.Equal(splitters, System.Text.RegularExpressions.Regex.Matches(all, @"Remember\(Rows\(").Count + 3);
