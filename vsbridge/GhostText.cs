@@ -702,7 +702,7 @@ namespace TcAgentBridge
                 // so a second click on the arrows does not land in the new box (Thorsten, 2026-12-18)
                 if (again && peekCols > 0 && lastPeek > 0) peekCols = lastPeek;
                 lastPeek = peekCols; peekFor = off + "|" + text;
-                win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols);
+                win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols, EditorColors(s, text));
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
                 Write($"#{id} shown after {sw.ElapsedMilliseconds} ms ({source}): caret px {pt.X},{pt.Y} offset {off} column {col}, font {font.Name} {font.SizeInPoints}pt, " +
@@ -724,6 +724,112 @@ namespace TcAgentBridge
                     caretAtShow = pt;
                     win.ShowAt(pt.X + dx, pt.Y + dy);
                 }
+            }
+
+            // ------------------------------------------------------------ the editor's own colours
+
+            bool colorsLogged;
+
+            /// <summary>The colour (and bold) the editor gives a keyword, a literal, a comment and a plain name, read 1:1 from its
+            /// own tokens: SynEdControl.GetToken(offset) at the first such word in the editor's text. Empty when the editor does
+            /// not tell; the suggestion then uses TwinCAT's default colours. The first time, the tokens are written to the log.</summary>
+            Dictionary<char, (System.Drawing.Color, bool)> EditorColors(System.Windows.Forms.Control s, string text)
+            {
+                var res = new Dictionary<char, (System.Drawing.Color, bool)>();
+                var log = colorsLogged ? null : new StringBuilder();
+                try
+                {
+                    var getTok = AllMethods(s.GetType()).FirstOrDefault(m => m.Name == "GetToken" && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == typeof(int));
+                    if (getTok == null) { log?.Append("no GetToken(int)"); return res; }
+                    // the first offset of each kind of word in the editor's text
+                    var at = new Dictionary<char, int>();
+                    int pos = 0; bool inC = false;
+                    foreach (var raw in text.Split('\n'))
+                    {
+                        int o = pos;
+                        foreach (var (part, kind) in GhostWindow.Tokens(raw.TrimEnd('\r'), ref inC))
+                        {
+                            if (!at.ContainsKey(kind))
+                            {
+                                var m = kind == '-' ? Regex.Match(part, @"[A-Za-z_]\w*") : Regex.Match(part, @"\S");
+                                if (m.Success) at[kind] = o + m.Index;
+                            }
+                            o += part.Length;
+                        }
+                        pos += raw.Length + 1;
+                        if (at.Count == 4) break;
+                    }
+                    foreach (var kv in at)
+                    {
+                        object tok = null;
+                        foreach (var off in new[] { kv.Value, kv.Value + 1 })
+                        {
+                            try { tok = getTok.Invoke(s, new object[] { off }); } catch (Exception ex) { log?.Append($" {kv.Key}: GetToken({off}) {Inner(ex)};"); }
+                            if (tok != null) break;
+                        }
+                        if (tok == null) continue;
+                        log?.Append($"\n  {kv.Key} at {kv.Value} \"{Short(text.Substring(kv.Value, Math.Min(12, text.Length - kv.Value)).Replace("\r\n", "⏎"), 12)}\": {tok.GetType().FullName} {{{Members(tok, 2)}}}");
+                        if (TokenColor(tok, out var c, out var bold)) res[kv.Key] = (c, bold);
+                    }
+                }
+                catch (Exception ex) { log?.Append(" " + Inner(ex)); }
+                finally
+                {
+                    if (log != null)
+                    {
+                        colorsLogged = true;
+                        Write("editor colours: " + (res.Count == 0 ? "none found, defaults" : string.Join(", ", res.Select(r => $"{r.Key}={r.Value.Item1.R:X2}{r.Value.Item1.G:X2}{r.Value.Item1.B:X2}{(r.Value.Item2 ? " bold" : "")}"))) + log);
+                    }
+                }
+                return res;
+            }
+
+            /// <summary>A token's text colour: a Color member whose name is not about the background, directly on the token
+            /// or one level down (a colour/style object of the token); bold from a Bold member or a Font.</summary>
+            static bool TokenColor(object tok, out System.Drawing.Color color, out bool bold)
+            {
+                color = default; bold = false;
+                bool found = false;
+                foreach (var o in new[] { tok }.Concat(Children(tok)))
+                {
+                    foreach (var (name, v) in Values(o))
+                    {
+                        if (!found && v is System.Drawing.Color c && c.A > 0 && name.IndexOf("Back", StringComparison.OrdinalIgnoreCase) < 0) { color = c; found = true; }
+                        else if (v is bool b && name.IndexOf("Bold", StringComparison.OrdinalIgnoreCase) >= 0) bold |= b;
+                        else if (v is System.Drawing.Font f) bold |= f.Bold;
+                        else if (v is System.Drawing.FontStyle fs) bold |= (fs & System.Drawing.FontStyle.Bold) != 0;
+                    }
+                    if (found) return true;
+                }
+                return false;
+            }
+
+            static IEnumerable<object> Children(object o) =>
+                Values(o).Select(x => x.Item2).Where(v => v != null && !v.GetType().IsPrimitive && !(v is string) && !(v is System.Drawing.Color) && !v.GetType().IsEnum
+                                                          && (v.GetType().Namespace ?? "").StartsWith("_3S", StringComparison.Ordinal));
+
+            static IEnumerable<(string, object)> Values(object o)
+            {
+                const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                var list = new List<(string, object)>();
+                if (o == null) return list;
+                foreach (var p in o.GetType().GetProperties(all))
+                    if (p.GetIndexParameters().Length == 0) try { list.Add((p.Name, p.GetValue(o, null))); } catch { }
+                foreach (var f in o.GetType().GetFields(all))
+                    try { list.Add((f.Name, f.GetValue(o))); } catch { }
+                return list;
+            }
+
+            static string Members(object o, int depth)
+            {
+                if (o == null) return "null";
+                return string.Join(", ", Values(o).Take(30).Select(x =>
+                {
+                    var v = x.Item2;
+                    var inner = depth > 1 && v != null && (v.GetType().Namespace ?? "").StartsWith("_3S", StringComparison.Ordinal) && !v.GetType().IsEnum
+                        ? v.GetType().Name + " {" + Members(v, depth - 1) + "}" : Short(v, 40);
+                    return x.Item1 + "=" + inner;
+                }));
             }
 
             void Dismiss(string why)
@@ -958,7 +1064,8 @@ namespace TcAgentBridge
             /// <summary>First line starts at the caret. The following lines start at column 0 where they would land after Tab,
             /// or - with peekCols > 0, when real code is below - in a framed box from that column on, right of the code, so nothing
             /// is hidden. fontPx, lineH and charW in device pixels of the screen.</summary>
-            internal void SetContent(string ghost, System.Drawing.Font font, double fontPx, double lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg, int peekCols)
+            internal void SetContent(string ghost, System.Drawing.Font font, double fontPx, double lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg, int peekCols,
+                                     Dictionary<char, (System.Drawing.Color color, bool bold)> editorColors = null)
             {
                 if (hwnd == IntPtr.Zero) new WindowInteropHelper(this).EnsureHandle();   // SourceInitialized sets hwnd and the styles
                 try { DpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { DpiScale = 1; }
@@ -1008,7 +1115,13 @@ namespace TcAgentBridge
                     foreach (var (part, kind) in Tokens(t, ref inComment))
                     {
                         var run = new System.Windows.Documents.Run(part);
-                        if (kind == 'k') { run.Foreground = cKey; run.FontWeight = FontWeights.Bold; }
+                        // the colours the editor itself uses for this kind of text, read from its own tokens (1:1), else the defaults
+                        if (editorColors != null && editorColors.TryGetValue(kind, out var ec))
+                        {
+                            run.Foreground = new SolidColorBrush(Color.FromRgb(ec.color.R, ec.color.G, ec.color.B));
+                            if (ec.bold) run.FontWeight = FontWeights.Bold;
+                        }
+                        else if (kind == 'k') { run.Foreground = cKey; run.FontWeight = FontWeights.Bold; }
                         else if (kind == 'l') run.Foreground = cLit;
                         else if (kind == 'c') run.Foreground = cCom;
                         tb.Inlines.Add(run);
@@ -1093,7 +1206,7 @@ namespace TcAgentBridge
                 lines.Tag = col * charW;
             }
 
-            static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            internal static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "IF","THEN","ELSIF","ELSE","END_IF","CASE","OF","END_CASE","FOR","TO","BY","DO","END_FOR","WHILE","END_WHILE","REPEAT","UNTIL","END_REPEAT",
                 "EXIT","CONTINUE","RETURN","JMP","AND","OR","XOR","NOT","MOD","AND_THEN","OR_ELSE","VAR","VAR_INPUT","VAR_OUTPUT","VAR_IN_OUT","VAR_GLOBAL",
@@ -1107,7 +1220,7 @@ namespace TcAgentBridge
 
             /// <summary>Splits one row of ST into keywords (k), literals (l), comments (c) and the rest (-). A (* comment *)
             /// may go on in the next row.</summary>
-            static IEnumerable<(string, char)> Tokens(string t, ref bool inComment)
+            internal static List<(string, char)> Tokens(string t, ref bool inComment)
             {
                 var list = new List<(string, char)>();
                 int i = 0;
