@@ -112,6 +112,58 @@ public class RatingsTests
         Assert.Empty(Ratings.Json(new[] { R("a", "\"L1\"") }, null)["lessonTitles"]!.AsObject());
     }
 
+    // ------------------------------------------------------------------ ratings of a knowledge file (#603)
+    static JsonObject Used(string turn, string value, string hash, int minute = 1, DateTime? changed = null, string more = "")
+    {
+        var r = Ratings.Record(J($"{{\"turn\":\"{turn}\",\"value\":\"{value}\",\"workflow\":\"bug-fix\",\"skills\":[\"plc-debugging\"],\"lessons\":[\"L1\"]{more}}}"), T.AddMinutes(minute), "PC", "1");
+        Ratings.AddHashes(r, k => k == "skills/plc-debugging" ? (hash, changed ?? new DateTime(2026, 1, 1)) : null);
+        return r;
+    }
+    static readonly Dictionary<string, string> Skill = new() { ["skills/plc-debugging"] = "aaa" };
+
+    [Fact]
+    public void The_fingerprint_ignores_line_ends_but_not_words()
+    {
+        Assert.Equal(Ratings.Fingerprint("a\nb"), Ratings.Fingerprint("\uFEFFa  \r\nb\r\n"));
+        Assert.NotEqual(Ratings.Fingerprint("a\nb"), Ratings.Fingerprint("a\nc"));
+        Assert.Equal(12, Ratings.Fingerprint(null).Length);
+    }
+
+    [Fact]
+    public void A_rating_keeps_the_fingerprint_only_if_the_file_is_as_the_agent_saw_it()
+    {
+        Assert.Equal("aaa", (string)Used("20261218101112-abc123", "up", "aaa")["hashes"]!["skills/plc-debugging"]!);
+        Assert.Single(Used("20261218101112-abc123", "up", "aaa")["hashes"]!.AsObject());           // the others have no file here
+        Assert.Null(Used("20261218101112-abc123", "up", "aaa", changed: new DateTime(2026, 12, 18, 10, 12, 0))["hashes"]);     // changed after the question
+        Assert.Null(Used("t1", "up", "aaa")["hashes"]);                                             // no time in the id
+    }
+
+    [Fact]
+    public void A_changed_file_starts_again_the_former_ratings_are_older()
+    {
+        var rated = new List<JsonObject>
+        {
+            Used("20261218101101-a", "up", "aaa"), Used("20261218101102-b", "up", "aaa"),
+            Used("20261218101103-c", "down", "aaa", 5, more: ",\"reasons\":[\"too slow\"],\"comment\":\"three rounds\""),
+            Used("20261218101104-d", "down", "old"), Used("t5", "up", "aaa")                            // another text, no fingerprint
+        };
+        var f = Ratings.ForFile(rated, Skill)!;
+        Assert.Equal((2, 1, 2, true), ((int)f["up"]!, (int)f["down"]!, (int)f["older"]!, (bool)f["few"]!));
+        Assert.Equal("too slow: three rounds", (string)f["reasons"]!.AsArray().Single()!);
+        Assert.Null(Ratings.ForFile(rated, new Dictionary<string, string> { ["skills/other"] = "aaa" }));
+        Assert.Equal(5, (int)Ratings.ForFile(rated, new Dictionary<string, string> { ["workflows/bug-fix"] = "x", ["lessons/L1"] = "y" })!["older"]!);   // once per answer
+    }
+
+    [Fact]
+    public void The_ratings_tab_names_the_files_changed_since()
+    {
+        var lines = new[] { Used("20261218101101-a", "up", "aaa").ToJsonString(), Used("t2", "up", "aaa").ToJsonString() };
+        string[] Changed(string now) => Ratings.Json(lines, null, hashNow: k => k == "skills/plc-debugging" ? now : null)["items"]!.AsArray()
+                                               .SelectMany(i => i!["changed"]!.AsArray()).Select(x => (string)x!).ToArray();
+        Assert.Equal(new[] { "skills/plc-debugging" }, Changed("bbb"));
+        Assert.Empty(Changed("aaa"));
+    }
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(4, true)]

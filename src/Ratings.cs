@@ -5,6 +5,9 @@
 //   rating  {kind:"rating", id, turn, value: up|down|clear, time, machine, serverVersion, conversation, backend, model, effort,
 //            workflow, step, skills[], lessons[], tools:{name:count}, seconds, tokensIn, tokensOut, cost, solution; a 👎 also
 //            reasons[], comment}   (step, skills and lessons since #603: missing = not known, [] = none used)
+//            hashes:{"skills/<name>" | "lessons/<id>" | "workflows/<name>": fingerprint of its text when it was used} - a file
+//            changed later starts again at 0, its former ratings count as older. The tcagent-version of a skill is no help here:
+//            only the built-in skills have it, and it was not raised with every change.
 //
 // The newest record of a turn wins (a second click on 👍 writes "clear"). `TcAgent.exe stats` adds the counts per backend,
 // model, workflow and tool and the top 👎 reasons, the Ratings tab of the Knowledge window shows them with every rated answer
@@ -97,7 +100,7 @@ public static class Ratings
     }
 
     /// <summary>The current rating of every turn: the newest record wins, "clear" removes it.</summary>
-    static List<JsonObject> Current(IEnumerable<string> lines)
+    public static List<JsonObject> Current(IEnumerable<string> lines)
     {
         var last = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         foreach (var l in lines ?? Enumerable.Empty<string>())
@@ -115,10 +118,63 @@ public static class Ratings
     /// <summary>With fewer ratings the share of good answers says nothing yet (one 👍 = 100 %): greyed and at the end of the table.</summary>
     public const int MinMeaningful = 5;
 
+    /// <summary>A short fingerprint of a knowledge text. Line ends, a BOM and spaces at the end of a line do not count (Git, editors).</summary>
+    public static string Fingerprint(string text) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", (text ?? "").TrimStart('\uFEFF').Replace("\r\n", "\n").Split('\n').Select(l => l.TrimEnd())).Trim())))[..12].ToLowerInvariant();
+
+    /// <summary>The knowledge a rated answer used: "skills/plc-debugging", "lessons/L2026…", "workflows/bug-fix".</summary>
+    public static IEnumerable<string> UsedKeys(JsonObject rating)
+    {
+        foreach (var kind in new[] { "skills", "lessons" })
+            foreach (var x in (rating[kind] as JsonArray)?.OfType<JsonValue>() ?? Enumerable.Empty<JsonValue>()) yield return kind + "/" + x;
+        if (S(rating, "workflow") is { } w) yield return "workflows/" + w;
+    }
+
+    /// <summary>Adds the fingerprints of the used files to a new rating. A file changed after the question was sent gets none: which
+    /// text the agent had is not known then (the rating counts as older). file(key) = its fingerprint now and when it was changed.</summary>
+    public static void AddHashes(JsonObject rating, Func<string, (string Hash, DateTime Changed)?> file)
+    {
+        if (!DateTime.TryParseExact((S(rating, "turn") ?? "").Split('-')[0], "yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var asked)) return;
+        var h = new JsonObject();
+        foreach (var key in UsedKeys(rating))
+            if (file(key) is { } f && f.Changed <= asked) h[key] = f.Hash;
+        if (h.Count > 0) rating["hashes"] = h;
+    }
+
+    static string HashOf(JsonObject rating, string key) =>
+        (rating["hashes"] as JsonObject)?.FirstOrDefault(kv => kv.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value?.ToString();
+
+    /// <summary>The ratings of one knowledge file for the Files tab, null without any: {up, down, older, few, reasons[]}. Only answers
+    /// that used its text as it is now count as up / down; older = another text, or rated before 0.62.33. keys = key and fingerprint
+    /// (a lessons file can have several lessons; an answer counts once).</summary>
+    public static JsonObject ForFile(IReadOnlyCollection<JsonObject> rated, IReadOnlyDictionary<string, string> keys)
+    {
+        int up = 0, down = 0, older = 0;
+        var why = new List<string>();
+        foreach (var o in rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal))
+        {
+            var used = UsedKeys(o).Where(k => keys.Keys.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (used.Count == 0) continue;
+            if (!used.Any(k => HashOf(o, k) is { } h && keys.First(x => x.Key.Equals(k, StringComparison.OrdinalIgnoreCase)).Value == h)) { older++; continue; }
+            if (S(o, "value") == "up") { up++; continue; }
+            down++;
+            var reason = string.Join(", ", (o["reasons"] as JsonArray)?.OfType<JsonValue>().Select(x => x.ToString()) ?? Array.Empty<string>());
+            if (S(o, "comment") is { Length: > 0 } c) reason += (reason.Length > 0 ? ": " : "") + (c.Length > 120 ? c[..120] + " …" : c);
+            if (why.Count < 3 && reason.Length > 0) why.Add(reason);
+        }
+        return up + down + older == 0 ? null : new JsonObject
+        {
+            ["up"] = up, ["down"] = down, ["older"] = older, ["few"] = up + down < MinMeaningful,
+            ["reasons"] = new JsonArray(why.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray())
+        };
+    }
+
     /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
     /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone;
-    /// lessonTitle(id) = the title of a lesson, null if it is not known here (another project, deleted).</summary>
-    public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500, Func<string, string> lessonTitle = null)
+    /// lessonTitle(id) = the title of a lesson, null if it is not known here (another project, deleted);
+    /// hashNow(key) = the fingerprint of a used file now.</summary>
+    public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500, Func<string, string> lessonTitle = null,
+                                  Func<string, string> hashNow = null)
     {
         var all = lines?.ToList();
         var rated = Current(all);
@@ -137,6 +193,8 @@ public static class Ratings
                 ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
                 ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
                 ["skills"] = (o["skills"] as JsonArray)?.DeepClone(), ["lessons"] = (o["lessons"] as JsonArray)?.DeepClone(),
+                // used files with another text now than in the rated answer
+                ["changed"] = new JsonArray(UsedKeys(o).Where(k => HashOf(o, k) is { } h && hashNow?.Invoke(k) is { } now && now != h).Select(k => (JsonNode)JsonValue.Create(k)!).ToArray()),
                 ["comment"] = S(o, "comment"), ["question"] = question?.Invoke(S(o, "conversation"), S(o, "turn"))
             }).ToArray()),
             ["lessonTitles"] = new JsonObject(rated.SelectMany(o => (o["lessons"] as JsonArray)?.OfType<JsonValue>().Select(v => v.ToString()) ?? Array.Empty<string>())

@@ -89,6 +89,7 @@ namespace TcAgentBridge
             public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; } public string C8 { get; set; }
             public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; } public int N4 { get; set; }     // numbers: sorted as such
             public bool Few { get; set; }          // too few ratings to compare: greyed, always at the end (Ratings tab)
+            public double RatingOpacity => Few ? 0.5 : 1; public string RatingTip { get; set; }       // the column Ratings of the Files tab
             public Brush Mark { get; set; }
             bool on;
             public bool On { get => on; set { if (on == value) return; on = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(On))); } }   // ticked in a list with check boxes (the box in the head of a kind group follows it)
@@ -697,7 +698,8 @@ namespace TcAgentBridge
             Columns(workflows, ("Workflow", 240, nameof(Line.C1)), ("Runs", 60, nameof(Line.C2)), ("First-time-right", 110, nameof(Line.C3)),
                     ("Failed checks / run", 220, "!" + nameof(Line.C4)), ("Corrections / run", 130, nameof(Line.C5)), ("Proposals", 80, nameof(Line.C6)));
             Columns(entries, ("Name", 320, nameof(Line.C1)), ("Kind", 100, nameof(Line.C2)), ("Level", 120, nameof(Line.C3)),
-                    ("State", 190, "!" + nameof(Line.C4)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
+                    ("State", 190, "!" + nameof(Line.C4)), ("Ratings", 130, nameof(Line.N3)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
+            RatingsColumn();
             Columns(sourceList, ("Source", 240, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("Repository", 420, nameof(Line.C3)), ("Branch / tag", 100, nameof(Line.C4)));
             Columns(installedList, ("Item", 280, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("State", 190, "!" + nameof(Line.C3)),
                     ("Source @ version", 200, nameof(Line.C4)), ("License", 100, nameof(Line.C5)), ("Installed", 100, nameof(Line.C6)));
@@ -715,7 +717,7 @@ namespace TcAgentBridge
             filter.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && filter.Text.Length > 0) { filter.Clear(); e.Handled = true; } };
             onlyApplied.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             entries.SelectionChanged += (s, e) => ShowEntry();
-            entries.MouseDoubleClick += (s, e) => OpenSelected();
+            entries.MouseDoubleClick += (s, e) => { if (e.OriginalSource is TextBlock t && t.Tag as string == "ratings" && entries.SelectedItem is Line r) ShowRatingsOf(r); else OpenSelected(); };
             levelBox.SelectionChanged += (s, e) => FillEntries();
             platformBox.SelectionChanged += (s, e) => { if (data == null) return; FillEntries(); FillGit(); };
             entries.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete) { DeleteItem(); e.Handled = true; } else if (e.Key == Key.Enter) { OpenSelected(); e.Handled = true; } };
@@ -1473,15 +1475,17 @@ namespace TcAgentBridge
                 // the tile of its kind; grey while it does not apply (switched off, replaced, waits for a module, plugin or TcAgent)
                 l.Icon = Cat(TcAgent.KnowledgeIconCatalog.Kind(S(e, "kind")), l.Inactive);
                 l.IconGrey = l.Inactive;
+                FileRatings(l);
                 if (q.Length > 0 && !TcAgent.ModuleSearch.Matches(q, LineTexts(l))) continue;
                 lines.Add(l);
             }
             entries.ItemsSource = lines;
-            // Git and Why only while a line has something in them - otherwise the room goes to the other columns
-            if (entries.View is GridView gv && gv.Columns.Count >= 7)
+            // Ratings, Git and Why only while a line has something in them - otherwise the room goes to the other columns
+            if (entries.View is GridView gv && gv.Columns.Count >= 8)
             {
-                gv.Columns[5].Width = lines.Any(x => x.C7.Length > 0) ? 60 : 0;
-                gv.Columns[6].Width = lines.Any(x => x.C5.Length > 0) ? 260 : 0;
+                gv.Columns[4].Width = lines.Any(x => x.C8 != null) ? 130 : 0;
+                gv.Columns[6].Width = lines.Any(x => x.C7.Length > 0) ? 60 : 0;
+                gv.Columns[7].Width = lines.Any(x => x.C5.Length > 0) ? 260 : 0;
             }
             entries.SelectedItem = lines.FirstOrDefault(x => keep != null && S(x.D, "path") == keep);
             ShowEntry();

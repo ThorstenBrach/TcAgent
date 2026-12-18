@@ -27,6 +27,54 @@ namespace TcAgentBridge
         static readonly string[] RatingShow = { "all", "👍 good", "👎 bad" };
         readonly ComboBox ratingShow = new ComboBox { MinWidth = 100, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ItemsSource = RatingShow, SelectedIndex = 0 };
 
+        // only the answers that used one file (a double-click on its ratings in the Files tab); a click takes the filter away
+        readonly Button ratingOnly = new Button { Visibility = Visibility.Collapsed, Padding = new Thickness(8, 1, 8, 1), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Show the ratings of all answers again" };
+        List<string> ratingKeys;
+
+        void ShowRatingsOf(Line file)
+        {
+            if (!(file.D.TryGetValue("ratings", out var o) && o is Dictionary<string, object> r)) return;
+            ratingKeys = Strings(r, "keys");
+            ratingOnly.Content = "Only with " + file.C1 + "  ✕";
+            ratingOnly.Visibility = Visibility.Visible;
+            ratingShow.SelectedIndex = 0;
+            Show(tRatings);
+            FillRatings();
+        }
+
+        static IEnumerable<string> RatingKeys(Dictionary<string, object> x) =>
+            Strings(x, "skills").Select(k => "skills/" + k).Concat(Strings(x, "lessons").Select(k => "lessons/" + k)).Concat(S(x, "workflow") is string w ? new[] { "workflows/" + w } : new string[0]);
+
+        // ------------------------------------------------------------------ the column Ratings of the Files tab (#603)
+        void RatingsColumn()
+        {
+            var text = new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty, new Binding(nameof(Line.C8)));
+            text.SetBinding(OpacityProperty, new Binding(nameof(Line.RatingOpacity)) { Mode = BindingMode.OneWay });
+            text.SetBinding(ToolTipProperty, new Binding(nameof(Line.RatingTip)));
+            text.SetValue(TagProperty, "ratings");
+            var col = ((GridView)entries.View).Columns[4];
+            col.DisplayMemberBinding = null;
+            col.CellTemplate = new DataTemplate { VisualTree = text };
+        }
+
+        /// <summary>The ratings of the answers that used the file: "3 👍 1 👎 (+2 older)", grey with fewer than 5. Sorted by the share of good ones.</summary>
+        static void FileRatings(Line l)
+        {
+            l.N3 = -1;
+            if (!(l.D.TryGetValue("ratings", out var o) && o is Dictionary<string, object> r)) return;
+            int I(string k) => (int)(N(r, k) ?? 0);
+            int up = I("up"), down = I("down"), older = I("older");
+            l.C8 = $"{up} 👍 {down} 👎" + (older > 0 ? $" (+{older} older)" : "");
+            l.Few = B(r, "few");
+            if (up + down > 0) l.N3 = 100 * up / (up + down);
+            var why = Strings(r, "reasons");
+            l.RatingTip = (up + down > 0 ? $"{l.N3} % good of {up + down} rating(s)" : "No rating of the current text yet") + (l.Few ? " - fewer than 5, not meaningful yet" : "") +
+                          (why.Count > 0 ? "\nLast 👎: " + string.Join("\n             ", why) : "") +
+                          (older > 0 ? $"\n{older} older: rated before the file was last changed, or with a TcAgent before 0.62.33" : "") +
+                          "\n\nA rating applies to the whole answer, not only to this file. Double-click: show these ratings.";
+        }
+
         FrameworkElement RatingsPage()
         {
             if (ratingsPage != null) return ratingsPage;
@@ -67,6 +115,10 @@ namespace TcAgentBridge
             var bar = new WrapPanel { Margin = new Thickness(6, 6, 6, 0) };
             bar.Children.Add(Label("Show:"));
             bar.Children.Add(ratingShow);
+            ratingOnly.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            ratingOnly.Background = TileBack; ratingOnly.BorderThickness = new Thickness(0);
+            ratingOnly.Click += (s, e) => { ratingKeys = null; ratingOnly.Visibility = Visibility.Collapsed; FillRatings(); };
+            bar.Children.Add(ratingOnly);
             var list = WithEmpty(ratingList, "No ratings here - rate an answer with 👍 / 👎 in the bar under it in the TcAgent Chat.");
             var answers = Rows((bar, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(1), 50));
             FillRatings();
@@ -89,13 +141,14 @@ namespace TcAgentBridge
             ratingReasons.ItemsSource = Part("reasons").Select(x => new Line { D = x, C1 = S(x, "reason"), N1 = I(x, "count") }).ToList();
             var titles = r != null && r.TryGetValue("lessonTitles", out var lt) ? lt as Dictionary<string, object> : null;
             var want = ratingShow.SelectedIndex == 1 ? "up" : ratingShow.SelectedIndex == 2 ? "down" : null;
-            ratingList.ItemsSource = Part("items").Where(x => want == null || S(x, "value") == want).Select(x => new Line
+            ratingList.ItemsSource = Part("items").Where(x => (want == null || S(x, "value") == want) && (ratingKeys == null || RatingKeys(x).Intersect(ratingKeys, StringComparer.OrdinalIgnoreCase).Any())).Select(x => new Line
             {
                 D = x, C1 = S(x, "value") == "up" ? "👍 good" : "👎 bad", Mark = S(x, "value") == "up" ? Green : Red,
                 C2 = RatingTime(S(x, "time")), C3 = S(x, "backend") ?? "–", C4 = S(x, "model") ?? "–",
                 C5 = string.Join(", ", Strings(x, "reasons")), C6 = S(x, "comment"), C7 = S(x, "question") ?? "(conversation no longer saved)",
                 C8 = RatingUsed(x) is string used && used.Length > 0 ? used : x.TryGetValue("skills", out var known) && known != null ? "none" : "–", Tip = (S(x, "question") ?? "The conversation of this answer was deleted or cleaned up.") + (RatingUsed(x, titles) is string u && u.Length > 0 ? "\n\n" + u
                     : x.TryGetValue("skills", out var k) && k != null ? "\n\nNo skill, lesson or workflow used." : "\n\nUsed skills and lessons: not recorded (older version).")
+                    + (Strings(x, "changed") is List<string> ch && ch.Count > 0 ? "\nChanged since this answer: " + string.Join(", ", ch.Select(c => c.Substring(c.IndexOf('/') + 1))) : "")
             }).ToList();
             Summary();
         }

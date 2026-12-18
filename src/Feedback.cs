@@ -398,6 +398,12 @@ public static class Feedback
             Program.ClientName = "chat:rating";
             var meta = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
             var record = Ratings.Record(meta, DateTime.Now, Environment.MachineName, Program.ServerVersion);
+            try
+            {
+                var files = Cli.UsedKnowledge((meta["solution"] as JsonValue)?.ToString());      // which text the answer used (#603)
+                Ratings.AddHashes(record, k => files.TryGetValue(k, out var f) ? f : null);
+            }
+            catch (Exception ex) { Log.Error("Rating without fingerprints: " + ex.Message); }
             Append(WriteFile(), record);
             Console.WriteLine($"[tcagent] rating {record["value"]} saved");
             if ((record["value"] as JsonValue)?.ToString() == "down" && Ratings.DownReport(meta) is { } report)
