@@ -201,9 +201,9 @@ public static class Ratings
     /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
     /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone;
     /// lessonTitle(id) = the title of a lesson, null if it is not known here (another project, deleted);
-    /// hashNow(key) = the fingerprint of a used file now.</summary>
+    /// hashNow(key) = the fingerprint of a used file now; fileOf(id) = the feedback file with the record; pathOf(key) = a used file here.</summary>
     public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500, Func<string, string> lessonTitle = null,
-                                  Func<string, string> hashNow = null)
+                                  Func<string, string> hashNow = null, Func<string, string> fileOf = null, Func<string, string> pathOf = null)
     {
         var all = lines?.ToList();
         var rated = Current(all);
@@ -218,6 +218,7 @@ public static class Ratings
             ["reasons"] = new JsonArray(s.Reasons.Select(kv => (JsonNode)new JsonObject { ["reason"] = kv.Key, ["count"] = kv.Value }).ToArray()),
             ["items"] = new JsonArray(rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal).Take(max).Select(o => (JsonNode)new JsonObject
             {
+                ["id"] = S(o, "id"), ["file"] = S(o, "id") is { } id ? fileOf?.Invoke(id) : null,
                 ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"), ["machine"] = S(o, "machine"),
                 ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
                 ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
@@ -226,6 +227,8 @@ public static class Ratings
                 ["changed"] = new JsonArray(UsedKeys(o).Where(k => HashOf(o, k) is { } h && hashNow?.Invoke(k) is { } now && now != h).Select(k => (JsonNode)JsonValue.Create(k)!).ToArray()),
                 ["comment"] = S(o, "comment"), ["question"] = question?.Invoke(S(o, "conversation"), S(o, "turn"))
             }).ToArray()),
+            ["paths"] = new JsonObject(rated.SelectMany(UsedKeys).Distinct(StringComparer.OrdinalIgnoreCase).Select(k => (k, path: pathOf?.Invoke(k))).Where(x => x.path != null)
+                .Select(x => KeyValuePair.Create(x.k, (JsonNode)x.path))),
             ["lessonTitles"] = new JsonObject(rated.SelectMany(o => (o["lessons"] as JsonArray)?.OfType<JsonValue>().Select(v => v.ToString()) ?? Array.Empty<string>())
                 .Distinct(StringComparer.Ordinal).Select(id => (id, title: lessonTitle?.Invoke(id))).Where(x => !string.IsNullOrWhiteSpace(x.title))
                 .Select(x => KeyValuePair.Create(x.id, (JsonNode)x.title)))

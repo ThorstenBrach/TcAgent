@@ -113,6 +113,16 @@ public class RatingsTests
     }
 
     [Fact]
+    public void The_json_names_the_feedback_file_and_the_used_files()
+    {
+        var r = Used("20261218101112-abc123", "up", "aaa");
+        var o = Ratings.Json(new[] { r.ToJsonString() }, null, fileOf: id => "F:" + id, pathOf: k => k == "skills/plc-debugging" ? "S" : null);
+        Assert.Equal("F:" + (string)r["id"]!, (string)o["items"]![0]!["file"]!);
+        Assert.Equal((string)r["id"]!, (string)o["items"]![0]!["id"]!);
+        Assert.Equal("S", (string)o["paths"]!.AsObject().Single().Value!);                          // the others are not here
+    }
+
+    [Fact]
     public void Ratings_can_be_deleted_by_turn_or_by_model_other_records_stay()
     {
         var store = new List<string>

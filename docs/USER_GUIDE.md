@@ -706,9 +706,10 @@ of good answers, the best first (a click on a header sorts by another column); a
 stays at the end, because its share says nothing yet. Next to it the most frequent reasons of a 👎; below every rated answer with time, backend, model, what it **used**
 (workflow and step, skills, ids of the lessons; their titles in the tooltip; *none* = nothing used, *–* = rated with an older version; a skill or lesson loaded earlier in the chat counts when the question or the answer names it), reasons, your
 comment and the beginning of the question (read from the saved conversation, not stored with the rating). **Show** filters good or
-bad. **Open answer** (or a double-click) jumps to the answer in the chat and highlights it; if another conversation is open there,
+bad. **Open** (Enter or a double-click) jumps to the answer in the chat and highlights it; if another conversation is open there,
 the question and the answer are shown as text and your running chat stays as it is. Conversations are kept for 90 days; after
-that only the rating is left. **Delete …** (also the Del key) deletes the selected ratings, several with Ctrl / Shift + click; a right-click
+that only the rating is left. **Open folder** and **Open feedback file** show the file the rating is
+stored in, **Open used file** lists the skills, lessons and the workflow of the answer. **Delete …** (also the Del key) deletes the selected ratings, several with Ctrl / Shift + click; a right-click
 on a model shows only its ratings or deletes all of them. The answers in the chat and the reports in the Feedback tab stay. In a team folder a rating is deleted for everyone.
 The store is only appended to: a deleted rating stays in the file, but nothing shows or counts it any more. The ratings come from the feedback store (`TCAGENT_FEEDBACK`), in a team folder those of the team.
 

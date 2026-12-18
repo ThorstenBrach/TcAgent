@@ -385,6 +385,20 @@ public static class Feedback
         return lines;
     }
 
+    /// <summary>The feedback file of every rating record, by its id (a team folder has one file per day and computer).</summary>
+    public static Dictionary<string, string> RatingFiles(string overridePath = null)
+    {
+        var r = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in ReadFiles(overridePath))
+            try
+            {
+                foreach (var line in SharedFile.ReadLines(f))
+                    if (System.Text.RegularExpressions.Regex.Match(line, @"^\s*\{""kind"":""rating"",""id"":""([^""]+)""") is { Success: true } m) r[m.Groups[1].Value] = f;
+            }
+            catch (Exception ex) { Log.Error($"Feedback not readable ({f}): {ex.Message}"); }
+        return r;
+    }
+
     /// <summary>`TcAgent.exe feedback rate --file <json>` (the TcAgent Chat, #579): a rating record; a 👎 with reasons or a
     /// comment also gets a feedback entry. Prints the entry id, if any.</summary>
     static int RateCli(string[] args)

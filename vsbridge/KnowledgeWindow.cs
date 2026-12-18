@@ -369,12 +369,14 @@ namespace TcAgentBridge
         /// Label null = separator; Enabled null = always; Sub = a drop-down ("Switch off ▾"); Key = the key shown in the menu.</summary>
         sealed class Act
         {
-            public string Label, Tip, Key; public Action Do; public Func<bool> Enabled; public Act[] Sub; public bool Primary;
+            public string Label, Tip, Key; public Action Do; public Func<bool> Enabled; public Act[] Sub; public Func<Act[]> Items; public bool Primary;
         }
 
         static Act A(string label, string tip, Action act, Func<bool> enabled = null, string key = null) => new Act { Label = label, Tip = tip, Do = act, Enabled = enabled, Key = key };
         static Act Sep => new Act();
         static Act DropDown(string label, string tip, Func<bool> enabled, params Act[] sub) => new Act { Label = label, Tip = tip, Enabled = enabled, Sub = sub };
+        // the entries depend on the selection: built when the menu opens (they have no Enabled of their own)
+        static Act DropDown(string label, string tip, Func<bool> enabled, Func<Act[]> items) => new Act { Label = label, Tip = tip, Enabled = enabled, Items = items };
         static Act Main(string label, string tip, Action act) => new Act { Label = label, Tip = tip, Do = act, Primary = true };
 
         // the buttons whose state depends on the selection - set again whenever a selection changes
@@ -396,13 +398,14 @@ namespace TcAgentBridge
             foreach (var a in acts)
             {
                 if (a.Label == null) { p.Children.Add(TcUnitControl.Separator()); continue; }
-                var b = Text(a.Sub != null ? a.Label + " ▾" : a.Label, a.Tip + (a.Key != null ? $" ({a.Key})" : ""));
+                var b = Text(a.Sub != null || a.Items != null ? a.Label + " ▾" : a.Label, a.Tip + (a.Key != null ? $" ({a.Key})" : ""));
                 if (a.Sub != null)
                 {
                     var m = MenuOf(a.Sub);
                     m.PlacementTarget = b; m.Placement = PlacementMode.Bottom;
                     b.Click += (s, e) => m.IsOpen = true;
                 }
+                else if (a.Items != null) b.Click += (s, e) => { var m = MenuOf(a.Items()); m.PlacementTarget = b; m.Placement = PlacementMode.Bottom; m.IsOpen = true; };
                 else b.Click += (s, e) => a.Do();
                 if (a.Primary)
                 {
@@ -435,6 +438,7 @@ namespace TcAgentBridge
                 if (a.Label == null) { items.Add(new Separator()); continue; }
                 var i = new MenuItem { Header = a.Label, InputGestureText = a.Key ?? "" };
                 if (a.Sub != null) foreach (var s in MenuItems(m, a.Sub)) i.Items.Add(s);
+                else if (a.Items != null) { var list = a.Items; m.Opened += (s, e) => { i.Items.Clear(); foreach (var x in MenuItems(m, list())) i.Items.Add(x); }; }
                 else { var act = a.Do; i.Click += (s, e) => act(); }
                 if (a.Enabled != null)
                 {
@@ -3627,13 +3631,15 @@ namespace TcAgentBridge
             feedbackHead.Content = DetailHead(l.Icon, $"{S(l.D, "id")} · {c?.Name}", $"{l.C2} · {l.C3} · {l.C4} · {l.C6}", S(l.D, "summary"));
         }
 
-        // the .jsonl file the selected report is stored in, in the editor at the report's line; a missing file only gives a message
-        void OpenFeedbackFile()
+        void OpenFeedbackFile() => OpenFeedbackFile(feedbackList, "report");
+
+        // the .jsonl file the selected report or rating is stored in, in the editor at its line; a missing file only gives a message
+        void OpenFeedbackFile(ListView list, string what)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            if (!(feedbackList.SelectedItem is Line l)) { Hint("Select a report first."); return; }
+            if (!(list.SelectedItem is Line l)) { Hint($"Select a {what} first."); return; }
             var file = S(l.D, "file");
-            if (string.IsNullOrEmpty(file)) { Hint("The file of this report is not known - refresh the window."); return; }
+            if (string.IsNullOrEmpty(file)) { Hint($"The file of this {what} is not known - refresh the window."); return; }
             if (!File.Exists(file)) { Hint("The feedback file no longer exists: " + file); return; }
             try
             {

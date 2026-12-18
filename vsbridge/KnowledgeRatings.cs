@@ -147,11 +147,17 @@ namespace TcAgentBridge
                 TcUnitControl.ThemedSelection(item, true);
                 l.ItemContainerStyle = item;
             }
-            var acts = new[] { A("Open answer", "Shows the rated answer in the chat, or as text when its conversation is not shown there (or double-click)", OpenRatedAnswer, () => ratingList.SelectedItems.Count == 1), Sep,
-                               A("Delete …", "Deletes the selected ratings (Ctrl / Shift + click selects several, Ctrl+A all shown); the answers in the chat stay", DeleteRatings, () => ratingList.SelectedItem != null, "Del") };
+            bool One() => ratingList.SelectedItems.Count == 1;
+            var acts = new[] { 
+                               A("Open", "Shows the rated answer in the chat, or as text when its conversation is not shown there (or double-click)", OpenRatedAnswer, One, "Enter"),
+                               A("Open folder", "Show the feedback file with the rating in the Explorer", () => ShowInExplorer(S((ratingList.SelectedItem as Line)?.D, "file")), One),
+                               A("Open feedback file", "Open the file the rating is stored in, at its line", () => OpenFeedbackFile(ratingList, "rating"), One),
+                               DropDown("Open used file", "The skills, lessons and the workflow the answer used, in the editor", () => One() && RatingKeys(((Line)ratingList.SelectedItem).D).Any(), UsedFiles), Sep,
+                               A("Delete …", "Deletes the selected ratings (Ctrl / Shift + click selects several, Ctrl+A all shown); the answers in the chat stay", DeleteRatings, () => AnySelected(ratingList), "Del"), Sep,
+                               A("Copy path", "Copy the paths of the feedback files of the selected ratings", () => CopyPath(Joined(Selected(ratingList), "file")), () => AnySelected(ratingList)) };
             ratingModels.ContextMenu = MenuOf(
                 A("Show these ratings", "Shows only the ratings of this model in the list below", () => { if (ratingModels.SelectedItem is Line m) FilterRatings("Only " + ModelName(m), OfModel(m)); }, () => ratingModels.SelectedItem != null), Sep,
-                A("Delete all ratings of this model …", "Deletes every rating of this backend and model", DeleteModelRatings, () => ratingModels.SelectedItem != null));
+                A("Delete all ratings of this model …", "Deletes every rating of this backend and model", DeleteModelRatings, () => ratingModels.SelectedItem != null, "Del"));
             ratingModels.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Delete && ratingModels.SelectedItem != null) { DeleteModelRatings(); e.Handled = true; } };
             ratingList.ContextMenu = MenuOf(acts);
             ratingList.SelectionChanged += (s, e) => UpdateGates();
@@ -226,6 +232,21 @@ namespace TcAgentBridge
 
         static string RatingTime(string iso) =>
             DateTime.TryParse(iso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var t) ? t.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : iso;
+
+        // the entries of "Open used file": the files as they are here now; one that is gone or of another project only says so
+        Act[] UsedFiles()
+        {
+            var r = data != null && data.TryGetValue("ratings", out var ro) ? ro as Dictionary<string, object> : null;
+            Dictionary<string, object> Map(string k) => r != null && r.TryGetValue(k, out var v) ? v as Dictionary<string, object> : null;
+            return RatingKeys((ratingList.SelectedItem as Line)?.D).Select(key =>
+            {
+                var name = key.Substring(key.IndexOf('/') + 1);
+                var path = Map("paths")?.FirstOrDefault(kv => kv.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value as string;
+                var kind = key.StartsWith("skills/") ? "Skill: " : key.StartsWith("lessons/") ? "Lesson: " : "Workflow: ";
+                return A((kind + name + (kind == "Lesson: " && S(Map("lessonTitles"), name) is string t ? "  " + t : "")).Replace("_", "__"), path,
+                         () => { if (path == null) Hint($"{name} is not here any more, or belongs to another project."); else OpenInEditor(path); });
+            }).ToArray();
+        }
 
         void OpenRatedAnswer()
         {
