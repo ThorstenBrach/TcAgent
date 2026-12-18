@@ -81,14 +81,14 @@ namespace TcAgentBridge
                 SaveRating(turn, turn.Rating ?? "clear", null, null);
                 status.Text = turn.Rating == "up" ? "Thanks - rated good (saved locally)." : "Rating taken back.";
             };
-            down.Click += (s, e) => { below.Children.Clear(); below.Children.Add(DownPicker(turn, below, Mark)); };
+            down.Click += (s, e) => { below.Children.Clear(); ShowBelow(below, DownPicker(turn, below, Mark)); };
             regen.Click += (s, e) =>
             {
                 below.Children.Clear();
                 if (busy) { status.Text = "The agent is still working - Regenerate after its answer."; return; }
                 var writes = ChatTurnActions.WritingLines(turn.Calls);
                 if (writes.Count == 0) { Regenerate(turn); return; }
-                below.Children.Add(Ask("This answer changed things: " + string.Join(", ", writes) + ". Regenerating does not undo them - " +
+                ShowBelow(below, Ask("This answer changed things: " + string.Join(", ", writes) + ". Regenerating does not undo them - " +
                                        "the changes stay and the agent works on the current state.",
                                        "Regenerate anyway (changes stay)", () => { below.Children.Clear(); Regenerate(turn); }, () => below.Children.Clear()));
             };
@@ -101,7 +101,7 @@ namespace TcAgentBridge
             {
                 below.Children.Clear();
                 if (busy) { status.Text = "The agent is still working - delete after its answer."; return; }
-                below.Children.Add(Ask("Delete this question and its answer from the conversation and its saved history? The agent's own session still knows them.",
+                ShowBelow(below, Ask("Delete this question and its answer from the conversation and its saved history? The agent's own session still knows them.",
                                        "Delete", () => DeleteTurn(turn), () => below.Children.Clear()));
             };
 
@@ -109,6 +109,13 @@ namespace TcAgentBridge
             var start = firstElement != null ? msgs.Children.IndexOf(firstElement) : -1;
             if (start < 0) start = msgs.Children.IndexOf(outer);
             for (var i = Math.Max(0, start); i < msgs.Children.Count; i++) turn.Elements.Add(msgs.Children[i]);
+        }
+
+        // the question under the answer is often below the visible part (last answer): scroll so it can be seen
+        void ShowBelow(Panel below, FrameworkElement e)
+        {
+            below.Children.Add(e);
+            Dispatcher.BeginInvoke(new Action(() => e.BringIntoView()), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         static Button BarButton(string icon, string tip)
