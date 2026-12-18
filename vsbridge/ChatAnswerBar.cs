@@ -41,7 +41,11 @@ namespace TcAgentBridge
     {
         readonly List<KeyValuePair<string, string>> turnCalls = new List<KeyValuePair<string, string>>();   // the calls of the running turn
         readonly ChatTurnActions.Knowledge turnKnowledge = new ChatTurnActions.Knowledge();                // what the running turn used (#603), lock turnCalls
+        readonly Dictionary<string, Action> unmark = new Dictionary<string, Action>(StringComparer.Ordinal);      // turn id: its bar shows no rating any more
         string turnWorkflow;                    // the workflow of the running turn (also when it finished in the turn)
+
+        /// <summary>Ratings deleted in the Ratings tab: the bars under their answers show none any more (UI thread).</summary>
+        internal void RatingsDeleted(IEnumerable<string> turns) { foreach (var t in turns) if (unmark.TryGetValue(t, out var a)) a(); }
 
         /// <summary>The bar under the finished answer of this turn (UI thread, end of Send).</summary>
         void AddAnswerBar(ChatTurn turn, TurnStats st, KeyValuePair<string, string> pair, UIElement firstElement)
@@ -79,6 +83,7 @@ namespace TcAgentBridge
                 up.ToolTip = turn.Rating == "up" ? "Rated good - click to take it back" : "Good answer (saved locally; click again to take it back)";
             }
 
+            unmark[turn.Id] = () => { turn.Rating = null; below.Children.Clear(); Mark(); };
             up.Click += (s, e) =>
             {
                 below.Children.Clear();

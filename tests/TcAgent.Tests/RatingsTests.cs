@@ -112,6 +112,28 @@ public class RatingsTests
         Assert.Empty(Ratings.Json(new[] { R("a", "\"L1\"") }, null)["lessonTitles"]!.AsObject());
     }
 
+    [Fact]
+    public void Ratings_can_be_deleted_by_turn_or_by_model_other_records_stay()
+    {
+        var store = new List<string>
+        {
+            Line("a", "up", 1), Line("b", "down", 2, reasons: "[\"too slow\"]"), Line("c", "up", 3, backend: "Codex"), Line("d", "up", 1), Line("d", "clear", 2),
+            "{\"turn\":\"n\",\"kind\":\"rating\",\"value\":\"up\",\"time\":\"2026-12-18T10:00:00\",\"backend\":\"Claude Code\"}", "{\"id\":\"FB-1\",\"summary\":\"a report\"}"
+        };
+        string[] Left(params string[] what) => Ratings.Current(store.Concat(what.SelectMany(w => Ratings.Delete(store, J(w), T.AddHours(1), "PC2", "1")).Select(r => r.ToJsonString())))
+                                                      .Select(o => (string)o["turn"]!).OrderBy(x => x).ToArray();
+        Assert.Equal(new[] { "a", "b", "c", "n" }, Left());
+        Assert.Equal(new[] { "c", "n" }, Left("{\"turns\":[\"a\",\"b\",\"d\",\"unknown\"]}"));
+        Assert.Equal(new[] { "c", "n" }, Left("{\"backend\":\"Claude Code\",\"model\":\"m1\"}"));
+        Assert.Equal(new[] { "a", "b", "c" }, Left("{\"backend\":\"Claude Code\",\"model\":null}"));                    // the ones without a model only
+        var gone = Ratings.Delete(store, J("{\"turns\":[\"a\",\"d\"]}"), T.AddHours(1), "PC2", "1").Single();          // d has none any more
+        Assert.Equal(("clear", true), ((string)gone["value"]!, (bool)gone["deleted"]!));
+        Assert.Equal(new[] { "b", "c", "n" }, Ratings.Current(store.Concat(Ratings.Delete(store, J("{\"turns\":[\"a\"]}"), T.AddHours(-5), "PC2", "1").Select(r => r.ToJsonString())))
+                                                     .Select(o => (string)o["turn"]!).OrderBy(x => x));                  // the clock of this PC is behind
+        Assert.Empty(Ratings.Delete(store, J("{\"turns\":[]}"), T, "PC", "1"));
+        Assert.Throws<Exception>(() => Ratings.Delete(store, J("{}"), T, "PC", "1"));                                   // never all by mistake
+    }
+
     // ------------------------------------------------------------------ ratings of a knowledge file (#603)
     static JsonObject Used(string turn, string value, string hash, int minute = 1, DateTime? changed = null, string more = "")
     {

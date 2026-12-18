@@ -118,6 +118,24 @@ public static class Ratings
     /// <summary>With fewer ratings the share of good answers says nothing yet (one 👍 = 100 %): greyed and at the end of the table.</summary>
     public const int MinMeaningful = 5;
 
+    /// <summary>The records that delete ratings (Ratings tab): {"turns":[ids]} or {"backend":…, "model":…} for all of one model (missing =
+    /// the ratings without one). The store is only appended to, other people may write to it at the same time: a "clear" like a rating taken
+    /// back in the chat, marked as deleted. Only turns with a rating now; nothing else of the store changes.</summary>
+    public static List<JsonObject> Delete(IEnumerable<string> lines, JsonObject what, DateTime now, string machine, string version)
+    {
+        var turns = (what?["turns"] as JsonArray)?.OfType<JsonValue>().Select(x => x.ToString()).ToHashSet(StringComparer.Ordinal);
+        if (turns == null && (what == null || !what.ContainsKey("backend"))) throw new Exception("turns or backend and model are required");
+        return Current(lines).Where(o => turns != null ? turns.Contains(S(o, "turn")) : S(o, "backend") == S(what, "backend") && S(o, "model") == S(what, "model"))
+            .Select(o =>
+            {
+                var r = Record(new JsonObject { ["turn"] = S(o, "turn"), ["value"] = "clear" }, now, machine, version);
+                r["deleted"] = true;
+                // rated on a computer whose clock is ahead: the same time, the later line wins
+                if (string.CompareOrdinal(S(o, "time"), S(r, "time")) > 0) r["time"] = S(o, "time");
+                return r;
+            }).ToList();
+    }
+
     /// <summary>A short fingerprint of a knowledge text. Line ends, a BOM and spaces at the end of a line do not count (Git, editors).</summary>
     public static string Fingerprint(string text) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", (text ?? "").TrimStart('\uFEFF').Replace("\r\n", "\n").Split('\n').Select(l => l.TrimEnd())).Trim())))[..12].ToLowerInvariant();
@@ -189,7 +207,7 @@ public static class Ratings
             ["reasons"] = new JsonArray(s.Reasons.Select(kv => (JsonNode)new JsonObject { ["reason"] = kv.Key, ["count"] = kv.Value }).ToArray()),
             ["items"] = new JsonArray(rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal).Take(max).Select(o => (JsonNode)new JsonObject
             {
-                ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"),
+                ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"), ["machine"] = S(o, "machine"),
                 ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
                 ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
                 ["skills"] = (o["skills"] as JsonArray)?.DeepClone(), ["lessons"] = (o["lessons"] as JsonArray)?.DeepClone(),

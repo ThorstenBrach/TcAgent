@@ -1,7 +1,8 @@
 // The Ratings tab of the Knowledge window (TcAgent-internal#597): the 👍 / 👎 of the chat answers (#579) from the feedback store -
 // the counts per backend and model, the most frequent reasons of a 👎 and every rated answer. The data come with the others
 // (TcAgent.exe knowledge json, "ratings"; Ratings.cs of the server). A double-click shows the answer: in the chat when its
-// conversation is the one shown there, otherwise as text from the saved conversation - the running chat stays as it is.
+// conversation is the one shown there, otherwise as text from the saved conversation - the running chat stays as it is. Ratings can be
+// deleted, one, several or all of a model (right-click on the model).
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -23,23 +24,73 @@ namespace TcAgentBridge
         readonly TextBlock ratingsHeading = Heading("");
         readonly ListView ratingModels = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Single };
         readonly ListView ratingReasons = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Single };
-        readonly ListView ratingList = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Single };
+        readonly ListView ratingList = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Extended };
         static readonly string[] RatingShow = { "all", "👍 good", "👎 bad" };
         readonly ComboBox ratingShow = new ComboBox { MinWidth = 100, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ItemsSource = RatingShow, SelectedIndex = 0 };
 
-        // only the answers that used one file (a double-click on its ratings in the Files tab); a click takes the filter away
+        // only the answers that used one file (a double-click on its ratings in the Files tab) or of one model; a click takes the filter away
         readonly Button ratingOnly = new Button { Visibility = Visibility.Collapsed, Padding = new Thickness(8, 1, 8, 1), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Show the ratings of all answers again" };
-        List<string> ratingKeys;
+        Func<Dictionary<string, object>, bool> ratingFilter;
 
         void ShowRatingsOf(Line file)
         {
             if (!(file.D.TryGetValue("ratings", out var o) && o is Dictionary<string, object> r)) return;
-            ratingKeys = Strings(r, "keys");
-            ratingOnly.Content = "Only with " + file.C1 + "  ✕";
+            var keys = Strings(r, "keys");
+            Show(tRatings);
+            FilterRatings("Only with " + file.C1, x => RatingKeys(x).Intersect(keys, StringComparer.OrdinalIgnoreCase).Any());
+        }
+
+        void FilterRatings(string text, Func<Dictionary<string, object>, bool> only)
+        {
+            ratingFilter = only;
+            ratingOnly.Content = text + "  ✕";
             ratingOnly.Visibility = Visibility.Visible;
             ratingShow.SelectedIndex = 0;
-            Show(tRatings);
             FillRatings();
+        }
+
+        // ------------------------------------------------------------------ delete
+        static string ModelName(Line l) => l.C1 + (l.C2 == "–" ? "" : " / " + l.C2);
+        static Func<Dictionary<string, object>, bool> OfModel(Line l) { string b = S(l.D, "backend"), m = S(l.D, "model"); return x => S(x, "backend") == b && S(x, "model") == m; }
+
+        void DeleteRatings()
+        {
+            var sel = Selected(ratingList);
+            if (sel.Count == 0) { Hint("Select a rating first."); return; }
+            DeleteRatings(sel.Count == 1 ? "Delete this rating?\n\n" + $"{sel[0].C1}, {sel[0].C2}, {sel[0].C3}\n{sel[0].C7}" : $"Delete these {sel.Count} ratings?",
+                          sel.Select(l => l.D), new Dictionary<string, object> { ["turns"] = sel.Select(l => S(l.D, "turn")).ToList() });
+        }
+
+        void DeleteModelRatings()
+        {
+            if (!(ratingModels.SelectedItem is Line l)) { Hint("Select a model first."); return; }
+            var r = data != null && data.TryGetValue("ratings", out var ro) ? ro as Dictionary<string, object> : null;
+            DeleteRatings($"Delete all {l.N4} rating(s) of {ModelName(l)}?  ({l.N1} 👍, {l.N2} 👎)", Arr(r != null && r.TryGetValue("items", out var v) ? v : null).Where(OfModel(l)),
+                          new Dictionary<string, object> { ["backend"] = S(l.D, "backend"), ["model"] = S(l.D, "model") });
+        }
+
+        async void DeleteRatings(string question, IEnumerable<Dictionary<string, object>> items, Dictionary<string, object> what)
+        {
+            try
+            {
+                var others = items.Count(x => S(x, "machine") is string m && !m.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase));
+                if (MessageBox.Show(question + (others > 0 ? $"\n\n{others} of them come from other computers (shared feedback folder) and are gone for everyone." : "") +
+                                    "\n\nThe answers in the chat and the reports in the Feedback tab stay.", "TcAgent Knowledge",
+                                    MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tcagent-unrate-" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    System.IO.File.WriteAllText(file, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(what));
+                    var (ok, output) = await Cli("feedback unrate --file " + Quote(file), "Deleting ratings");
+                    if (!ok) { Report(false, output, "Delete ratings"); return; }
+                    var lines = output.Split('\n').Select(x => x.Trim()).ToList();
+                    ChatControl.Instance?.RatingsDeleted((lines.FirstOrDefault(x => x.StartsWith("turns: ")) ?? "turns: ").Substring(7).Split(','));
+                    status.Text = lines.FirstOrDefault(x => x.EndsWith("deleted")) ?? "Deleted.";
+                }
+                finally { try { System.IO.File.Delete(file); } catch { } }
+                Load();
+            }
+            catch (Exception ex) { Error("Could not delete the ratings: " + ex.Message); }
         }
 
         static IEnumerable<string> RatingKeys(Dictionary<string, object> x) =>
@@ -96,11 +147,17 @@ namespace TcAgentBridge
                 TcUnitControl.ThemedSelection(item, true);
                 l.ItemContainerStyle = item;
             }
-            var acts = new[] { A("Open answer", "Shows the rated answer in the chat, or as text when its conversation is not shown there (or double-click)", OpenRatedAnswer, () => ratingList.SelectedItem != null) };
+            var acts = new[] { A("Open answer", "Shows the rated answer in the chat, or as text when its conversation is not shown there (or double-click)", OpenRatedAnswer, () => ratingList.SelectedItems.Count == 1), Sep,
+                               A("Delete …", "Deletes the selected ratings (Ctrl / Shift + click selects several, Ctrl+A all shown); the answers in the chat stay", DeleteRatings, () => ratingList.SelectedItem != null, "Del") };
+            ratingModels.ContextMenu = MenuOf(
+                A("Show these ratings", "Shows only the ratings of this model in the list below", () => { if (ratingModels.SelectedItem is Line m) FilterRatings("Only " + ModelName(m), OfModel(m)); }, () => ratingModels.SelectedItem != null), Sep,
+                A("Delete all ratings of this model …", "Deletes every rating of this backend and model", DeleteModelRatings, () => ratingModels.SelectedItem != null));
+            ratingModels.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Delete && ratingModels.SelectedItem != null) { DeleteModelRatings(); e.Handled = true; } };
             ratingList.ContextMenu = MenuOf(acts);
             ratingList.SelectionChanged += (s, e) => UpdateGates();
             ratingList.MouseDoubleClick += (s, e) => { if (ItemsControl.ContainerFromElement(ratingList, e.OriginalSource as DependencyObject) is ListViewItem) OpenRatedAnswer(); };
-            ratingList.PreviewKeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter && ratingList.SelectedItem != null) { OpenRatedAnswer(); e.Handled = true; } };
+            ratingList.PreviewKeyDown += (s, e) => { if (ratingList.SelectedItem == null) return;
+                if (e.Key == System.Windows.Input.Key.Enter) { OpenRatedAnswer(); e.Handled = true; } else if (e.Key == System.Windows.Input.Key.Delete) { DeleteRatings(); e.Handled = true; } };
             ratingShow.SelectionChanged += (s, e) => FillRatings();
             System.Windows.Automation.AutomationProperties.SetName(ratingShow, "Ratings to show");
 
@@ -117,7 +174,7 @@ namespace TcAgentBridge
             bar.Children.Add(ratingShow);
             ratingOnly.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             ratingOnly.Background = TileBack; ratingOnly.BorderThickness = new Thickness(0);
-            ratingOnly.Click += (s, e) => { ratingKeys = null; ratingOnly.Visibility = Visibility.Collapsed; FillRatings(); };
+            ratingOnly.Click += (s, e) => { ratingFilter = null; ratingOnly.Visibility = Visibility.Collapsed; FillRatings(); };
             bar.Children.Add(ratingOnly);
             var list = WithEmpty(ratingList, "No ratings here - rate an answer with 👍 / 👎 in the bar under it in the TcAgent Chat.");
             var answers = Rows((bar, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(1), 50));
@@ -141,7 +198,7 @@ namespace TcAgentBridge
             ratingReasons.ItemsSource = Part("reasons").Select(x => new Line { D = x, C1 = S(x, "reason"), N1 = I(x, "count") }).ToList();
             var titles = r != null && r.TryGetValue("lessonTitles", out var lt) ? lt as Dictionary<string, object> : null;
             var want = ratingShow.SelectedIndex == 1 ? "up" : ratingShow.SelectedIndex == 2 ? "down" : null;
-            ratingList.ItemsSource = Part("items").Where(x => (want == null || S(x, "value") == want) && (ratingKeys == null || RatingKeys(x).Intersect(ratingKeys, StringComparer.OrdinalIgnoreCase).Any())).Select(x => new Line
+            ratingList.ItemsSource = Part("items").Where(x => (want == null || S(x, "value") == want) && (ratingFilter == null || ratingFilter(x))).Select(x => new Line
             {
                 D = x, C1 = S(x, "value") == "up" ? "👍 good" : "👎 bad", Mark = S(x, "value") == "up" ? Green : Red,
                 C2 = RatingTime(S(x, "time")), C3 = S(x, "backend") ?? "–", C4 = S(x, "model") ?? "–",

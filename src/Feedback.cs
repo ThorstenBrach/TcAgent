@@ -413,8 +413,28 @@ public static class Feedback
         catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback rate): " + ex.Message); return Cli.Infra; }
     }
 
+    /// <summary>`TcAgent.exe feedback unrate --file <json>` (Ratings tab of the Knowledge window): deletes ratings, see Ratings.Delete.
+    /// Prints the count and a line "turns: id,id" for the chat.</summary>
+    static int UnrateCli(string[] args)
+    {
+        var i = Array.IndexOf(args, "--file");
+        var file = i > 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (file == null || !File.Exists(file)) { Console.Error.WriteLine("Error: feedback unrate needs --file <json>"); return Cli.Usage; }
+        try
+        {
+            var what = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
+            var records = Ratings.Delete(AllLines(), what, DateTime.Now, Environment.MachineName, Program.ServerVersion);
+            foreach (var r in records) Append(WriteFile(), r);
+            Console.WriteLine($"{records.Count} rating(s) deleted");
+            Console.WriteLine("turns: " + string.Join(",", records.Select(r => r["turn"])));
+            return Cli.Ok;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback unrate): " + ex.Message); return Cli.Infra; }
+    }
+
     public static int RunCli(string[] args)
     {
+        if (args.Length > 1 && args[1].Equals("unrate", StringComparison.OrdinalIgnoreCase)) return UnrateCli(args);
         if (args.Length > 1 && args[1].Equals("rate", StringComparison.OrdinalIgnoreCase)) return RateCli(args);
         bool open = false, summary = false; string md = null, path = null;
         for (int i = 1; i < args.Length; i++)
