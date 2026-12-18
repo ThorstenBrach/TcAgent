@@ -281,6 +281,7 @@ namespace TcAgentBridge
                 if (s == null) { if (manual) Write("hotkey: the focus is not in an ST editor (" + FocusName(hwnd) + ")"); return; }
                 if (SafeGet(s, "ReadOnly") is bool ro && ro) { Write("read-only editor, no suggestion"); return; }
                 if (!probed) { probed = true; Probe(s); }
+                RefreshRules();
 
                 var text = SafeGet(s, "Text") as string ?? "";
                 int off = Caret(s, text);
@@ -310,6 +311,7 @@ namespace TcAgentBridge
                         if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
                         var answer = Trim(t.Result, linePrefix, restOfLine);
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
+                        answer = Style(answer, linePrefix);
                         var checkedAnswer = Check(answer, other, linePrefix, out var why);
                         if (why != null) Write($"#{id} check: {why}");
                         if (string.IsNullOrEmpty(checkedAnswer)) return;
@@ -381,6 +383,68 @@ namespace TcAgentBridge
                         return first.TryGetValue("text", out var t) ? t as string : null;
                     throw new Exception("answer without choices[0].text");
                 }
+            }
+
+            // ------------------------------------------------------------ style of the project
+
+            Dictionary<string, string> rules = new Dictionary<string, string>();
+            DateTime rulesRead = DateTime.MinValue;
+            string rulesSln;
+            volatile bool rulesLoading;
+
+            /// <summary>The formatter rules in effect for the open solution (TcAgent.exe format --show-rules: knowledge levels,
+            /// formatting.json), read in the background and again after a minute.</summary>
+            void RefreshRules()
+            {
+                var sln = TcUnitControl.SolutionPath() ?? "";
+                if (rulesLoading || (sln == rulesSln && DateTime.UtcNow - rulesRead < TimeSpan.FromMinutes(1))) return;
+                rulesLoading = true;
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        var exe = TcUnitControl.TcAgentExe();
+                        if (exe == null) return;
+                        var j = FmtJson(FmtRun(exe, "format --show-rules --json" + (sln.Length == 0 ? "" : " --solution \"" + sln + "\""), null));
+                        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        if (j != null && j.TryGetValue("rules", out var r) && r is Dictionary<string, object> rs)
+                            foreach (var kv in rs) map[kv.Key] = kv.Value is Dictionary<string, object> d ? FmtStr(d, "value") : kv.Value?.ToString();
+                        var changed = !map.TryGetValue("layout.then", out var a) | !rules.TryGetValue("layout.then", out var b) || a != b;
+                        rules = map; rulesSln = sln; rulesRead = DateTime.UtcNow;
+                        if (changed) Write($"style: layout.then = {Rule("layout.then") ?? "-"}, indent.size = {Rule("indent.size") ?? "-"}");
+                    }
+                    catch (Exception ex) { Write("style: reading the rules: " + Inner(ex)); }
+                    finally { rulesLoading = false; }
+                });
+            }
+
+            string Rule(string name) => rules.TryGetValue(name, out var v) ? v : null;
+
+            /// <summary>The suggestion in the style of the project. layout.then = own-line: THEN, DO and OF of an IF, ELSIF, WHILE,
+            /// FOR or CASE go on a line of their own, at the indentation of the IF; a statement after them one level deeper.</summary>
+            string Style(string answer, string linePrefix)
+            {
+                if (!string.Equals(Rule("layout.then"), "own-line", StringComparison.OrdinalIgnoreCase)) return answer;
+                var unit = new string(' ', int.TryParse(Rule("indent.size"), out var n) && n > 0 && n < 9 ? n : 2);
+                var rows = answer.Replace("\r\n", "\n").Split('\n');
+                var outRows = new List<string>();
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    var full = i == 0 ? linePrefix + rows[0] : rows[i];
+                    var m = Regex.Match(full, @"^(?<ind>\s*)(?<kw>IF|ELSIF|WHILE|FOR|CASE)\b(?<body>.*?)\s+(?<end>THEN|DO|OF)\b\s*(?<rest>.*)$", RegexOptions.IgnoreCase);
+                    int cut = m.Success ? m.Groups["end"].Index : -1;
+                    // only when the THEN comes from the suggestion, outside a string or comment, and the condition is not empty
+                    if (cut < 0 || cut < (i == 0 ? linePrefix.Length : 0) || m.Groups["body"].Value.Trim().Length == 0
+                        || StripStringsAndComments(full.Substring(0, cut)).Length != full.Substring(0, cut).Length)
+                    { outRows.Add(rows[i]); continue; }
+                    var head = full.Substring(0, cut).TrimEnd();
+                    outRows.Add(i == 0 ? head.Substring(Math.Min(head.Length, linePrefix.Length)) : head);
+                    var ind = m.Groups["ind"].Value;
+                    outRows.Add(ind + m.Groups["end"].Value.ToUpperInvariant());
+                    var rest = m.Groups["rest"].Value.Trim();
+                    if (rest.Length > 0) outRows.Add(ind + unit + rest);
+                }
+                return string.Join("\r\n", outRows);
             }
 
             // ------------------------------------------------------------ check before showing
