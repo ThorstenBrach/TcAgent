@@ -116,6 +116,8 @@ namespace TcAgentBridge
             return ok;
         }
 
+        static string FolderOf(string p) { try { return FilePaths.NearestFolder(ExpandPath(p), System.IO.Directory.Exists); } catch { return null; } }
+
         Hyperlink FileLink(string path, bool mono)
         {
             var link = new Hyperlink(new Run(path)) { TextDecorations = null, Cursor = Cursors.Hand };
@@ -129,7 +131,7 @@ namespace TcAgentBridge
                 ? path + "\nNetwork path - click: show in Explorer · Ctrl+click: open · right-click: copy"
                 : exists
                 ? path + "\nClick: show in Explorer · Ctrl+click: open" + (FilePaths.IsRunnable(path) ? " (a program: only its folder is shown)" : "") + " · right-click: copy"
-                : path + "\n(not found on this PC) click: copy the path";
+                : path + "\n(not found on this PC) click: copy the path · right-click: show its folder";
             void Go(bool open)
             {
                 void Act(bool ok) { if (!ok) CopyFilePath(path); else if (open) OpenFilePath(path); else RevealFilePath(path); }
@@ -138,17 +140,36 @@ namespace TcAgentBridge
                 status.Text = "Looking for " + path + " …";
                 System.Threading.Tasks.Task.Run(() => PathExists(path)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => Act(!t.IsFaulted && t.Result))));
             }
+            void ShowOrFolder()
+            {
+                void Act(bool ok, string folder) { if (ok) RevealFilePath(path); else if (folder != null) RevealFilePath(folder); else CopyFilePath(path); }
+                if (!remote) { var ok = PathExists(path); Act(ok, ok ? null : FolderOf(path)); return; }
+                status.Text = "Looking for " + path + " …";
+                System.Threading.Tasks.Task.Run(() => { var ok = PathExists(path); return (ok, ok ? null : FolderOf(path)); })
+                    .ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => { if (t.IsFaulted) CopyFilePath(path); else Act(t.Result.Item1, t.Result.Item2); })));
+            }
             link.Click += (s, e) => Go((Keyboard.Modifiers & ModifierKeys.Control) != 0);
             var menu = new ContextMenu();
-            void Item(string header, Action act, bool on = true)
+            MenuItem Item(string header, Action act, bool on = true)
             {
                 var mi = new MenuItem { Header = header, IsEnabled = on };
                 mi.Click += (s, e) => act();
                 menu.Items.Add(mi);
+                return mi;
             }
             Item("Copy path", () => CopyFilePath(path));
-            Item("Show in Explorer", () => Go(false), exists);
-            Item(FilePaths.IsRunnable(path) ? "Open (a program: shows its folder)" : "Open", () => Go(true), exists);
+            var show = Item("Show in Explorer", ShowOrFolder, exists);
+            var openIt = Item(FilePaths.IsRunnable(path) ? "Open (a program: shows its folder)" : "Open", () => Go(true), exists);
+            // a file that is not there (yet): its nearest existing folder; looked up when the menu opens, a network path only on the click
+            if (!remote) menu.Opened += (s, e) =>
+            {
+                var here = PathExists(path);
+                var folder = here ? null : FolderOf(path);
+                show.Header = here ? "Show in Explorer" : "Show folder in Explorer";
+                show.ToolTip = folder;
+                show.IsEnabled = here || folder != null;
+                openIt.IsEnabled = here;
+            };
             link.ContextMenu = menu;
             return link;
         }

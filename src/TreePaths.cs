@@ -261,6 +261,18 @@ namespace TcAgent
             return dot > slash && Runnable.Contains(path.Substring(dot));
         }
 
+        /// <summary>The nearest folder above the path that exists (for a file that is not there yet), or null.</summary>
+        public static string NearestFolder(string path, Func<string, bool> folderExists)
+        {
+            try
+            {
+                for (var d = System.IO.Path.GetDirectoryName(path); !string.IsNullOrEmpty(d); d = System.IO.Path.GetDirectoryName(d))
+                    if (folderExists(d)) return d;
+            }
+            catch { }                                                 // not a valid path
+            return null;
+        }
+
         /// <summary>The paths in the text: start and length. A path with spaces is the longest part that exists
         /// (exists = null: up to the first space); a trailing '.', ',', ';', ':' or unbalanced ')' belongs to the sentence.</summary>
         public static List<(int Index, int Length)> Find(string text, Func<string, bool> exists = null)

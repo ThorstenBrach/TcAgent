@@ -141,6 +141,17 @@ public class TreePathsTests
 
 public class FilePathsTests
 {
+    [Theory]
+    [InlineData(@"C:\Temp\mapping.xml", @"C:\Temp")]
+    [InlineData(@"C:\Temp\new\sub\mapping.xml", @"C:\Temp")]
+    [InlineData(@"C:\other\mapping.xml", @"C:\")]
+    [InlineData(@"\\server\share\a\b.txt", @"\\server\share")]
+    [InlineData(@"X:\a\b.txt", null)]
+    [InlineData(@"C:\", null)]
+    [InlineData("", null)]
+    public void The_nearest_existing_folder_of_a_missing_file(string path, string expected) =>
+        Assert.Equal(expected, FilePaths.NearestFolder(path, d => d is @"C:\" or @"C:\Temp" or @"\\server\share"));
+
     static string[] Paths(string text, params string[] existing) =>
         FilePaths.Find(text, existing.Length == 0 ? null : p => existing.Contains(p, StringComparer.OrdinalIgnoreCase)).Select(h => text.Substring(h.Index, h.Length)).ToArray();
 
