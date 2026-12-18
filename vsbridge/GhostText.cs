@@ -281,6 +281,7 @@ namespace TcAgentBridge
 
             // suggestions already shown for this text and caret, so "another suggestion" does not show the same again
             readonly List<string> seen = new List<string>();
+            int lastPeek; string peekFor;                // where the last box stood, for the same text and caret
             string seenFor;
 
             void Request(bool manual, bool alternative = false)
@@ -684,15 +685,23 @@ namespace TcAgentBridge
                 var rows = ghost.Replace("\r\n", "\n").Split('\n').Length;
                 var covered = text.Substring(lineStart).Replace("\r\n", "\n").Split('\n').Take(rows).ToList();     // caret line and the lines below
                 int peekCols = rows > 1 && covered.Skip(1).Any(l => l.Trim().Length > 0) ? covered.Max(l => Columns(l)) + 4 : 0;
+                // a block of three or more lines gets buttons, and those need a fixed place: always the box, left of it the buttons
+                bool buttons = rows > 2, again = off + "|" + text == peekFor;
+                if (buttons && peekCols == 0) peekCols = covered.Max(l => Columns(l)) + 4;
+                if (buttons) peekCols += 4;                                                       // room for the buttons left of the box
                 // layout "column": every suggestion in one column right of the whole code, like a second table column
                 if (column) peekCols = text.Replace("\r\n", "\n").Split('\n').Max(l => Columns(l)) + 4;
                 // the box must stay inside the editor: for long lines or a narrow window it covers the line ends instead
                 if (peekCols > 0 && charW > 0)
                 {
                     int areaCols = (int)(area.ClientSize.Width / charW) - 1;
-                    int boxCols = ghost.Replace("\r\n", "\n").Split('\n').Select((l, i) => Columns(l) + (i == 0 ? col : 0)).Max() + 2 + (rows > 2 ? 4 : 0);   // + the buttons right of a block
-                    if (peekCols + boxCols > areaCols) peekCols = Math.Max(col + 2, areaCols - boxCols);
+                    int boxCols = ghost.Replace("\r\n", "\n").Split('\n').Select((l, i) => Columns(l) + (i == 0 ? col : 0)).Max() + 2;
+                    if (peekCols + boxCols > areaCols) peekCols = Math.Max(col + 2 + (buttons ? 4 : 0), areaCols - boxCols);
                 }
+                // another suggestion for the same place: the box and its buttons stay where they were, whatever its width,
+                // so a second click on the arrows does not land in the new box (Thorsten, 2026-12-18)
+                if (again && peekCols > 0 && lastPeek > 0) peekCols = lastPeek;
+                lastPeek = peekCols; peekFor = off + "|" + text;
                 win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols);
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
@@ -983,7 +992,7 @@ namespace TcAgentBridge
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
                 };
                 // the buttons for a block of three or more lines: take it, another one, drop it. They stand outside the
-                // suggestion, at its right edge, one above the other, in the editor's normal colours (Thorsten, 2026-12-18)
+                // suggestion, left of its box, one above the other, in the editor's normal colours (Thorsten, 2026-12-18)
                 var fgB = new SolidColorBrush(Color.FromRgb(fg.R, fg.G, fg.B));
                 var bgB = new SolidColorBrush(Color.FromRgb(bg.R, bg.G, bg.B));
                 bool lightBg = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
@@ -1036,14 +1045,7 @@ namespace TcAgentBridge
                 {
                     // following lines from column 0, where they land - only when the lines there are empty
                     for (int i = 1; i < rows.Length; i++) lines.Children.Add(Clickable(Row(rows[i], 0)));
-                    if (buttons)
-                    {
-                        lines.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                        var bar = Toolbar();
-                        bar.Margin = new Thickness(lines.DesiredSize.Width + 4 * px, 0, 0, 0);
-                        root.Children.Add(bar);
-                    }
-                }
+                }   // (three or more lines always come in the box, with the buttons)
                 else
                 {
                     // real code below: the whole block, as it will read after Tab (the caret line's columns as blanks), in a
@@ -1051,13 +1053,15 @@ namespace TcAgentBridge
                     var peek = new StackPanel();
                     peek.Children.Add(Clickable(Row(new string(' ', col) + rows[0], 0)));
                     for (int i = 1; i < rows.Length; i++) peek.Children.Add(Clickable(Row(rows[i], 0)));
-                    var box = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(peekCols * charW * px, 0, 0, 0) };
+                    // the buttons left of the box, at a place that does not depend on the suggestion's width
+                    double barW = buttons ? lineH * px * 1.3 + 4 * px : 0;
+                    var box = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Math.Max(0, peekCols * charW * px - barW), 0, 0, 0) };
+                    if (buttons) { var bar = Toolbar(); bar.Margin = new Thickness(0, 0, 4 * px, 0); box.Children.Add(bar); }
                     box.Children.Add(new Border
                     {
                         Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
                         Padding = new Thickness(4 * px, 0, 4 * px, 0), VerticalAlignment = VerticalAlignment.Top,
                     });
-                    if (buttons) { var bar = Toolbar(); bar.Margin = new Thickness(4 * px, 0, 0, 0); box.Children.Add(bar); }
                     root.Children.Add(box);
                 }
                 // the first line starts at the caret, the window starts at column 0
