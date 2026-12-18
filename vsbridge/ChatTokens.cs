@@ -106,7 +106,7 @@ namespace TcAgentBridge
 
         void TokensClear()
         {
-            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; }
+            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; compactBefore = null; }
             Dispatcher.BeginInvoke(new Action(UpdateTokens));
         }
 
@@ -208,7 +208,7 @@ namespace TcAgentBridge
         {
             lock (tokenLock)
             {
-                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0;
+                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; compactBefore = null;
                 string question = null;
                 foreach (var e in c.Entries)
                 {
