@@ -109,18 +109,20 @@ namespace TcAgentBridge
             col.CellTemplate = new DataTemplate { VisualTree = text };
         }
 
-        /// <summary>The ratings of the answers that used the file: "3 👍 1 👎 (+2 older)", grey with fewer than 5. Sorted by the share of good ones.</summary>
+        /// <summary>The ratings of the answers that used the file: "3 👍 1 👎 2 🤖 (+2 older)" (🤖 = the models they come from), grey with fewer than 5. Sorted by the share of good ones.</summary>
         static void FileRatings(Line l)
         {
             l.N3 = -1;
             if (!(l.D.TryGetValue("ratings", out var o) && o is Dictionary<string, object> r)) return;
             int I(string k) => (int)(N(r, k) ?? 0);
             int up = I("up"), down = I("down"), older = I("older");
-            l.C8 = $"{up} 👍 {down} 👎" + (older > 0 ? $" (+{older} older)" : "");
+            var models = Arr(r.TryGetValue("models", out var mo) ? mo : null).ToList();
+            l.C8 = $"{up} 👍 {down} 👎" + (models.Count > 0 ? $" {models.Count} 🤖" : "") + (older > 0 ? $" (+{older} older)" : "");
             l.Few = B(r, "few");
             if (up + down > 0) l.N3 = 100 * up / (up + down);
             var why = Strings(r, "reasons");
-            l.RatingTip = (up + down > 0 ? $"{l.N3} % good of {up + down} rating(s)" : "No rating of the current text yet") + (l.Few ? " - fewer than 5, not meaningful yet" : "") +
+            l.RatingTip = (up + down > 0 ? $"{l.N3} % good of {up + down} rating(s) from {models.Count} model{(models.Count == 1 ? "" : "s")}" : "No rating of the current text yet") + (l.Few ? " - fewer than 5, not meaningful yet" : "") +
+                          string.Concat(models.Select(m => $"\n    {S(m, "backend") ?? "–"}{(S(m, "model") is string n ? " / " + n : "")}: {N(m, "up") ?? 0} 👍 {N(m, "down") ?? 0} 👎, {100 * (N(m, "up") ?? 0) / Math.Max(1, (N(m, "up") ?? 0) + (N(m, "down") ?? 0)):0} % good")) +
                           (why.Count > 0 ? "\nLast 👎: " + string.Join("\n             ", why) : "") +
                           (older > 0 ? $"\n{older} older: rated before the file was last changed, or with a TcAgent before 0.62.33" : "") +
                           "\n\nA rating applies to the whole answer, not only to this file. Double-click: show these ratings.";

@@ -199,6 +199,25 @@ public class RatingsTests
     }
 
     [Fact]
+    public void The_ratings_of_a_file_name_the_models_they_come_from()
+    {
+        JsonObject By(string turn, string value, string? model, string hash = "aaa", string backend = "Claude Code")
+        {
+            var r = Used(turn, value, hash);
+            r["backend"] = backend; r["model"] = model;
+            return r;
+        }
+        var f = Ratings.ForFile(new[]
+        {
+            By("20261218101101-a", "up", "Opus"), By("20261218101102-b", "down", "Opus"), By("20261218101103-c", "up", "Sonnet"),
+            By("20261218101104-d", "up", null, backend: "Codex"), By("20261218101105-e", "up", "Haiku", "old")       // another text: not counted
+        }, Skill)!;
+        Assert.Equal(new[] { "Claude Code/Opus 1 1", "Claude Code/Sonnet 1 0", "Codex/ 1 0" },
+                     f["models"]!.AsArray().Select(m => $"{m!["backend"]}/{m["model"]} {m["up"]} {m["down"]}"));
+        Assert.Empty(Ratings.ForFile(new[] { By("20261218101105-e", "up", "Haiku", "old") }, Skill)!["models"]!.AsArray());
+    }
+
+    [Fact]
     public void The_ratings_tab_names_the_files_changed_since()
     {
         var lines = new[] { Used("20261218101101-a", "up", "aaa").ToJsonString(), Used("t2", "up", "aaa").ToJsonString() };

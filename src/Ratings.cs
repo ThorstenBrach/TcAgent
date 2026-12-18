@@ -173,18 +173,20 @@ public static class Ratings
     static string HashOf(JsonObject rating, string key) =>
         (rating["hashes"] as JsonObject)?.FirstOrDefault(kv => kv.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value?.ToString();
 
-    /// <summary>The ratings of one knowledge file for the Files tab, null without any: {up, down, older, few, reasons[]}. Only answers
+    /// <summary>The ratings of one knowledge file for the Files tab, null without any: {up, down, older, few, models[], reasons[]}. Only answers
     /// that used its text as it is now count as up / down; older = another text, or rated before 0.62.33. keys = key and fingerprint
     /// (a lessons file can have several lessons; an answer counts once).</summary>
     public static JsonObject ForFile(IReadOnlyCollection<JsonObject> rated, IReadOnlyDictionary<string, string> keys)
     {
         int up = 0, down = 0, older = 0;
         var why = new List<string>();
+        var counted = new List<JsonObject>();
         foreach (var o in rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal))
         {
             var used = UsedKeys(o).Where(k => keys.Keys.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
             if (used.Count == 0) continue;
             if (!used.Any(k => HashOf(o, k) is { } h && keys.First(x => x.Key.Equals(k, StringComparison.OrdinalIgnoreCase)).Value == h)) { older++; continue; }
+            counted.Add(o);
             if (S(o, "value") == "up") { up++; continue; }
             down++;
             var reason = string.Join(", ", (o["reasons"] as JsonArray)?.OfType<JsonValue>().Select(x => x.ToString()) ?? Array.Empty<string>());
@@ -193,10 +195,16 @@ public static class Ratings
         }
         return up + down + older == 0 ? null : new JsonObject
         {
-            ["up"] = up, ["down"] = down, ["older"] = older, ["few"] = up + down < MinMeaningful,
+            ["up"] = up, ["down"] = down, ["older"] = older, ["few"] = up + down < MinMeaningful, ["models"] = ByModel(counted),
             ["reasons"] = new JsonArray(why.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray())
         };
     }
+
+    /// <summary>The counts per backend and model, the most rated first.</summary>
+    static JsonArray ByModel(IEnumerable<JsonObject> rated) => new(rated.GroupBy(o => (Backend: S(o, "backend"), Model: S(o, "model")))
+        .Select(g => (g.Key, Up: g.Count(o => S(o, "value") == "up"), All: g.Count()))
+        .OrderByDescending(g => g.All).ThenBy(g => g.Key.Backend, StringComparer.Ordinal).ThenBy(g => g.Key.Model, StringComparer.Ordinal)
+        .Select(g => (JsonNode)new JsonObject { ["backend"] = g.Key.Backend, ["model"] = g.Key.Model, ["up"] = g.Up, ["down"] = g.All - g.Up, ["few"] = g.All < MinMeaningful }).ToArray());
 
     /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
     /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone;
@@ -211,10 +219,7 @@ public static class Ratings
         return new JsonObject
         {
             ["up"] = s.Up, ["down"] = s.Down,
-            ["models"] = new JsonArray(rated.GroupBy(o => (Backend: S(o, "backend"), Model: S(o, "model")))
-                .Select(g => (g.Key, Up: g.Count(o => S(o, "value") == "up"), All: g.Count()))
-                .OrderByDescending(g => g.All).ThenBy(g => g.Key.Backend, StringComparer.Ordinal).ThenBy(g => g.Key.Model, StringComparer.Ordinal)
-                .Select(g => (JsonNode)new JsonObject { ["backend"] = g.Key.Backend, ["model"] = g.Key.Model, ["up"] = g.Up, ["down"] = g.All - g.Up, ["few"] = g.All < MinMeaningful }).ToArray()),
+            ["models"] = ByModel(rated),
             ["reasons"] = new JsonArray(s.Reasons.Select(kv => (JsonNode)new JsonObject { ["reason"] = kv.Key, ["count"] = kv.Value }).ToArray()),
             ["items"] = new JsonArray(rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal).Take(max).Select(o => (JsonNode)new JsonObject
             {

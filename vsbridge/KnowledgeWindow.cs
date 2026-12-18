@@ -702,7 +702,7 @@ namespace TcAgentBridge
             Columns(workflows, ("Workflow", 240, nameof(Line.C1)), ("Runs", 60, nameof(Line.C2)), ("First-time-right", 110, nameof(Line.C3)),
                     ("Failed checks / run", 220, "!" + nameof(Line.C4)), ("Corrections / run", 130, nameof(Line.C5)), ("Proposals", 80, nameof(Line.C6)));
             Columns(entries, ("Name", 320, nameof(Line.C1)), ("Kind", 100, nameof(Line.C2)), ("Level", 120, nameof(Line.C3)),
-                    ("State", 190, "!" + nameof(Line.C4)), ("Ratings", 130, nameof(Line.N3)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
+                    ("State", 190, "!" + nameof(Line.C4)), ("Ratings", 175, nameof(Line.N3)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
             RatingsColumn();
             Columns(sourceList, ("Source", 240, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("Repository", 420, nameof(Line.C3)), ("Branch / tag", 100, nameof(Line.C4)));
             Columns(installedList, ("Item", 280, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("State", 190, "!" + nameof(Line.C3)),
@@ -1487,7 +1487,7 @@ namespace TcAgentBridge
             // Ratings, Git and Why only while a line has something in them - otherwise the room goes to the other columns
             if (entries.View is GridView gv && gv.Columns.Count >= 8)
             {
-                gv.Columns[4].Width = lines.Any(x => x.C8 != null) ? 130 : 0;
+                gv.Columns[4].Width = lines.Any(x => x.C8 != null) ? 175 : 0;
                 gv.Columns[6].Width = lines.Any(x => x.C7.Length > 0) ? 60 : 0;
                 gv.Columns[7].Width = lines.Any(x => x.C5.Length > 0) ? 260 : 0;
             }

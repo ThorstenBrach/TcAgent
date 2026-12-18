@@ -531,8 +531,8 @@ a commit on a new branch for a pull request), **Switch off ▾** for this projec
 (`disabled.json` – the file itself stays unchanged), **Delete …** (also the Del key; only on your own levels –
 built-in and company files are switched off instead), **Copy path**, and **Source ▾** for an item installed from a
 source (the same actions as in the Sources tab). The column **Ratings** counts the 👍 / 👎 of the
-chat answers that used a skill, a workflow or a lesson, e.g. *3 👍 1 👎 (+2 older)*, grey with fewer than 5. Only answers that used the
-text as it is now count; *older* = rated before the file was last changed (or with a TcAgent before 0.62.33). The tooltip has the share of good answers and the last reasons
+chat answers that used a skill, a workflow or a lesson, e.g. *3 👍 1 👎 2 🤖 (+2 older)* (🤖 = from how many models they come), grey with fewer than 5. Only answers that used the
+text as it is now count; *older* = rated before the file was last changed (or with a TcAgent before 0.62.33). The tooltip has the share of good answers, the counts per model and the last reasons
 of a 👎; a double-click shows these ratings in the Ratings tab. A rating applies to the whole answer, not only to the file. Below the list the selected file: its tile, name, state and
 description, level and path, why, source and license, the actions that fit (e.g. *My changes · Update and
 merge … · Propose upstream …* for your changes) and the file itself, folded.
