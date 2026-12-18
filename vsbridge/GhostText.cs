@@ -12,7 +12,7 @@
 //
 // Settings (TcAgent settings "env" or Windows environment; read when the IDE starts):
 //   TCAGENT_GHOST          off | hotkey (default) | auto (suggest after a typing pause as well)
-//   TCAGENT_GHOST_KEY      hotkey, default Ctrl+Alt+Space
+//   TCAGENT_GHOST_KEY      hotkey, default Alt+. (Alt+OemPeriod; Ctrl+Alt+Space is taken by the Claude Desktop quick entry)
 //   TCAGENT_GHOST_PAUSE_MS typing pause for auto, default 450
 //   TCAGENT_GHOST_URL      OpenAI-compatible server (default: TCAGENT_LOCAL_LLM_URL); without one a fixed test text is shown
 //   TCAGENT_GHOST_MODEL    model id (default: TCAGENT_LOCAL_LLM_MODEL)
@@ -98,7 +98,7 @@ namespace TcAgentBridge
                 logFile = Path.Combine(logs, "ghost-text.log");
                 probeFile = Path.Combine(logs, "ghost-text-probe.txt");
 
-                (key, mods) = ParseKey(ChatControl.TcSetting("TCAGENT_GHOST_KEY") ?? "Ctrl+Alt+Space");
+                (key, mods) = ParseKey(ChatControl.TcSetting("TCAGENT_GHOST_KEY") ?? "Alt+OemPeriod");
                 pauseMs = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_PAUSE_MS"), out var pm) && pm >= 100 ? pm : 450;
                 dx = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DX"), out var x) ? x : 0;
                 dy = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DY"), out var y) ? y : 0;
