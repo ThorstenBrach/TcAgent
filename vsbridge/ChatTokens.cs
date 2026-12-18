@@ -18,6 +18,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -307,7 +309,7 @@ namespace TcAgentBridge
         {
             var why = CompactBlocked();
             if (why != null) { status.Text = "Compact: " + why; return; }
-            compactSeen = false; compactError = null;
+            compactSeen = false; compactError = null; compactMeasured = false; compactBefore = null;
             Send("/compact", null, null, compact: true);
         }
 
@@ -318,7 +320,7 @@ namespace TcAgentBridge
         }
 
         // Claude Code reports a compaction as {"type":"system","subtype":"compact_boundary",...}; a failure comes as a
-        // "compact_result" other than success. It sends no new fill: the ring shows it with the next answer, and so does the line.
+        // "compact_result" other than success. It sends no new fill by itself: the chat asks for it (AskContextUsage).
         volatile bool compactSeen; volatile string compactError;
         double? compactBefore;             // the fill before the last compaction, shown once the next answer has the new one
 
@@ -343,8 +345,60 @@ namespace TcAgentBridge
             compactError = null; compactSeen = false;
             if (err != null) { SystemLine("✗ Compacting failed: " + err, true); return; }
             if (claude && !seen) { SystemLine("⚠ The agent did not confirm the compaction - the conversation may be unchanged.", true); return; }
+            var now = ContextPercent();
+            // the new fill is already known (Claude Code: AskContextUsage; an ACP agent: its usage_update)
+            if (before != null && now != null && (compactMeasured || now < before)) { SystemLine($"✓ Conversation compacted - context {before:0} % → {now:0} %"); return; }
             compactBefore = before;
             SystemLine("✓ Conversation compacted" + (before != null ? $" (context before: {before:0} %)" : "") + " - the new size comes with the next answer.");
+        }
+
+        // ---- the fill right after a compaction: Claude Code answers {"subtype":"get_context_usage"} from its own count - no
+        // question to the model, no tokens, nothing in the conversation. An older version that does not know it: the next answer.
+        const int ContextAskMs = 8000;
+        bool compactMeasured;              // the fill was asked after this compaction (UI thread)
+        volatile string contextAskId; volatile TaskCompletionSource<long?> contextAsk;
+
+        async Task AskContextUsage(Session s)
+        {
+            var id = "context-" + Guid.NewGuid().ToString("N");
+            var ask = new TaskCompletionSource<long?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            contextAsk = ask; contextAskId = id;
+            try
+            {
+                var written = WriteIn(s, new JavaScriptSerializer().Serialize(new Dictionary<string, object>
+                {
+                    ["type"] = "control_request", ["request_id"] = id,
+                    ["request"] = new Dictionary<string, object> { ["subtype"] = "get_context_usage" }
+                }) + "\n", "the question for the context size");
+                _ = written.ContinueWith(t => { _ = t.Exception; ask.TrySetResult(null); }, System.Threading.CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                await Task.WhenAny(ask.Task, Task.Delay(ContextAskMs));
+                var used = ask.Task.IsCompleted ? await ask.Task : null;
+                if (used == null || sess != s) return;
+                // only the fill: the window size stays the one of the answers, so before and after compare
+                lock (tokenLock) { contextUsed = used; tokensReported = true; }
+                compactMeasured = true;
+                UpdateTokens();
+            }
+            finally { contextAskId = null; contextAsk = null; }
+        }
+
+        /// <summary>The answer to AskContextUsage (reader thread): {"type":"control_response","response":{"subtype":"success",
+        /// "request_id":..,"response":{"totalTokens":..}}}. False: another line.</summary>
+        bool ContextAnswer(string line)
+        {
+            var id = contextAskId; var ask = contextAsk;
+            if (id == null || ask == null || line.IndexOf(id, StringComparison.Ordinal) < 0) return false;
+            try
+            {
+                var e = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(line);
+                if ((e.TryGetValue("type", out var ty) ? ty as string : null) != "control_response") return false;
+                var r = e.TryGetValue("response", out var ro) ? ro as Dictionary<string, object> : null;
+                var usage = r != null && r.TryGetValue("response", out var uo) ? uo as Dictionary<string, object> : null;
+                var total = L(usage, "totalTokens");
+                ask.TrySetResult(total > 0 ? total : null);
+            }
+            catch { ask.TrySetResult(null); }
+            return true;
         }
 
         /// <summary>After the first answer that follows a compaction: the fill before and now.</summary>

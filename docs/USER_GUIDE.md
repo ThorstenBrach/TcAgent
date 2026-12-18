@@ -363,6 +363,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   **Right-click the ring > Compact conversation** (or the button in the details) lets the agent summarise the conversation and
   go on with the summary, which frees the context window; the tooltip recommends it from 80 %. It works with Claude Code and with ACP
   agents that offer a compact command; Codex and Gemini have no session of their own (use **New chat**), and it waits while an answer runs.
+  Claude Code reports the new fill right after compacting (no question to the model); with other agents it may come with the next answer.
   Only what the backend reports is shown (Claude Code: all of it; ACP agents: what they send; others: nothing). The
   numbers are saved with the conversation: a conversation shown again (the last one, or **Earlier conversations** >
   **Continue**) brings its statistics back; conversations saved before this version have none. Next to

@@ -633,6 +633,7 @@ namespace TcAgentBridge
                 Task.Run(() => { try { ControlRequest(s, ctl); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: control request: " + ex.Message); } });
                 return;
             }
+            if (ContextAnswer(line)) return;                // the fill after a compaction (ChatTokens.cs, #599)
             var t = s.TurnSw?.Elapsed.TotalSeconds ?? 0;
             var (show, final, stat, sum, done) = ClaudeEvent(line, t, s.Answer.Length > 0);
             if (stat != null && stat.StartsWith("Claude ready")) SetState(s.Be, s.Turn == null ? "ready" : "working");
@@ -969,6 +970,7 @@ namespace TcAgentBridge
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
             if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
             if (answer.Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (compacting && !s.Interrupted && compactSeen && compactError == null) await AskContextUsage(s);     // the ring shows the new fill at once (#599)
         }
 
         async Task SendOnce(Backend be, string text, string ctx)
