@@ -818,7 +818,7 @@ namespace TcAgentBridge
                     if (table == null) { table = new List<string[]>(); blocks.Add(tableBlock = new Section()); }
                     if (!Regex.IsMatch(line, @"^\s*\|[\s:|-]+\|\s*$")) table.Add(Cells(line));   // skip the separator row
                     tableBlock.Blocks.Clear();
-                    tableBlock.Blocks.Add(TableBlock(table));
+                    if (table.Count > 0) tableBlock.Blocks.Add(TableBlock(table));   // only a separator row so far: nothing to show yet
                     continue;
                 }
                 table = null;

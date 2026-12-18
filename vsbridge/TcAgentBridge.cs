@@ -96,7 +96,7 @@ namespace TcAgentBridge
                 if (ShowChatOnStartup() && ui != null)
                     ui.BeginInvoke(new Action(() =>
                     {
-                        try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + ex.Message); }
+                        try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + ex); }
                     }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             }
             catch (Exception ex) { Log("Init error: " + ex); }
@@ -611,7 +611,7 @@ namespace TcAgentBridge
         // Question from the inline box: make the chat visible (without changing focus) and send it
         internal void SendInline(string text, string ctx)
         {
-            try { ShowChat(false); } catch (Exception ex) { Log("Chat window: " + Inner(ex)); }
+            try { ShowChat(false); } catch (Exception ex) { Log("Chat window: " + ex); }
             ui.BeginInvoke(new Action(() =>
             {
                 if (ChatControl.Instance == null) { Log("Inline question: chat window not available"); return; }
@@ -750,7 +750,7 @@ namespace TcAgentBridge
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdTcUnitTests)));
                 mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
                 {
-                    try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + Inner(ex)); }
+                    try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + ex); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdChat)));
                 mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
                 {
