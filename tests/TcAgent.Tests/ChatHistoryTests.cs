@@ -26,6 +26,82 @@ public sealed class ChatHistoryTests : IDisposable
         try { Directory.Delete(dir, true); } catch { }
     }
 
+    [Fact]
+    public void A_rated_answer_is_found_by_conversation_and_turn()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "First?", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "answer", new() { ["text"] = "One" }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "Second?", ["turn"] = "t2" }, T0);
+        var id = Path.GetFileNameWithoutExtension(f);
+        Assert.Equal(f, ChatHistory.FileOf(id));
+        Assert.Equal("Question\nFirst?\n\nAnswer\nOne", ChatHistory.TurnText(id, "t1"));
+        Assert.Contains("(no answer saved)", ChatHistory.TurnText(id, "t2"));
+        Assert.Null(ChatHistory.TurnText(id, "t3"));
+        ChatHistory.Append(f, "deleted", new() { ["turn"] = "t1" }, T0);
+        Assert.Null(ChatHistory.TurnText(id, "t1"));
+        Assert.Null(ChatHistory.FileOf("missing"));
+        Assert.Null(ChatHistory.FileOf(@"..\" + id));
+        Assert.Null(ChatHistory.FileOf(null));
+    }
+
+    [Fact]
+    public void A_conversation_knows_the_skills_the_agent_loaded()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "?", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "knowledge", new() { ["loaded"] = "skills/plc-debugging=aaa;lessons/L1=" }, T0);
+        ChatHistory.Append(f, "knowledge", new() { ["loaded"] = "skills/plc-debugging=bbb" }, T0);
+        var l = ChatHistory.Load(f).Loaded();
+        Assert.Equal("bbb", l["skills/plc-debugging"]);
+        Assert.Null(l["lessons/L1"]);
+        Assert.Equal(2, l.Count);
+    }
+
+    ChatHistory.SessionCost Restored(params (string Type, string Key, object Value)[] lines)
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        foreach (var (type, key, value) in lines) ChatHistory.Append(f, type, new() { [key] = value }, T0);
+        var c = new ChatHistory.SessionCost();
+        c.Restore(ChatHistory.Load(f));
+        return c;
+    }
+
+    [Fact]
+    public void Cost_per_question_is_the_difference_of_the_session_totals()
+    {
+        var c = new ChatHistory.SessionCost();
+        Assert.Equal(0.8, c.Next(0.8)!.Value, 6);
+        Assert.Equal(0.1, c.Next(0.9)!.Value, 6);
+        c.Started(resumed: true);                                  // another model: the same session in a new process
+        Assert.Equal(0.1, c.Next(1.0)!.Value, 6);
+        c.Started(resumed: false);
+        Assert.Equal(1.5, c.Next(1.5)!.Value, 6);
+        Assert.Equal(0.2, c.Next(0.2)!.Value, 6);                  // counts from 0 again
+    }
+
+    [Fact]
+    public void Cost_goes_on_from_the_saved_total_when_a_saved_chat_continues()
+    {
+        var c = Restored(("session", "id", "a"), ("tokens", "costTotal", 1.25), ("tokens", "costTotal", 2.355));
+        c.Started(resumed: true);
+        Assert.Equal(0.079, c.Next(2.434)!.Value, 6);
+        c = Restored(("session", "id", "a"), ("tokens", "costTotal", 2.355), ("session", "id", "b"));
+        Assert.Equal(0.3, c.Next(0.3)!.Value, 6);                  // another session of the agent
+    }
+
+    [Fact]
+    public void A_chat_saved_without_the_total_takes_the_first_result_as_the_baseline()
+    {
+        var c = Restored(("session", "id", "a"), ("tokens", "cost", 0.8), ("tokens", "cost", 0.1));
+        c.Started(resumed: true);
+        Assert.Null(c.Next(2.4));                                  // not the cost of the whole session
+        Assert.Equal(0.1, c.Next(2.5)!.Value, 6);
+        c = Restored(("tokens", "cost", 0.8));
+        c.Started(resumed: false);
+        Assert.Equal(0.3, c.Next(0.3)!.Value, 6);
+    }
+
     string Conversation(DateTime start, bool withPlan = true, bool stopped = false)
     {
         var f = ChatHistory.NewFile(Sln, start);
@@ -171,5 +247,22 @@ public sealed class ChatHistoryTests : IDisposable
         Assert.Equal("/select,\"" + f + "\"", ChatHistory.ExplorerArgs(folder, f));
         Assert.Equal("\"" + folder + "\"", ChatHistory.ExplorerArgs(folder, null)); // no selection: the folder
         Assert.Equal("\"" + folder + "\"", ChatHistory.ExplorerArgs(folder, Path.Combine(folder, "gone.jsonl")));
+    }
+
+    [Fact]
+    public void A_deleted_question_and_its_answer_are_left_out()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "start", new() { ["backend"] = "Claude Code" }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "first", ["turn"] = "t1" }, T0.AddMinutes(1));
+        ChatHistory.Append(f, "tool", new() { ["name"] = "tc_check", ["ok"] = true }, T0.AddMinutes(2));
+        ChatHistory.Append(f, "answer", new() { ["text"] = "one" }, T0.AddMinutes(3));
+        ChatHistory.Append(f, "question", new() { ["text"] = "second", ["turn"] = "t2" }, T0.AddMinutes(4));
+        ChatHistory.Append(f, "answer", new() { ["text"] = "two" }, T0.AddMinutes(5));
+        ChatHistory.Append(f, "question", new() { ["text"] = "old file without turn" }, T0.AddMinutes(6));
+        ChatHistory.Append(f, "deleted", new() { ["turn"] = "t1" }, T0.AddMinutes(7));
+        var c = ChatHistory.Load(f);
+        Assert.Equal(new[] { "start", "question", "answer", "question" }, c.Entries.Select(e => e.Type));
+        Assert.Equal("second", c.Entries[1].S("text"));
     }
 }

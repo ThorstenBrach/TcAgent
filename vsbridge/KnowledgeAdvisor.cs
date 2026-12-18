@@ -85,8 +85,9 @@ namespace TcAgentBridge
             Heading(adviceHeading, "Advisor", "advice with an order - the Advisor reads and advises, it changes nothing");
             LoadAdvice();
             var detail = Rows((adviceHead, AutoH, 0), (adviceText, Star(1), 80));      // head and text in one row below the splitter (see FeedbackPage)
-            return advisorPage = Remember(Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0),
-                                               (detail, Star(2), 80)), "advisor");
+            return advisorPage = FoldDetail(Remember(Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0),
+                                                          (detail, Star(2), 80)), "advisor"),
+                                            detail, "Select an advice to see its evidence and the order for the agent.", () => adviceList.SelectedItem == null, adviceList);
         }
 
         async void LoadAdvice()
@@ -151,7 +152,7 @@ namespace TcAgentBridge
         void ShowAdvice()
         {
             var a = SelectedAdvice;
-            if (a == null) { adviceText.Text = "Select an advice above - Ctrl or Shift select several."; return; }
+            if (a == null) { adviceText.Text = ""; return; }
             var all = SelectedAdvices;
             if (all.Count > 1)
             {

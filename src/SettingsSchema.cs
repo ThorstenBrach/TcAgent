@@ -60,6 +60,11 @@ public static class SettingsSchema
             "Wait for decisions (s)", "Auf Entscheidungen warten (s)",
             "Seconds tc_refactor apply/result waits for your decisions before it returns the progress.",
             "Sekunden, die tc_refactor apply/result auf deine Entscheidungen wartet, bevor es den Fortschritt meldet."),
+        new("TCAGENT_PATHS", "general", "choice", "readable", new[] { "readable", "raw" },
+            "Tree paths shown as", "Baumpfade anzeigen als",
+            "How the TcAgent Chat shows TwinCAT tree paths: readable 'PLC › Machine › POUs › ConveyorFB' (cards with a clickable breadcrumb) or raw 'TIPC^Machine^Machine Project^POUs^ConveyorFB'. Tools, logs and Copy always keep the raw path.",
+            "Wie der TcAgent Chat TwinCAT-Baumpfade zeigt: lesbar „PLC › Machine › POUs › ConveyorFB“ (Karten mit klickbarer Breadcrumb) oder roh „TIPC^Machine^Machine Project^POUs^ConveyorFB“. Tools, Logs und Kopieren behalten immer den rohen Pfad.")
+        { ValueLabels = new[] { ("readable", "lesbar"), ("raw (^)", "roh (^)") }, UserOnly = true },
 
         // ---------------------------------------------------------------- targets
         new("TCAGENT_ALLOW_TARGETS", "targets", "text", "local", null,

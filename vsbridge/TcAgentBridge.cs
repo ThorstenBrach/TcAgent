@@ -96,7 +96,7 @@ namespace TcAgentBridge
                 if (ShowChatOnStartup() && ui != null)
                     ui.BeginInvoke(new Action(() =>
                     {
-                        try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + ex.Message); }
+                        try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + ex); }
                     }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             }
             catch (Exception ex) { Log("Init error: " + ex); }
@@ -296,6 +296,7 @@ namespace TcAgentBridge
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ConfirmAction(title, text, target, local)));
             bool ok = chat.AskGate(title, text, target, local);
             Log("Confirmation '" + text + "': " + (ok ? "yes" : "no"));
+            try { chat.RecordGate(title, text, ok ? "execute" : "do not execute"); } catch { }       // in the chat history (#586)
             return new Dictionary<string, object> { ["confirmed"] = ok };
         }
 
@@ -308,6 +309,7 @@ namespace TcAgentBridge
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ChoiceAction(title, text)));
             var result = chat.AskChoice(title, text);
             Log("Choice '" + (title ?? "") + "' (card): " + result);
+            try { chat.RecordGate(title, text, result); } catch { }
             return new Dictionary<string, object> { ["choice"] = result };
         }
 
@@ -609,7 +611,7 @@ namespace TcAgentBridge
         // Question from the inline box: make the chat visible (without changing focus) and send it
         internal void SendInline(string text, string ctx)
         {
-            try { ShowChat(false); } catch (Exception ex) { Log("Chat window: " + Inner(ex)); }
+            try { ShowChat(false); } catch (Exception ex) { Log("Chat window: " + ex); }
             ui.BeginInvoke(new Action(() =>
             {
                 if (ChatControl.Instance == null) { Log("Inline question: chat window not available"); return; }
@@ -748,7 +750,7 @@ namespace TcAgentBridge
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdTcUnitTests)));
                 mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
                 {
-                    try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + Inner(ex)); }
+                    try { ShowChat(); } catch (Exception ex) { Log("Chat window: " + ex); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdChat)));
                 mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
                 {
@@ -779,6 +781,7 @@ namespace TcAgentBridge
                     try { ShowConditionWindowFromEditor(); } catch (Exception ex) { Log("Condition window: " + Inner(ex)); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdConditionWindow)));
                 AddStMenuCommands(mcs);   // Export ST ... / Import ST ... in the context menu of the project tree (StMenu.cs)
+                AddCopyPathCommands(mcs); // Copy Path > Readable / Raw (^) next to them (CopyPathMenu.cs, #595)
                 AddLogMenuCommands(mcs);  // Tools > TcAgent logs (LogMenu.cs)
                 Log("Menu commands registered");
             }

@@ -59,13 +59,14 @@ namespace TcAgentBridge
             }
         }
 
-        void RecordQuestion(string text, string ctx, IList<Attachment> att)
+        void RecordQuestion(string text, string ctx, IList<Attachment> att, string turn = null)
         {
             stoppedByUser = false;
             var where = ContextLabel(ctx);
             Record("question", new Dictionary<string, object>
             {
                 ["text"] = text,
+                ["turn"] = turn,            // the id the action bar deletes by (#579)
                 ["where"] = where == null ? null : Regex.Replace(where, @"^\S+\s+", ""),      // without the 📄
                 ["attachments"] = att != null && att.Count > 0 ? att.Select(a => (object)a.Name).ToList() : null
             });
@@ -110,6 +111,11 @@ namespace TcAgentBridge
             }
         }
 
+        /// <summary>A gate or choice card of TcAgent (confirmation before tc_delete, an activation ...) and the user's answer -
+        /// in the chat history like the question cards, so a run can be checked afterwards (#586). Any thread.</summary>
+        internal void RecordGate(string title, string text, string answer) =>
+            Record("card", new Dictionary<string, object> { ["kind"] = "confirm", ["title"] = title ?? "", ["question"] = text ?? "", ["answer"] = answer ?? "(none)" });
+
         /// <summary>The session to continue for this backend, once: Claude Code only if its session file is still there.</summary>
         string TakeResume(Backend be)
         {
@@ -133,17 +139,19 @@ namespace TcAgentBridge
 
         void RecordAnswer(string text, double seconds)
         {
+            string step; lock (turnCalls) step = turnKnowledge.Step;
             // model, effort and failed tool calls for the statistics of the answer (ChatLayout.cs)
             Record("answer", new Dictionary<string, object> { ["text"] = text, ["seconds"] = Math.Round(seconds), ["tools"] = turnTools, ["fails"] = turnFails,
+                                                              ["workflow"] = turnWorkflow ?? workflowName, ["step"] = step, ["backend"] = workingName,      // for a rating after a restart (#579)
                                                               ["model"] = modelBox.Visibility == Visibility.Visible ? modelBox.Selected?.Name : null,
                                                               ["effort"] = effortBox.Visibility == Visibility.Visible ? effortBox.Selected?.Name : null });
             if (stoppedByUser) Record("stopped");
         }
 
-        void RecordTool(string name, bool ok, string first)
+        void RecordTool(string name, bool ok, string first, string action = null)
         {
             if (name == "TodoWrite") return;        // its content is the plan
-            Record("tool", new Dictionary<string, object> { ["name"] = name, ["ok"] = ok, ["result"] = first });
+            Record("tool", new Dictionary<string, object> { ["name"] = name, ["ok"] = ok, ["result"] = first, ["action"] = action ?? "" });
         }
 
         /// <summary>The task list of the agent: Claude Code's TodoWrite {todos:[{content, status}]}, ACP plan {entries:[{content, status}]}.</summary>
@@ -194,17 +202,23 @@ namespace TcAgentBridge
             var skip = Math.Max(0, pairs.Count - 10);
             var shown = pairs.Skip(skip).ToList();
             var stats = SavedStats(c);          // the statistics of each answer, on its figure (ChatLayout.cs)
+            var saved = SavedTurn.From(c);      // one per pair (#597), for the bar under each answer (#579)
             for (int i = 0; i < shown.Count; i++)
             {
                 var p = shown[i];
                 AddUserBubble(p.Key, null, null, false);
+                var question = msgs.Children[msgs.Children.Count - 1];
+                if (saved[skip + i].Id is string id) turnQuestions[id] = question;
                 if (string.IsNullOrEmpty(p.Value)) continue;
                 StartAgent(c.Backend ?? "Agent");
                 cur.Raw.Append(p.Value);
                 Render(cur);
                 cur = null;
                 if (skip + i < stats.Count) SetFinishedFigure(LastFigure(), stats[skip + i]);
+                try { AddSavedBar(c, saved[skip + i], skip + i < stats.Count ? stats[skip + i] : null, p, question); }
+                catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
             }
+            if (saved.Any(x => x.Id != null)) LoadRatings(System.IO.Path.GetFileNameWithoutExtension(c.File));
             // the agent's own session of that conversation, continued natively with the next start if the backend is the same
             var se = c.Entries.LastOrDefault(e => e.Type == "session");
             var native = goesOn && se?.S("id") != null && se.S("backend") == Current?.Key && (Current?.Format == "claude-stream" || IsAcp(Current));
@@ -215,6 +229,7 @@ namespace TcAgentBridge
                 lock (writesLock) { convFile = c.File; convDir = dir; convLast = c.Last; recordedSession = se?.S("id"); }
             }
             resumeSession = native ? se.S("id") : null;
+            if (native) lock (turnCalls) turnKnowledge.Restore(se.S("backend"), c.Loaded());      // the skills that session knows (#603)
             handover = c;
             TokensRestore(c);           // the token statistics of that conversation (ChatTokens.cs)
             var open = c.Plan().Count(i => i.Open);

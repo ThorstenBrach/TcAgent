@@ -53,7 +53,9 @@ namespace TcAgentBridge
         {
             Caption = "TcAgent Chat";
             SetIcon(this, FigureImages, 1);              // the TcAgent figure on the tab (TcAgentBridge.imagemanifest)
-            Content = new ChatControl();
+            var chat = new ChatControl();
+            chat.PendingCountChanged += n => Caption = PendingCards.Caption("TcAgent Chat", n);     // "TcAgent Chat (2)" (#580)
+            Content = chat;
         }
     }
 
@@ -617,6 +619,7 @@ namespace TcAgentBridge
                 s.Turn?.TrySetResult(null);
             });
             _ = Task.Run(() => { string line; try { while ((line = s.P.StandardError.ReadLine()) != null) { lock (s.Err) s.Err.AppendLine(line); ProxyHint(line); } } catch { } });
+            if (s.Acp == null) lock (tokenLock) sessionCost.Started(s.Resumed);     // a new process counts its cost from 0 (#602)
             sess = s;
             if (s.Resumed) { handover = null; SystemLine("↻ Continues the agent's session of the last conversation."); }
             return s;
@@ -631,6 +634,7 @@ namespace TcAgentBridge
                 Task.Run(() => { try { ControlRequest(s, ctl); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: control request: " + ex.Message); } });
                 return;
             }
+            if (ContextAnswer(line)) return;                // the fill after a compaction (ChatTokens.cs, #599)
             var t = s.TurnSw?.Elapsed.TotalSeconds ?? 0;
             var (show, final, stat, sum, done) = ClaudeEvent(line, t, s.Answer.Length > 0);
             if (stat != null && stat.StartsWith("Claude ready")) SetState(s.Be, s.Turn == null ? "ready" : "working");
@@ -819,14 +823,15 @@ namespace TcAgentBridge
 
         void ShowWorking()
         {
+            UpdateElapsed();                   // the live time next to the figure, also while a card waits (#588)
             if (!busy) return;
             if (status.Text.StartsWith("Waiting for your answer")) return;   // an open card says what is needed
             var n = turnTools;
-            status.Text = $"◐ {workingName} is working · {n} tool call{(n == 1 ? "" : "s")} · {(DateTime.Now - turnStart).TotalSeconds:0} s" + (lastTool != null ? " · " + lastTool : "");
+            status.Text = $"◐ {workingName} is working · {n} tool call{(n == 1 ? "" : "s")} · {ChatTurnActions.Elapsed(DateTime.Now - turnStart)}" + (lastTool != null ? " · " + lastTool : "");
             UpdateThinkingInfo();
         }
 
-        string Done(double sec) => $"✓ Done in {sec:0} s · {turnTools} tool call{(turnTools == 1 ? "" : "s")}";
+        string Done(double sec) => $"✓ Done in {ChatTurnActions.Elapsed(TimeSpan.FromSeconds(sec))} · {turnTools} tool call{(turnTools == 1 ? "" : "s")}";
 
         // Question from outside (inline box in the code window); the context was already captured there
         internal void SendExternal(string text, string ctx) => Send(text, ctx);
@@ -846,7 +851,9 @@ namespace TcAgentBridge
             return "Claude (Claude Code)";
         }
 
-        async void Send(string external = null, string externalCtx = null)
+        // regen: a question sent again by Regenerate (its context and attachments as before, #579)
+        // compact: "/compact" goes to the agent's own session as it is (no prompt around it, no question bubble, no answer bar) - #599
+        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false)
         {
             if (busy) return;
             ReloadSettingsIfChanged();
@@ -855,23 +862,34 @@ namespace TcAgentBridge
             var be = Current;
             if (be == null) return;
 
-            string ctx = external != null ? (contextBox.IsChecked == true ? externalCtx : null)
+            string ctx = compact ? null
+                       : regen != null ? regen.Ctx
+                       : external != null ? (contextBox.IsChecked == true ? externalCtx : null)
                                           : (contextBox.IsChecked == true && !contextOff ? EditorContext() : null);
             contextOff = false;
-            var att = external == null ? TakeAttachments() : new List<Attachment>();
-            AddUserBubble(text, ctx, att, external != null);
-            RecordQuestion(text, ctx, att);
+            var att = regen != null ? new List<Attachment>(regen.Att) : external == null && !compact ? TakeAttachments() : new List<Attachment>();
+            var turn = new ChatTurn { Id = ChatTurnActions.NewTurnId(), Text = text, Ctx = ctx, Att = att, Backend = ShortName(be.Name) };
+            if (compact) SystemLine("⇣ Compacting the conversation …");
+            else AddUserBubble(text, ctx, att, external != null && regen == null);
+            var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
+            if (!compact && firstElement != null) turnQuestions[turn.Id] = firstElement;                            // for the Ratings tab (#597)
+            if (!compact) RecordQuestion(text, ctx, att, turn.Id);
+            var before = ContextPercent();
             TokensTurnStart(text);
             var answered = history.Count;
             if (external == null) { RememberPrompt(text); input.Clear(); }
             var docs = AttachmentPrompt(att);
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
             busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
-            turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
+            beforeCard.Clear(); turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
+            lock (turnCalls) { turnCalls.Clear(); turnKnowledge.NewTurn(be.Key); } turnWorkflow = workflowName;
             SetState(be, "working");
             turnClock.Start();
             ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)
+            UpdatePendingBubble();             // "· thinking …" next to the open cards (#580)
+            UpdateElapsed();                   // ⏱ 0:00 (#588)
             bool failed = false;
+            compacting = compact;
             try
             {
                 if (IsPersistent(be)) await SendPersistent(be, text, ctx);
@@ -888,13 +906,25 @@ namespace TcAgentBridge
             finally
             {
                 turnClock.Stop();
+                compacting = false;
                 ChatSounds.WorkEnded(this);
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
                 var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
+                if (!compact)
+                    try { EndKnowledge(turn, text, history.Count > answered ? history[history.Count - 1].Value : null); }       // the skills and lessons it used (#603)
+                    catch (Exception ex) { SystemLine("Used knowledge: " + ex.Message, true); }
                 FlushAgent(); cur = null; busy = false; SetWorking(null);
-                SetFinishedFigure(figure, CurrentStats((DateTime.Now - turnStart).TotalSeconds)); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
+                UpdatePendingBubble();          // the open cards without "thinking" (#580)
+                UpdateElapsed();                // the time goes (#588)
+                var stats = CurrentStats((DateTime.Now - turnStart).TotalSeconds);
+                if (compact && !failed && !stoppedByUser) CompactDone(before);
+                else if (!compact && !failed) CompactAfterNextAnswer();
+                if (history.Count > answered && !stoppedByUser && !compact)
+                    try { AddAnswerBar(turn, stats, history[answered], firstElement); }       // 👍 👎 ↻ ⧉ 🗑 (ChatAnswerBar.cs, #579)
+                    catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
+                SetFinishedFigure(figure, stats); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);
                 status.Text = doneText ?? status.Text;
@@ -912,9 +942,9 @@ namespace TcAgentBridge
             s.Answer.Clear(); s.Summary = null; s.Interrupted = false;
             s.TurnSw = Stopwatch.StartNew();
             s.Turn = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var prompt = BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
-            s.Greeted = true;
-            status.Text = $"{be.Name} is working ... ({(warm ? "session running" : "session starting")})";
+            var prompt = compacting ? text : BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
+            if (!compacting) s.Greeted = true;
+            status.Text = compacting ? $"{be.Name} is compacting the conversation ..." : $"{be.Name} is working ... ({(warm ? "session running" : "session starting")})";
             StartAgent(be.Name);
             var msg = new Dictionary<string, object>
             {
@@ -944,7 +974,8 @@ namespace TcAgentBridge
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
             if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
-            if (answer.Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (answer.Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (compacting && !s.Interrupted && compactSeen && compactError == null) await AskContextUsage(s);     // the ring shows the new fill at once (#599)
         }
 
         async Task SendOnce(Backend be, string text, string ctx)
@@ -1016,6 +1047,7 @@ namespace TcAgentBridge
             catch { return (line + "\n", null, null, null, false); }   // not JSON -> show raw
             if (e == null) return (null, null, null, null, false);
             var type = e.TryGetValue("type", out var ty) ? ty as string : null;
+            CompactEvent(type, e);              // /compact: its boundary and result (ChatTokens.cs, #599)
             if (type == "system" && (e.TryGetValue("subtype", out var st) ? st as string : null) == "init")
             {
                 if (e.TryGetValue("session_id", out var sid)) NoteSession(sid as string, sess?.Be);     // for a later --resume (ChatRecord.cs); not the combo box: a reader thread

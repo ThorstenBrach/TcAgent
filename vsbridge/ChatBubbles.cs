@@ -79,11 +79,16 @@ namespace TcAgentBridge
             return g;
         }
 
-        Border AgentAvatar() => new Border
+        Border AgentAvatar()
         {
-            Width = AvatarSize, Height = AvatarSize, CornerRadius = new CornerRadius(AvatarSize / 2), VerticalAlignment = VerticalAlignment.Bottom,
-            Background = AgentBubble, Child = AgentIcon(26), ToolTip = "TcAgent"
-        };
+            var a = new Border
+            {
+                Width = AvatarSize, Height = AvatarSize, CornerRadius = new CornerRadius(AvatarSize / 2), VerticalAlignment = VerticalAlignment.Bottom,
+                Background = AgentBubble, Child = AgentIcon(26), ToolTip = "TcAgent"
+            };
+            WatchHover(a);          // a quip when the mouse keeps coming back (ChatHoverQuip.cs, #600)
+            return a;
+        }
 
         // ------------------------------------------------------------------ thought bubbles while the agent works
         // above the figure, toward the upper right: two circles and a cloud with three dots, one after another (3 s loop);

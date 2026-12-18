@@ -91,6 +91,9 @@ namespace TcAgentBridge
                                      "0 = every card sounds. Default {0} s, at most {1} s.",
                                      "Nach einer Frage, Bestätigung oder Fertig-Meldung bleibt dieselbe Art so lange still – die Karten erscheinen trotzdem. " +
                                      "0 = jede Karte klingt. Standard {0} s, höchstens {1} s.");
+            Add("sounds.hoverpause.heading", "Pause between hover quips", "Pause zwischen Sprüchen beim Drüberfahren");
+            Add("sounds.hoverpause.hint", "Three tooltips on the TcAgent figure within 10 seconds bring a quip, then nothing for this time. 0 = no pause; default {0}, at most {1}.",
+                                          "Drei Tooltips an der TcAgent-Figur in 10 Sekunden lösen einen Spruch aus, danach ist so lange Ruhe. 0 = keine Pause; Standard {0}, höchstens {1}.");
             Add("sounds.pause.invalid", "The pause must be a whole number of seconds from 0 to {0}.", "Die Pause muss eine ganze Zahl von 0 bis {0} Sekunden sein.");
             Add("sounds.character.heading", "Character", "Charakter");
             Add("sounds.character.custom.tip", "Your own profile: pick a character for each notice below", "Dein eigenes Profil: Wähle unten für jeden Hinweis einen Charakter");
@@ -105,14 +108,20 @@ namespace TcAgentBridge
             Add("sounds.flash.tip", "Silent, also with the sounds off: the window flashes until you activate it or the card is answered.",
                                     "Lautlos, auch wenn die Sounds aus sind: Das Fenster blinkt, bis du es aktivierst oder die Karte beantwortet ist.");
             Add("sounds.work.heading", "Work sound", "Arbeitsgeräusch");
-            Add("sounds.work.check", "Play a typing sound now and then while the agent works", "Ab und zu ein Tippgeräusch abspielen, während der Agent arbeitet");
-            Add("sounds.work.every", "every", "alle");
+            Add("sounds.work.check", "Play a typing sound when the agent calls tools", "Tippgeräusch abspielen, wenn der Agent Tools aufruft");
+            Add("sounds.work.every", "at most every", "höchstens alle");
+            Add("sounds.work.seconds", "seconds", "Sekunden");
             Add("sounds.work.minutes", "minutes", "Minuten");
+            Add("sounds.work.every.tip", "A tool call types only if the last typing is this long ago, and a tool call that still runs after this time " +
+                                         "types again, every interval. 0 = on every tool call.",
+                                         "Ein Tool-Aufruf tippt nur, wenn das letzte Tippen so lange her ist, und ein Tool-Aufruf, der nach dieser Zeit noch läuft, " +
+                                         "tippt erneut, in jedem Intervall. 0 = bei jedem Tool-Aufruf.");
+            Add("sounds.work.invalid", "The interval must be a whole number from 0 seconds to {0} minutes.", "Das Intervall muss eine ganze Zahl von 0 Sekunden bis {0} Minuten sein.");
             Add("sounds.work.listen.tip", "Listen to the typing sound", "Tippgeräusch anhören");
-            Add("sounds.work.hint", "While a turn of the agent runs, the first time after one interval of work. Follows the mode above; the time a card " +
-                                    "or a dialog waits for you does not count, and a notice always comes first. Off by default.",
-                                    "Während der Agent arbeitet, das erste Mal nach einem Intervall Arbeit. Folgt dem Modus oben; die Zeit, in der eine Karte " +
-                                    "oder ein Dialog auf dich wartet, zählt nicht mit, und ein Hinweis hat immer Vorrang. Standardmäßig aus.");
+            Add("sounds.work.hint", "A quick series of tool calls types once; a long call (build, activation, test run) types again while it runs. " +
+                                    "Default 10 seconds. Follows the mode above; nothing while a card or a dialog waits for you, and a notice always comes first. Off by default.",
+                                    "Eine schnelle Folge von Tool-Aufrufen tippt einmal; ein langer Aufruf (Build, Aktivieren, Testlauf) tippt erneut, solange er läuft. " +
+                                    "Standard 10 Sekunden. Folgt dem Modus oben; nichts, solange eine Karte oder ein Dialog auf dich wartet, und ein Hinweis hat immer Vorrang. Standardmäßig aus.");
             Add("sounds.quips.heading", "Agent quips", "Sprüche des Agenten");
             Add("sounds.quips.soon", "coming soon", "demnächst");
             Add("sounds.quips.check", "Let the agent drop a quip now and then", "Den Agenten ab und zu einen Spruch machen lassen");

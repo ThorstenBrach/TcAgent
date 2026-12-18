@@ -176,7 +176,8 @@ public static class Confirm
                 return $"Run TcUnit tests {(string.IsNullOrWhiteSpace(S("tests")) ? "(all)" : S("tests"))}{(string.IsNullOrEmpty(target) ? " on the local runtime" : on)}: " +
                        "build and activate if the code changed, reset and start the PLC, write the test selection via ADS.";
             case "tc_delete":
-                return $"Delete {S("name")} from {S("parentPath")} in the project.";
+                try { var t = DeleteTargets.Parse(a); return t.Count == 1 ? $"Delete {t[0].Parent}^{t[0].Child} from the project." : DeleteTargets.Describe(t, null, null); }
+                catch { return $"Delete {S("parentPath")}^{S("name")} from the project."; }
             case "tc_runtime_startup":
                 return $"Set the start mode of the local TwinCAT runtime to '{S("mode")}' (takes effect from the next boot).";
             default:

@@ -1168,6 +1168,8 @@ Without arguments TcAgent.exe runs as MCP server for AI clients.";
             }
             catch (IOException) { }
         Console.WriteLine(ToolStats.Format(ToolStats.Summarise(lines), o.Days, files.Count));
+        try { Console.WriteLine(); Console.WriteLine(Ratings.Format(Ratings.Summarise(Feedback.AllLines()))); }   // 👍/👎 of chat answers (#579)
+        catch (Exception ex) { Console.WriteLine("Answer ratings: not readable - " + ex.Message); }
         return Ok;
     }
 }

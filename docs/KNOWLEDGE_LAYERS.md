@@ -6,7 +6,7 @@
 > mirror into the agent CLIs). Since 0.32: workflows with checkpoints (`tc_workflow`, built-in `new-feature`) and the
 > activate gate "`tc_activate` only after a build with 0 errors" (on by default, switchable). Since 0.33: run logs and `tc_improve` (proposals by fixed rules,
 > apply after asking, evaluation over 10 runs, revert, promote with name check). Since 0.34: sources (`tc_sources`, `skills.lock.json`, license check, overlay
-> `tcagent-extends`, `TcAgent.exe sources sync`). Since 0.35: the knowledge manager window (Overview, Effective, Sources, History; now Overview, Files, Sources, Platforms, Modules, Reference, Feedback, Backups, Workflow runs) and
+> `tcagent-extends`, `TcAgent.exe sources sync`). Since 0.35: the knowledge manager window (Overview, Effective, Sources, History; now Overview, Files, Sources, Platforms, Modules, Reference, Feedback, Ratings, Backups, Workflow runs) and
 > `TcAgent.exe knowledge json|disable|enable`. Since 0.37: the team level between user and platform (`TCAGENT_TEAM`). Since 0.38: the chat window speaks ACP (GitHub Copilot). Since 0.40–0.42: the
 > knowledge window manages the files (tab Files instead of Effective: new, move between levels, delete, switch off, Git),
 > sources (add, edit, browse and install, updates), platforms (new for you or the company, set, detect, delete), the levels

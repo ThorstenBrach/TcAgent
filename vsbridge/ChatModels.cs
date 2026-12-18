@@ -47,13 +47,13 @@ namespace TcAgentBridge
         }
 
         // flat text with a small arrow; a click opens a menu with the options, the current one ticked (ChatPicker below)
-        readonly ChatPicker modelBox = new ChatPicker(220), effortBox = new ChatPicker(120);
+        readonly ChatPicker modelBox = new ChatPicker(220, "🤖", "Model"), effortBox = new ChatPicker(120, "🧠", "Thinking effort");
         bool pickFilling;
         PickState acpPick;                                  // the options of the open ACP session (null: not known yet)
 
         static readonly PickOption[] ClaudeModels =
         {
-            new PickOption { Value = "", Name = "Default model", Description = "The model Claude Code uses without --model (its own settings)" },
+            new PickOption { Value = "", Name = "Default model", Short = "Default", Description = "The model Claude Code uses without --model (its own settings)" },
             new PickOption { Value = "fable", Name = "Fable", Description = "--model fable" },
             new PickOption { Value = "opus", Name = "Opus", Description = "--model opus" },
             new PickOption { Value = "sonnet", Name = "Sonnet", Description = "--model sonnet" },
@@ -61,7 +61,7 @@ namespace TcAgentBridge
         };
         static readonly PickOption[] ClaudeEfforts =
         {
-            new PickOption { Value = "", Name = "Default effort", Description = "The effort Claude Code uses without --effort" },
+            new PickOption { Value = "", Name = "Default effort", Short = "Default", Description = "The effort Claude Code uses without --effort" },
             new PickOption { Value = "low", Name = "Low", Description = "--effort low" },
             new PickOption { Value = "medium", Name = "Medium", Description = "--effort medium" },
             new PickOption { Value = "high", Name = "High", Description = "--effort high" },
@@ -303,8 +303,15 @@ namespace TcAgentBridge
         public Func<Task> BeforeOpen;
         bool opening;
 
-        public ChatPicker(double maxWidth)
+        // the symbol says what the text is the value of ("Default" of the model or of the effort), the tooltip says it in words
+        readonly string kind;
+        string note;
+
+        public ChatPicker(double maxWidth, string symbol, string kind) : this(maxWidth, new TextBlock { Text = symbol }, kind) { }
+
+        public ChatPicker(double maxWidth, FrameworkElement symbol, string kind)
         {
+            this.kind = kind;
             Template = TcUnitControl.FlatButton;
             Focusable = false;
             Padding = new Thickness(5, 1, 3, 1);
@@ -314,7 +321,11 @@ namespace TcAgentBridge
             label.MaxWidth = maxWidth;
             var arrow = new TextBlock { Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 8, Margin = new Thickness(4, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            symbol.Margin = new Thickness(0, 0, 4, 0);
+            symbol.VerticalAlignment = VerticalAlignment.Center;
+            sp.Children.Add(symbol);
             sp.Children.Add(label); sp.Children.Add(arrow);
+            System.Windows.Automation.AutomationProperties.SetName(this, kind);
             Content = sp;
             SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             Click += (s, e) => Open();
@@ -327,9 +338,15 @@ namespace TcAgentBridge
             heading = menuHeading;
             if (options.Count < 2) { Visibility = Visibility.Collapsed; Selected = null; return; }
             Selected = options.FirstOrDefault(o => o.Value == (current ?? "")) ?? options[0];
-            label.Text = Selected.Short ?? Selected.Name;
-            ToolTip = tip;
+            note = tip;
+            ShowSelected();
             Visibility = Visibility.Visible;
+        }
+
+        void ShowSelected()
+        {
+            label.Text = Selected.Short ?? Selected.Name;
+            ToolTip = kind + ": " + (Selected.Value == "" ? "the default of the CLI" : Selected.Name) + "\n" + note;
         }
 
         async void Open()
@@ -361,7 +378,7 @@ namespace TcAgentBridge
                 mi.Click += (s, e) =>
                 {
                     if (pick == Selected) return;
-                    Selected = pick; label.Text = pick.Short ?? pick.Name;
+                    Selected = pick; ShowSelected();
                     Changed?.Invoke();
                 };
                 menu.Items.Add(mi);

@@ -108,7 +108,7 @@ namespace TcAgentBridge
         /// <summary>The header row of the columns always: the themed dialog styles of Visual Studio give a ListView a template
         /// without the header of a GridView (no columns to drag) - a template of its own with the scroll viewer of a GridView
         /// (a horizontal scroll bar when the columns are wider than the list).</summary>
-        static void WithHeaderRow(ListView l)
+        internal static void WithHeaderRow(ListView l)
         {
             var border = new FrameworkElementFactory(typeof(Border));
             border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));

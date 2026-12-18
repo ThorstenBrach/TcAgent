@@ -18,8 +18,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -42,12 +45,12 @@ namespace TcAgentBridge
         readonly List<TokenTurn> tokenTurns = new List<TokenTurn>();
         long? contextUsed, contextSize;                          // the last known fill of the context window
         bool tokensReported;                                     // the backend reported anything at all in this conversation
-        double claudeCostSeen;                                   // the last total_cost_usd of the Claude session
+        readonly TcAgent.ChatHistory.SessionCost sessionCost = new TcAgent.ChatHistory.SessionCost();   // total_cost_usd of the Claude session -> cost per question (#602)
 
         readonly Button tokenButton = new Button { Visibility = Visibility.Collapsed };
         readonly Path tokenArc = new Path { StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         readonly TextBlock tokenText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
-        readonly ChatPicker profileBox = new ChatPicker(110);
+        readonly ChatPicker profileBox = new ChatPicker(110, ChatIcons.Coins(), "Token profile");
 
         static readonly Brush WarnFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E))), FullFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x31, 0x2B)));
 
@@ -69,12 +72,27 @@ namespace TcAgentBridge
             sp.Children.Add(ring); sp.Children.Add(tokenText);
             tokenButton.Content = sp;
             tokenButton.Click += (s, e) => ShowTokens();
+            // right-click: compact the conversation (#599); the item is greyed where the backend or the moment does not allow it
+            var menu = new ContextMenu();
+            var compactItem = new MenuItem { Header = "Compact conversation" };
+            compactItem.Click += (s, e) => CompactConversation();
+            var details = new MenuItem { Header = "Details …" };
+            details.Click += (s, e) => ShowTokens();
+            menu.Items.Add(compactItem); menu.Items.Add(details);
+            menu.Opened += (s, e) =>
+            {
+                var why = CompactBlocked();
+                compactItem.IsEnabled = why == null;
+                compactItem.ToolTip = why;
+                ToolTipService.SetShowOnDisabled(compactItem, true);
+            };
+            tokenButton.ContextMenu = menu;
 
             // token profile: a preview of a coming setting - visible, greyed out, without any effect
             profileBox.Set(new List<PickOption>
             {
                 new PickOption { Value = "lean", Name = "Lean" }, new PickOption { Value = "balanced", Name = "Balanced" }, new PickOption { Value = "max-quality", Name = "Max quality" },
-            }, "balanced", "Token profile (preview - not active yet): lean, balanced or max quality. It has no effect in this version.", "Token profile");
+            }, "balanced", "Preview, not active yet: lean, balanced or max quality. It has no effect in this version.", "Token profile");
             profileBox.IsEnabled = false;
             ToolTipService.SetShowOnDisabled(profileBox, true);
             UpdateTokens();
@@ -90,7 +108,7 @@ namespace TcAgentBridge
 
         void TokensClear()
         {
-            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; }
+            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Reset(); compactBefore = null; }
             Dispatcher.BeginInvoke(new Action(UpdateTokens));
         }
 
@@ -123,13 +141,12 @@ namespace TcAgentBridge
                     t.CacheRead = L(us, "cache_read_input_tokens"); t.CacheWrite = L(us, "cache_creation_input_tokens");
                     tokensReported = true;
                 }
-                // total_cost_usd counts up over the CLI session: the question's share is the difference (a new session starts at 0)
+                // total_cost_usd counts up over the CLI session, also after --resume: the question's share is the difference
                 if (t != null && e.TryGetValue("total_cost_usd", out var c) && c != null)
                     try
                     {
                         var total = Convert.ToDouble(c, CultureInfo.InvariantCulture);
-                        t.Cost = (t.Cost ?? 0) + (total >= claudeCostSeen ? total - claudeCostSeen : total);
-                        claudeCostSeen = total;
+                        if (sessionCost.Next(total) is double own) t.Cost = (t.Cost ?? 0) + own;
                     }
                     catch { }
                 if (e.TryGetValue("modelUsage", out var mu) && mu is Dictionary<string, object> models)
@@ -180,6 +197,7 @@ namespace TcAgentBridge
                 void Put(string k, long? v) { if (v != null) d[k] = v.Value; }
                 Put("in", t.In); Put("out", t.Out); Put("cacheRead", t.CacheRead); Put("cacheWrite", t.CacheWrite);
                 if (t.Cost != null) d["cost"] = Math.Round(t.Cost.Value, 6);
+                if (sessionCost.Total > 0) d[TcAgent.ChatHistory.SessionCost.Key] = sessionCost.Total.Value;     // where a continued session goes on (#602)
                 Put("context", contextUsed); Put("window", contextSize);
                 if (t.Tools.Count > 0)
                     d["tools"] = t.Tools.Select(x => (object)new Dictionary<string, object> { ["name"] = x.Key, ["chars"] = x.Value }).ToList();
@@ -192,7 +210,7 @@ namespace TcAgentBridge
         {
             lock (tokenLock)
             {
-                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0;
+                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Restore(c); compactBefore = null;
                 string question = null;
                 foreach (var e in c.Entries)
                 {
@@ -234,7 +252,8 @@ namespace TcAgentBridge
                 tokenText.Text = "–";
                 tokenArc.Data = Geometry.Empty;
                 tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                tokenButton.ToolTip = "Context window and tokens: no data yet - they come with the first answer\n(if the backend reports them)\nClick: details";
+                FillCloud(TokenTip(), "Context window", new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("Tokens", "no data yet") },
+                          "They come with the first answer (if the backend reports them). Click: details");
                 tokenButton.Visibility = Visibility.Visible;
                 return;
             }
@@ -249,13 +268,159 @@ namespace TcAgentBridge
                 tokenArc.SetResourceReference(Shape.StrokeProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 tokenText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             }
-            var tip = new List<string>();
-            tip.Add(pct != null ? $"Context window: {pct.Value * 100:0}% full ({K(used)} of {K(size)} tokens)" : used != null ? $"Context: {K(used)} tokens (window size not reported)" : "Context window: not reported");
-            if (last != null) tip.Add($"Last question: {K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
-            tip.Add($"This conversation: {K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read" + (cost != null ? $" · ${cost.Value.ToString("0.00", CultureInfo.InvariantCulture)}" : ""));
-            tip.Add("Click: details");
-            tokenButton.ToolTip = string.Join("\n", tip);
+            // the same cloud as the statistics of an answer: heading, "label  value" table, hint in small print
+            var lines = new List<KeyValuePair<string, string>>();
+            void Line(string k, string v) => lines.Add(new KeyValuePair<string, string>(k, v));
+            Line("Context", pct != null ? $"{pct.Value * 100:0} % full ({K(used)} of {K(size)} tokens)" : used != null ? $"{K(used)} tokens (window size not reported)" : "not reported");
+            if (last != null) Line("Last question", $"{K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
+            Line("Conversation", $"{K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read");
+            if (cost != null) Line("Cost", "$" + cost.Value.ToString("0.00", CultureInfo.InvariantCulture));
+            if (pct >= 0.8) Line("Tip", "Compact recommended - right-click the ring");
+            FillCloud(TokenTip(), "Context window", lines, "Click: details · right-click: compact");
             tokenButton.Visibility = Visibility.Visible;
+        }
+
+        Grid tokenTipGrid;
+
+        // ------------------------------------------------------------------ compact the conversation (#599)
+        // Claude Code: "/compact" in the open stream-json session. ACP backends: "/compact" as the prompt, only when the agent
+        // offers a "compact" command (available_commands_update, ChatAcp.cs). Codex and Gemini start a new process per question
+        // and get the history from the chat: there is no agent session to compact - New chat empties the context.
+        bool compacting;
+
+        /// <summary>Why Compact is not possible now (null = it is).</summary>
+        string CompactBlocked()
+        {
+            var be = Current;
+            if (be == null) return "No backend selected.";
+            if (!IsPersistent(be)) return be.Name + " has no session of its own (a new process per question) - New chat empties the context.";
+            if (busy) return "Not while an answer is running.";
+            var s = sess;
+            if (s == null || s.Exited || s.Be != be || !s.Greeted) return "No conversation yet.";
+            if (IsAcp(be))
+            {
+                bool has; lock (s.Acp.Commands) has = s.Acp.Commands.Contains("compact");
+                if (!has) return be.Name + " does not offer a compact command.";
+            }
+            return null;
+        }
+
+        void CompactConversation()
+        {
+            var why = CompactBlocked();
+            if (why != null) { status.Text = "Compact: " + why; return; }
+            compactSeen = false; compactError = null; compactMeasured = false; compactBefore = null;
+            Send("/compact", null, null, compact: true);
+        }
+
+        /// <summary>The fill of the context window in percent, null if not known.</summary>
+        double? ContextPercent()
+        {
+            lock (tokenLock) return contextUsed != null && contextSize > 0 ? 100.0 * contextUsed.Value / contextSize.Value : (double?)null;
+        }
+
+        // Claude Code reports a compaction as {"type":"system","subtype":"compact_boundary",...}; a failure comes as a
+        // "compact_result" other than success. It sends no new fill by itself: the chat asks for it (AskContextUsage).
+        volatile bool compactSeen; volatile string compactError;
+        double? compactBefore;             // the fill before the last compaction, shown once the next answer has the new one
+
+        void CompactEvent(string type, Dictionary<string, object> e)
+        {
+            if (!compacting) return;
+            if (type == "system" && (e.TryGetValue("subtype", out var st) ? st as string : null) == "compact_boundary") compactSeen = true;
+            if (e.TryGetValue("compact_result", out var cr) && cr != null)
+            {
+                var r = cr as string ?? (cr is Dictionary<string, object> d && d.TryGetValue("status", out var s) ? s as string : Convert.ToString(cr));
+                if (r != null && r.IndexOf("success", StringComparison.OrdinalIgnoreCase) < 0) compactError = r;
+                else compactSeen = true;
+            }
+            if (type == "result" && e.TryGetValue("is_error", out var ie) && ie is bool b && b)
+                compactError = compactError ?? (e.TryGetValue("result", out var rr) ? rr as string : null) ?? "error";
+        }
+
+        void CompactDone(double? before)
+        {
+            var claude = Current?.Format == "claude-stream";
+            var err = compactError; var seen = compactSeen;
+            compactError = null; compactSeen = false;
+            if (err != null) { SystemLine("✗ Compacting failed: " + err, true); return; }
+            if (claude && !seen) { SystemLine("⚠ The agent did not confirm the compaction - the conversation may be unchanged.", true); return; }
+            var now = ContextPercent();
+            // the new fill is already known (Claude Code: AskContextUsage; an ACP agent: its usage_update)
+            if (before != null && now != null && (compactMeasured || now < before)) { SystemLine($"✓ Conversation compacted - context {before:0} % → {now:0} %"); return; }
+            compactBefore = before;
+            SystemLine("✓ Conversation compacted" + (before != null ? $" (context before: {before:0} %)" : "") + " - the new size comes with the next answer.");
+        }
+
+        // ---- the fill right after a compaction: Claude Code answers {"subtype":"get_context_usage"} from its own count - no
+        // question to the model, no tokens, nothing in the conversation. An older version that does not know it: the next answer.
+        const int ContextAskMs = 8000;
+        bool compactMeasured;              // the fill was asked after this compaction (UI thread)
+        volatile string contextAskId; volatile TaskCompletionSource<long?> contextAsk;
+
+        async Task AskContextUsage(Session s)
+        {
+            var id = "context-" + Guid.NewGuid().ToString("N");
+            var ask = new TaskCompletionSource<long?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            contextAsk = ask; contextAskId = id;
+            try
+            {
+                var written = WriteIn(s, new JavaScriptSerializer().Serialize(new Dictionary<string, object>
+                {
+                    ["type"] = "control_request", ["request_id"] = id,
+                    ["request"] = new Dictionary<string, object> { ["subtype"] = "get_context_usage" }
+                }) + "\n", "the question for the context size");
+                _ = written.ContinueWith(t => { _ = t.Exception; ask.TrySetResult(null); }, System.Threading.CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                await Task.WhenAny(ask.Task, Task.Delay(ContextAskMs));
+                var used = ask.Task.IsCompleted ? await ask.Task : null;
+                if (used == null || sess != s) return;
+                // only the fill: the window size stays the one of the answers, so before and after compare
+                lock (tokenLock) { contextUsed = used; tokensReported = true; }
+                compactMeasured = true;
+                UpdateTokens();
+            }
+            finally { contextAskId = null; contextAsk = null; }
+        }
+
+        /// <summary>The answer to AskContextUsage (reader thread): {"type":"control_response","response":{"subtype":"success",
+        /// "request_id":..,"response":{"totalTokens":..}}}. False: another line.</summary>
+        bool ContextAnswer(string line)
+        {
+            var id = contextAskId; var ask = contextAsk;
+            if (id == null || ask == null || line.IndexOf(id, StringComparison.Ordinal) < 0) return false;
+            try
+            {
+                var e = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(line);
+                if ((e.TryGetValue("type", out var ty) ? ty as string : null) != "control_response") return false;
+                var r = e.TryGetValue("response", out var ro) ? ro as Dictionary<string, object> : null;
+                var usage = r != null && r.TryGetValue("response", out var uo) ? uo as Dictionary<string, object> : null;
+                var total = L(usage, "totalTokens");
+                ask.TrySetResult(total > 0 ? total : null);
+            }
+            catch { ask.TrySetResult(null); }
+            return true;
+        }
+
+        /// <summary>After the first answer that follows a compaction: the fill before and now.</summary>
+        void CompactAfterNextAnswer()
+        {
+            var before = compactBefore; compactBefore = null;
+            var now = ContextPercent();
+            if (before != null && now != null) SystemLine($"Context after compacting: {before:0} % → {now:0} %");
+        }
+
+        /// <summary>The cloud tooltip of the context ring (#598), created once; returns its content grid.</summary>
+        Grid TokenTip()
+        {
+            if (tokenTipGrid != null) return tokenTipGrid;
+            tokenTipGrid = new Grid { MaxWidth = 380 };
+            var tip = new ToolTip { Template = CloudTemplate, Content = tokenTipGrid, Placement = PlacementMode.Top, HasDropShadow = false, BorderBrush = DimBrush };
+            tip.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            tip.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            tokenButton.ToolTip = tip;
+            ToolTipService.SetShowDuration(tokenButton, int.MaxValue);
+            ToolTipService.SetInitialShowDelay(tokenButton, 250);
+            return tokenTipGrid;
         }
 
         /// <summary>The arc of a ring of radius r (centre r, r) from the top, clockwise, for the share p.</summary>
@@ -310,6 +475,7 @@ namespace TcAgentBridge
             var l = new ListView { View = g, ItemsSource = rows, ItemContainerStyle = item, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
                                    HorizontalAlignment = HorizontalAlignment.Stretch };
             l.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            KnowledgeControl.WithHeaderRow(l);                     // the themed dialog styles leave the column headers out (#601)
             // a long table scrolls by itself below its fixed header row; a short one lets the wheel scroll the dialog
             if (maxHeight > 0) { l.MaxHeight = maxHeight; ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Auto); }
             else ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Disabled);
@@ -360,6 +526,17 @@ namespace TcAgentBridge
                  : used != null ? $"Context: {K(used)} tokens (the backend does not report the window size)"
                  : !anyData ? "No data yet - the numbers come with the first answer, if the backend reports them."
                  : "Context window: not reported by this backend");
+            {
+                // compact the conversation from here too (#599)
+                var why = CompactBlocked();
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+                var b = new Button { Content = "Compact conversation", Padding = new Thickness(10, 2, 10, 2), IsEnabled = why == null };
+                b.Click += (s, e) => { w.Close(); CompactConversation(); };
+                row.Children.Add(b);
+                row.Children.Add(new TextBlock { Text = why ?? "The agent summarises the conversation so far and goes on with the summary.", Opacity = 0.65,
+                                                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
+                body.Children.Add(row);
+            }
 
             Head("PER QUESTION");
             if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);

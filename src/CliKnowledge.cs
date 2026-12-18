@@ -190,6 +190,18 @@ public static partial class Cli
         }
     }
 
+    /// <summary>The skills, workflows and lessons that apply in a project, with the fingerprint of their text and when the file was
+    /// changed: "skills/plc-debugging" … (the ratings of the chat answers, Ratings.cs). Files only, no IDE.</summary>
+    internal static Dictionary<string, (string Hash, DateTime Changed)> UsedKnowledge(string dir)
+    {
+        var r = new Dictionary<string, (string, DateTime)>(StringComparer.OrdinalIgnoreCase);
+        var active = KnowledgeLayers.Platforms(dir).Active;
+        foreach (var e in Skills.Entries(dir, active).Concat(Workflows.Entries(dir, active)).Where(e => e.Active))
+            try { r[e.Key] = (Ratings.Fingerprint(File.ReadAllText(e.Path)), File.GetLastWriteTime(e.Path)); } catch (IOException) { }
+        foreach (var l in Lessons.All(dir)) r.TryAdd("lessons/" + l.Id, (Ratings.Fingerprint(l.AllText), File.GetLastWriteTime(l.File)));
+        return r;
+    }
+
     internal static JsonObject KnowledgeJson(string dir)
     {
         var pi = KnowledgeLayers.Platforms(dir);
@@ -316,6 +328,39 @@ public static partial class Cli
             }).ToArray());
         }
         catch { o["feedback"] = new JsonArray(); }
+
+        // 👍/👎 of the chat answers (#597), each with the beginning of its question from the saved conversation
+        try
+        {
+            var chats = new Dictionary<string, ChatHistory.Conversation>(StringComparer.OrdinalIgnoreCase);
+            var lessons = new Lazy<List<Lessons.Lesson>>(() => Lessons.All(dir));
+            var ratingLines = Feedback.AllLines().ToList();
+            var usedNow = UsedKnowledge(dir);
+            var ratingFiles = Feedback.RatingFiles();
+            string PathOf(string key) => lessons.Value.FirstOrDefault(l => key.Equals("lessons/" + l.Id, StringComparison.OrdinalIgnoreCase))?.File ??
+                (string)entries.OfType<JsonObject>().Where(e => key.Equals((string)e["kind"] + "/" + (string)e["name"], StringComparison.OrdinalIgnoreCase)).OrderByDescending(e => (bool)e["active"]!).FirstOrDefault()?["path"];
+            o["ratings"] = Ratings.Json(ratingLines, (conversation, turn) =>
+            {
+                if (conversation == null) return null;
+                if (!chats.TryGetValue(conversation, out var c)) chats[conversation] = c = ChatHistory.FileOf(conversation) is { } f ? ChatHistory.Load(f) : null;
+                var q = c?.Questions.FirstOrDefault(x => x.S("turn") == turn)?.S("text")?.Replace("\r", "").Replace('\n', ' ').Trim();
+                return q is { Length: > 200 } ? q[..200] + " …" : q;
+            }, lessonTitle: id => lessons.Value.FirstOrDefault(l => id.Equals(l.Id, StringComparison.OrdinalIgnoreCase))?.Title,
+               hashNow: k => usedNow.TryGetValue(k, out var u) ? u.Hash : null, fileOf: id => ratingFiles.GetValueOrDefault(id), pathOf: PathOf);
+            // the ratings of every skill, workflow and lessons file that applies (Files tab, #603)
+            var rated = Ratings.Current(ratingLines);
+            foreach (var e in entries.OfType<JsonObject>().Where(e => (bool)e["active"]! && (string)e["kind"] is "skills" or "workflows" or "lessons"))
+            {
+                var keys = ((string)e["kind"] == "lessons"
+                        ? lessons.Value.Where(l => l.File.Equals((string)e["path"], StringComparison.OrdinalIgnoreCase)).Select(l => "lessons/" + l.Id)
+                        : new[] { (string)e["kind"] + "/" + (string)e["name"] })
+                    .Where(usedNow.ContainsKey).Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(k => k, k => usedNow[k].Hash, StringComparer.OrdinalIgnoreCase);
+                if (Ratings.ForFile(rated, keys) is not { } fr) continue;
+                fr["keys"] = new JsonArray(keys.Keys.Select(k => (JsonNode)k).ToArray());
+                e["ratings"] = fr;
+            }
+        }
+        catch (Exception ex) { Log.Error("Ratings not readable: " + ex.Message); }
         o["entries"] = entries;
         o["counts"] = counts;
 

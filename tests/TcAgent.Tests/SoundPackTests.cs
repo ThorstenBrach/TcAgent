@@ -116,22 +116,47 @@ public sealed class SoundPackTests
     }
 
     [Theory]
-    [InlineData(null, 3)]
-    [InlineData(1, 1)]
-    [InlineData(2, 2)]
-    [InlineData(5, 5)]
-    [InlineData(10, 10)]
-    [InlineData(4, 3)]          // not a choice
-    [InlineData(0, 3)]
-    [InlineData(-5, 3)]
-    [InlineData("5", 5)]
-    [InlineData("2.5", 3)]
-    [InlineData("often", 3)]
-    public void The_work_interval_is_one_of_the_choices(object? value, int expected)
-    {
-        Assert.Equal(expected, SoundPack.ParseWorkInterval(value is int i ? (decimal)i : value));    // JSON numbers come as decimal
-        Assert.Contains(expected, SoundPack.WorkIntervals);
-    }
+    [InlineData(null, null, 10)]            // default
+    [InlineData(10, null, 10)]
+    [InlineData(0, null, 0)]                // every tool call
+    [InlineData(45, 3, 45)]                 // the new setting wins over the old one
+    [InlineData(3600, null, 3600)]
+    [InlineData(3601, null, 10)]            // more than 60 min
+    [InlineData(-5, null, 10)]
+    [InlineData("30", null, 30)]
+    [InlineData("2.5", null, 10)]
+    [InlineData("often", null, 10)]
+    [InlineData(null, 3, 180)]              // migrated from "workSoundIntervalMinutes" (before #581)
+    [InlineData(null, 10, 600)]
+    [InlineData(null, "5", 300)]
+    [InlineData(null, 0, 10)]
+    [InlineData(null, 90, 3600)]            // capped at 60 min
+    public void The_work_interval_is_in_seconds_and_migrates_the_old_minutes(object? seconds, object? minutes, int expected) =>
+        Assert.Equal(expected, SoundPack.ParseWorkIntervalSeconds(seconds is int i ? (decimal)i : seconds, minutes is int m ? (decimal)m : minutes));   // JSON numbers come as decimal
+
+    [Theory]
+    [InlineData(10, 10, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(59, 59, false)]
+    [InlineData(60, 1, true)]
+    [InlineData(90, 90, false)]
+    [InlineData(600, 10, true)]
+    public void The_settings_show_whole_minutes_as_minutes(int seconds, int value, bool minutes) =>
+        Assert.Equal((value, minutes), SoundPack.WorkIntervalDisplay(seconds));
+
+    [Theory]
+    [InlineData("10", false, 10)]
+    [InlineData(" 0 ", false, 0)]
+    [InlineData("5", true, 300)]
+    [InlineData("60", true, 3600)]
+    [InlineData("61", true, null)]
+    [InlineData("3601", false, null)]
+    [InlineData("-1", false, null)]
+    [InlineData("1.5", true, null)]
+    [InlineData("", false, null)]
+    [InlineData("abc", false, null)]
+    public void The_interval_input_is_a_whole_number_up_to_an_hour(string text, bool minutes, int? expected) =>
+        Assert.Equal(expected, SoundPack.WorkIntervalInput(text, minutes));
 
     [Theory]
     [InlineData(null, false)]
@@ -142,91 +167,140 @@ public sealed class SoundPackTests
     [InlineData("yes please", false)]
     public void The_work_sound_is_off_unless_switched_on(object? value, bool expected) => Assert.Equal(expected, SoundPack.ParseWorkSound(value));
 
+    static readonly TimeSpan Ten = TimeSpan.FromSeconds(10);
+
     [Fact]
-    public void The_typing_ticks_once_per_interval_only_while_a_turn_runs()
+    public void A_quick_series_of_tool_calls_types_once_per_interval()
     {
-        var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
         var work = new WorkSoundTimer(() => t);
-        var every = TimeSpan.FromMinutes(3);
-        Assert.False(work.Due(every));                          // no turn
-        var chat = new object();
-        Assert.True(work.TurnStarted(chat));
-        Assert.False(work.Due(every));                          // not at the start of the turn
-        t = t.AddMinutes(2).AddSeconds(59);
-        Assert.False(work.Due(every));
+        Assert.False(work.ToolStarted("chat", "x", Ten));        // no turn
+        Assert.True(work.TurnStarted("chat"));
+        Assert.True(work.ToolStarted("chat", "1", Ten));         // the first call types at once
+        work.ToolEnded("chat", "1");
+        t = t.AddSeconds(2);
+        Assert.False(work.ToolStarted("chat", "2", Ten));        // read calls in a row: spaced
+        work.ToolEnded("chat", "2");
+        t = t.AddSeconds(7);
+        Assert.False(work.ToolStarted("chat", "3", Ten));
+        work.ToolEnded("chat", "3");
         t = t.AddSeconds(1);
-        Assert.True(work.Due(every));                           // after one interval
-        Assert.False(work.Due(every));                          // once per interval
-        t = t.AddMinutes(3);
-        Assert.True(work.Due(every));
-        Assert.True(work.TurnEnded(chat));
-        t = t.AddMinutes(10);
-        Assert.False(work.Due(every));                          // the turn has ended
+        Assert.True(work.ToolStarted("chat", "4", Ten));         // 10 s after the last typing
+        work.ToolEnded("chat", "4");
+        t = t.AddMinutes(5);
+        Assert.False(work.Due(Ten));                             // nothing runs: no long-call typing
+        Assert.True(work.TurnEnded("chat"));
+        Assert.False(work.ToolStarted("chat", "5", Ten));        // the turn has ended
         Assert.False(work.Working);
     }
 
     [Fact]
-    public void The_typing_pauses_while_the_user_is_asked_and_goes_on_after_the_answer()
+    public void A_long_tool_call_types_again_every_interval()
     {
-        var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
         var work = new WorkSoundTimer(() => t);
-        var every = TimeSpan.FromMinutes(1);
         work.TurnStarted("chat");
+        Assert.True(work.ToolStarted("chat", "build", Ten));
+        var ticks = new List<int>();
+        for (var s = 1; s <= 35; s++) { t = t.AddSeconds(1); if (work.Due(Ten)) ticks.Add(s); }
+        Assert.Equal(new[] { 10, 20, 30 }, ticks);
+        work.ToolEnded("chat", "build");
         t = t.AddSeconds(30);
-        work.BeginWait();                                       // a card after 30 s of work
-        t = t.AddMinutes(5);
-        Assert.False(work.Due(every));                          // never while the card waits
-        Assert.True(work.Waiting);
-        work.EndWait();                                         // answered: the clock goes on at 30 s
-        Assert.False(work.Due(every));
-        t = t.AddSeconds(29);
-        Assert.False(work.Due(every));
-        t = t.AddSeconds(1);
-        Assert.True(work.Due(every));                           // 30 s + 30 s of work - the wait did not count
-        work.EndWait();                                         // an extra end is harmless
-        Assert.False(work.Waiting);
-        t = t.AddSeconds(59);
-        Assert.False(work.Due(every));
-        t = t.AddSeconds(1);
-        Assert.True(work.Due(every));                           // every interval again
+        Assert.False(work.Due(Ten));                             // the call has ended
+        Assert.Equal(0, work.RunningCalls);
     }
 
-    // the test turn of 07.12. (bridge.log, interval 1 min): cards at 15 s, 34 s and 87 s, each answered within seconds,
-    // the turn ran 117 s - with the old "start anew after every answer" no stretch reached 60 s and nothing ticked
     [Fact]
-    public void A_turn_with_a_card_every_minute_still_ticks()
+    public void A_long_call_counts_from_its_own_start_not_from_an_earlier_typing()
     {
-        var t0 = new DateTime(2026, 12, 7, 21, 16, 3, DateTimeKind.Utc);
-        var t = t0;
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
         var work = new WorkSoundTimer(() => t);
-        var every = TimeSpan.FromMinutes(1);
-        var ticks = new List<int>();
         work.TurnStarted("chat");
-        var cards = new[] { (15, 31), (34, 39), (87, 90) };     // (shown, answered) in seconds after the start
-        for (var s = 0; s <= 117; s++)
+        Assert.True(work.ToolStarted("chat", "read", Ten));
+        work.ToolEnded("chat", "read");
+        t = t.AddSeconds(5);
+        Assert.False(work.ToolStarted("chat", "build", Ten));    // spaced: 5 s after the typing
+        t = t.AddSeconds(6);
+        Assert.False(work.Due(Ten));                             // 11 s after the typing, but the build runs only 6 s
+        t = t.AddSeconds(4);
+        Assert.True(work.Due(Ten));                              // the build runs 10 s
+    }
+
+    [Fact]
+    public void Calls_one_interval_apart_all_type_even_with_a_long_wait_call_between_them()
+    {
+        // the agent spaces five reads 11 s apart with a sleep call between them: every read types, the sleep types
+        // once as a long call (the typing of a long call does not swallow the next call's typing)
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        work.TurnStarted("chat");
+        var reads = 0;
+        for (var i = 0; i < 5; i++)
         {
-            t = t0.AddSeconds(s);
-            foreach (var (shown, answered) in cards) { if (s == shown) work.BeginWait(); if (s == answered) work.EndWait(); }
-            if (work.Due(every)) ticks.Add(s);
+            if (work.ToolStarted("chat", "read" + i, Ten)) reads++;
+            work.ToolEnded("chat", "read" + i);
+            t = t.AddMilliseconds(500);
+            Assert.False(work.ToolStarted("chat", "sleep" + i, Ten));   // 0.5 s after the read
+            for (var s = 0; s < 10; s++) { t = t.AddSeconds(1); work.Due(Ten); }
+            work.ToolEnded("chat", "sleep" + i);
+            t = t.AddMilliseconds(500);
         }
-        Assert.Equal(new[] { 81 }, ticks);                      // 15 + 3 + 42 s of work: one tick before the confirmation
-        Assert.True(work.TurnEnded("chat"));
+        Assert.Equal(5, reads);
+    }
+
+    [Fact]
+    public void Zero_types_on_every_call_and_never_repeats_a_long_call()
+    {
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        work.TurnStarted("chat");
+        Assert.True(work.ToolStarted("chat", "1", TimeSpan.Zero));
+        Assert.True(work.ToolStarted("chat", "2", TimeSpan.Zero));
         t = t.AddMinutes(5);
-        Assert.False(work.Due(every));                          // stopped at the end of the turn
+        Assert.False(work.Due(TimeSpan.Zero));
+    }
+
+    [Fact]
+    public void No_typing_while_a_card_waits_and_a_waiting_call_counts_from_the_answer()
+    {
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
+        var work = new WorkSoundTimer(() => t);
+        work.TurnStarted("chat");
+        t = t.AddSeconds(30);
+        work.ToolStarted("chat", "ask", Ten);                    // tc_ask_user: types, then its card waits
+        work.BeginWait();
+        Assert.True(work.Waiting);
+        t = t.AddMinutes(2);
+        Assert.False(work.Due(Ten));                             // never while the card waits
+        Assert.False(work.ToolStarted("chat", "other", Ten));    // also no call start
+        work.ToolEnded("chat", "other");
+        work.EndWait();
+        Assert.False(work.Due(Ten));                             // answered: the call counts from now
+        t = t.AddSeconds(9);
+        Assert.False(work.Due(Ten));
+        t = t.AddSeconds(1);
+        Assert.True(work.Due(Ten));                              // still running 10 s after the answer
+        work.EndWait();                                          // an extra end is harmless
+        Assert.False(work.Waiting);
     }
 
     [Fact]
     public void Two_chats_keep_the_typing_until_the_last_turn_ends()
     {
-        var t = new DateTime(2026, 12, 7, 12, 0, 0, DateTimeKind.Utc);
+        var t = new DateTime(2026, 12, 17, 12, 0, 0, DateTimeKind.Utc);
         var work = new WorkSoundTimer(() => t);
         Assert.True(work.TurnStarted("a"));
-        Assert.False(work.TurnStarted("b"));                    // already running: the clock goes on
+        Assert.False(work.TurnStarted("b"));                    // already running: the spacing goes on
         Assert.False(work.TurnStarted("a"));
-        Assert.False(work.TurnEnded("a"));
-        t = t.AddMinutes(2);
-        Assert.True(work.Due(TimeSpan.FromMinutes(2)));
+        Assert.True(work.ToolStarted("a", "1", Ten));
+        Assert.False(work.ToolStarted("b", "1", Ten));          // spaced across the chats, same id in another chat is its own call
+        Assert.Equal(2, work.RunningCalls);
+        Assert.False(work.TurnEnded("a"));                      // its calls are over
+        Assert.Equal(1, work.RunningCalls);
+        t = t.AddSeconds(10);
+        Assert.True(work.Due(Ten));                             // b's call still runs
         Assert.True(work.TurnEnded("b"));
+        Assert.Equal(0, work.RunningCalls);
         Assert.True(work.TurnEnded("b"));                       // twice: harmless
     }
 
@@ -247,8 +321,8 @@ public sealed class SoundPackTests
         Assert.DoesNotContain("&body=", longLink);
     }
 
-    // the old voice files (no clean licence) are gone for good: only the chime, the character folders, the quips and the
-    // effects of sounds.json ship
+    // the old voice files (no clean licence) are gone for good: only the chime, the character folders, the quips (also
+    // the hover quips) and the effects of sounds.json ship
     [Fact]
     public void The_pack_ships_no_voice_files_outside_the_character_folders()
     {
@@ -260,10 +334,10 @@ public sealed class SoundPackTests
                              .OrderBy(f => f, StringComparer.Ordinal).ToList();
         var expected = new[] { "de", "en" }
             .SelectMany(l => pack.Characters.SelectMany(c => pack.Events.Values.Select(e => l + "/" + c.Key + "/" + e.File))
-                                 .Concat(pack.Quips.Values.Select(q => l + "/" + q.File)))
+                                 .Concat(pack.Quips.Values.Concat(pack.HoverQuips.Values.SelectMany(x => x)).Where(q => q.File != null).Select(q => l + "/" + q.File)))
             .Concat(pack.Effects.Values.Select(e => e.File))
             .Append("chime.wav").OrderBy(f => f, StringComparer.Ordinal).ToList();
-        Assert.Equal(56, expected.Count);
+        Assert.Equal(64, expected.Count);
         Assert.Equal(expected, audio);
     }
 
@@ -559,6 +633,92 @@ public sealed class SoundPackTests
         Assert.True(SoundPack.ShouldFlash(true, ideFocused: false));
         Assert.False(SoundPack.ShouldFlash(true, ideFocused: true));
         Assert.False(SoundPack.ShouldFlash(false, ideFocused: false));
+    }
+
+    // ------------------------------------------------------------------ the mouse keeps coming back to the figure (#600)
+    [Fact]
+    public void Hover_quips_ship_for_every_character_in_English_and_German()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        Assert.Equal(pack.Characters.Select(c => c.Key).OrderBy(x => x), pack.HoverQuips.Keys.OrderBy(x => x));
+        foreach (var q in pack.HoverQuips.Values.SelectMany(x => x))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(q.Text));
+            Assert.NotEqual(q.Text, q.TextIn("de"));
+            Assert.Equal(q.Text, q.TextIn("fr"));                                  // no such language: English
+            Assert.NotNull(q.File);                                                 // every quip is spoken, in both languages
+            foreach (var lang in new[] { "en", "de" }) Assert.Equal(Path.Combine(Sounds, lang, q.File), pack.VoicePath(Sounds, lang, q));
+        }
+        Assert.All(pack.HoverQuips.Values, l => Assert.Single(l));                  // one per character
+    }
+
+    [Fact]
+    public void A_hover_quip_fits_the_character_and_random_never_repeats_the_last_one()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        foreach (var (setting, expected) in new[] { ("funny", "funny"), ("Sarcastic", "sarcastic"), ("custom", "normal"), ("grumpy", "normal"), (null, "normal") })
+        {
+            string last = null;
+            for (var i = 0; i < 3; i++)                                            // the only one of its character: again
+            {
+                var q = pack.PickHoverQuip(setting, last);
+                Assert.Contains(q, pack.HoverQuips[expected]);
+                last = q.Text;
+            }
+        }
+        string before = null;
+        for (var i = 0; i < 200; i++)
+        {
+            var q = pack.PickHoverQuip("random", before);
+            Assert.NotEqual(before, q.Text);
+            before = q.Text;
+        }
+        // "Random": every quip once per round, the notices in between do not count, a new round never starts with the last one
+        var all = pack.HoverQuips.Values.SelectMany(x => x).Select(q => q.Text).OrderBy(x => x).ToList();
+        var round = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        string end = null;
+        for (var r = 0; r < 50; r++)
+        {
+            var said = all.Select(_ => { round.PickRandom(); return round.PickHoverQuip("random", null).Text; }).ToList();
+            Assert.Equal(all, said.OrderBy(x => x));
+            Assert.NotEqual(end, said[0]);
+            end = said[^1];
+        }
+        Assert.Null(new SoundPack().PickHoverQuip("random", null));
+        Assert.Null(new SoundPack().PickHoverQuip("funny", null));
+        var one = Parse("{ \"hoverQuips\": { \"normal\": [ { \"text\": \"Hi\" }, { \"file\": \"x.wav\" } ], \"random\": [ { \"text\": \"No\" } ] } }");
+        Assert.Equal("Hi", one.PickHoverQuip("normal", "Hi").Text);                 // the only one: again
+        Assert.Single(one.HoverQuips);
+    }
+
+    [Fact]
+    public void The_third_tooltip_within_10_s_triggers_a_quip_then_nothing_for_the_pause()
+    {
+        var t = new DateTime(2026, 1, 1);
+        var h = new HoverQuipTrigger(() => t);
+        var pause = TimeSpan.FromSeconds(120);
+        bool At(double s) { t = new DateTime(2026, 1, 1).AddSeconds(s); return h.Opened(pause); }
+        Assert.False(At(0)); Assert.False(At(6)); Assert.False(At(11));             // the first one is older than 10 s
+        Assert.True(At(15));
+        Assert.False(At(16)); Assert.False(At(17)); Assert.False(At(18)); Assert.False(At(134));
+        Assert.False(At(135)); Assert.False(At(136)); Assert.True(At(145));          // the pause is over: counted anew
+        pause = TimeSpan.Zero;                                                      // no pause: every third tooltip
+        Assert.False(At(146)); Assert.False(At(147)); Assert.True(At(148)); Assert.False(At(149)); Assert.False(At(150)); Assert.True(At(151));
+    }
+
+    [Theory]
+    [InlineData(null, 30)]
+    [InlineData("0", 0)]
+    [InlineData(" 45 ", 45)]
+    [InlineData("3600", 3600)]
+    [InlineData("3601", 30)]
+    [InlineData("-1", 30)]
+    [InlineData("1.5", 30)]
+    [InlineData("x", 30)]
+    public void The_pause_between_hover_quips_is_0_to_3600_s_default_30(string value, int expected)
+    {
+        Assert.Equal(expected, SoundPack.ParseHoverPause(value));
+        Assert.Equal(12, SoundPack.ParseHoverPause(12m));
     }
 
     // ------------------------------------------------------------------ the choice "Random" (#531)

@@ -21,6 +21,8 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.VisualStudio.PlatformUI;
 
+using TcAgent;
+
 namespace TcAgentBridge
 {
     sealed class Attachment
@@ -130,8 +132,13 @@ namespace TcAgentBridge
             field.Children.Add(input); field.Children.Add(placeholder);
             input.TextChanged += (s, e) => placeholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             var box = new DockPanel();
-            DockPanel.SetDock(chips, Dock.Top); DockPanel.SetDock(row, Dock.Bottom);
-            box.Children.Add(chips); box.Children.Add(row); box.Children.Add(field);
+            // chips left, ⏱ time of the turn and the open cards right in the same row: never over the conversation (ChatPendingCards.cs, #588 #580)
+            var chipsRow = new DockPanel();
+            var strip = BuildAgentStrip();
+            DockPanel.SetDock(strip, Dock.Right);
+            chipsRow.Children.Add(strip); chipsRow.Children.Add(chips);
+            DockPanel.SetDock(chipsRow, Dock.Top); DockPanel.SetDock(row, Dock.Bottom);
+            box.Children.Add(chipsRow); box.Children.Add(row); box.Children.Add(field);
             var frame = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Margin = new Thickness(6, 2, 6, 0), Child = box };
             frame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             // the keys in full, wrapped when the window is narrow (never cut off)
@@ -140,10 +147,9 @@ namespace TcAgentBridge
             keys.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             var bottom = new DockPanel();
-            DockPanel.SetDock(status, Dock.Bottom);
-            status.Margin = new Thickness(8, 2, 8, 4);
-            status.TextTrimming = TextTrimming.CharacterEllipsis;
-            bottom.Children.Add(status);
+            var statusRow = StatusRow(status);
+            DockPanel.SetDock(statusRow, Dock.Bottom);
+            bottom.Children.Add(statusRow);
             DockPanel.SetDock(keys, Dock.Bottom); bottom.Children.Add(keys);
             bottom.Children.Add(frame);
 
@@ -211,6 +217,29 @@ namespace TcAgentBridge
             Part("M12,42 C12,37.5 28,36 50,36 C72,36 88,37.5 88,42 C88,44.5 84,45 78,44 C70,42.8 60,42.5 50,42.5 C40,42.5 30,42.8 22,44 " +
                  "C16,45 12,44.5 12,42 Z", true);                                                                                       // brim
             return new Viewbox { Width = size, Height = size, Child = c };
+        }
+
+        /// <summary>The last line of the chat: the status and at its right end the Knowledge window and the settings, one click away.</summary>
+        static FrameworkElement StatusRow(TextBlock status)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 4, 2) };
+            void Add(string glyph, string name, string tip, Action open)
+            {
+                var b = new Button { Template = TcUnitControl.FlatButton, Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+                Symbol(b, glyph, tip);
+                b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                System.Windows.Automation.AutomationProperties.SetName(b, name);
+                b.Click += (s, e) => { try { open(); } catch (Exception ex) { status.Text = name + ": " + ex.Message; } };
+                DockPanel.SetDock(b, Dock.Right);
+                row.Children.Add(b);
+            }
+            Add("\uE713", "Settings", "Settings: every setting of TcAgent and the target systems the agent may write to", () => BridgePackage.Instance?.ShowSettings());
+            Add("\uE8F1", "Knowledge", "Knowledge: the rules, skills, workflows and lessons the agent gets, the ratings and the feedback", () => BridgePackage.Instance?.ShowKnowledge(true));
+            status.Margin = new Thickness(8, 2, 8, 2);
+            status.VerticalAlignment = VerticalAlignment.Center;
+            status.TextTrimming = TextTrimming.CharacterEllipsis;
+            row.Children.Add(status);
+            return row;
         }
 
         static void Symbol(Button b, string glyph, string tip)
@@ -518,17 +547,8 @@ namespace TcAgentBridge
             box.Document = new FlowDocument { PagePadding = new Thickness(0) };
             box.Document.Blocks.Add(new Paragraph(new Run("…")) { Margin = new Thickness(0), Foreground = DimBrush });
             var m = new AgentMsg { Box = box };
-            // header: the backend, "Copy" for the whole answer (without the tool lines)
+            // header: the backend ("Copy" is in the action bar under the finished answer, ChatAnswerBar.cs)
             var head = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-            var copy = new TextBlock { FontSize = 11, Opacity = 0.7 };
-            var link = new Hyperlink(new Run("Copy")) { ToolTip = "Copy this answer" };
-            link.Click += (s, e) =>
-            {
-                var text = string.Join("\n", m.Raw.ToString().Replace("\r", "").Split('\n').Where(l => l.Length == 0 || l[0] != ToolMark)).Trim();
-                try { Clipboard.SetText(text); status.Text = "Answer copied."; } catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
-            };
-            copy.Inlines.Add(link);
-            DockPanel.SetDock(copy, Dock.Right); head.Children.Add(copy);
             var who = new TextBlock { Text = ShortName(name), FontSize = 11, Opacity = 0.6 };
             who.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             head.Children.Add(who);
@@ -562,7 +582,23 @@ namespace TcAgentBridge
         }
 
         // a tool call got its result: draw the answer again (the line turns ✓ / ✗)
-        void ToolChanged() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { FlushAgent(); if (cur != null) Render(cur); }));
+        void ToolChanged(string id) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+        {
+            FlushAgent();
+            if (cur != null) Render(cur);
+            foreach (var m in beforeCard.Where(x => x.Raw.ToString().Contains(ToolMark + "#" + id + "\n")).ToList()) Render(m);
+        }));
+
+        // the bubbles of this turn that a card closed: the call that asked ends only after the answer, its line is in such a
+        // bubble and must still change from ◐ to ✓ / ✗ (#601)
+        readonly List<AgentMsg> beforeCard = new List<AgentMsg>();
+
+        /// <summary>A card comes next: later text starts a new bubble.</summary>
+        void EndBubble()
+        {
+            if (cur != null) beforeCard.Add(cur);
+            cur = null;
+        }
 
         void FlushAgent()
         {
@@ -581,7 +617,7 @@ namespace TcAgentBridge
         // a call that writes code has "diff" (the saved file against what the agent writes), every call "details"
         sealed class ToolCall
         {
-            public string Id, Name, Args, Short;
+            public string Id, Name, Args, Short, First;   // First: the first line of the result, whole (Short: cut, for the history)
             public Dictionary<string, object> Input;
             public double Start, End = -1;
             public bool? Ok;
@@ -601,13 +637,44 @@ namespace TcAgentBridge
             var tool = Regex.Match(name, @"\b((?:tc|ads)_[a-z_]+)\b");      // an ACP title like "tc_status (MCP: tcagent)"
             name = tool.Success ? tool.Groups[1].Value : Short(name, 50);
             var call = new ToolCall { Id = string.IsNullOrEmpty(id) ? Guid.NewGuid().ToString("N") : id, Name = name, Input = input, Start = t,
-                                      Args = input != null && input.Count > 0 ? string.Join(", ", input.Take(4).Select(kv => kv.Key + "=" + Short(Convert.ToString(kv.Value), 60))) : "" };
+                                      Args = input != null && input.Count > 0 ? string.Join(", ", input.Take(4).Select(kv => kv.Key + "=" + Short(ArgText(kv.Value), 60))) : "" };
             if (CodeWriters.Contains(name) && input != null) try { Snapshot(call); } catch { }
             lock (toolCalls) toolCalls[call.Id] = call;
             System.Threading.Interlocked.Increment(ref turnTools);
             lastTool = name; runningCall = call;
+            lock (turnCalls) turnCalls.Add(new KeyValuePair<string, string>(name, call.Args));     // for the action bar (#579)
             NoteWorkflow(name, input);
+            ChatSounds.WorkToolStarted(this, call.Id, name);     // the typing sound follows the tool calls (ChatSounds.cs, #581)
             return ToolMark + "#" + call.Id + "\n";
+        }
+
+        /// <summary>An argument for the tool line: lists and objects readable (the question of tc_ask_user, not "System.Collections.ArrayList").</summary>
+        static string ArgText(object v)
+        {
+            if (v == null || v is string) return (string)v ?? "";
+            if (v is IDictionary<string, object> d)
+            {
+                foreach (var k in new[] { "question", "title", "text", "name", "path" })
+                    if (d.TryGetValue(k, out var x) && x is string xs && xs.Length > 0) return xs;
+                return string.Join(", ", d.Take(2).Select(kv => kv.Key + "=" + ArgText(kv.Value)));
+            }
+            if (v is System.Collections.IEnumerable e)
+            {
+                var items = e.Cast<object>().ToList();
+                if (items.Count == 0) return "[]";
+                var first = ArgText(items[0]);
+                return items.Count == 1 ? first : first + $" (+{items.Count - 1})";
+            }
+            return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>An argument in full for the details box: lists and objects as JSON.</summary>
+        static string ArgFull(object v)
+        {
+            if (v == null || v is string) return (string)v ?? "";
+            if (v is System.Collections.IEnumerable)
+                try { return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(v); } catch { }
+            return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>The result of a tool call (reader thread): ✓ / ✗, the first line of the result, the time.</summary>
@@ -616,14 +683,16 @@ namespace TcAgentBridge
             ToolCall call;
             lock (toolCalls) toolCalls.TryGetValue(id ?? "", out call);
             if (call == null) return;
+            ChatSounds.WorkToolEnded(this, call.Id);
             call.End = t; call.Ok = ok;
             if (!ok) System.Threading.Interlocked.Increment(ref turnFails);
             var first = (result ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0 && l != "{" && l != "[") ?? "";
-            call.Short = Short(first, 90);
+            call.Short = Short(first, 90); call.First = first;
             call.Full = Tail((result ?? "").Trim(), 3000);
-            RecordTool(call.Name, ok, call.Short);
+            RecordTool(call.Name, ok, call.Short, call.Input != null && call.Input.TryGetValue("action", out var act) ? act as string : null);
             TokensTool(call.Name, result);
-            ToolChanged();
+            lock (turnCalls) turnKnowledge.Note(call.Name, call.Input, result, ok);      // for the rating (#603)
+            ToolChanged(call.Id);
         }
 
         // the object as it is saved now - before the agent writes it (the IDE writes only when the tool runs, a moment later)
@@ -695,8 +764,10 @@ namespace TcAgentBridge
             var (mark, brush) = c.Ok == null ? ("◐", (Brush)CardBorder) : c.Ok == true ? ("✓", OkBrush) : ("✗", ErrorBrush);
             p.Inlines.Add(new Run(mark + " ") { Foreground = brush, FontFamily = new FontFamily("Segoe UI Symbol") });
             p.Inlines.Add(new Run(c.Name) { FontWeight = FontWeights.SemiBold });
-            var rest = c.Ok == null ? (c.Args.Length > 0 ? " · " + Short(c.Args, 70) : "") + " …"
-                                    : (c.Short?.Length > 0 ? " · " + c.Short : "") + $" · {Math.Max(0, c.End - c.Start):0.0} s";
+            // tree paths readable (ChatBreadcrumb.cs, #575); the tooltip and "details" keep the raw arguments
+            var args = c.Input != null && c.Input.Count > 0 ? string.Join(", ", c.Input.Take(4).Select(kv => kv.Key + "=" + Short(ShowPaths(ArgText(kv.Value)), 60))) : "";
+            var rest = c.Ok == null ? (args.Length > 0 ? " · " + Short(args, 70) : "") + " …"
+                                    : (c.First?.Length > 0 ? " · " + Short(ShowPaths(c.First), 90) : "") + $" · {Math.Max(0, c.End - c.Start):0.0} s";
             p.Inlines.Add(new Run(rest) { Foreground = c.Ok == false ? ErrorBrush : DimBrush });
             if (c.Before != null && c.After != null)
             {
@@ -722,7 +793,7 @@ namespace TcAgentBridge
         string Details(ToolCall c)
         {
             var sb = new StringBuilder(c.Name).Append('\n');
-            if (c.Input != null) foreach (var kv in c.Input) sb.Append("  ").Append(kv.Key).Append(" = ").Append(Short(Convert.ToString(kv.Value), 400)).Append('\n');
+            if (c.Input != null) foreach (var kv in c.Input) sb.Append("  ").Append(kv.Key).Append(" = ").Append(Short(ArgFull(kv.Value), 400)).Append('\n');
             if (c.Ok != null) sb.Append(c.Ok == true ? "Result:\n" : "Failed:\n").Append(c.Full ?? "");
             return sb.ToString().TrimEnd();
         }
@@ -733,17 +804,24 @@ namespace TcAgentBridge
         void Render(AgentMsg m)
         {
             var doc = new FlowDocument { PagePadding = new Thickness(0), FontFamily = new FontFamily("Segoe UI"), FontSize = 13 };
-            var lines = m.Raw.ToString().Replace("\r", "").Split('\n');
+            RenderLines(m.Raw.ToString().Replace("\r", "").Split('\n'), doc.Blocks);
+            m.Box.Document = doc;
+        }
+
+        // Markdown (small subset) into blocks: headings, lists, tables, code, quotes (recursive), rules, tool lines
+        void RenderLines(IList<string> lines, BlockCollection blocks)
+        {
             Paragraph para = null;
             StringBuilder code = null;
             List<string[]> table = null;
             Section tableBlock = null;
-            foreach (var line in lines)
+            for (var li0 = 0; li0 < lines.Count; li0++)
             {
+                var line = lines[li0];
                 if (table != null && !line.TrimStart().StartsWith("|")) table = null;
                 if (code != null)
                 {
-                    if (line.TrimStart().StartsWith("```")) { doc.Blocks.Add(CodeBlock(code.ToString().TrimEnd('\n'))); code = null; }
+                    if (line.TrimStart().StartsWith("```")) { blocks.Add(CodeBlock(code.ToString().TrimEnd('\n'))); code = null; }
                     else code.Append(line).Append('\n');
                     continue;
                 }
@@ -755,20 +833,46 @@ namespace TcAgentBridge
                     if (line.Length > 1 && line[1] == '#') lock (toolCalls) toolCalls.TryGetValue(line.Substring(2).Trim(), out tc);
                     if (tc != null)
                     {
-                        doc.Blocks.Add(ToolLine(tc));
-                        if (tc.Open) doc.Blocks.Add(CodeBlock(Details(tc)));
+                        blocks.Add(ToolLine(tc));
+                        if (tc.Open) blocks.Add(DetailsBlock(Details(tc)));
                     }
-                    else doc.Blocks.Add(new Paragraph(new Run("⚙ " + line.Substring(1).Trim())) { Margin = new Thickness(0, 1, 0, 1), FontSize = 11, Foreground = DimBrush });
+                    else blocks.Add(new Paragraph(new Run("⚙ " + line.Substring(1).Trim())) { Margin = new Thickness(0, 1, 0, 1), FontSize = 11, Foreground = DimBrush });
                     continue;
                 }
                 if (line.Trim().Length == 0) { para = null; continue; }
+                // > quote: its lines rendered the same way inside a frame with a bar on the left (cards the agent writes)
+                if (Regex.IsMatch(line, @"^\s{0,3}>"))
+                {
+                    para = null; table = null;
+                    var inner = new List<string>();
+                    while (li0 < lines.Count && Regex.IsMatch(lines[li0], @"^\s{0,3}>"))
+                        inner.Add(Regex.Replace(lines[li0++], @"^\s{0,3}> ?", ""));
+                    li0--;
+                    var quote = new Section { BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = CardBorder, Padding = new Thickness(10, 2, 4, 2),
+                                              Margin = new Thickness(0, 4, 0, 4), Background = CodeBack };
+                    RenderLines(inner, quote.Blocks);
+                    // copy icon top right, floating beside the first lines; copies the quote's text without the "> "
+                    var floater = new Floater(new BlockUIContainer(CopyButton(string.Join("\n", inner).Trim(), "Copy this quote", "Quote copied.")))
+                                  { HorizontalAlignment = HorizontalAlignment.Right, Width = 26, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0) };
+                    if (quote.Blocks.FirstBlock is Paragraph first && first.Inlines.FirstInline != null) first.Inlines.InsertBefore(first.Inlines.FirstInline, floater);
+                    else if (quote.Blocks.FirstBlock != null) quote.Blocks.InsertBefore(quote.Blocks.FirstBlock, new Paragraph(floater) { Margin = new Thickness(0) });
+                    blocks.Add(quote);
+                    continue;
+                }
+                // --- *** ___: a thin line
+                if (Regex.IsMatch(line, @"^\s{0,3}([-*_])(\s*\1){2,}\s*$"))
+                {
+                    para = null; table = null;
+                    blocks.Add(new Paragraph { Margin = new Thickness(0, 6, 0, 6), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = DimBrush, FontSize = 2 });
+                    continue;
+                }
                 var h = Regex.Match(line, @"^(#{1,6})\s+(.*)$");
                 if (h.Success)
                 {
                     para = null;
                     var p = new Paragraph { Margin = new Thickness(0, 6, 0, 2), FontWeight = FontWeights.SemiBold, FontSize = h.Groups[1].Length <= 2 ? 15 : 13.5 };
                     AddInlines(p, h.Groups[2].Value);
-                    doc.Blocks.Add(p);
+                    blocks.Add(p);
                     continue;
                 }
                 var li = Regex.Match(line, @"^(\s*)([-*•]|\d+[.)])\s+(.*)$");
@@ -778,25 +882,24 @@ namespace TcAgentBridge
                     var p = new Paragraph { Margin = new Thickness(12 + li.Groups[1].Length * 6, 1, 0, 1), TextIndent = -10 };
                     p.Inlines.Add(new Run((char.IsDigit(li.Groups[2].Value[0]) ? li.Groups[2].Value : "•") + " "));
                     AddInlines(p, li.Groups[3].Value);
-                    doc.Blocks.Add(p);
+                    blocks.Add(p);
                     continue;
                 }
                 if (line.TrimStart().StartsWith("|"))
                 {
                     para = null;
-                    if (table == null) { table = new List<string[]>(); doc.Blocks.Add(tableBlock = new Section()); }
+                    if (table == null) { table = new List<string[]>(); blocks.Add(tableBlock = new Section()); }
                     if (!Regex.IsMatch(line, @"^\s*\|[\s:|-]+\|\s*$")) table.Add(Cells(line));   // skip the separator row
                     tableBlock.Blocks.Clear();
-                    tableBlock.Blocks.Add(TableBlock(table));
+                    if (table.Count > 0) tableBlock.Blocks.Add(TableBlock(table));   // only a separator row so far: nothing to show yet
                     continue;
                 }
                 table = null;
-                if (para == null) { para = new Paragraph { Margin = new Thickness(0, 3, 0, 3) }; doc.Blocks.Add(para); }
+                if (para == null) { para = new Paragraph { Margin = new Thickness(0, 3, 0, 3) }; blocks.Add(para); }
                 else para.Inlines.Add(new LineBreak());
                 AddInlines(para, line);
             }
-            if (code != null) doc.Blocks.Add(CodeBlock(code.ToString().TrimEnd('\n')));   // still streaming
-            m.Box.Document = doc;
+            if (code != null) blocks.Add(CodeBlock(code.ToString().TrimEnd('\n')));   // still streaming
         }
 
         static string[] Cells(string line)
@@ -807,7 +910,7 @@ namespace TcAgentBridge
             return t.Split('|').Select(c => c.Trim()).ToArray();
         }
 
-        static Block TableBlock(List<string[]> rows)
+        Block TableBlock(List<string[]> rows)
         {
             int cols = rows.Max(r => r.Length);
             var tbl = new Table { CellSpacing = 0, Margin = new Thickness(0, 4, 0, 4), BorderBrush = DimBrush, BorderThickness = new Thickness(0.5) };
@@ -833,19 +936,60 @@ namespace TcAgentBridge
             return tbl;
         }
 
+        // the "details" of a tool call: the text and a copy button in the top right corner (TcAgent-internal#590)
+        Block DetailsBlock(string text)
+        {
+            var box = new TextBox
+            {
+                Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
+                FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(0, 0, 30, 0)
+            };
+            box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var copy = CopyButton(text, "Copy the parameters and the result", "Details copied.");
+            var grid = new Grid();
+            grid.Children.Add(box);
+            grid.Children.Add(copy);
+            var border = new Border { Background = CodeBack, Padding = new Thickness(6, 4, 4, 4), Child = grid };
+            return new BlockUIContainer(border) { Margin = new Thickness(0, 4, 0, 4) };
+        }
+
+        /// <summary>The small copy icon in the top right corner of a box (details #590, quotes).</summary>
+        Button CopyButton(string text, string tip, string done)
+        {
+            var copy = new Button
+            {
+                Content = ChatIcons.Icon(ChatIcons.Copy, 14), ToolTip = tip, Padding = new Thickness(4),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Opacity = 0.7,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
+            };
+            System.Windows.Automation.AutomationProperties.SetName(copy, tip);
+            copy.MouseEnter += (s, e) => copy.Opacity = 1;
+            copy.MouseLeave += (s, e) => copy.Opacity = 0.7;
+            copy.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(text); status.Text = done; }
+                catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
+            };
+            return copy;
+        }
+
         static Block CodeBlock(string text) => new Paragraph(new Run(text))
         {
             FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = CodeBack, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 4, 0, 4)
         };
 
         // **bold**, *italic*, `code`, [text](url)
-        static void AddInlines(Paragraph p, string s)
+        // tree paths in the text and in `code` become breadcrumbs (ChatBreadcrumb.cs, #575); Copy keeps the raw text
+        void AddInlines(Paragraph p, string s)
         {
             int i = 0;
             foreach (Match m in Regex.Matches(s, @"\*\*(.+?)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])"))
             {
-                if (m.Index > i) p.Inlines.Add(new Run(s.Substring(i, m.Index - i)));
+                if (m.Index > i) AddPathText(p.Inlines, s.Substring(i, m.Index - i));
                 if (m.Groups[1].Success) p.Inlines.Add(new Bold(new Run(m.Groups[1].Value)));
+                else if (m.Groups[2].Success && !RawPaths && TreePaths.IsPath(m.Groups[2].Value.Trim()) && TreePaths.Find(m.Groups[2].Value).Count == 1)
+                    AddPathText(p.Inlines, m.Groups[2].Value.Trim());
+                else if (m.Groups[2].Success && FilePaths.Find(m.Groups[2].Value).Count > 0) AddPathText(p.Inlines, m.Groups[2].Value, mono: true);   // #596
                 else if (m.Groups[2].Success) p.Inlines.Add(new Run(m.Groups[2].Value) { FontFamily = new FontFamily("Consolas"), Background = CodeBack });
                 else if (m.Groups[3].Success)
                 {
@@ -857,7 +1001,7 @@ namespace TcAgentBridge
                 else p.Inlines.Add(new Italic(new Run(m.Groups[5].Value)));
                 i = m.Index + m.Length;
             }
-            if (i < s.Length) p.Inlines.Add(new Run(s.Substring(i)));
+            if (i < s.Length) AddPathText(p.Inlines, s.Substring(i));
         }
 
         // ------------------------------------------------------------------ input: keys, history, paste

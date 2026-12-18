@@ -64,6 +64,24 @@
   "effects": {
     "typing": { "file": "effects/work-typing.wav" }
   },
+  "hoverQuips": {
+    "normal": [
+      { "file": "hover-still-here.wav", "text": "Yes, that's me. Still here.",
+        "texts": { "de": "Ja, das bin ich. Immer noch da." } }
+    ],
+    "serious": [
+      { "file": "hover-agent-status.wav", "text": "Agent status: ready. Hovering does not change it.",
+        "texts": { "de": "Agentenstatus: einsatzbereit. Auch wenn du mit der Maus über mir schwebst, ändert sich daran nichts." } }
+    ],
+    "funny": [
+      { "file": "hover-petting-zoo.wav", "text": "I'm a tooltip, not a petting zoo!",
+        "texts": { "de": "Ich bin ein Tooltip und kein Streichelzoo!" } }
+    ],
+    "sarcastic": [
+      { "file": "hover-mouse-out-of-my-face.wav", "text": "If you don't get that mouse out of my face, I'm gonna shit in your chat window!",
+        "texts": { "de": "Wenn du die Maus nicht aus meinem Gesicht nimmst, dann scheiß ich dir ins Chatfenster!" } }
+    ]
+  },
   "quips": {
     "refactor-landmark":        { "file": "quip-refactor-landmark.wav",        "text": "I would refactor this – but I'm not sure if it's a protected historical landmark.",
                                   "texts": { "de": "Ich würde das ja refaktorieren – aber ich bin mir nicht sicher, ob das unter Denkmalschutz steht." } },

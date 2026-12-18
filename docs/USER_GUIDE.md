@@ -124,7 +124,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   *Chat history* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
-  afterwards "✓ Done in 14 s · 6 tool calls". The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
+  afterwards "✓ Done in 14 s · 6 tool calls"; the two symbols at its right end open the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
   New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
@@ -137,10 +137,47 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **on the figure of a finished answer**, the cloud shows the history of that question: time, tool calls (failed ones
     counted), backend, model and effort, tokens, cache, cost, context fill at the end and the largest tool results. It is
     saved with the conversation, so an earlier conversation shown again has it too.
+  - **when the mouse keeps coming back** (three tooltips within 10 seconds), the figure answers with the quip of the
+    **Voice character** of the sounds in a cloud (at least 4 seconds; *Random* takes the quips of all characters in turn, in a new order each round); then it keeps quiet for a pause you set in the
+    **Sound settings** (default 30 seconds, `0` = none; `"hoverQuipPauseSeconds"` in `chat-backends.json`).
+    It is also spoken, with the sound mode **Always** only.
 
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-stats.png" width="390" alt="The cloud with the statistics of a finished answer">
+- **Readable tree paths** – the chat shows TwinCAT tree paths as `PLC › Machine › POUs › ConveyorFB` instead of
+  `TIPC^Machine^Machine Project^POUs^ConveyorFB` (the PLC project once, long paths shortened in the middle). On cards
+  (for example the delete confirmation) and in the agent's answers the path is a breadcrumb: click a segment to show it in the Solution Explorer,
+  Ctrl+click opens the object, `…` lists the hidden segments, the context menu and Ctrl+C copy the raw `^` path. Tools
+  and their arguments keep the raw path. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
+  In the Solution Explorer, **Copy Path › Readable / Raw (^)** in the context menu copies the path of the selected nodes
+  (PLC, I/O, Motion, tasks, TcCOM objects and C++). Below an I/O terminal or box, **Relative to terminal** copies the
+  positions from the terminal on, counted from 0 among all siblings: `{0}^{0}^{2}` is the third element of the first variable
+  of the first channel. The positions change with the PDO selection of the terminal.
+- **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
+  filled; the bar is faint until the mouse is over it). The answers of a saved conversation have it too, with the rating you gave:
+  - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong
+    code, did not build, wrong / missing tool used, too slow, too many tokens, did not ask first, changed too much,
+    misunderstood the task, other), an optional comment and **Let the agent propose a lesson**. Ratings are kept in the
+    local feedback store (the file or team folder of `tc_feedback`, `TCAGENT_FEEDBACK`) with the metadata of the turn only
+    (backend, model, effort, workflow and step, skills and lessons used, tool names and counts, time, tokens) – no question text, no code, nothing leaves
+    the PC. A 👎 with reasons or a comment also creates a feedback entry (Knowledge > Feedback, `tc_feedback action=list`).
+    The lesson is a follow-up question to the agent: it proposes one lesson and asks you on a card before it saves it.
+    The **[Ratings](#ratings)** tab of the Knowledge window shows them; `TcAgent.exe stats` also counts them per workflow and tool.
+  - **↻ Regenerate** sends the same question again (with its editor context and attachments); the old answer stays,
+    dimmed. If the turn changed something (writing tool calls such as `tc_plc_write`, `tc_delete`, `ads_write`, file
+    edits), it lists them and asks first – nothing is undone, the agent works on the current state. In a saved conversation
+    only the text of the question is sent again; the bar says so.
+  - **⧉ Copy** copies the answer without the tool lines (it was the *Copy* link in the answer's header).
+  - **🗑 Delete** removes the question and its answer from the conversation and from its saved history, after a
+    question. The agent's own session still knows them.
+- **Elapsed time** – while the agent works, a strip under the conversation, on the left (the side of the agent), shows **⏱ 1:23**, the
+  time since the question was sent, live, also while a card waits for you; afterwards it keeps the time of the last
+  answer, dimmed. The status line and *Done in …* use the same `m:ss` format (from one hour `h:mm:ss`).
+- **Open cards** – while a card waits for your answer (a confirmation, a question, a refactoring proposal, a permission),
+  a bubble in the same strip under the conversation (never over a card) says *"2 cards waiting for you"* (with *"· thinking …"* while the agent
+  still works), and the tab caption shows the number too: *TcAgent Chat (2)*. Rest the mouse on the bubble for the list
+  (what each card asks and when it came); a click scrolls to the oldest open card and lets its frame light up. With no open card the bubble is gone. Only the cards of the TcAgent Chat count.
 - **Answer language** – **⋯ > Answer language**: the language of Windows (the default), the language of the question, or one
   of the languages of your Windows user. It also holds for the prepared prompts, which are written in English. Code and
   identifiers stay as they are. **Knowledge files are always English**, whatever the answer language: lessons, skills,
@@ -211,13 +248,16 @@ work without the extension. The extension runs **inside** the IDE process and ad
   each with its text in the voice language, so you can listen to them; the agent does not say them yet, so their check
   box cannot be switched on. Without quip files it shows *"No quips installed yet."*
 
-  **Work sound** – in the same dialog, *"Play a typing sound now and then while the agent works"* (off by default) plays a
-  short, quiet keyboard sound every 1, 2, 3 (default), 5 or 10 minutes of agent work while a turn runs – the first time
-  after one interval, so short answers stay silent. It follows the mode (off / not in focus / always), pauses while a card
-  or a manual step waits for you (that time does not count; the clock goes on after your answer, so a turn with many
-  cards still ticks), and a notice always comes first: a
-  notice stops the typing, and a tick while another sound plays is left out. ▶ plays it. Saved as `"workSound"` and
-  `"workSoundIntervalMinutes"` in `chat-backends.json`.
+  **Work sound** – in the same dialog, *"Play a typing sound when the agent calls tools"* (off by default) plays a
+  short, quiet keyboard sound that follows the agent's tool calls, with one interval (*at most every* … *seconds* /
+  *minutes*, default 10 seconds) for two rules: a tool call that starts types only if the last typing is one interval
+  ago, so a quick series of read calls types once; and a single call that still runs after one interval (build,
+  activation, test run) types again, every interval, as a sign of life. `0` types on every tool call and never repeats.
+  The interval is a whole number from 0 seconds to 60 minutes. It follows the mode (off / not in focus / always), is
+  silent while a card or a manual step waits for you (a call that waited counts again from your answer) and after the
+  turn, and a notice always comes first: a notice stops the typing, and a typing while another sound plays is left out.
+  ▶ plays it. Saved as `"workSound"` and `"workSoundIntervalSeconds"` in `chat-backends.json`; an older
+  `"workSoundIntervalMinutes"` is taken over (minutes × 60) and replaced on the next save.
 
   **Suggest a sound …** (bottom of the dialog) opens a new issue on GitHub in the browser with the fields of a sound
   wish – what kind (voice line, effect or character), when it should play, example wording and language. You check the
@@ -319,7 +359,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   answer (the session stays open), and permission questions come as cards. Sign in once with `copilot login` in a terminal.
   Other ACP agents can be added in `chat-backends.json` with `"format": "acp"` (e.g. Gemini CLI with
   `--experimental-acp`).
-- **Model and reasoning effort** – next to **Send**, two choices (flat text with a small arrow, a click opens the menu)
+- **Model and reasoning effort** – next to **Send**, two choices (🤖 model and 🧠 effort, flat text with a small arrow, a click opens the menu;
+  *Default* = the default of the CLI)
   set the model and the reasoning effort for the next question, with exactly the values the backend offers: for an ACP backend the session's own options (Copilot: its model
   list and low … max), for Claude Code its model aliases and `--effort` levels (Claude restarts the session with
   `--resume`, so the conversation goes on). A backend that offers nothing (Gemini, Codex one-shot) shows no drop-down. The
@@ -329,6 +370,10 @@ work without the extension. The extension runs **inside** the IDE process and ad
   where the backend reports it). A click opens the details: per question, a chart, and the tools with the largest results. Both are tables whose columns
   you can resize and move on their headers; a long list of questions scrolls under its header, the bars follow it, and a
   click on a question marks its bar (and a click on a bar its question).
+  **Right-click the ring > Compact conversation** (or the button in the details) lets the agent summarise the conversation and
+  go on with the summary, which frees the context window; the tooltip recommends it from 80 %. It works with Claude Code and with ACP
+  agents that offer a compact command; Codex and Gemini have no session of their own (use **New chat**), and it waits while an answer runs.
+  Claude Code reports the new fill right after compacting (no question to the model); with other agents it may come with the next answer.
   Only what the backend reports is shown (Claude Code: all of it; ACP agents: what they send; others: nothing). The
   numbers are saved with the conversation: a conversation shown again (the last one, or **Earlier conversations** >
   **Continue**) brings its statistics back; conversations saved before this version have none. Next to
@@ -463,7 +508,7 @@ reference sources …); a click shows them in the Files tab. Then **Needs attent
 or newer, Git changes, reference sources not reachable, open blocker/major feedback), each with a link to its tab. Below
 the tiles for runs, first-time-right, failed checks, corrections and minutes per run and gate stops – the last 10
 workflow runs against the 10 before, with a sparkline; with fewer than 5 runs the rates show "—" (needs 5 runs), trends
-need 20 runs. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
+need 20 runs; before the first run one line says how to start one. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
 workflow for its runs over time.
 
 **Icon size** (top right: Small, Medium, Large; Medium for a new user) sets one size for the icons in the lists of every tab and in the
@@ -487,7 +532,10 @@ follows), **Move to level …** (moving up checks the text for project and machi
 a commit on a new branch for a pull request), **Switch off ▾** for this project or for you, **Switch on**
 (`disabled.json` – the file itself stays unchanged), **Delete …** (also the Del key; only on your own levels –
 built-in and company files are switched off instead), **Copy path**, and **Source ▾** for an item installed from a
-source (the same actions as in the Sources tab). Below the list the selected file: its tile, name, state and
+source (the same actions as in the Sources tab). The column **Ratings** counts the 👍 / 👎 of the
+chat answers that used a skill, a workflow or a lesson, e.g. *3 👍 1 👎 2 🤖 (+2 older)* (🤖 = from how many models they come), grey with fewer than 5. Only answers that used the
+text as it is now count; *older* = rated before the file was last changed (or with a TcAgent before 0.62.33). The tooltip has the share of good answers, the counts per model and the last reasons
+of a 👎; a double-click shows these ratings in the Ratings tab. A rating applies to the whole answer, not only to the file. Below the list the selected file: its tile, name, state and
 description, level and path, why, source and license, the actions that fit (e.g. *My changes · Update and
 merge … · Propose upstream …* for your changes) and the file itself, folded.
 
@@ -567,7 +615,8 @@ libraries of the project – with **Set for this project …** and **Detect auto
 disabled PLC project references are listed greyed as **Not counted** with the project – they do not detect a platform,
 and a platform they would match shows the reason in its second line and in its details. Below all platforms
 (automation frameworks) with the libraries and terms that detect them and **✓ applies**. **New …** (a platform of your own – for you or, with a company
-level, for the whole company), **Open** (its platform.md), **Open folder**, **Delete …** (only platforms of your own), **Copy path**;
+level, for the whole company), **Open** (its platform.md), **Open folder**, **Delete …** (Ctrl / Shift + click selects several, one
+question for all: platforms of your own are deleted with their folders, those of a connected folder are only detached), **Copy path**;
 the same in the context menu. A click on the platform name
 in the top bar opens this tab. Below the list the selected platform: its tile, name, description, detection and icon.
 A platform shows the default platform tile, or its own icon when its `platform.md` names one – `icon`, `iconDark` (for
@@ -652,6 +701,20 @@ problems are reported privately (`SECURITY.md`).
 Failed checks and corrections per run with a moving average, every adopted improvement as a marker, and the
 improvements with their values before and after (helped / no effect / worse / reverted); **Export CSV**. With fewer
 than two runs the chart says so instead of staying empty.
+
+### Ratings
+
+The 👍 / 👎 you gave in the bar under the answers of the TcAgent Chat. On top the counts per backend and model with the share
+of good answers, the best first (a click on a header sorts by another column); a model with fewer than 5 ratings is greyed and
+stays at the end, because its share says nothing yet. Next to it the most frequent reasons of a 👎; below every rated answer with time, backend, model, what it **used**
+(workflow and step, skills, ids of the lessons; their titles in the tooltip; *none* = nothing used, *–* = rated with an older version; a skill or lesson loaded earlier in the chat counts when the question or the answer names it), reasons, your
+comment and the beginning of the question (read from the saved conversation, not stored with the rating). **Show** filters good or
+bad. **Open** (Enter or a double-click) jumps to the answer in the chat and highlights it; if another conversation is open there,
+the question and the answer are shown as text and your running chat stays as it is. Conversations are kept for 90 days; after
+that only the rating is left. **Open folder** and **Open feedback file** show the file the rating is
+stored in, **Open used file** lists the skills, lessons and the workflow of the answer. **Delete …** (also the Del key) deletes the selected ratings, several with Ctrl / Shift + click; a right-click
+on a model shows only its ratings or deletes all of them. The answers in the chat and the reports in the Feedback tab stay. In a team folder a rating is deleted for everyone.
+The store is only appended to: a deleted rating stays in the file, but nothing shows or counts it any more. The ratings come from the feedback store (`TCAGENT_FEEDBACK`), in a team folder those of the team.
 
 ### Advisor
 
@@ -857,6 +920,9 @@ exist only in the IDE. A good agent saves at the end of a task; ask for it if yo
 If no backup can be written, nothing is deleted. **You are always asked before** an object is deleted (unless
 `TCAGENT_CONFIRM=off`); the question names the backup file. Afterwards TcAgent saves the TwinCAT project, because
 TwinCAT removes the object's file at once and the project file must not keep listing it.
+*"Delete all POUs that are not used anywhere."* – the agent collects the candidates first and deletes them with **one**
+`tc_delete` call (`paths`): you get **one** card that lists every object, and your answer applies to exactly these objects.
+The card and your answer are kept in the chat history like the question cards.
 To restore: *"Restore FB_Old from the delete backup"* – `tc_import kind=plcopen` with the backup file; the object goes
 back into its original folder.
 
@@ -2498,6 +2564,7 @@ client.
 | `TCAGENT_DOC_TEMPLATES` | – | Additional example manuals for `tc_userdoc` (`;`-separated files/folders) |
 | `TCAGENT_FEEDBACK` | TcAgent folder | Feedback store: a `.jsonl` file or a (shared) folder/UNC path |
 | `TCAGENT_JOB_WAIT` | `45` | Seconds `tc_refactor apply/result` waits for your decisions before returning progress |
+| `TCAGENT_PATHS` | `readable` | How the TcAgent Chat shows TwinCAT tree paths: `readable` (`PLC › Machine › POUs › ConveyorFB`, breadcrumbs on cards) or `raw` (`TIPC^…`); tools and Copy keep the raw path |
 | `TCAGENT_ACTIVATE_GATE` | on | `0` lets `tc_activate` go on without the clean build it otherwise needs first |
 | `TCAGENT_SPEC_GATE` | on | `0` turns off the question before new code (FB, program, function, method) without a specification |
 | `TCAGENT_TCPKG_ALLOW_USER_WRITABLE` | off | **Risk.** `1` lets `tc_packages_change` start `%ProgramData%\Beckhoff\TcPkg\tcpkg.exe` with administrator rights although normal users may create files in that folder (TcPkg's default) – any normal user could place a file there that the elevated tcpkg loads. The exe, the owners and the signature are still checked; the question and the result carry a warning. Read only from your own settings (window, `TcAgent.exe settings`) or a Windows environment variable – never from a project or an MCP configuration. Safer: remove the write right of Users on the folder as administrator. |
@@ -2589,7 +2656,7 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalMinutes`, `flashMode` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalSeconds`, `hoverQuipPauseSeconds`, `flashMode` |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |

@@ -4,7 +4,8 @@
 // Layout of a sound pack (next to TcAgentBridge.dll):
 //   sounds\sounds.json         { "chime": "chime.wav", "fallbackLanguage": "en", "events": { key: { file, text, texts: { "de": ... } } },
 //                                "characters": { key: { label, labels: { "de": ... }, texts: { notice: { text, texts: { "de": ... } } } } },
-//                                "quips": { key: { file, text, texts: { "de": ... } } } }   (text = English)
+//                                "quips": { key: { file, text, texts: { "de": ... } } },
+//                                "hoverQuips": { character: [ { text, texts: { "de": ... }, file } ] } }   (text = English)
 //   sounds\chime.wav           played before every voice file
 //   sounds\<language>\<character>\question.wav | confirmation.wav | done.wav
 //                              the three notices in the voice of a character ("normal", "serious", "funny", "sarcastic"),
@@ -17,6 +18,7 @@
 //                         -> <lang>\normal\<file> -> <fallback>\normal\<file> -> en\normal\<file>
 //                         (fallback = "fallbackLanguage", normally en)
 // Quips are character independent for now: <lang>\<file> -> <fallback>\<file> -> en\<file>.
+// Hover quips (#600, the mouse keeps coming back to the figure) have a list per character; "file" is optional, found like a quip.
 //
 // The voice character (chat-backends.json "voiceCharacter", else "defaultCharacter" of sounds.json, else normal) is the
 // first step of the agent character (internal ticket #520); its presets may later map onto these characters. "custom" picks
@@ -91,19 +93,25 @@ namespace TcAgentBridge
         public void Reset() { lock (gate) last.Clear(); }
     }
 
-    /// <summary>The typing sound while the agent works (chat-backends.json "workSound", "workSoundIntervalMinutes"): while an
-    /// agent turn runs, at most one tick per interval of working time, the first one after one interval. The time a card or a
-    /// manual step waits for the user does not count - the clock pauses and goes on after the answer (it used to start anew,
-    /// so a turn with a card every minute never ticked). No tick after the turn; a tick that cannot play (another sound
-    /// plays, the mode forbids it) is left out until the next interval. The clock is injected for the tests.</summary>
+    /// <summary>The typing sound while the agent works (chat-backends.json "workSound", "workSoundIntervalSeconds"), driven by
+    /// the agent's tool calls (#581), one interval x for two rules:
+    ///   spacing     a tool call starts: typing, if at least x has passed since the last typing of this timer;
+    ///   long calls  a tool call still runs after x: typing again, and every x while it keeps running.
+    /// x = 0: typing on every tool call, no spacing and no long-call repeat. No typing while a card or a manual step waits for
+    /// the user (the running calls count again from the answer, so a tc_ask_user that waited does not type at once), none
+    /// outside a turn. A typing that cannot play (another sound plays, the mode forbids it) counts as done all the same.
+    /// The clock is injected for the tests.</summary>
     internal sealed class WorkSoundTimer
     {
         readonly Func<DateTime> now;
         readonly object gate = new object();
         readonly HashSet<object> turns = new HashSet<object>();
+        readonly Dictionary<(object Chat, string Id), DateTime> calls = new Dictionary<(object, string), DateTime>();   // running tool calls -> start
         int waits;
-        DateTime since;         // start of the current working stretch (no card waits since then)
-        TimeSpan worked;        // working time of earlier stretches since the start or the last tick
+        DateTime? lastTyping;   // the last typing (played or left out) of the running turns, also of a long call
+        DateTime? lastCallTyping;   // the last typing at a call start: calls are spaced by this one only, so a long call in
+                                    // between (a wait, a sleep) does not swallow the typing of the next call
+        DateTime resumed;       // the last answer of the user: long calls count from here
 
         public WorkSoundTimer(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
 
@@ -113,50 +121,106 @@ namespace TcAgentBridge
         /// <summary>Whether the agent waits for the user now.</summary>
         public bool Waiting { get { lock (gate) return waits > 0; } }
 
-        /// <summary>A turn of this chat has started; the interval counts from now (true if it is the first running turn).</summary>
+        /// <summary>The number of tool calls that run now.</summary>
+        public int RunningCalls { get { lock (gate) return calls.Count; } }
+
+        /// <summary>A turn of this chat has started (true if it is the first running turn).</summary>
         public bool TurnStarted(object chat)
         {
             lock (gate)
             {
-                if (turns.Count == 0) { since = now(); worked = TimeSpan.Zero; }
+                if (turns.Count == 0) { lastTyping = null; lastCallTyping = null; calls.Clear(); resumed = now(); }
                 return turns.Add(chat ?? this) && turns.Count == 1;
             }
         }
 
-        /// <summary>A turn of this chat has ended (also twice: harmless); true if no turn runs any more.</summary>
-        public bool TurnEnded(object chat) { lock (gate) { turns.Remove(chat ?? this); return turns.Count == 0; } }
-
-        /// <summary>The agent waits for the user (a card, a manual step) - no tick until EndWait; the clock pauses.</summary>
-        public void BeginWait()
+        /// <summary>A turn of this chat has ended (also twice: harmless); true if no turn runs any more. Its calls are over.</summary>
+        public bool TurnEnded(object chat)
         {
             lock (gate)
             {
-                if (waits++ == 0) { var t = now(); if (t > since) worked += t - since; since = t; }
+                var c = chat ?? this;
+                turns.Remove(c);
+                foreach (var k in calls.Keys.Where(k => Equals(k.Chat, c)).ToList()) calls.Remove(k);
+                if (turns.Count == 0) calls.Clear();
+                return turns.Count == 0;
             }
         }
 
-        /// <summary>The user has answered: the clock goes on where it paused (an extra call is harmless).</summary>
+        /// <summary>The agent waits for the user (a card, a manual step) - no typing until EndWait.</summary>
+        public void BeginWait() { lock (gate) waits++; }
+
+        /// <summary>The user has answered: running calls count from now (an extra call is harmless).</summary>
         public void EndWait()
         {
             lock (gate)
             {
                 if (waits == 0) return;
-                if (--waits == 0) since = now();
+                if (--waits == 0) resumed = now();
             }
         }
 
-        /// <summary>Whether a tick is due now: a turn runs, nobody waits for the user and one interval of working time has
-        /// passed since the start or the last tick. A due tick counts as done (played or left out) - call it once per check.</summary>
+        /// <summary>A tool call of this chat starts: true if the typing sound is due now (spacing rule: one interval after
+        /// the last typing at a call start; the typing of a long call does not count). A due typing counts as done (played
+        /// or left out).</summary>
+        public bool ToolStarted(object chat, string id, TimeSpan interval)
+        {
+            lock (gate)
+            {
+                var t = now();
+                calls[(chat ?? this, id ?? "")] = t;
+                if (turns.Count == 0 || waits > 0) return false;
+                if (interval > TimeSpan.Zero && lastCallTyping is DateTime last && t - last < interval) return false;
+                lastTyping = lastCallTyping = t;
+                return true;
+            }
+        }
+
+        /// <summary>A tool call of this chat has ended (also an unknown one: harmless).</summary>
+        public void ToolEnded(object chat, string id) { lock (gate) calls.Remove((chat ?? this, id ?? "")); }
+
+        /// <summary>The name-free check of the clock (every second while a turn runs): true if a tool call has run for at least
+        /// one interval (counted from its start or the last answer) and the last typing is one interval ago (long-call rule).
+        /// A due typing counts as done - call it once per check.</summary>
         public bool Due(TimeSpan interval)
         {
             lock (gate)
             {
-                if (turns.Count == 0 || waits > 0 || interval <= TimeSpan.Zero) return false;
+                if (turns.Count == 0 || waits > 0 || interval <= TimeSpan.Zero || calls.Count == 0) return false;
                 var t = now();
-                if (worked + (t - since) < interval) return false;
-                since = t; worked = TimeSpan.Zero;
+                var oldest = calls.Values.Min();
+                if (oldest < resumed) oldest = resumed;
+                if (t - oldest < interval) return false;
+                if (lastTyping is DateTime last && t - last < interval) return false;
+                lastTyping = t;
                 return true;
             }
+        }
+    }
+
+    /// <summary>The mouse keeps coming back to the figure of the agent (#600): true on the 3rd tooltip within 10 s, then
+    /// nothing for the pause ("hoverQuipPauseSeconds"). The clock is injected for the tests.</summary>
+    internal sealed class HoverQuipTrigger
+    {
+        public const int Times = 3;
+        public static readonly TimeSpan Window = TimeSpan.FromSeconds(10);
+        readonly Func<DateTime> now;
+        readonly Queue<DateTime> opened = new Queue<DateTime>();
+        DateTime? last;
+
+        public HoverQuipTrigger(Func<DateTime> clock = null) { now = clock ?? (() => DateTime.UtcNow); }
+
+        /// <summary>A tooltip of the figure opens; true if a quip is due now. pause: since the last quip (zero: none).</summary>
+        public bool Opened(TimeSpan pause)
+        {
+            var t = now();
+            if (last is DateTime l && t - l < pause) return false;
+            opened.Enqueue(t);
+            while (t - opened.Peek() > Window) opened.Dequeue();
+            if (opened.Count < Times) return false;
+            opened.Clear();
+            last = t;
+            return true;
         }
     }
 
@@ -170,6 +234,8 @@ namespace TcAgentBridge
         public string DefaultCharacter = DefaultCharacterKey;
         public readonly Dictionary<string, SoundEntry> Events = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
         public readonly Dictionary<string, SoundEntry> Quips = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>What the agent says when the mouse keeps coming back to its figure (sounds.json "hoverQuips"): per character.</summary>
+        public readonly Dictionary<string, List<SoundEntry>> HoverQuips = new Dictionary<string, List<SoundEntry>>(StringComparer.OrdinalIgnoreCase);
         /// <summary>Language independent effects (sounds.json "effects"): the file is a path inside the pack ("effects/x.wav").</summary>
         public readonly Dictionary<string, SoundEntry> Effects = new Dictionary<string, SoundEntry>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The key of the typing sound in "effects".</summary>
@@ -232,28 +298,56 @@ namespace TcAgentBridge
         /// <summary>The next character of "Random": a shuffle bag over RandomChoices - each character once per round, the
         /// round shuffled anew when it is empty, and its first one never the last one played, so the same character never
         /// speaks twice in a row (with at least two characters). next(n) gives a number from 0 to n-1 (injected for the tests).</summary>
-        public string PickRandom(Func<int, int> next = null)
+        public string PickRandom(Func<int, int> next = null) { lock (bag) return Draw(bag, RandomChoices(), ref lastRandom, next); }
+
+        // the next one of a shuffle bag (the caller locks it)
+        static string Draw(List<string> bag, List<string> choices, ref string last, Func<int, int> next)
         {
             int Next(int n)
             {
                 if (next != null) return Math.Max(0, Math.Min(n - 1, next(n)));
                 lock (random) return random.Next(n);
             }
-            lock (bag)
+            bag.RemoveAll(c => !choices.Contains(c));       // the pack changed: only its characters
+            if (bag.Count == 0)
             {
-                var choices = RandomChoices();
-                bag.RemoveAll(c => !choices.Contains(c));       // the pack changed: only its characters
-                if (bag.Count == 0)
-                {
-                    bag.AddRange(choices);
-                    for (var i = bag.Count - 1; i > 0; i--) { var j = Next(i + 1); var t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
-                    if (bag.Count > 1 && bag[0] == lastRandom) { var j = 1 + Next(bag.Count - 1); var t = bag[0]; bag[0] = bag[j]; bag[j] = t; }
-                }
-                var pick = bag[0];
-                bag.RemoveAt(0);
-                lastRandom = pick;
-                return pick;
+                bag.AddRange(choices);
+                for (var i = bag.Count - 1; i > 0; i--) { var j = Next(i + 1); var t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+                if (bag.Count > 1 && bag[0] == last) { var j = 1 + Next(bag.Count - 1); var t = bag[0]; bag[0] = bag[j]; bag[j] = t; }
             }
+            var pick = bag[0];
+            bag.RemoveAt(0);
+            last = pick;
+            return pick;
+        }
+
+        // the hover quips of "Random" have a bag of their own: the notices in between do not break their round
+        readonly List<string> hoverBag = new List<string>();
+        string lastHover;
+
+        /// <summary>A hover quip of the character of the setting, at random but not the last one again (lastText, English);
+        /// "random" takes all characters, every quip once per round (a shuffle bag like PickRandom), "custom" and a character without quips from "normal". Null if there is none.</summary>
+        public SoundEntry PickHoverQuip(string setting, string lastText, Func<int, int> next = null)
+        {
+            var c = CharacterOf(setting);
+            List<SoundEntry> list;
+            if (c == RandomCharacterKey)
+            {
+                list = HoverQuips.Values.SelectMany(x => x).ToList();
+                if (list.Count == 0) return null;
+                lock (hoverBag)
+                {
+                    lastHover = lastHover ?? lastText;
+                    var text = Draw(hoverBag, list.Select(q => q.Text).Distinct().ToList(), ref lastHover, next);
+                    return list.First(q => q.Text == text);
+                }
+            }
+            if (!HoverQuips.TryGetValue(c, out list) && !HoverQuips.TryGetValue(DefaultCharacterKey, out list)) return null;
+            var fresh = list.Where(q => q.Text != lastText).ToList();
+            if (fresh.Count == 0) fresh = list;
+            if (fresh.Count == 0) return null;
+            if (next != null) return fresh[Math.Max(0, Math.Min(fresh.Count - 1, next(fresh.Count)))];
+            lock (random) return fresh[random.Next(fresh.Count)];
         }
 
         /// <summary>The three notices in the order of the menu and the dialog.</summary>
@@ -284,25 +378,44 @@ namespace TcAgentBridge
             return d;
         }
 
-        // ------------------------------------------------------------------ the typing sound (chat-backends.json "workSound", "workSoundIntervalMinutes")
-        /// <summary>The choices of the interval in minutes (the dialog); 3 is the default.</summary>
-        public static readonly int[] WorkIntervals = { 1, 2, 3, 5, 10 };
-        public const int DefaultWorkIntervalMinutes = 3;
+        // ------------------------------------------------------------------ the typing sound (chat-backends.json "workSound", "workSoundIntervalSeconds")
+        /// <summary>The default interval of the typing sound in seconds (#581).</summary>
+        public const int DefaultWorkIntervalSeconds = 10;
+        /// <summary>The largest interval: 60 minutes.</summary>
+        public const int MaxWorkIntervalSeconds = 3600;
 
-        /// <summary>The interval in minutes: one of the choices (a number, also as text); anything else: 3.</summary>
-        public static int ParseWorkInterval(object value)
+        /// <summary>The interval in seconds: "workSoundIntervalSeconds" (a whole number 0..3600, also as text); without it the
+        /// old "workSoundIntervalMinutes" (1, 2, 3, 5, 10 before #581) times 60; anything else: 10 s.</summary>
+        public static int ParseWorkIntervalSeconds(object seconds, object legacyMinutes = null)
         {
-            double v;
+            if (Number(seconds) is double s) return s >= 0 && s <= MaxWorkIntervalSeconds && s == Math.Floor(s) ? (int)s : DefaultWorkIntervalSeconds;
+            if (Number(legacyMinutes) is double m && m > 0 && m == Math.Floor(m)) return (int)Math.Min(MaxWorkIntervalSeconds, m * 60);
+            return DefaultWorkIntervalSeconds;
+        }
+
+        /// <summary>The interval as the settings show it: whole minutes (60 s and more) as minutes, else seconds.</summary>
+        public static (int Value, bool Minutes) WorkIntervalDisplay(int seconds) =>
+            seconds >= 60 && seconds % 60 == 0 ? (seconds / 60, true) : (seconds, false);
+
+        /// <summary>The input of the settings (a whole number and the unit) in seconds; null if it is not 0..60 min.</summary>
+        public static int? WorkIntervalInput(string text, bool minutes)
+        {
+            if (!int.TryParse((text ?? "").Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)) return null;
+            var s = minutes ? (long)v * 60 : v;
+            return s >= 0 && s <= MaxWorkIntervalSeconds ? (int)s : (int?)null;
+        }
+
+        static double? Number(object value)
+        {
             switch (value)
             {
-                case int i: v = i; break;
-                case long l: v = l; break;
-                case decimal m: v = (double)m; break;
-                case double d: v = d; break;
-                case string s when double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p): v = p; break;
-                default: return DefaultWorkIntervalMinutes;
+                case int i: return i;
+                case long l: return l;
+                case decimal m: return (double)m;
+                case double d: return d;
+                case string s when double.TryParse(s.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var p): return p;
+                default: return null;
             }
-            return Array.IndexOf(WorkIntervals, (int)v) >= 0 && v == Math.Floor(v) ? (int)v : DefaultWorkIntervalMinutes;
         }
 
         /// <summary>"workSound": true (also "true", "on") switches the typing sound on; anything else (and missing) is off.</summary>
@@ -319,6 +432,14 @@ namespace TcAgentBridge
             var p = Path.Combine(new[] { root }.Concat(parts).ToArray());
             return (exists ?? System.IO.File.Exists)(p) ? p : null;
         }
+
+        // ------------------------------------------------------------------ pause between hover quips (chat-backends.json "hoverQuipPauseSeconds", #600)
+        public const int DefaultHoverPauseSeconds = 30;
+        public const int MaxHoverPauseSeconds = 3600;
+
+        /// <summary>The pause in seconds: a whole number (also as text) from 0 (no pause) to 3600; missing or invalid: 30.</summary>
+        public static int ParseHoverPause(object value) =>
+            Number(value) is double s && s >= 0 && s <= MaxHoverPauseSeconds && s == Math.Floor(s) ? (int)s : DefaultHoverPauseSeconds;
 
         // ------------------------------------------------------------------ pause between equal notices (chat-backends.json "soundCooldownSeconds")
         public const int DefaultCooldownSeconds = 10;
@@ -495,7 +616,34 @@ namespace TcAgentBridge
             Entries(js, "quips", pack.Quips);
             Entries(js, "effects", pack.Effects);
             CharacterEntries(js, pack.Characters);
+            HoverEntries(js, pack.HoverQuips);
             return pack;
+        }
+
+        // "hoverQuips": { "funny": [ { "text": "English", "texts": { "de": "Deutsch" }, "file": "optional.wav" } ], ... }
+        static void HoverEntries(IDictionary<string, object> js, Dictionary<string, List<SoundEntry>> into)
+        {
+            if (!js.TryGetValue("hoverQuips", out var o) || !(o is IDictionary<string, object> d)) return;
+            foreach (var kv in d)
+            {
+                if (Reserved((kv.Key ?? "").Trim().ToLowerInvariant()) || kv.Value is string || !(kv.Value is System.Collections.IEnumerable items)) continue;
+                var list = new List<SoundEntry>();
+                foreach (var v in items.OfType<IDictionary<string, object>>())
+                {
+                    var e = new SoundEntry { File = Str(v, "file"), Text = Str(v, "text") };
+                    if (string.IsNullOrWhiteSpace(e.Text)) continue;
+                    ReadTexts(v, e);
+                    list.Add(e);
+                }
+                if (list.Count > 0) into[kv.Key.Trim()] = list;
+            }
+        }
+
+        static void ReadTexts(IDictionary<string, object> v, SoundEntry e)
+        {
+            if (!v.TryGetValue("texts", out var to) || !(to is IDictionary<string, object> texts)) return;
+            foreach (var t in texts)
+                if (t.Value is string ts && Neutral(t.Key) is string lang) e.Texts[lang] = ts;
         }
 
         // "characters": { "funny": { "label": "Funny", "texts": { "question": "...", ... } }, ... }  or short  "funny": "Funny"
@@ -541,9 +689,7 @@ namespace TcAgentBridge
                 // "question": { "file": "question.wav", "text": "...", "texts": { "de": "..." } }  or short  "question": "question.wav"
                 var e = kv.Value is IDictionary<string, object> v ? new SoundEntry { File = Str(v, "file"), Text = Str(v, "text") }
                       : kv.Value is string s ? new SoundEntry { File = s } : null;
-                if (e != null && kv.Value is IDictionary<string, object> vt && vt.TryGetValue("texts", out var to) && to is IDictionary<string, object> texts)
-                    foreach (var t in texts)
-                        if (t.Value is string ts && Neutral(t.Key) is string lang) e.Texts[lang] = ts;
+                if (e != null && kv.Value is IDictionary<string, object> vt) ReadTexts(vt, e);
                 if (e != null && !string.IsNullOrWhiteSpace(e.File)) into[kv.Key] = e;
             }
         }

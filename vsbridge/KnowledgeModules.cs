@@ -112,8 +112,10 @@ namespace TcAgentBridge
             // the modules, the plugins and the details with a splitter between each (internal#499); the plugin heading sits in
             // the star row of the plugins, never as an Auto row right after a splitter
             var pluginsArea = Rows((pluginsHeading, AutoH, 0), (plugins, Star(1), 60));
-            modulesPage = Remember(Rows((h, AutoH, 0), (bar, AutoH, 0), (search, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 90), (Splitter(), AutoH, 0),
-                                        (pluginsArea, Star(1.2), 85), (Splitter(), AutoH, 0), (detail, Star(1.6), 60)), "modules");
+            modulesPage = FoldDetail(Remember(Rows((h, AutoH, 0), (bar, AutoH, 0), (search, AutoH, 0), (scope, AutoH, 0), (modules, Star(3), 90), (Splitter(), AutoH, 0),
+                                        (pluginsArea, Star(1.2), 85), (Splitter(), AutoH, 0), (detail, Star(1.6), 60)), "modules"),
+                                     detail, "Select a module or plugin to see its tools and what it needs; its check box switches it on or off.",
+                                     () => moduleList.SelectedItem == null && pluginList.SelectedItem == null, moduleList, pluginList);
             AllowPackageDrop(modulesPage);      // a .tcap dropped on the tab: the install dialog (KnowledgePackages.cs)
             return modulesPage;
         }
@@ -280,10 +282,7 @@ namespace TcAgentBridge
             moduleDetail.SetResourceReference(System.Windows.Documents.TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);   // the tile outline in High Contrast
             var l = SelectedModule;
             if (l == null)
-            {
-                moduleDetail.Children.Add(Words("Select a module or plugin - its tools, what it needs and where it is set appear here. Tick a check box to switch it on or off."));
-                return;
-            }
+                return;                                  // the line of FoldDetail says what to do
             var d = l.D;
             var plugin = d.ContainsKey("folder");
             // the app icon large (64x64) with the name as the heading, then the description

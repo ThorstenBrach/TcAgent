@@ -40,8 +40,10 @@ namespace TcAgentBridge
         // Shows a card (UI thread) and waits on the calling thread (the reader of the session) for its result.
         // build gets "done": call it with the result on a click; cancelled = result if the card is closed from outside.
         // sound = the notice for the user (ChatSounds.cs: "question" or "confirmation"), played per the sound mode.
-        T WaitForCard<T>(Func<Action<T>, Panel, FrameworkElement> build, T cancelled, string sound)
+        // label = the short text of the card in the list of open cards (#580).
+        T WaitForCard<T>(Func<Action<T>, Panel, FrameworkElement> build, T cancelled, string sound, string label = null)
         {
+            long pendingId = 0;
             var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
             FrameworkElement card = null;
             Panel cardBody = null;
@@ -64,11 +66,12 @@ namespace TcAgentBridge
             lock (openCards) openCards.Add(cancel);
             Dispatcher.Invoke(new Action(() =>
             {
-                FlushAgent(); cur = null;          // the card comes after the text so far; later text starts a new bubble
+                FlushAgent(); EndBubble();         // the card comes after the text so far; later text starts a new bubble
                 var body = new StackPanel();
                 cardBody = body;
                 card = build(Close, body);
                 AddMessage(card);
+                pendingId = PendingAdded(label, card);     // the count of open cards (ChatPendingCards.cs, #580)
                 scroller.ScrollToEnd();
                 var shown = card;
                 shown.Dispatcher.BeginInvoke(new Action(() => { scroller.ScrollToEnd(); shown.BringIntoView(); }), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -85,7 +88,11 @@ namespace TcAgentBridge
                 lock (openCards) openCards.Remove(cancel);
                 return value;
             }
-            finally { ChatSounds.WaitEnded(); }
+            finally
+            {
+                ChatSounds.WaitEnded();
+                PendingRemoved(pendingId);
+            }
         }
 
         // Esc on the card = the "no" button (Tag "no")
@@ -111,6 +118,10 @@ namespace TcAgentBridge
         {
             var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, Opacity = opacity, Margin = new Thickness(0, 1, 0, 1) };
             if (mono) t.FontFamily = new FontFamily("Consolas");
+            // raw tree paths on every card (goal, question, options) as clickable breadcrumbs (ChatBreadcrumb.cs, #575)
+            // file paths as links, also in monospace texts such as commands (#596)
+            if ((!mono && !RawPaths && TcAgent.TreePaths.Find(text).Count > 0) || TcAgent.FilePaths.Find(text).Count > 0)
+            { t.Text = ""; AddPathText(t.Inlines, text, mono); }
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             return t;
         }
@@ -119,9 +130,49 @@ namespace TcAgentBridge
         static Button CardButton(string label, bool primary = false, bool no = false)
         {
             var b = new Button { Content = label, Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 6, 0), MinWidth = 70, Tag = primary ? "primary" : no ? "no" : null };
-            if (primary) { b.FontWeight = FontWeights.SemiBold; b.Background = CardBorder; b.Foreground = Brushes.White; b.BorderBrush = CardBorder; }
+            if (primary)
+            {
+                b.FontWeight = FontWeights.SemiBold;
+                PrimaryLook(b);
+                b.IsEnabledChanged += (s, e) => PrimaryLook(b);
+            }
             if (no) b.ToolTip = "Esc";
             return b;
+        }
+
+        // Accent color with white text; disabled only an outline with the dimmed text of the theme: the button template draws a light
+        // grey background when disabled, on which the white text cannot be read (#601).
+        static void PrimaryLook(Button b)
+        {
+            if (b.IsEnabled)
+            {
+                b.ClearValue(Control.TemplateProperty); b.ClearValue(UIElement.OpacityProperty);
+                b.Background = CardBorder; b.Foreground = Brushes.White; b.BorderBrush = CardBorder;
+                return;
+            }
+            b.Template = DisabledPrimary;
+            b.Opacity = 0.65;
+            b.Background = Brushes.Transparent;
+            b.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            b.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
+        }
+
+        // per thread like FlatButton: a static field can be created by the reader thread of the pipe, and the card then fails with
+        // "a different thread owns it" (#601)
+        [ThreadStatic] static ControlTemplate disabledPrimary;
+        static ControlTemplate DisabledPrimary => disabledPrimary ?? (disabledPrimary = DisabledPrimaryTemplate());
+        static ControlTemplate DisabledPrimaryTemplate()
+        {
+            var border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+            border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+            border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
+            border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            var content = new FrameworkElementFactory(typeof(ContentPresenter));
+            content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
+            content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            border.AppendChild(content);
+            return new ControlTemplate(typeof(Button)) { VisualTree = border };
         }
 
         // Goal / Consequence / Gate: what the card is about, in three short lines
@@ -165,7 +216,7 @@ namespace TcAgentBridge
                             ("Gate", why ?? $"The permission rules of {ShortName(agent)} do not cover this call."));
                 if (what != null) body.Children.Add(CardText(what, 12, 1, true));
                 if (what == null && input != null)
-                    foreach (var kv in input.Take(6)) body.Children.Add(CardText($"{kv.Key} = {Short(Convert.ToString(kv.Value), 200)}", 12, 1, true));
+                    foreach (var kv in input.Take(6)) body.Children.Add(CardText($"{kv.Key} = {Short(ArgText(kv.Value), 200)}", 12, 1, true));
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 var result = CardText("", 11.5, 0.8);
                 void Pick(string key, string text) { result.Text = text; buttons.Visibility = Visibility.Collapsed; done(key); }
@@ -185,7 +236,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("\U0001F512 Permission", body);
-            }, "deny", "confirmation");
+            }, "deny", "confirmation", "Permission: " + tool);
 
         // ------------------------------------------------------------------ gate card
         /// <summary>TcAgent asks before a runtime action (TCAGENT_CONFIRM): the card in the chat instead of a Yes/No box. Call from a
@@ -202,11 +253,11 @@ namespace TcAgentBridge
                 var at = string.IsNullOrEmpty(target) ? -1 : what.IndexOf(target, StringComparison.OrdinalIgnoreCase);
                 if (at >= 0)
                 {
-                    goal.Inlines.Add(new System.Windows.Documents.Run(what.Substring(0, at)));
+                    AddPathText(goal.Inlines, what.Substring(0, at));
                     goal.Inlines.Add(new System.Windows.Documents.Run(what.Substring(at, target.Length)) { FontWeight = FontWeights.Bold });
-                    goal.Inlines.Add(new System.Windows.Documents.Run(what.Substring(at + target.Length)));
+                    AddPathText(goal.Inlines, what.Substring(at + target.Length));
                 }
-                else goal.Inlines.Add(new System.Windows.Documents.Run(what));
+                else AddPathText(goal.Inlines, what);       // tree paths as breadcrumbs (ChatBreadcrumb.cs, #575)
                 goal.Inlines.Add(new System.Windows.Documents.LineBreak());
                 goal.Inlines.Add(new System.Windows.Documents.Run("Target: ") { FontSize = 11.5 });
                 goal.Inlines.Add(new System.Windows.Documents.Run(local ? (string.IsNullOrEmpty(target) ? "this PC (local runtime)" : target + " (this PC)") : target)
@@ -249,7 +300,7 @@ namespace TcAgentBridge
                     if (e.Key == System.Windows.Input.Key.Escape && buttons.IsVisible) { Pick(false); e.Handled = true; }
                 };
                 return Card("⛔ Confirm - " + (tool.Length > 0 ? tool : "runtime action"), body);
-            }, false, "confirmation");
+            }, false, "confirmation", PendingCards.Label(title, text));
 
         // ------------------------------------------------------------------ choice card
         /// <summary>A proposal of tc_refactor apply: the change with its diff, Apply / Apply all / Reject / Cancel. Call from a
@@ -277,7 +328,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("✎ " + (title ?? "Refactoring"), body);
-            }, "cancel", "confirmation");
+            }, "cancel", "confirmation", PendingCards.Label(title ?? "Refactoring", text));
 
         /// <summary>Question of the TcAgent tool tc_ask_user (any AI client): the same card. Call from a background thread.</summary>
         internal Dictionary<string, object> AskFromTool(Dictionary<string, object> input) => AskQuestions(input);
@@ -365,7 +416,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("❓ Question", body);
-            }, null, "question");
+            }, null, "question", PendingCards.Label(null, questions[0].TryGetValue("question", out var q0) ? q0 as string : "Question"));
         }
     }
 }

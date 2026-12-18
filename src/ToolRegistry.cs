@@ -226,27 +226,44 @@ public sealed partial class ToolRegistry
                       "(or shows them in another format). Check with tc_xml_get before going on; some values can only be changed in the IDE or with a dedicated tool.";
             }));
 
-        Add("tc_delete", "Deletes a child item in the tree. A backup is written first (PLC objects as PLCopen XML, restorable with " +
+        Add("tc_delete", "Deletes a child item in the tree, or several with paths. A backup is written first (PLC objects as PLCopen XML, restorable with " +
                          "tc_import kind=plcopen); without a backup nothing is deleted. The user is always asked first (unless TCAGENT_CONFIRM=off). " +
+                         "Several objects (e.g. a clean-up of unused POUs): collect all candidates first, then ONE call with paths - the user confirms " +
+                         "the whole list once. Programs called only by a task (PRG_...) are used. " +
                          "Deleting a PLC object saves the TwinCAT project afterwards (TwinCAT removes the object's file at once). " +
                          "Never delete PLC objects only because they look empty (graphical code, embedded SFC actions).",
-            Schema(Req(P("parentPath", "string", "Path of the parent item")), Req(P("name", "string", "Name of the child")),
+            Schema(P("parentPath", "string", "Path of the parent item (one object)"), P("name", "string", "Name of the child (one object)"),
+                   P("paths", "array", "Several objects instead of parentPath + name: full tree paths, e.g. [\"TIPC^Plc^Plc Project^POUs^FB_Old\"] (at most 50)"),
                    P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")),
             a =>
             {
-                var (parent, child) = DeleteArgs(a);
-                // normally written in the confirmation step (CallCheck.Confirm), so the question can name it
-                var backup = Interlocked.Exchange(ref deleteBackup, null) ?? tc.Sta.Run(() => DeleteBackupOrRefuse(parent, child));
-                var taskWarning = tc.Sta.Run(() => TaskDeleteWarning(parent, child));
-                tc.Sta.Run(() => { ((dynamic)tc.Item(parent)).DeleteChild(child); return 0; });
-                if (!parent.StartsWith("TIPC^", StringComparison.OrdinalIgnoreCase))
-                    return $"deleted - backup: {backup}" + (taskWarning != null ? "\nWARNING: " + taskWarning : "");
+                var targets = DeleteTargets.Parse(a);
+                // normally written in the confirmation step (CallCheck.Confirm), so the question can name them
+                var backups = Interlocked.Exchange(ref deleteBackups, null) ?? DeleteBackupsOrRefuse(targets);
+                var lines = new List<string>();
+                var plc = false;
+                for (var i = 0; i < targets.Count; i++)
+                {
+                    var (parent, child) = targets[i];
+                    var taskWarning = tc.Sta.Run(() => TaskDeleteWarning(parent, child));
+                    try { tc.Sta.Run(() => { ((dynamic)tc.Item(parent)).DeleteChild(child); return 0; }); }
+                    catch (Exception ex)
+                    {
+                        if (targets.Count == 1) throw;
+                        lines.Add($"NOT deleted {parent}^{child}: {ex.Message} (backup kept: {backups[i]})");
+                        continue;
+                    }
+                    plc |= parent.StartsWith("TIPC^", StringComparison.OrdinalIgnoreCase);
+                    lines.Add((targets.Count > 1 ? $"deleted {parent}^{child}" : "deleted") + $" - backup: {backups[i]}" + (taskWarning != null ? "\nWARNING: " + taskWarning : ""));
+                }
+                var backup = string.Join("\n", lines);
+                if (!plc) return backup;
                 // TwinCAT deletes the object's file (.TcPOU ...) at once, but the .plcproj keeps listing it until the project is
                 // saved - a crash or closing without saving would leave a project that misses a file (feedback FB-6DE7F55A).
                 // So the TwinCAT project is saved right away (with its PLC projects; open documents are not saved).
                 string saved = null, why = null;
                 try { saved = tc.Sta.Run(() => tc.SaveTwinCatProject()); } catch (Exception ex) { why = ex.Message; }
-                return $"deleted - backup: {backup}" + (saved != null
+                return backup + (saved != null
                     ? $"\nThe project was saved ({Path.GetFileName(saved)} with its PLC projects): TwinCAT removed the object's file at once, so the project file must not list it any longer."
                     : $"\nWARNING: the project could not be saved{(why != null ? " (" + why + ")" : "")} - TwinCAT removed the object's file at once, but the .plcproj " +
                       "still lists it until the project is saved. Call tc_save now.");
@@ -2405,11 +2422,24 @@ public sealed partial class ToolRegistry
         catch { return false; }
     }
 
-    string deleteBackup;   // tc_delete: the backup written in the confirmation step, taken by the handler
+    List<string> deleteBackups;   // tc_delete: the backups written in the confirmation step, taken by the handler
 
-    static (string parent, string child) DeleteArgs(JsonObject a) =>
-        (Str(a, "parentPath") ?? throw new Exception("parentPath is required: the path of the parent item"),
-         Str(a, "name") ?? throw new Exception("name is required: the name of the child to delete, without its path"));
+    /// <summary>The backups of all objects of a tc_delete call, in their order; if one cannot be written, the ones written
+    /// so far are removed and nothing is deleted (#586).</summary>
+    List<string> DeleteBackupsOrRefuse(IReadOnlyList<(string Parent, string Child)> targets)
+    {
+        var done = new List<string>();
+        try
+        {
+            foreach (var (parent, child) in targets) done.Add(tc.Sta.Run(() => DeleteBackupOrRefuse(parent, child)));
+            return done;
+        }
+        catch
+        {
+            foreach (var f in done) try { File.Delete(f); } catch { }
+            throw;
+        }
+    }
 
     /// <summary>Deleting a TIRT task that PLC task references use also removes those references: the PLC loses its process
     /// image and links (TcAgent-internal#556). Null when nothing uses it. Call on the STA thread.</summary>
@@ -2454,27 +2484,27 @@ public sealed partial class ToolRegistry
                                                        "changed. Save the object another way first (tc_export, tc_plc_read) and ask the user to delete it in TwinCAT.");
     }
 
-    /// <summary>The confirmation step of tc_delete: write the backup, then ask the user (always, unless TCAGENT_CONFIRM=off)
-    /// with the backup named in the question. A refusal removes the backup again - nothing was deleted.</summary>
+    /// <summary>The confirmation step of tc_delete: write the backups, then ask the user ONCE (always, unless TCAGENT_CONFIRM=off)
+    /// with every object and its backup in the question (#586). A refusal removes the backups again - nothing was deleted.</summary>
     void ConfirmDelete(JsonObject args)
     {
-        deleteBackup = null;
-        var (parent, child) = DeleteArgs(args);
-        var backup = tc.Sta.Run(() => DeleteBackupOrRefuse(parent, child));
+        deleteBackups = null;
+        var targets = DeleteTargets.Parse(args);
+        var backups = DeleteBackupsOrRefuse(targets);
         if (Confirm.Needed("tc_delete", args))
         {
-            var what = Confirm.Describe("tc_delete", args, null) + " Backup: " + backup;
-            if (tc.Sta.Run(() => TaskDeleteWarning(parent, child)) is { } tw) what += " WARNING: " + tw;
+            var warnings = targets.Select(t => tc.Sta.Run(() => TaskDeleteWarning(t.Parent, t.Child))).ToList();
+            var what = DeleteTargets.Describe(targets, backups, warnings);
             var ok = Confirm.Ask("tc_delete", what, tc.AttachedPid);
             if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused)
             {
                 if (ok == false && !Confirm.LastNotShown && run != null) run.Corrections++;
                 if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
-                try { File.Delete(backup); } catch { }
+                foreach (var b in backups) try { File.Delete(b); } catch { }
                 throw new OperationCanceledException(refused);
             }
         }
-        deleteBackup = backup;
+        deleteBackups = backups;
     }
 
     /// <summary>Saves the item before tc_delete: PLC objects as PLCopen XML (tc_import kind=plcopen), others as ProduceXml.

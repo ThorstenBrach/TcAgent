@@ -13,6 +13,7 @@
 //   Platforms      the known platforms with their detection, which apply to the project; new, edit platform.md, set / detect
 //   Modules        the groups of tools the agent sees (on/off for me or this project) and the plugins (approve) - KnowledgeModules.cs
 //   Reference      what tc_docs looks things up in; add links, folders and documents; search like the agent
+//   Ratings        the 👍 / 👎 of the chat answers: per backend and model, the reasons, every rated answer (KnowledgeRatings.cs)
 //   Feedback       the tc_feedback reports; the selected ones as an anonymized, editable issue text - copy, save, share with
 //                  the TcAgent developers (a new issue in the browser, sent by the user), set the status
 //   Backups        the backups of the knowledge levels (KnowledgeBackup.cs): back up, compare, restore, delete
@@ -85,7 +86,12 @@ namespace TcAgentBridge
             public Dictionary<string, object> D;
             public string this[string k] => S(D, k);
             public string C1 { get; set; } public string C2 { get; set; } public string C3 { get; set; }
-            public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; }
+            public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; } public string C8 { get; set; }
+            public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; } public int N4 { get; set; }     // numbers: sorted as such
+            public bool Few { get; set; }          // too few ratings to compare: greyed, always at the end (Ratings tab)
+            public double RatingOpacity => Few ? 0.5 : 1; 
+            // the cloud of the column Ratings of the Files tab and of a rated answer; built when the row is shown
+            public Func<object> Cloud; public object RatingTip => Cloud?.Invoke();
             public Brush Mark { get; set; }
             bool on;
             public bool On { get => on; set { if (on == value) return; on = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(On))); } }   // ticked in a list with check boxes (the box in the head of a kind group follows it)
@@ -123,8 +129,8 @@ namespace TcAgentBridge
                               InfoBack = TcUnitControl.Frozen(Color.FromArgb(0x30, 0xE8, 0xB0, 0x1A)), InfoBorder = TcUnitControl.Frozen(Color.FromArgb(0x80, 0xE8, 0xB0, 0x1A));
 
         readonly ToggleButton tOverview = Tab("Overview"), tEffective = Tab("Files"), tSources = Tab("Sources"), tPlatforms = Tab("Platforms"), tDocs = Tab("Reference"),
-                              tFeedback = Tab("Feedback"), tBackups = Tab("Backups"), tHistory = Tab("Workflow runs"), tModules = Tab("Modules"), tAdvisor = Tab("Advisor"), tStorage = Tab("Storage");
-        ToggleButton[] AllTabs => new[] { tOverview, tEffective, tSources, tPlatforms, tModules, tDocs, tAdvisor, tFeedback, tBackups, tHistory, tStorage };
+                              tFeedback = Tab("Feedback"), tRatings = Tab("Ratings"), tBackups = Tab("Backups"), tHistory = Tab("Workflow runs"), tModules = Tab("Modules"), tAdvisor = Tab("Advisor"), tStorage = Tab("Storage");
+        ToggleButton[] AllTabs => new[] { tOverview, tEffective, tSources, tPlatforms, tModules, tDocs, tAdvisor, tFeedback, tRatings, tBackups, tHistory, tStorage };
         readonly ContentControl page = new ContentControl();
         readonly TextBlock status = new TextBlock { Margin = new Thickness(6, 2, 6, 4), Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
         readonly TextBlock summary = new TextBlock { Margin = new Thickness(12, 2, 6, 4), Opacity = 0.8 };
@@ -324,16 +330,25 @@ namespace TcAgentBridge
             l.AddHandler(GridViewColumnHeader.ClickEvent, new RoutedEventHandler((s, e) =>
             {
                 if (!(e.OriginalSource is GridViewColumnHeader h) || h.Column == null || !sortable.TryGetValue(h.Column, out var info)) return;
-                var now = sorts.TryGetValue(l, out var st) && st.Prop == info.Prop && st.Dir == System.ComponentModel.ListSortDirection.Ascending ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;
-                sorts.Remove(l); sorts.Add(l, new SortState { Prop = info.Prop, Dir = now });
-                foreach (var col in g.Columns)
-                    if (sortable.TryGetValue(col, out var ci)) col.Header = ci.Header + (col == h.Column ? (now == System.ComponentModel.ListSortDirection.Ascending ? "  ▲" : "  ▼") : "");
-                ApplySort(l);
+                sorts.TryGetValue(l, out var st);
+                var first = info.Prop.StartsWith("N") ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;      // numbers: the highest first
+                var other = first == System.ComponentModel.ListSortDirection.Ascending ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;
+                SortBy(l, info.Prop, st?.Prop == info.Prop && st.Dir == first ? other : first, st?.Then);
             }));
             System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ItemsControl.ItemsSourceProperty, typeof(ListView))?.AddValueChanged(l, (s, e) => ApplySort(l));
         }
 
-        sealed class SortState { public string Prop; public System.ComponentModel.ListSortDirection Dir; }
+        /// <summary>Sorts a list by a column and marks its header. then = for equal values, the highest first; the lines with too few
+        /// ratings (Line.Few) stay at the end then, whatever the direction (Ratings tab).</summary>
+        static void SortBy(ListView l, string prop, System.ComponentModel.ListSortDirection dir, string then = null)
+        {
+            sorts.Remove(l); sorts.Add(l, new SortState { Prop = prop, Dir = dir, Then = then });
+            foreach (var col in ((GridView)l.View).Columns)
+                if (sortable.TryGetValue(col, out var ci)) col.Header = ci.Header + (ci.Prop == prop ? (dir == System.ComponentModel.ListSortDirection.Ascending ? "  ▲" : "  ▼") : "");
+            ApplySort(l);
+        }
+
+        sealed class SortState { public string Prop, Then; public System.ComponentModel.ListSortDirection Dir; }
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListView, SortState> sorts = new System.Runtime.CompilerServices.ConditionalWeakTable<ListView, SortState>();
         static readonly Dictionary<GridViewColumn, (string Header, string Prop)> sortable = new Dictionary<GridViewColumn, (string Header, string Prop)>();
 
@@ -345,7 +360,10 @@ namespace TcAgentBridge
             using (view.DeferRefresh())
             {
                 view.SortDescriptions.Clear();
-                if (sorts.TryGetValue(l, out var st)) view.SortDescriptions.Add(new System.ComponentModel.SortDescription(st.Prop, st.Dir));
+                if (!sorts.TryGetValue(l, out var st)) return;
+                if (st.Then != null) view.SortDescriptions.Add(new System.ComponentModel.SortDescription(nameof(Line.Few), System.ComponentModel.ListSortDirection.Ascending));
+                view.SortDescriptions.Add(new System.ComponentModel.SortDescription(st.Prop, st.Dir));
+                if (st.Then != null) view.SortDescriptions.Add(new System.ComponentModel.SortDescription(st.Then, System.ComponentModel.ListSortDirection.Descending));
             }
         }
 
@@ -353,12 +371,14 @@ namespace TcAgentBridge
         /// Label null = separator; Enabled null = always; Sub = a drop-down ("Switch off ▾"); Key = the key shown in the menu.</summary>
         sealed class Act
         {
-            public string Label, Tip, Key; public Action Do; public Func<bool> Enabled; public Act[] Sub; public bool Primary;
+            public string Label, Tip, Key; public Action Do; public Func<bool> Enabled; public Act[] Sub; public Func<Act[]> Items; public bool Primary;
         }
 
         static Act A(string label, string tip, Action act, Func<bool> enabled = null, string key = null) => new Act { Label = label, Tip = tip, Do = act, Enabled = enabled, Key = key };
         static Act Sep => new Act();
         static Act DropDown(string label, string tip, Func<bool> enabled, params Act[] sub) => new Act { Label = label, Tip = tip, Enabled = enabled, Sub = sub };
+        // the entries depend on the selection: built when the menu opens (they have no Enabled of their own)
+        static Act DropDown(string label, string tip, Func<bool> enabled, Func<Act[]> items) => new Act { Label = label, Tip = tip, Enabled = enabled, Items = items };
         static Act Main(string label, string tip, Action act) => new Act { Label = label, Tip = tip, Do = act, Primary = true };
 
         // the buttons whose state depends on the selection - set again whenever a selection changes
@@ -380,13 +400,14 @@ namespace TcAgentBridge
             foreach (var a in acts)
             {
                 if (a.Label == null) { p.Children.Add(TcUnitControl.Separator()); continue; }
-                var b = Text(a.Sub != null ? a.Label + " ▾" : a.Label, a.Tip + (a.Key != null ? $" ({a.Key})" : ""));
+                var b = Text(a.Sub != null || a.Items != null ? a.Label + " ▾" : a.Label, a.Tip + (a.Key != null ? $" ({a.Key})" : ""));
                 if (a.Sub != null)
                 {
                     var m = MenuOf(a.Sub);
                     m.PlacementTarget = b; m.Placement = PlacementMode.Bottom;
                     b.Click += (s, e) => m.IsOpen = true;
                 }
+                else if (a.Items != null) b.Click += (s, e) => { var m = MenuOf(a.Items()); m.PlacementTarget = b; m.Placement = PlacementMode.Bottom; m.IsOpen = true; };
                 else b.Click += (s, e) => a.Do();
                 if (a.Primary)
                 {
@@ -419,6 +440,7 @@ namespace TcAgentBridge
                 if (a.Label == null) { items.Add(new Separator()); continue; }
                 var i = new MenuItem { Header = a.Label, InputGestureText = a.Key ?? "" };
                 if (a.Sub != null) foreach (var s in MenuItems(m, a.Sub)) i.Items.Add(s);
+                else if (a.Items != null) { var list = a.Items; m.Opened += (s, e) => { i.Items.Clear(); foreach (var x in MenuItems(m, list())) i.Items.Add(x); }; }
                 else { var act = a.Do; i.Click += (s, e) => act(); }
                 if (a.Enabled != null)
                 {
@@ -472,15 +494,40 @@ namespace TcAgentBridge
             return g;
         }
 
+        /// <summary>The one look of an empty state (internal#508): UI font, quiet, centred, one short sentence what to do.</summary>
+        static TextBlock Quiet(string text)
+        {
+            var t = new TextBlock { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 6, 20, 8),
+                                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, MaxWidth = 560 };
+            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            return t;
+        }
+
+        static T Descendant<T>(DependencyObject o) where T : DependencyObject
+        {
+            for (int i = 0, n = VisualTreeHelper.GetChildrenCount(o); i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(o, i);
+                if ((c as T ?? Descendant<T>(c)) is T hit) return hit;
+            }
+            return null;
+        }
+
         // a list with a text in its middle while it is empty (what it is for and how to fill it)
         static Grid WithEmpty(ListView l, string text)
         {
             var g = new Grid();
-            var t = new TextBlock { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 34, 20, 8),
-                                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, MaxWidth = 560 };
-            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            t.Visibility = l.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => t.Visibility = l.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var t = Quiet(text);
+            t.Margin = new Thickness(20, 12, 20, 8);
+            void Update()
+            {
+                var none = l.Items.Count == 0;
+                t.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+                if (Descendant<GridViewHeaderRowPresenter>(l) is FrameworkElement head) head.Visibility = none ? Visibility.Collapsed : Visibility.Visible;     // no column heads over nothing
+            }
+            Update();
+            l.Loaded += (s, e) => Update();
+            ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => Update();
             g.Children.Add(l); g.Children.Add(t);
             return g;
         }
@@ -568,9 +615,50 @@ namespace TcAgentBridge
             foreach (var s in page.Children.OfType<GridSplitter>())
             {
                 s.ToolTip = "Drag to change the heights - double-click: the default split";
-                s.DragCompleted += (o, e) => WriteSplit(tab, stars.Select(r => r.ActualHeight).ToList());
-                s.MouseDoubleClick += (o, e) => { for (int i = 0; i < stars.Count; i++) stars[i].Height = defaults[i]; WriteSplit(tab, null); e.Handled = true; };
+                // a folded detail area (FoldDetail) keeps its share in the Tag of its row
+                s.DragCompleted += (o, e) =>
+                {
+                    var open = stars.Where(r => !(r.Tag is double)).Sum(r => r.ActualHeight);
+                    WriteSplit(tab, stars.Select(r => r.Tag is double share ? share * open : r.ActualHeight).ToList());
+                };
+                s.MouseDoubleClick += (o, e) =>
+                {
+                    var open = stars.Select((r, i) => r.Tag is double ? 0 : defaults[i].Value).Sum();
+                    for (int i = 0; i < stars.Count; i++)
+                        if (stars[i].Tag is double) stars[i].Tag = defaults[i].Value / open; else stars[i].Height = defaults[i];
+                    WriteSplit(tab, null); e.Handled = true;
+                };
             }
+            return page;
+        }
+
+        /// <summary>The detail area at the bottom of a page folds to one quiet line while nothing is selected, the lists get its height;
+        /// a selection opens it with the split as it was (internal#508, #516).</summary>
+        static Grid FoldDetail(Grid page, FrameworkElement detail, string hint, Func<bool> empty, ListView list, ListView second = null, TextBox output = null)
+        {
+            var at = Grid.GetRow(detail);
+            var row = page.RowDefinitions[at];
+            var min = row.MinHeight;
+            var splitter = page.Children.OfType<GridSplitter>().First(s => Grid.GetRow(s) == at - 1);
+            var line = Quiet(hint);
+            Grid.SetRow(line, at);
+            page.Children.Add(line);
+            double Others() => page.RowDefinitions.Where(r => r != row && r.Height.IsStar).Sum(r => r.Height.Value);
+            void Update()
+            {
+                var fold = empty();
+                if (fold && !(row.Tag is double)) { row.Tag = row.Height.Value / Others(); row.MinHeight = 0; row.Height = AutoH; }
+                else if (!fold && row.Tag is double share) { row.Height = Star(share * Others()); row.MinHeight = min; row.Tag = null; }
+                detail.Visibility = splitter.Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
+                // empty lists say what to do themselves
+                line.Visibility = fold && list.Items.Count + (second?.Items.Count ?? 0) > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            foreach (var l in new[] { list, second }) if (l != null) ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => Update();
+            list.SelectionChanged += (s, e) => Update();
+            if (second != null) second.SelectionChanged += (s, e) => Update();
+            page.Loaded += (s, e) => Update();
+            if (output != null) output.TextChanged += (s, e) => Update();
+            Update();
             return page;
         }
 
@@ -682,7 +770,8 @@ namespace TcAgentBridge
             Columns(workflows, ("Workflow", 240, nameof(Line.C1)), ("Runs", 60, nameof(Line.C2)), ("First-time-right", 110, nameof(Line.C3)),
                     ("Failed checks / run", 220, "!" + nameof(Line.C4)), ("Corrections / run", 130, nameof(Line.C5)), ("Proposals", 80, nameof(Line.C6)));
             Columns(entries, ("Name", 320, nameof(Line.C1)), ("Kind", 100, nameof(Line.C2)), ("Level", 120, nameof(Line.C3)),
-                    ("State", 190, "!" + nameof(Line.C4)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
+                    ("State", 190, "!" + nameof(Line.C4)), ("Ratings", 175, nameof(Line.N3)), ("Source / license", 320, nameof(Line.C6)), ("Git", 60, nameof(Line.C7)), ("Why", 260, nameof(Line.C5)));
+            RatingsColumn();
             Columns(sourceList, ("Source", 240, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("Repository", 420, nameof(Line.C3)), ("Branch / tag", 100, nameof(Line.C4)));
             Columns(installedList, ("Item", 280, nameof(Line.C1)), ("Level", 80, nameof(Line.C2)), ("State", 190, "!" + nameof(Line.C3)),
                     ("Source @ version", 200, nameof(Line.C4)), ("License", 100, nameof(Line.C5)), ("Installed", 100, nameof(Line.C6)));
@@ -700,7 +789,7 @@ namespace TcAgentBridge
             filter.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && filter.Text.Length > 0) { filter.Clear(); e.Handled = true; } };
             onlyApplied.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             entries.SelectionChanged += (s, e) => ShowEntry();
-            entries.MouseDoubleClick += (s, e) => OpenSelected();
+            entries.MouseDoubleClick += (s, e) => { if (e.OriginalSource is TextBlock t && t.Tag as string == "ratings" && entries.SelectedItem is Line r) ShowRatingsOf(r); else OpenSelected(); };
             levelBox.SelectionChanged += (s, e) => FillEntries();
             platformBox.SelectionChanged += (s, e) => { if (data == null) return; FillEntries(); FillGit(); };
             entries.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete) { DeleteItem(); e.Handled = true; } else if (e.Key == Key.Enter) { OpenSelected(); e.Handled = true; } };
@@ -804,7 +893,7 @@ namespace TcAgentBridge
             try
             {
                 page.Content = tab == tOverview ? OverviewPage() : tab == tEffective ? EffectivePage() : tab == tSources ? SourcesPage()
-                             : tab == tPlatforms ? PlatformsPage() : tab == tModules ? ModulesPage() : tab == tDocs ? DocsPage() : tab == tAdvisor ? AdvisorPage() : tab == tFeedback ? FeedbackPage() : tab == tBackups ? BackupsPage() : tab == tStorage ? StoragePage() : (object)HistoryPage();
+                             : tab == tPlatforms ? PlatformsPage() : tab == tModules ? ModulesPage() : tab == tDocs ? DocsPage() : tab == tAdvisor ? AdvisorPage() : tab == tFeedback ? FeedbackPage() : tab == tRatings ? RatingsPage() : tab == tBackups ? BackupsPage() : tab == tStorage ? StoragePage() : (object)HistoryPage();
             }
             catch (Exception ex)
             {
@@ -837,6 +926,7 @@ namespace TcAgentBridge
             else if (tDocs.IsChecked == true) summary.Text = $"{docsSources} source(s) · {docsDocuments} document(s) in folders" + (docsUnreachable > 0 ? $" · {docsUnreachable} not reachable" : "");
             else if (tAdvisor.IsChecked == true) summary.Text = $"{Count(adviceList.ItemsSource as IEnumerable<Line>)} advice shown" + read;
             else if (tFeedback.IsChecked == true) summary.Text = $"{Count(feedbackList.ItemsSource as IEnumerable<Line>)} report(s) shown" + read;
+            else if (tRatings.IsChecked == true) summary.Text = $"{Count(ratingList.ItemsSource as IEnumerable<Line>)} rating(s) shown" + read;
             else if (tBackups.IsChecked == true) summary.Text = $"{Count(backupList.ItemsSource as IEnumerable<Line>)} backup(s) · the last 20 per level are kept";
             else if (tStorage.IsChecked == true) summary.Text = storageData == null ? "" : $"{Mb(storageData["total"])} in total · {Arr(storageData["areas"]).Sum(a => L(a, "removable"))} item(s) to remove";
             else if (tHistory.IsChecked == true) summary.Text = Workflow() is Dictionary<string, object> w ? $"{Arr(w["series"]).Count()} run(s) of {S(w, "name")}" + read : "";
@@ -844,6 +934,9 @@ namespace TcAgentBridge
         }
 
         FrameworkElement overviewPage, effectivePage, sourcesPage, historyPage, platformsPage, docsPage, feedbackPage, backupsPage;
+
+        readonly StackPanel runsPanel = new StackPanel { Visibility = Visibility.Collapsed };
+        readonly TextBlock noRuns = Quiet("No workflow run yet - start one in the chat, e.g. new-feature.");
 
         FrameworkElement OverviewPage()
         {
@@ -869,8 +962,11 @@ namespace TcAgentBridge
             sp.Children.Add(attention);
             sp.Children.Add(runsHeading);
             sp.Children.Add(tiles);
-            sp.Children.Add(Heading("Workflows (double-click: the runs over time)"));
-            sp.Children.Add(WithEmpty(workflows, "No workflow run yet - the workflows appear here after their first run."));
+            // before the first run one line instead of the tiles and the table (internal#516)
+            sp.Children.Add(noRuns);
+            runsPanel.Children.Add(Heading("Workflows (double-click: the runs over time)"));
+            runsPanel.Children.Add(workflows);
+            sp.Children.Add(runsPanel);
             sp.Children.Add(Heading("Improvement proposals (ask the agent: \"apply proposal <id>\")"));
             sp.Children.Add(proposals);
             sp.Children.Add(facts);
@@ -943,7 +1039,8 @@ namespace TcAgentBridge
             dp.Children.Add(head); dp.Children.Add(detailKv); dp.Children.Add(exp);
             var detailView = new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels / All platforms.");
-            effectivePage = Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files");
+            effectivePage = FoldDetail(Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files"),
+                                       detailView, "Select a file to see where it comes from, why it applies and what it says.", () => entries.SelectedItem == null, entries);
             ShowEntry();
             return effectivePage;
         }
@@ -1027,8 +1124,11 @@ namespace TcAgentBridge
             // the selected item (head) and the output share one star row below a second splitter (internal#567): a splitter
             // next to an Auto row sets that row to a fixed height when dragged (see FeedbackPage); the output fills the row
             var itemArea = Rows((sourceHead, AutoH, 0), (Output(sourceDetail), Star(1), 30));
-            return sourcesPage = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
-                                               (installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)), "sources");
+            var page = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
+                                     (installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)), "sources");
+            // the output of an action stays in view without a selection too
+            return sourcesPage = FoldDetail(page, itemArea, "Select a source or an installed item to see where it comes from and its license.",
+                                            () => sourceList.SelectedItem == null && installedList.SelectedItem == null && sourceDetail.Text.Length == 0, sourceList, installedList, sourceDetail);
         }
 
         void OpenInEditor(string path)
@@ -1153,12 +1253,12 @@ namespace TcAgentBridge
             };
             backupList.MouseDoubleClick += (s, e) => DiffBackup(null);
             backupDetail.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            backupDetail.Text = "Select a backup - its file and contents appear here; double-click (or Enter) compares it with the current state.";
             var list = WithEmpty(backupList, "No backup yet - they are made automatically before every change, or now with \"" + BackupLabel + "\".");
             LoadBackups();
             // head and contents in one row below the splitter (see FeedbackPage)
             var detail = Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50));
-            return backupsPage = Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups");
+            return backupsPage = FoldDetail(Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups"),
+                                            detail, "Select a backup to see its contents; a double-click compares it with the current state.", () => backupList.SelectedItem == null, backupList);
         }
 
         // ------------------------------------------------------------------ load
@@ -1249,6 +1349,7 @@ namespace TcAgentBridge
             FillSources();
             FillPlatforms();
             FillFeedback();
+            FillRatings();
             var names = Arr(data["workflows"]).Select(w => S(w, "name")).ToList();
             var keep = wfBox.SelectedItem as string;
             wfBox.ItemsSource = names;
@@ -1309,8 +1410,10 @@ namespace TcAgentBridge
             var series = Arr(o?["series"]).ToList();
             int runs = (int)(N(o, "runs") ?? 0);
             bool few = runs < MinRuns;
-            Heading(runsHeading, "Workflow runs", runs == 0 ? "none yet - start a workflow in the chat (e.g. new-feature)"
+            Heading(runsHeading, "Workflow runs", runs == 0 ? ""
                                                    : $"{runs} run{(runs == 1 ? "" : "s")} so far" + (runs < 20 ? "; trends appear from 20 runs" : "; the last 10 against the 10 before"));
+            noRuns.Visibility = runs == 0 ? Visibility.Visible : Visibility.Collapsed;
+            tiles.Visibility = runsPanel.Visibility = runs == 0 ? Visibility.Collapsed : Visibility.Visible;
             string Rate(string v) => few ? "—" : v;
             var fewNote = $"needs {MinRuns} runs";
             tiles.Children.Add(Tile("Runs", runs.ToString(CultureInfo.InvariantCulture), null, null, false, null, "all recorded runs of the project (the last 100 are kept)",
@@ -1350,7 +1453,7 @@ namespace TcAgentBridge
                 t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 proposals.Children.Add(t);
             }
-            if (proposals.Children.Count == 0) proposals.Children.Add(new TextBlock { Text = "None - the run logs, lessons and knowledge files show nothing to change.", Foreground = Gray });
+            if (proposals.Children.Count == 0) proposals.Children.Add(Quiet("None - the run logs, lessons and knowledge files show nothing to change."));
             var errors = Arr(data["topErrors"]).Select(e => $"{S(e, "code")} ({S(e, "count")}×)").ToList();
             facts.Text = (errors.Count > 0 ? "Most frequent compiler errors in failed checks: " + string.Join(", ", errors) + "\n" : "") +
                          "Run logs are kept locally (%LOCALAPPDATA%\\TcAgent\\runs) - counts and names only, no code.";
@@ -1456,15 +1559,17 @@ namespace TcAgentBridge
                 // the tile of its kind; grey while it does not apply (switched off, replaced, waits for a module, plugin or TcAgent)
                 l.Icon = Cat(TcAgent.KnowledgeIconCatalog.Kind(S(e, "kind")), l.Inactive);
                 l.IconGrey = l.Inactive;
+                FileRatings(l);
                 if (q.Length > 0 && !TcAgent.ModuleSearch.Matches(q, LineTexts(l))) continue;
                 lines.Add(l);
             }
             entries.ItemsSource = lines;
-            // Git and Why only while a line has something in them - otherwise the room goes to the other columns
-            if (entries.View is GridView gv && gv.Columns.Count >= 7)
+            // Ratings, Git and Why only while a line has something in them - otherwise the room goes to the other columns
+            if (entries.View is GridView gv && gv.Columns.Count >= 8)
             {
-                gv.Columns[5].Width = lines.Any(x => x.C7.Length > 0) ? 60 : 0;
-                gv.Columns[6].Width = lines.Any(x => x.C5.Length > 0) ? 260 : 0;
+                gv.Columns[4].Width = lines.Any(x => x.C8 != null) ? 175 : 0;
+                gv.Columns[6].Width = lines.Any(x => x.C7.Length > 0) ? 60 : 0;
+                gv.Columns[7].Width = lines.Any(x => x.C5.Length > 0) ? 260 : 0;
             }
             entries.SelectedItem = lines.FirstOrDefault(x => keep != null && S(x.D, "path") == keep);
             ShowEntry();
@@ -1508,8 +1613,6 @@ namespace TcAgentBridge
             detailSub.Text = l == null ? "" : S(l.D, "description") ?? TcAgent.KnowledgeIconCatalog.Kind(S(l.D, "kind"))?.Description ?? "";
             if (l == null)
             {
-                detailTitle.Inlines.Add(new System.Windows.Documents.Run("Select a file") { FontWeight = FontWeights.Normal, Foreground = Gray });
-                Row("", "A later level replaces a file with the same name; locked files can only be switched off by the company level.");
                 detail.Text = "";
                 if (exp != null) { exp.Header = "Preview"; exp.IsExpanded = false; exp.Visibility = Visibility.Collapsed; }
                 return;
@@ -2461,7 +2564,7 @@ namespace TcAgentBridge
             // the details: the line the cursor is on
             void Selected()
             {
-                if (!(list.SelectedItem is Line sel)) { infoBody.Content = new TextBlock { Text = "Select a line to see its details; tick the items to install.", Opacity = 0.7 }; return; }
+                if (!(list.SelectedItem is Line sel)) { infoBody.Content = Quiet("Select a line to see its details; tick the items to install."); return; }
                 infoBody.Content = BrowseDetails(sel);
             }
             list.SelectionChanged += (s, e) => Selected();
@@ -2933,7 +3036,7 @@ namespace TcAgentBridge
                 A("Open", "Its platform.md: description and detection of the selected platform (or double-click)", OpenPlatform, PSel, "Enter"),
                 A("Open folder", "The folder of the platform (its coding rules, skills, lessons ...)", OpenPlatformFolder, PSel),
                 Sep,
-                A("Delete …", "Delete the selected platform of your own with its folder", DeletePlatform, PSel, "Del"),
+                A("Delete …", "Delete the selected platforms of your own with their folders, detach those of a connected folder (Ctrl / Shift + click selects several)", DeletePlatforms, () => AnySelected(platformList), "Del"),
                 Sep,
                 A("Copy path", "Copy the paths of the platform.md of the selected platforms", () => CopyPath(Joined(Selected(platformList), "file")), () => AnySelected(platformList)) };
             var tools = Bar(acts);
@@ -2948,7 +3051,7 @@ namespace TcAgentBridge
             decide.Children.Add(set); decide.Children.Add(auto);
             platformList.MouseDoubleClick += (s, e) => OpenPlatform();
             platformList.ContextMenu = MenuOf(acts);
-            platformList.PreviewKeyDown += (s, e) => { if (!PSel()) return; if (e.Key == Key.Delete) { DeletePlatform(); e.Handled = true; } else if (e.Key == Key.Enter) { OpenPlatform(); e.Handled = true; } };
+            platformList.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete && AnySelected(platformList)) { DeletePlatforms(); e.Handled = true; } else if (e.Key == Key.Enter && PSel()) { OpenPlatform(); e.Handled = true; } };
             var h = Heading("");
             Heading(h, "All platforms", "a platform brings its own rules, skills and lessons - it applies when its libraries or terms are found in the project");
             var list = WithEmpty(platformList, "No platform defined - \"New …\" creates one (a name, the libraries and terms that detect it).");
@@ -2958,8 +3061,9 @@ namespace TcAgentBridge
             // between each (internal#499); a long list of libraries scrolls in its own area
             var projectArea = Rows((new ScrollViewer { Content = platformInfo, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Star(1), 24), (decide, AutoH, 0));
             var platformsArea = Rows((h, AutoH, 0), (tools, AutoH, 0), (list, Star(1), 60));
-            return platformsPage = Remember(Rows((projectArea, Star(0.8), 70), (Splitter(), AutoH, 0), (platformsArea, Star(2), 125),
-                                                 (Splitter(), AutoH, 0), (detailView, Star(1.2), 60)), "platforms");
+            return platformsPage = FoldDetail(Remember(Rows((projectArea, Star(0.8), 70), (Splitter(), AutoH, 0), (platformsArea, Star(2), 125),
+                                                            (Splitter(), AutoH, 0), (detailView, Star(1.2), 60)), "platforms"),
+                                              detailView, "Select a platform to see its description, how it is detected and its icon.", () => platformList.SelectedItem == null, platformList);
         }
 
         // the selected platform (internal#496): its tile 64x64, name, description, detection and its icon
@@ -2970,7 +3074,7 @@ namespace TcAgentBridge
         {
             platformDetail.Children.Clear();
             var l = platformList.SelectedItem as Line;
-            if (l == null) { platformDetail.Children.Add(Words("Select a platform - its description, how it is detected and its icon appear here.")); return; }
+            if (l == null) return;                       // the line of FoldDetail says what to do
             var d = l.D;
             platformDetail.Children.Add(DetailHead(l.Icon, S(d, "name"), B(d, "active") ? "✓ applies to this project" : "not active in this project", S(d, "description")));
             void Kv(string k, string v)
@@ -3114,33 +3218,29 @@ namespace TcAgentBridge
             catch { return new List<string>(); }
         }
 
-        // a connected platform is not ours to delete: it is detached and its files stay where they are
-        async System.Threading.Tasks.Task<bool> DetachPlatform(string name, string folder)
+        // the selected platforms, one or several (internal#59), with one question: those of a connected folder are detached, those of
+        // the user (or of the company folder without Git) are deleted - the delete of KnowledgeOps checks each of them
+        async void DeletePlatforms()
         {
-            var all = ConnectedPlatforms();
-            bool Holds(string r) => folder.Equals(r.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || folder.StartsWith(r.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
-            var root = all.FirstOrDefault(Holds);
-            if (root == null) return false;
-            if (MessageBox.Show($"Detach the platform {name}?\n\nTcAgent no longer uses its skills, rules and lessons. The files stay in\n{root}\n\nAI clients get the change with \"Set up clients\".",
-                                "TcAgent Knowledge", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return true;
-            var rest = string.Join(";", all.Where(r => r != root));
-            var (ok, output) = await Cli("knowledge settings --name TCAGENT_PLATFORMS --url " + Quote(rest.Length > 0 ? rest : " "), "Detaching the platform");
-            Report(ok, output, "Detach platform");
-            Load();
-            return true;
-        }
-
-        // a platform folder of the user (or of the company folder without Git) is deleted - the delete of KnowledgeOps checks it
-        async void DeletePlatform()
-        {
-            var d = (platformList.SelectedItem as Line)?.D;
-            var folder = S(d, "file") is string f ? Path.GetDirectoryName(f) : null;
-            if (folder == null) { Hint("This platform has no folder of its own to delete."); return; }
-            if (await DetachPlatform(S(d, "name"), folder)) return;
-            if (MessageBox.Show($"Delete the platform {S(d, "name")} with everything in its folder?\n\n{folder}\n\n(rules, skills and lessons of the platform go too; the level is backed up first)",
-                                "TcAgent Knowledge", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            var (ok, output) = await Cli("knowledge delete --path " + Quote(folder), "Deleting the platform");
-            Report(ok, output, "Delete platform");
+            var plan = PlatformDelete.Plan(Selected(platformList).Select(l => new KeyValuePair<string, string>(S(l.D, "name"), S(l.D, "file"))), ConnectedPlatforms());
+            if (!plan.Any) { Hint(plan.Not.Count > 1 ? "These platforms have no folder of their own to delete." : "This platform has no folder of its own to delete."); return; }
+            if (MessageBox.Show(plan.Question(), "TcAgent Knowledge", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var errors = new List<string>();
+            int deleted = 0, detached = 0;
+            foreach (var x in plan.Delete)
+            {
+                var (ok, output) = await Cli("knowledge delete --path " + Quote(x.Value), "Deleting the platform " + x.Key);
+                if (ok) deleted++; else errors.Add(x.Key + ": " + output.Trim());
+            }
+            if (plan.Detach.Count > 0)
+            {
+                var rest = string.Join(";", plan.Rest);
+                var (ok, output) = await Cli("knowledge settings --name TCAGENT_PLATFORMS --url " + Quote(rest.Length > 0 ? rest : " "), "Detaching");
+                if (ok) detached = plan.Detach.Count; else errors.Add(string.Join(", ", plan.Detach.Select(x => x.Key)) + ": " + output.Trim());
+            }
+            var done = string.Join(", ", new[] { deleted > 0 ? $"{deleted} platform(s) deleted" : null, detached > 0 ? $"{detached} platform(s) detached" : null }.Where(x => x != null));
+            if (errors.Count > 0) Report(false, (done.Length > 0 ? done + ".\n\n" : "") + string.Join("\n", errors), "Delete platforms");
+            else Report(true, done + ".", "Delete platforms");
             Load();
         }
 
@@ -3586,13 +3686,13 @@ namespace TcAgentBridge
             var tools = Bar(acts);
             var textHead = Heading("");
             Heading(textHead, "Issue text", "anonymized and editable - check it before you share it");
-            feedbackInfo.Text = "Select one or more reports above.";
             var list = WithEmpty(feedbackList, "No reports with this status - the agent writes one with tc_feedback when a tool fails or is missing.");
             ShowFeedbackHead();
             // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
             // height when dragged (0 = the tile never shows again, internal#496)
             var detail = Rows((feedbackHead, AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(1), 80));
-            return feedbackPage = Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback");
+            return feedbackPage = FoldDetail(Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback"),
+                                             detail, "Select one or more reports to get the anonymized text for an issue.", () => feedbackList.SelectedItem == null, feedbackList);
         }
 
         // the selected report (internal#496): the tile of its type 64x64, id, status and summary - one report only
@@ -3606,13 +3706,15 @@ namespace TcAgentBridge
             feedbackHead.Content = DetailHead(l.Icon, $"{S(l.D, "id")} · {c?.Name}", $"{l.C2} · {l.C3} · {l.C4} · {l.C6}", S(l.D, "summary"));
         }
 
-        // the .jsonl file the selected report is stored in, in the editor at the report's line; a missing file only gives a message
-        void OpenFeedbackFile()
+        void OpenFeedbackFile() => OpenFeedbackFile(feedbackList, "report");
+
+        // the .jsonl file the selected report or rating is stored in, in the editor at its line; a missing file only gives a message
+        void OpenFeedbackFile(ListView list, string what)
         {
             ThreadHelper.ThrowIfNotOnUIThread();
-            if (!(feedbackList.SelectedItem is Line l)) { Hint("Select a report first."); return; }
+            if (!(list.SelectedItem is Line l)) { Hint($"Select a {what} first."); return; }
             var file = S(l.D, "file");
-            if (string.IsNullOrEmpty(file)) { Hint("The file of this report is not known - refresh the window."); return; }
+            if (string.IsNullOrEmpty(file)) { Hint($"The file of this {what} is not known - refresh the window."); return; }
             if (!File.Exists(file)) { Hint("The feedback file no longer exists: " + file); return; }
             try
             {
@@ -3667,7 +3769,7 @@ namespace TcAgentBridge
         async void PrepareIssue()
         {
             var ids = feedbackList.SelectedItems.OfType<Line>().Select(l => S(l.D, "id")).ToList();
-            if (ids.Count == 0) { feedbackText.Text = ""; feedbackInfo.Text = "Select one or more reports above."; return; }
+            if (ids.Count == 0) { feedbackText.Text = feedbackInfo.Text = ""; return; }
             var (ok, output) = await Cli("knowledge feedback --action issue --key " + Quote(string.Join(",", ids)), "Anonymizing");
             // the selection changed meanwhile: a newer call fills the text
             if (!ids.SequenceEqual(feedbackList.SelectedItems.OfType<Line>().Select(l => S(l.D, "id")))) return;
@@ -3827,9 +3929,12 @@ namespace TcAgentBridge
             {
                 // too little for a curve: say why instead of an empty frame
                 if (data != null && W >= 50)
-                    chart.Children.Add(new TextBlock { Margin = new Thickness(12), Foreground = Gray, TextWrapping = TextWrapping.Wrap, MaxWidth = Math.Max(100, W - 24),
-                                                       Text = w == null ? "No workflow runs yet - start a workflow in the chat (e.g. new-feature); every run adds a point here."
-                                                                        : $"{runs.Count} run of {S(w, "name")} so far - the curve appears from the second run, trends from 20 runs." });
+                {
+                    var t = Quiet(w == null ? "No workflow run yet - start one in the chat, e.g. new-feature; every run adds a point here."
+                                            : $"{runs.Count} run of {S(w, "name")} so far - the curve appears from the second run, trends from 20 runs.");
+                    t.Width = Math.Max(100, W - 40); t.MaxWidth = double.PositiveInfinity;      // a canvas does not centre
+                    chart.Children.Add(t);
+                }
                 return;
             }
             const double padL = 34, padB = 22, padT = 8, padR = 8;

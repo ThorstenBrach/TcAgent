@@ -25,6 +25,7 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="..\src\ChatHistory.cs" Link="ChatHistory.cs" />
+    <Compile Include="..\src\TreePaths.cs" Link="TreePaths.cs" />
     <Compile Include="..\src\OilProtocol.cs" Link="OilProtocol.cs" />
     <Compile Include="..\src\TcUnitEvents.cs" Link="TcUnitEvents.cs" />
     <Compile Include="..\src\KnowledgeLanguage.cs" Link="KnowledgeLanguage.cs" />

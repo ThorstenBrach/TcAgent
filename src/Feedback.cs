@@ -9,6 +9,7 @@
 // Records (one JSON object per line):
 //   entry   {id, time, status:"open", type, severity, tool, summary, details, expected, workaround, serverVersion, client, machine, solution}
 //   status  {kind:"status", id, status: resolved|wontfix|duplicate|open, note, version, time, machine}
+//   rating  {kind:"rating", turn, value: up|down|clear, ...} - 👍/👎 of a chat answer (Ratings.cs, #579); not an entry
 //   Delete removes an entry and its status records from the file(s) - for good.
 // Status changes are appended as own records instead of editing lines - safe with several writers. The newest status wins.
 // Entries of older versions without id get a stable id derived from time, tool and summary.
@@ -96,6 +97,7 @@ public static class Feedback
                 try { o = JsonNode.Parse(l) as JsonObject; } catch { continue; }
                 if (o == null) continue;
                 if (S(o, "kind") == "status") { changes.Add(o); continue; }
+                if (S(o, "kind") == "rating") continue;          // 👍/👎 of chat answers (Ratings.cs) - not a report
                 var id = S(o, "id") ?? StableId(o);
                 if (items.ContainsKey(id)) continue;
                 items[id] = new Item
@@ -374,8 +376,111 @@ public static class Feedback
     }
 
     /// <summary>TcAgent.exe feedback [--open] [--markdown out.md] [--path file-or-folder] [--summary]</summary>
+    /// <summary>All lines of the store (every file), for the ratings of `TcAgent.exe stats`.</summary>
+    public static List<string> AllLines(string overridePath = null)
+    {
+        var lines = new List<string>();
+        foreach (var f in ReadFiles(overridePath))
+            try { lines.AddRange(SharedFile.ReadLines(f)); } catch (Exception ex) { Log.Error($"Feedback not readable ({f}): {ex.Message}"); }
+        return lines;
+    }
+
+    /// <summary>The feedback file of every rating record, by its id (a team folder has one file per day and computer).</summary>
+    public static Dictionary<string, string> RatingFiles(string overridePath = null)
+    {
+        var r = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in ReadFiles(overridePath))
+            try
+            {
+                foreach (var line in SharedFile.ReadLines(f))
+                    if (System.Text.RegularExpressions.Regex.Match(line, @"^\s*\{""kind"":""rating"",""id"":""([^""]+)""") is { Success: true } m) r[m.Groups[1].Value] = f;
+            }
+            catch (Exception ex) { Log.Error($"Feedback not readable ({f}): {ex.Message}"); }
+        return r;
+    }
+
+    /// <summary>`TcAgent.exe feedback rate --file <json>` (the TcAgent Chat, #579): a rating record; a 👎 with reasons or a
+    /// comment also gets a feedback entry. Prints the entry id, if any.</summary>
+    static int RateCli(string[] args)
+    {
+        string file = null;
+        for (int i = 2; i < args.Length; i++)
+            if (args[i] is "--file" && i + 1 < args.Length) file = args[++i];
+        if (file == null || !File.Exists(file)) { Console.Error.WriteLine("Error: feedback rate needs --file <json>"); return Cli.Usage; }
+        try
+        {
+            Program.ClientName = "chat:rating";
+            var meta = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
+            var record = Ratings.Record(meta, DateTime.Now, Environment.MachineName, Program.ServerVersion);
+            try
+            {
+                var files = Cli.UsedKnowledge((meta["solution"] as JsonValue)?.ToString());      // which text the answer used (#603)
+                Ratings.AddHashes(record, k => files.TryGetValue(k, out var f) ? f : null);
+            }
+            catch (Exception ex) { Log.Error("Rating without fingerprints: " + ex.Message); }
+            Append(WriteFile(), record);
+            Console.WriteLine($"[tcagent] rating {record["value"]} saved");
+            if ((record["value"] as JsonValue)?.ToString() == "down" && Ratings.DownReport(meta) is { } report)
+                Console.WriteLine(Report(k => report.TryGetValue(k, out var v) ? v : null, (meta["solution"] as JsonValue)?.ToString()));
+            return Cli.Ok;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback rate): " + ex.Message); return Cli.Infra; }
+    }
+
+    /// <summary>`TcAgent.exe feedback hashes --file <json>` (the chat, after a question that loaded skills or lessons): prints their
+    /// fingerprints as JSON {key: fingerprint}; see Ratings.AddHashes. Writes nothing.</summary>
+    static int HashesCli(string[] args)
+    {
+        var i = Array.IndexOf(args, "--file");
+        var file = i > 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (file == null || !File.Exists(file)) { Console.Error.WriteLine("Error: feedback hashes needs --file <json>"); return Cli.Usage; }
+        try
+        {
+            var o = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
+            var files = Cli.UsedKnowledge((o["solution"] as JsonValue)?.ToString());
+            Ratings.AddHashes(o, k => files.TryGetValue(k, out var f) ? f : null);
+            Console.WriteLine((o["hashes"] ?? new JsonObject()).ToJsonString());
+            return Cli.Ok;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback hashes): " + ex.Message); return Cli.Infra; }
+    }
+
+    /// <summary>`TcAgent.exe feedback unrate --file <json>` (Ratings tab of the Knowledge window): deletes ratings, see Ratings.Delete.
+    /// Prints the count and a line "turns: id,id" for the chat.</summary>
+    static int UnrateCli(string[] args)
+    {
+        var i = Array.IndexOf(args, "--file");
+        var file = i > 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (file == null || !File.Exists(file)) { Console.Error.WriteLine("Error: feedback unrate needs --file <json>"); return Cli.Usage; }
+        try
+        {
+            var what = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
+            var records = Ratings.Delete(AllLines(), what, DateTime.Now, Environment.MachineName, Program.ServerVersion);
+            foreach (var r in records) Append(WriteFile(), r);
+            Console.WriteLine($"{records.Count} rating(s) deleted");
+            Console.WriteLine("turns: " + string.Join(",", records.Select(r => r["turn"])));
+            return Cli.Ok;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback unrate): " + ex.Message); return Cli.Infra; }
+    }
+
+    /// <summary>`TcAgent.exe feedback ratings --conversation <id>` (the chat, a saved conversation is shown): its current ratings as
+    /// JSON {turn: record}. Writes nothing.</summary>
+    static int RatingsCli(string[] args)
+    {
+        var i = Array.IndexOf(args, "--conversation");
+        var id = i > 0 && i + 1 < args.Length ? args[i + 1] : null;
+        if (string.IsNullOrWhiteSpace(id)) { Console.Error.WriteLine("Error: feedback ratings needs --conversation <id>"); return Cli.Usage; }
+        try { Console.WriteLine(Ratings.OfConversation(AllLines(), id).ToJsonString()); return Cli.Ok; }
+        catch (Exception ex) { Console.Error.WriteLine("ERROR (feedback ratings): " + ex.Message); return Cli.Infra; }
+    }
+
     public static int RunCli(string[] args)
     {
+        if (args.Length > 1 && args[1].Equals("ratings", StringComparison.OrdinalIgnoreCase)) return RatingsCli(args);
+        if (args.Length > 1 && args[1].Equals("hashes", StringComparison.OrdinalIgnoreCase)) return HashesCli(args);
+        if (args.Length > 1 && args[1].Equals("unrate", StringComparison.OrdinalIgnoreCase)) return UnrateCli(args);
+        if (args.Length > 1 && args[1].Equals("rate", StringComparison.OrdinalIgnoreCase)) return RateCli(args);
         bool open = false, summary = false; string md = null, path = null;
         for (int i = 1; i < args.Length; i++)
         {

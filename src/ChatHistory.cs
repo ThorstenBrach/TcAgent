@@ -8,6 +8,9 @@
 // An event is one JSON object: {"t":"2026-11-11T17:42:03","type":"question","text":"..."}. Types:
 //   start {backend}   question {text, where, attachments[]}   answer {text, seconds, tools}   tool {name, ok, result}
 //   plan {items[{text, status}]}   card {question, answer}   stopped {}   session {id}
+//   knowledge {loaded} = the skills and lessons a question loaded, "skills/<name>=<fingerprint>;lessons/<id>=" (internal#603)
+//   question {turn} = the id of the question; deleted {turn} = the user deleted that question and its answer in the chat
+//   (#579): Load leaves out everything from that question up to the next one
 // Only names and first lines of tool results are kept, no attachment contents.
 //
 // The chat window writes (vsbridge links this file, .NET Framework), tc_chat_history reads (TcAgent server, .NET 8) - so this
@@ -151,6 +154,18 @@ namespace TcAgent
             public string Title => Short(Questions.FirstOrDefault()?.S("text"), 80) ?? "(no question)";
             public string SessionId => Entries.LastOrDefault(e => e.Type == "session")?.S("id");
 
+            /// <summary>The skills and lessons the agent has loaded in this conversation, with the fingerprint of the text (null: not known).</summary>
+            public Dictionary<string, string> Loaded()
+            {
+                var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var part in Entries.Where(e => e.Type == "knowledge").SelectMany(e => (e.S("loaded") ?? "").Split(';')))
+                {
+                    var at = part.IndexOf('=');
+                    if (at > 0) r[part.Substring(0, at)] = at + 1 < part.Length ? part.Substring(at + 1) : null;
+                }
+                return r;
+            }
+
             /// <summary>Question and answer pairs, in order (a question without an answer has null).</summary>
             public List<KeyValuePair<string, string>> Pairs()
             {
@@ -185,12 +200,65 @@ namespace TcAgent
             }
         }
 
+        /// <summary>The cost per question from total_cost_usd, which counts up over the agent's session - also when a saved
+        /// conversation continues it (--resume). The last total is saved with the conversation; in one saved without it the first
+        /// result only gives the total to go on from, that question has no cost of its own (TcAgent-internal#602).</summary>
+        public sealed class SessionCost
+        {
+            public const string Key = "costTotal";
+            /// <summary>The last total of the session, null when it is not known.</summary>
+            public double? Total { get; private set; } = 0;
+
+            public void Reset() => Total = 0;
+
+            /// <summary>A process of the agent started: only a continued session keeps its total.</summary>
+            public void Started(bool resumed) { if (!resumed) Total = 0; }
+
+            public void Restore(Conversation c)
+            {
+                Total = 0;
+                foreach (var e in c.Entries)
+                {
+                    if (e.Type == "session") Total = 0;                // another session of the agent counts from 0
+                    else if (e.Type == "tokens")
+                        Total = double.TryParse(e.S(Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : (double?)null;
+                }
+            }
+
+            /// <summary>The share of the question that ended with this total, null when it cannot be told.</summary>
+            public double? Next(double total)
+            {
+                var own = Total == null ? (double?)null : total >= Total ? total - Total : total;
+                Total = total;
+                return own;
+            }
+        }
+
         /// <summary>The conversation files of a project, newest first.</summary>
         public static List<string> Files(string solutionDir)
         {
             var folder = FolderFor(solutionDir);
             if (!Directory.Exists(folder)) return new List<string>();
             return Directory.GetFiles(folder, "*.jsonl").OrderByDescending(f => Path.GetFileName(f), StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The file of a conversation by its id (the file name without extension), in whatever project; null if it is gone.</summary>
+        public static string FileOf(string id)
+        {
+            if (string.IsNullOrEmpty(id) || !Regex.IsMatch(id, @"^[\w-]{1,80}$") || !Directory.Exists(Root)) return null;
+            return Directory.EnumerateDirectories(Root).Select(d => Path.Combine(d, id + ".jsonl")).FirstOrDefault(File.Exists);
+        }
+
+        /// <summary>One question and its answer as text (the rated answer of the Ratings tab, TcAgent-internal#597), null if it is gone.</summary>
+        public static string TurnText(string conversation, string turn)
+        {
+            var f = FileOf(conversation);
+            if (f == null || string.IsNullOrEmpty(turn)) return null;
+            var entries = Load(f).Entries;
+            var at = entries.FindIndex(e => e.Type == "question" && e.S("turn") == turn);
+            if (at < 0) return null;
+            var answer = entries.Skip(at + 1).TakeWhile(e => e.Type != "question").Where(e => e.Type == "answer").Select(e => e.S("text")).ToList();
+            return "Question\n" + entries[at].S("text") + "\n\nAnswer\n" + (answer.Count == 0 ? "(no answer saved)" : string.Join("\n\n", answer));
         }
 
         /// <summary>The arguments for explorer.exe that show the folder of the conversations: the file marked when it exists,
@@ -219,7 +287,22 @@ namespace TcAgent
                 DateTime.TryParse(d.TryGetValue("t", out var t) ? Convert.ToString(t) : "", CultureInfo.InvariantCulture, DateTimeStyles.None, out e.Time);
                 c.Entries.Add(e);
             }
+            RemoveDeleted(c.Entries);
             return c;
+        }
+
+        /// <summary>Leaves out the questions deleted in the chat ("deleted" {turn}) with everything up to the next question.</summary>
+        public static void RemoveDeleted(List<Entry> entries)
+        {
+            var gone = new HashSet<string>(entries.Where(e => e.Type == "deleted").Select(e => e.S("turn")).Where(t => !string.IsNullOrEmpty(t)), StringComparer.Ordinal);
+            entries.RemoveAll(e => e.Type == "deleted");
+            if (gone.Count == 0) return;
+            var skip = false;
+            entries.RemoveAll(e =>
+            {
+                if (e.Type == "question") skip = gone.Contains(e.S("turn") ?? "");
+                return skip;
+            });
         }
 
         /// <summary>The newest conversation of the project that has a question, or null.</summary>

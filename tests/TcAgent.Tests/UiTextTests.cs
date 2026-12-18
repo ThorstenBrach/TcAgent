@@ -14,6 +14,15 @@ public sealed class UiTextTests
 {
     static string Repo([CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
 
+    [Fact]
+    public void Templates_and_styles_of_the_extension_are_no_static_fields_of_one_thread()
+    {
+        // a static initializer runs on the thread that touches the class first (the pipe); a card that uses the object then fails
+        // with "a different thread owns it" (TcAgent-internal#601): [ThreadStatic], created when needed
+        foreach (var file in Directory.GetFiles(Path.Combine(Repo(), "vsbridge"), "*.cs"))
+            Assert.DoesNotMatch(@"static\s+(readonly\s+)?(ControlTemplate|DataTemplate|ItemsPanelTemplate|Style)\s+\w+\s*=[^>=]", File.ReadAllText(file));
+    }
+
     static object Plain(JsonElement e) => e.ValueKind switch
     {
         JsonValueKind.Object => e.EnumerateObject().ToDictionary(p => p.Name, p => Plain(p.Value)),

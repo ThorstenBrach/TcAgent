@@ -407,10 +407,11 @@ XML without applying it). For the task context of a PLC instance the result says
 
 ### `tc_delete`
 
-Deletes a child item in the tree. A backup is written first to `<solution>\.tcagent\backup\delete` (PLC objects as PLCopen XML – restore with `tc_import kind=plcopen`, other items as ProduceXml).
+Deletes a child item in the tree, or several at once with `paths` (full tree paths, at most 50). A backup is written first to `<solution>\.tcagent\backup\delete` (PLC objects as PLCopen XML – restore with `tc_import kind=plcopen`, other items as ProduceXml).
 Deleting a TIRT task that PLC task references use also deletes those references (no process image, links lost on the next
 build): the question and the result name them and suggest `tc_task action=assign` to another task first.
-When no backup can be written, nothing is deleted. Then the user is always asked (Yes/No, the question names the backup), at every
+When no backup can be written, nothing is deleted (with `paths`: if one backup fails, none of the objects is deleted). Then the
+user is always asked once (Yes/No; the question names the backup, with `paths` it lists every object), at every
 `TCAGENT_CONFIRM` level except `off`; a "no" removes the backup again. If nobody can be asked, the call is refused.
 After a PLC object is deleted, the TwinCAT project is saved (with its PLC projects, not the open documents): TwinCAT removes
 the object's file at once, and the `.plcproj` would otherwise still list it until the next save. If saving fails, the result
@@ -418,8 +419,9 @@ says so and asks for `tc_save`.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `parentPath` | string | yes | Path of the parent item |
-| `name` | string | yes | Name of the child |
+| `parentPath` | string | one object | Path of the parent item |
+| `name` | string | one object | Name of the child |
+| `paths` | array | several objects | Full tree paths instead of `parentPath` + `name`, e.g. `["TIPC^Plc^Plc Project^POUs^FB_Old"]` (at most 50); one confirmation for all |
 
 ### `tc_io_add`
 

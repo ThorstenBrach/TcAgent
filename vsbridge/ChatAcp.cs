@@ -42,6 +42,7 @@ namespace TcAgentBridge
             public string Usage;
             public bool InThink, SkipNl;            // inside <think>..</think> of a local model; skip the newlines after it (StripThink)
             public string Hold = "";                // the end of a chunk that may be the start of a tag
+            public readonly HashSet<string> Commands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // available_commands_update ("compact", #599)
         }
 
         // Local reasoning models (Qwen3, DeepSeek-R1 over LM Studio or Ollama) send their thoughts as <think>..</think>
@@ -196,6 +197,18 @@ namespace TcAgentBridge
                          .ContinueWith(t => { _ = t.Exception; });
                 return;
             }
+            // the slash commands the agent offers (it sends them after session/new, also outside a turn): Compact only where "compact" is one (#599)
+            if (method == "session/update" && prms?["update"] is Dictionary<string, object> ac && ac.TryGetValue("sessionUpdate", out var acu) && acu as string == "available_commands_update")
+            {
+                if (ac.TryGetValue("availableCommands", out var list) && list is IEnumerable cmds)
+                    lock (s.Acp.Commands)
+                    {
+                        s.Acp.Commands.Clear();
+                        foreach (var c in cmds.OfType<Dictionary<string, object>>())
+                            if (c.TryGetValue("name", out var n) && n is string name) s.Acp.Commands.Add(name.TrimStart('/'));
+                    }
+                return;
+            }
             if (method == "session/update" && prms?["update"] is Dictionary<string, object> cu && cu.TryGetValue("sessionUpdate", out var su) && su as string == "config_option_update")
             {
                 AcpPickUpdate(s, cu);               // the agent changed model or effort itself (fallback, rate limit) - ChatModels.cs
@@ -273,7 +286,7 @@ namespace TcAgentBridge
             var title = (u.TryGetValue("title", out var to) ? to as string : null) ?? "tool";
             title = System.Text.RegularExpressions.Regex.Replace(title, @"^(?:tcagent[-_/:.]|mcp__tcagent__)", "");
             if (u.TryGetValue("rawInput", out var ri) && ri is Dictionary<string, object> d && d.Count > 0 && title.IndexOf(' ') < 0)
-                title += " " + string.Join(", ", d.Take(4).Select(kv => kv.Key + "=" + Short(Convert.ToString(kv.Value), 60)));
+                title += " " + string.Join(", ", d.Take(4).Select(kv => kv.Key + "=" + Short(ArgText(kv.Value), 60)));
             return Short(title, 160);
         }
 
@@ -314,8 +327,8 @@ namespace TcAgentBridge
             s.Answer.Clear(); s.Summary = null; s.Acp.LastNewline = true; s.Acp.Usage = null; s.Acp.InThink = s.Acp.SkipNl = false; s.Acp.Hold = "";
             s.TurnSw = Stopwatch.StartNew();
             s.Turn = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var prompt = BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
-            s.Greeted = true;
+            var prompt = compacting ? text : BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
+            if (!compacting) s.Greeted = true;
             StartAgent(be.Name);
             string stop;
             try
@@ -347,7 +360,7 @@ namespace TcAgentBridge
             else if (stop != "end_turn") SystemLine($"{be.Name} stopped: {stop}", true);
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Acp.Usage != null ? " · " + s.Acp.Usage : "");
             if (stop == "end_turn") ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
-            if (answer.Trim().Length > 0) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (answer.Trim().Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
         }
 
         /// <summary>Stop: session/cancel - the agent ends the turn, the session stays open.</summary>

@@ -249,7 +249,7 @@ namespace TcAgentBridge
         }
 
         // a long text to read and copy, with OK
-        static void TextDialog(string title, string text)
+        internal static void TextDialog(string title, string text)
         {
             var w = Dialog(title, 720, 560);
             var box = new TextBox { Text = text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, BorderThickness = new Thickness(0),
