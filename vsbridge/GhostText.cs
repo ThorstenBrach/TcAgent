@@ -433,8 +433,8 @@ namespace TcAgentBridge
                 float areaDpi = 96; try { using (var g = area.CreateGraphics()) areaDpi = g.DpiY; } catch { }
                 // further lines go where they will be after Tab - unless real code is there: then into a box right of that code
                 var rows = ghost.Replace("\r\n", "\n").Split('\n').Length;
-                var below = text.Substring(Math.Min(text.Length, off)).Replace("\r\n", "\n").Split('\n').Skip(1).Take(rows - 1).ToList();
-                int peekCols = below.Any(l => l.Trim().Length > 0) ? below.Max(l => Columns(l)) + 4 : 0;
+                var covered = text.Substring(lineStart).Replace("\r\n", "\n").Split('\n').Take(rows).ToList();     // caret line and the lines below
+                int peekCols = rows > 1 && covered.Skip(1).Any(l => l.Trim().Length > 0) ? covered.Max(l => Columns(l)) + 4 : 0;
                 win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols);
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
@@ -655,6 +655,7 @@ namespace TcAgentBridge
             const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
 
             readonly StackPanel lines = new StackPanel();
+            readonly Grid root = new Grid();
             IntPtr hwnd;
             internal double DpiScale = 1;
 
@@ -664,7 +665,8 @@ namespace TcAgentBridge
                 Background = Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Focusable = false;
                 SizeToContent = SizeToContent.WidthAndHeight; IsHitTestVisible = false;
                 try { Owner = Application.Current?.MainWindow; } catch { }
-                Content = lines;
+                root.Children.Add(lines);
+                Content = root;
                 SourceInitialized += (s, e) =>
                 {
                     hwnd = new WindowInteropHelper(this).Handle;
@@ -701,29 +703,31 @@ namespace TcAgentBridge
                 var grey = new SolidColorBrush(textColor);
                 var rows = ghost.Replace("\r\n", "\n").Split('\n');
                 lines.Children.Clear();
-                StackPanel peek = null;
-                for (int i = 0; i < rows.Length; i++)
+                while (root.Children.Count > 1) root.Children.RemoveAt(1);
+                TextBlock Row(string t, double left) => new TextBlock
                 {
-                    var tb = new TextBlock
+                    Text = t.Replace("\t", "    "), FontFamily = family, FontSize = size, Foreground = grey, Background = back,
+                    FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                    HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
+                };
+                // first line at the caret, where Tab puts it
+                lines.Children.Add(Row(rows[0], col * charW * px));
+                if (peekCols == 0)
+                    // following lines from column 0, where they land - only when the lines there are empty
+                    for (int i = 1; i < rows.Length; i++) lines.Children.Add(Row(rows[i], 0));
+                else
+                {
+                    // real code below: the whole block, as it will read after Tab (the caret line's columns as blanks), in a
+                    // framed box right of that code, its top on the caret line - so the indentation of every line is visible
+                    var peek = new StackPanel();
+                    peek.Children.Add(Row(new string(' ', col) + rows[0], 0));
+                    for (int i = 1; i < rows.Length; i++) peek.Children.Add(Row(rows[i], 0));
+                    root.Children.Add(new Border
                     {
-                        Text = rows[i].Replace("\t", "    "), FontFamily = family, FontSize = size, Foreground = grey, Background = back,
-                        FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
-                        HorizontalAlignment = HorizontalAlignment.Left,
-                        // following lines from column 0: left of the caret by the columns before it
-                        Margin = new Thickness(i == 0 ? col * charW * px : 0, 0, 0, 0),
-                    };
-                    if (i == 0 || peekCols == 0) { lines.Children.Add(tb); continue; }
-                    if (peek == null)
-                    {
-                        peek = new StackPanel();
-                        lines.Children.Add(new Border
-                        {
-                            Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
-                            Padding = new Thickness(4 * px, 0, 4 * px, 0), HorizontalAlignment = HorizontalAlignment.Left,
-                            Margin = new Thickness(peekCols * charW * px, 0, 0, 0),
-                        });
-                    }
-                    peek.Children.Add(tb);
+                        Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
+                        Padding = new Thickness(4 * px, 0, 4 * px, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+                        Margin = new Thickness(peekCols * charW * px, 0, 0, 0),
+                    });
                 }
                 // the first line starts at the caret, the window starts at column 0
                 lines.Tag = col * charW;
