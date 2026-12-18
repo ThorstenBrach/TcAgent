@@ -28,7 +28,8 @@ namespace TcAgentBridge
     /// <summary>One question and its answer in this chat window (#579).</summary>
     sealed class ChatTurn
     {
-        public string Id, Text, Ctx, Backend, Model, Effort, Workflow, Rating;
+        public string Id, Text, Ctx, Backend, Model, Effort, Workflow, Step, Rating;
+        public List<string> Skills = new List<string>(), Lessons = new List<string>();      // used in the turn (#603)
         public List<Attachment> Att = new List<Attachment>();
         public List<KeyValuePair<string, string>> Calls = new List<KeyValuePair<string, string>>();   // tool, short arguments
         public List<UIElement> Elements = new List<UIElement>();                                       // question ... bar
@@ -39,13 +40,18 @@ namespace TcAgentBridge
     public sealed partial class ChatControl
     {
         readonly List<KeyValuePair<string, string>> turnCalls = new List<KeyValuePair<string, string>>();   // the calls of the running turn
+        readonly ChatTurnActions.Knowledge turnKnowledge = new ChatTurnActions.Knowledge();                // what the running turn used (#603), lock turnCalls
         string turnWorkflow;                    // the workflow of the running turn (also when it finished in the turn)
 
         /// <summary>The bar under the finished answer of this turn (UI thread, end of Send).</summary>
         void AddAnswerBar(ChatTurn turn, TurnStats st, KeyValuePair<string, string> pair, UIElement firstElement)
         {
             turn.Pair = pair;
-            lock (turnCalls) turn.Calls = turnCalls.ToList();
+            lock (turnCalls)
+            {
+                turn.Calls = turnCalls.ToList();
+                turn.Skills = turnKnowledge.Skills.ToList(); turn.Lessons = turnKnowledge.Lessons.ToList(); turn.Step = turnKnowledge.Step;
+            }
             turn.Model = st?.Model; turn.Effort = st?.Effort; turn.Workflow = turnWorkflow ?? workflowName;
             turn.Seconds = st?.Seconds; turn.In = st?.In; turn.Out = st?.Out; turn.Cost = st?.Cost;
 
@@ -222,7 +228,8 @@ namespace TcAgentBridge
             var meta = new Dictionary<string, object>
             {
                 ["turn"] = turn.Id, ["value"] = value, ["conversation"] = convFile != null ? Path.GetFileNameWithoutExtension(convFile) : null,
-                ["backend"] = turn.Backend, ["model"] = turn.Model, ["effort"] = turn.Effort, ["workflow"] = turn.Workflow,
+                ["backend"] = turn.Backend, ["model"] = turn.Model, ["effort"] = turn.Effort, ["workflow"] = turn.Workflow, ["step"] = turn.Workflow != null ? turn.Step : null,
+                ["skills"] = turn.Skills, ["lessons"] = turn.Lessons,
                 ["seconds"] = turn.Seconds != null ? (object)Math.Round(turn.Seconds.Value) : null,
                 ["tokensIn"] = turn.In, ["tokensOut"] = turn.Out, ["cost"] = turn.Cost,
                 ["tools"] = turn.Calls.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => (object)g.Count()),

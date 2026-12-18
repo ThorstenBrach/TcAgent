@@ -91,6 +91,18 @@ public class RatingsTests
     }
 
     [Fact]
+    public void A_rating_keeps_the_skills_lessons_and_the_workflow_step_old_ones_load_without()
+    {
+        var r = Ratings.Record(J("{\"turn\":\"t1\",\"value\":\"up\",\"workflow\":\"bug-fix\",\"step\":\"check\",\"skills\":[\"plc-debugging\",\" PLC-debugging \",\"\"],\"lessons\":[]}"), T, "PC", "1");
+        Assert.Equal("check", (string)r["step"]!);
+        Assert.Equal("plc-debugging", (string)r["skills"]!.AsArray().Single()!);
+        Assert.Empty(r["lessons"]!.AsArray());                     // none used - not the same as unknown
+        var items = Ratings.Json(new[] { r.ToJsonString(), Line("old", "up", 1) }, null)["items"]!.AsArray();
+        Assert.Equal("plc-debugging", (string)items.Single(i => (string)i!["turn"]! == "t1")!["skills"]![0]!);
+        Assert.Null(items.Single(i => (string)i!["turn"]! == "old")!["skills"]);
+    }
+
+    [Fact]
     public void Without_ratings_stats_says_so() => Assert.Contains("none yet", Ratings.Format(Ratings.Summarise(Array.Empty<string>())));
 
     [Fact]

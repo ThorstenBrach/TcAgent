@@ -882,7 +882,7 @@ namespace TcAgentBridge
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
             busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
             beforeCard.Clear(); turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
-            lock (turnCalls) turnCalls.Clear(); turnWorkflow = workflowName;
+            lock (turnCalls) { turnCalls.Clear(); turnKnowledge.NewTurn(); } turnWorkflow = workflowName;
             SetState(be, "working");
             turnClock.Start();
             ChatSounds.WorkStarted(this);      // the typing sound now and then, if switched on (ChatSounds.cs, #533)

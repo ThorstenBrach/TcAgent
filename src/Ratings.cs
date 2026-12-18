@@ -3,7 +3,8 @@
 // 👎 with reasons also creates a normal feedback entry. No prompt text or code is stored, only ids and metadata of the turn.
 //
 //   rating  {kind:"rating", id, turn, value: up|down|clear, time, machine, serverVersion, conversation, backend, model, effort,
-//            workflow, tools:{name:count}, seconds, tokensIn, tokensOut, cost, solution; a 👎 also reasons[], comment}
+//            workflow, step, skills[], lessons[], tools:{name:count}, seconds, tokensIn, tokensOut, cost, solution; a 👎 also
+//            reasons[], comment}   (step, skills and lessons since #603: missing = not known, [] = none used)
 //
 // The newest record of a turn wins (a second click on 👍 writes "clear"). `TcAgent.exe stats` adds the counts per backend,
 // model, workflow and tool and the top 👎 reasons, the Ratings tab of the Knowledge window shows them with every rated answer
@@ -25,7 +26,7 @@ public static class Ratings
         "changed too much", "misunderstood the task", "other"
     };
 
-    static readonly string[] Copied = { "conversation", "backend", "model", "effort", "workflow", "seconds", "tokensIn", "tokensOut", "cost", "solution", "question" };
+    static readonly string[] Copied = { "conversation", "backend", "model", "effort", "workflow", "step", "seconds", "tokensIn", "tokensOut", "cost", "solution", "question" };
 
     /// <summary>The record for the store from the metadata the chat sends (unknown fields are dropped).</summary>
     public static JsonObject Record(JsonObject meta, DateTime now, string machine, string version)
@@ -50,6 +51,10 @@ public static class Ratings
         if (value == "down" && meta["reasons"] is JsonArray reasons)
             r["reasons"] = new JsonArray(reasons.OfType<JsonValue>().Select(x => x.ToString()).Where(x => Reasons.Contains(x)).Distinct()
                                                 .Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+        foreach (var k in new[] { "skills", "lessons" })           // names and ids only, what the turn used (#603)
+            if (meta[k] is JsonArray used)
+                r[k] = new JsonArray(used.OfType<JsonValue>().Select(x => x.ToString().Trim()).Where(x => x.Length is > 0 and <= 100).Distinct(StringComparer.OrdinalIgnoreCase)
+                                         .Take(50).Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
         if (value == "down" && S(meta, "comment")?.Trim() is { Length: > 0 } comment) r["comment"] = comment;     // what the user wrote, also in the report
         return r;
     }
@@ -126,6 +131,8 @@ public static class Ratings
             {
                 ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"),
                 ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
+                ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
+                ["skills"] = (o["skills"] as JsonArray)?.DeepClone(), ["lessons"] = (o["lessons"] as JsonArray)?.DeepClone(),
                 ["comment"] = S(o, "comment"), ["question"] = question?.Invoke(S(o, "conversation"), S(o, "turn"))
             }).ToArray())
         };

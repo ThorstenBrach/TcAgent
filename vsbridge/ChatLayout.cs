@@ -206,7 +206,7 @@ namespace TcAgentBridge
             }
         }
 
-        void ResetWorkflow() { workflowName = null; workflowStep = null; workflowSteps = 0; }
+        void ResetWorkflow() { workflowName = null; workflowStep = null; workflowSteps = 0; lock (turnCalls) turnKnowledge.Reset(); }
 
         /// <summary>The lines of the thought cloud, from the values the status line uses and a few more.</summary>
         void UpdateThinkingInfo()

@@ -62,6 +62,44 @@ namespace TcAgentBridge
                    "Write the lesson in English. Do not change the project now.";
         }
 
+        /// <summary>What knowledge the calls of a turn used, for its rating (TcAgent-internal#603): the skills that were loaded, the
+        /// lessons whose text the agent got (a search, or recalled by TcAgent with an error) and the step of the workflow. Titles of
+        /// a list and a new lesson do not count. Not thread-safe: the caller locks.</summary>
+        public sealed class Knowledge
+        {
+            public readonly List<string> Skills = new List<string>(), Lessons = new List<string>();
+            public string Step;
+            string running;                  // the step of a workflow that goes on over several turns
+
+            const string Recalled = "Known solutions from earlier sessions (tc_lessons)";      // Lessons.Recall of the server
+            static readonly Regex LessonId = new Regex(@"^\s*\[(L[\w-]+)\] ", RegexOptions.Multiline);
+            static readonly Regex SkillFile = new Regex(@"[\\/]skills[\\/]([^\\/]+)[\\/]SKILL\.md$", RegexOptions.IgnoreCase);
+
+            public void NewTurn() { Skills.Clear(); Lessons.Clear(); Step = running; }
+            public void Reset() { running = null; Step = null; }
+
+            public void Note(string tool, IDictionary<string, object> input, string result, bool ok)
+            {
+                string S(string k) => input != null && input.TryGetValue(k, out var v) ? (v as string)?.Trim() : null;
+                void Add(List<string> l, string x) { if (!string.IsNullOrEmpty(x) && !l.Contains(x, StringComparer.OrdinalIgnoreCase)) l.Add(x); }
+                void AddLessons(string text) { foreach (Match m in LessonId.Matches(text)) Add(Lessons, m.Groups[1].Value); }
+                var action = (S("action") ?? "").ToLowerInvariant();
+                result = result ?? "";
+                if (ok && tool == "tc_skills" && action == "show") Add(Skills, S("name"));
+                else if (ok && tool == "Skill") Add(Skills, S("skill"));                          // the agent's own skill tool
+                else if (ok && SkillFile.Match(S("file_path") ?? S("path") ?? "") is Match f && f.Success) Add(Skills, f.Groups[1].Value);
+                else if (ok && tool == "tc_lessons" && (action == "" || action == "search")) AddLessons(result);
+                else if (ok && tool == "tc_workflow" && action == "finish") running = null;          // this turn keeps its last step
+                else if (ok && tool == "tc_workflow" && action != "show" && action != "list")
+                {
+                    var m = Regex.Match(result, @"^\[>\] ([\w-]+)", RegexOptions.Multiline);
+                    if (m.Success) Step = running = m.Groups[1].Value;
+                }
+                var at = result.IndexOf(Recalled, StringComparison.Ordinal);
+                if (at >= 0) AddLessons(result.Substring(at));
+            }
+        }
+
         /// <summary>The elapsed time of a turn: "0:07", "12:34", from one hour "1:02:03" (#588).</summary>
         public static string Elapsed(TimeSpan t)
         {

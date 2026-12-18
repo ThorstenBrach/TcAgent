@@ -669,6 +669,7 @@ namespace TcAgentBridge
             call.Full = Tail((result ?? "").Trim(), 3000);
             RecordTool(call.Name, ok, call.Short);
             TokensTool(call.Name, result);
+            lock (turnCalls) turnKnowledge.Note(call.Name, call.Input, result, ok);      // for the rating (#603)
             ToolChanged(call.Id);
         }
 

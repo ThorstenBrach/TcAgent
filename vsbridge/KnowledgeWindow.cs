@@ -86,7 +86,7 @@ namespace TcAgentBridge
             public Dictionary<string, object> D;
             public string this[string k] => S(D, k);
             public string C1 { get; set; } public string C2 { get; set; } public string C3 { get; set; }
-            public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; }
+            public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; } public string C8 { get; set; }
             public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; }     // numbers: sorted as such
             public Brush Mark { get; set; }
             bool on;

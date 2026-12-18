@@ -64,4 +64,43 @@ public class ChatTurnActionsTests
     [InlineData(-5, "0:00")]
     public void The_elapsed_time_is_minutes_and_seconds(int seconds, string text) =>
         Assert.Equal(text, ChatTurnActions.Elapsed(TimeSpan.FromSeconds(seconds)));
+
+    // ------------------------------------------------------------------ what a turn used (#603)
+    static Dictionary<string, object> In(params string[] kv) => Enumerable.Range(0, kv.Length / 2).ToDictionary(i => kv[2 * i], i => (object)kv[2 * i + 1]);
+
+    [Fact]
+    public void Skills_and_lessons_the_turn_used()
+    {
+        var k = new ChatTurnActions.Knowledge();
+        k.Note("tc_skills", In("action", "show", "name", "plc-debugging"), "text", true);
+        k.Note("tc_skills", In("action", "show", "name", "PLC-debugging"), "text", true);          // once
+        k.Note("tc_skills", In("action", "show", "name", "missing"), "Skill not found", false);
+        k.Note("tc_skills", In("action", "list"), "plc-code-review", true);
+        k.Note("Skill", In("skill", "plc-fix-compile"), "", true);
+        k.Note("Read", In("file_path", @"C:\Users\me\.claude\skills\twincat-tcagent\SKILL.md"), "", true);
+        Assert.Equal(new[] { "plc-debugging", "plc-fix-compile", "twincat-tcagent" }, k.Skills);
+
+        k.Note("tc_lessons", In("action", "search", "query", "x"), "[L20261101-155706] Names clash  (personal)\n  Symptom: [81] errors\n[L-ab12] Other  (team)", true);
+        k.Note("tc_lessons", In("action", "list"), "2 lessons:\n  [L20260101-000000] Title", true);
+        k.Note("tc_lessons", In("action", "add"), "Lesson saved: [L20261218-100000] New\nSimilar lessons exist:\n  [L20260202-000000] Old", true);
+        k.Note("tc_check", null, "ERROR C0032\n\nKnown solutions from earlier sessions (tc_lessons) - check whether they apply:\n[L20261123-190830] ADS 1810  (personal)", false);
+        Assert.Equal(new[] { "L20261101-155706", "L-ab12", "L20261123-190830" }, k.Lessons);
+        k.NewTurn();
+        Assert.Empty(k.Skills); Assert.Empty(k.Lessons);
+    }
+
+    [Fact]
+    public void The_workflow_step_goes_on_over_turns_until_the_workflow_ends()
+    {
+        var k = new ChatTurnActions.Knowledge();
+        k.Note("tc_workflow", In("action", "start", "name", "new-feature"), "Workflow new-feature\n[>] requirements (requires spec-ok)\r\n[ ] code", true);
+        Assert.Equal("requirements", k.Step);
+        k.Note("tc_workflow", In("action", "step"), "Workflow new-feature\n[x] requirements\r\n[>] change-plan\r\n[ ] code", true);
+        k.NewTurn();
+        Assert.Equal("change-plan", k.Step);                       // no call in this turn
+        k.Note("tc_workflow", In("action", "finish"), "Workflow new-feature finished", true);
+        Assert.Equal("change-plan", k.Step);
+        k.NewTurn();
+        Assert.Null(k.Step);
+    }
 }
