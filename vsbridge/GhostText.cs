@@ -18,6 +18,8 @@
 //   TCAGENT_GHOST_MODEL    model id (default: TCAGENT_LOCAL_LLM_MODEL)
 //   TCAGENT_GHOST_LAYOUT   auto (default: at the caret, a box right of the code when code is below) | column (always in one
 //                          column right of the whole code, an arrow at the caret)
+//   naming style (#594)    TcAgent.exe naming --json, else .tcagent\config.json "namingStyle" / TCAGENT_NAMING_STYLE:
+//                          with "plain" new names in the declaration part are suggested without type prefixes
 //   TCAGENT_GHOST_COLOR    green (default: green on a light green tint) | grey (like VS Code) | #RRGGBB text colour
 //   TCAGENT_GHOST_INSERT   force one insert way for testing: method | selectedtext | paste
 //   TCAGENT_GHOST_DX / _DY pixel correction of the window position, for the test only
@@ -312,6 +314,8 @@ namespace TcAgentBridge
                         var answer = Trim(t.Result, linePrefix, restOfLine);
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
                         answer = Style(answer, linePrefix);
+                        answer = Naming(answer, linePrefix, InDeclaration(text), out var renamed);
+                        if (renamed != null) Write($"#{id} naming {naming}: {renamed}");
                         var checkedAnswer = Check(answer, other, linePrefix, out var why);
                         if (why != null) Write($"#{id} check: {why}");
                         if (string.IsNullOrEmpty(checkedAnswer)) return;
@@ -356,6 +360,7 @@ namespace TcAgentBridge
             string Complete(string before, string after, string other)
             {
                 var head = string.IsNullOrEmpty(other) ? "" : "(* other part of this object *)\n" + Tail(other, 2000) + "\n(* this part *)\n";
+                if (naming == "plain") head = "(* naming: plain names without type prefixes, e.g. Speed, MotorFB *)\n" + head;
                 var body = new Dictionary<string, object>
                 {
                     ["model"] = model ?? "",
@@ -404,18 +409,84 @@ namespace TcAgentBridge
                     try
                     {
                         var exe = TcUnitControl.TcAgentExe();
-                        if (exe == null) return;
+                        if (exe == null) { ReadNaming(null, sln); return; }
                         var j = FmtJson(FmtRun(exe, "format --show-rules --json" + (sln.Length == 0 ? "" : " --solution \"" + sln + "\""), null));
                         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                         if (j != null && j.TryGetValue("rules", out var r) && r is Dictionary<string, object> rs)
                             foreach (var kv in rs) map[kv.Key] = kv.Value is Dictionary<string, object> d ? FmtStr(d, "value") : kv.Value?.ToString();
                         var changed = !map.TryGetValue("layout.then", out var a) | !rules.TryGetValue("layout.then", out var b) || a != b;
                         rules = map; rulesSln = sln; rulesRead = DateTime.UtcNow;
+                        ReadNaming(exe, sln);
                         if (changed) Write($"style: layout.then = {Rule("layout.then") ?? "-"}, indent.size = {Rule("indent.size") ?? "-"}");
                     }
                     catch (Exception ex) { Write("style: reading the rules: " + Inner(ex)); }
                     finally { rulesLoading = false; }
                 });
+            }
+
+            // naming style (TcAgent-internal#594): TcAgent.exe naming --json where it exists, else the settings themselves:
+            // <solution>\.tcagent\config.json "namingStyle" before TCAGENT_NAMING_STYLE; plain | prefixed | auto
+            volatile string naming = "auto";
+
+            void ReadNaming(string exe, string sln)
+            {
+                string style = null;
+                try
+                {
+                    if (exe != null && sln.Length > 0)
+                    {
+                        var j = FmtJson(FmtRun(exe, "naming --json --solution \"" + sln + "\"", null));
+                        style = FmtStr(j, "style");
+                    }
+                }
+                catch { }
+                if (style == null)
+                {
+                    try
+                    {
+                        var cfg = sln.Length == 0 ? null : Path.Combine(Path.GetDirectoryName(sln) ?? "", ".tcagent", "config.json");
+                        if (cfg != null && File.Exists(cfg))
+                            style = FmtStr(new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(cfg)), "namingStyle");
+                    }
+                    catch { }
+                    style = style ?? ChatControl.TcSetting("TCAGENT_NAMING_STYLE");
+                }
+                style = (style ?? "auto").Trim().ToLowerInvariant();
+                if (style != naming) Write("naming style: " + style);
+                naming = style == "plain" || style == "prefixed" ? style : "auto";
+            }
+
+            static bool InDeclaration(string partText) =>
+                Regex.IsMatch(StripStringsAndComments(partText ?? ""), @"^\s*(?:\{[^}]*\}\s*)*(FUNCTION_BLOCK|PROGRAM|FUNCTION|METHOD|PROPERTY|INTERFACE|TYPE|VAR_GLOBAL)\b", RegexOptions.IgnoreCase);
+
+            static readonly Regex TypePrefix = new Regex(@"^(?<pre>b|n|i|r|f|s|t|d|e|st|fb|a|p|ref|itf|ws|lr|ui|di|dw|w|by|udi|uli|li|si|usi|tod|dt)(?<name>[A-Z]\w*)$");
+            static readonly Regex DeclLine = new Regex(@"^(?<ind>\s*)(?<names>[A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)(?<tail>\s*(?:AT\b|:(?!=)).*)$");
+
+            /// <summary>With naming style "plain", a name the suggestion newly declares (in the declaration part) loses a type
+            /// prefix: nCounter : INT -> Counter : INT. Names the user typed and names in the implementation stay as they are.</summary>
+            string Naming(string answer, string linePrefix, bool decl, out string renamed)
+            {
+                renamed = null;
+                if (naming != "plain" || !decl) return answer;
+                var rows = answer.Replace("\r\n", "\n").Split('\n');
+                var done = new List<string>();
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    // the first line counts only when the name starts after the caret (nothing but blanks typed on the line)
+                    if (i == 0 && linePrefix.Trim().Length > 0) continue;
+                    var m = DeclLine.Match(rows[i]);
+                    if (!m.Success) continue;
+                    var names = Regex.Replace(m.Groups["names"].Value, @"[A-Za-z_]\w*", n =>
+                    {
+                        var p = TypePrefix.Match(n.Value);
+                        if (!p.Success) return n.Value;
+                        done.Add(n.Value + " -> " + p.Groups["name"].Value);
+                        return p.Groups["name"].Value;
+                    });
+                    rows[i] = m.Groups["ind"].Value + names + m.Groups["tail"].Value;
+                }
+                if (done.Count > 0) renamed = string.Join(", ", done);
+                return string.Join("\r\n", rows);
             }
 
             string Rule(string name) => rules.TryGetValue(name, out var v) ? v : null;
