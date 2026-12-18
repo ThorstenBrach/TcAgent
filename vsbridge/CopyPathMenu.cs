@@ -3,7 +3,8 @@
 //   Readable  PLC › PlcProject › POUs › FB_Blinker › Reset
 //   Raw (^)   TIPC^PlcProject^PlcProject Project^POUs^FB_Blinker^Reset   (what the agent and the tc_* tools take)
 // The path is built from the names of the nodes (TreePaths.FromExplorer). Several selected nodes: one path per line.
-// Part 1 (#595): PLC nodes. I/O, Motion and System use other TwinCAT context menus whose IDs are not known yet.
+// PLC nodes: in TwinCAT's PLCopenXML group; I/O, Motion, System (tasks, TcCOM objects) and C++: a group of our own in the context
+// menus of the TwinCAT XAE Base package (TcAgentBridge.vsct, #595).
 //
 // SPDX-License-Identifier: MIT
 using System;

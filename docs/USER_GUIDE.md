@@ -149,6 +149,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (for example the delete confirmation) and in the agent's answers the path is a breadcrumb: click a segment to show it in the Solution Explorer,
   Ctrl+click opens the object, `…` lists the hidden segments, the context menu and Ctrl+C copy the raw `^` path. Tools
   and their arguments keep the raw path. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
+  In the Solution Explorer, **Copy Path › Readable / Raw (^)** in the context menu copies the path of the selected nodes
+  (PLC, I/O, Motion, tasks, TcCOM objects and C++).
 - **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
   filled; the bar is faint until the mouse is over it):
   - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong

@@ -162,7 +162,8 @@ namespace TcAgent
 
         /// <summary>The raw tree path of a Solution Explorer node from the names of the nodes down to it (solution first), or
         /// null if it is not below a known root. PLC: the kind "(FB)" and ".TcPOU" are dropped and the PLC project node
-        /// (shown as "&lt;Plc&gt;" under "&lt;Plc&gt;") is "&lt;Plc&gt; Project"; I/O and Motion names are taken as they are.</summary>
+        /// (shown as "&lt;Plc&gt;" under "&lt;Plc&gt;") is "&lt;Plc&gt; Project"; I/O, Motion, C++ and System (tasks, TcCOM objects) names are
+        /// taken as they are.</summary>
         public static string FromExplorer(IList<string> names)
         {
             if (names == null) return null;
@@ -189,6 +190,12 @@ namespace TcAgent
                     return "TIIC^" + string.Join("^", rest);
                 }
                 if (n.Equals("MOTION", StringComparison.OrdinalIgnoreCase)) return "TINC^" + string.Join("^", rest);
+                if (n.Equals("C++", StringComparison.OrdinalIgnoreCase)) return "TICC^" + string.Join("^", rest);
+                if (n.Equals("SYSTEM", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (rest[0].Equals("Tasks", StringComparison.OrdinalIgnoreCase)) return rest.Count > 1 ? "TIRT^" + string.Join("^", rest.Skip(1)) : null;
+                    return rest[0].Equals("TcCOM Objects", StringComparison.OrdinalIgnoreCase) ? "TIRC^" + string.Join("^", rest) : null;
+                }
             }
             return null;
         }

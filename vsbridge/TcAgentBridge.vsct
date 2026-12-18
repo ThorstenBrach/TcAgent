@@ -35,6 +35,11 @@
       <Group guid="guidTcAgentCmdSet" id="grpCopyPath" priority="0x0100">
         <Parent guid="guidTcAgentCmdSet" id="menuCopyPath" />
       </Group>
+      <!-- Copy Path in the context menus of the I/O, Motion, System and C++ nodes: a group of our own (below "XML"), placed
+           into the other menus in CommandPlacements. Not in the PLC menus: there it sits in the PLCopenXML group. -->
+      <Group guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+        <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoBox" />
+      </Group>
       <Group guid="guidTcAgentCmdSet" id="grpLogs" priority="0x0100">
         <Parent guid="guidTcAgentCmdSet" id="menuLogs" />
       </Group>
@@ -182,6 +187,113 @@
       </Button>
     </Buttons>
   </Commands>
+  <CommandPlacements>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="menuCopyPath" priority="0x0100">
+      <Parent guid="guidTcAgentCmdSet" id="grpCopyPathTree" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoDevice" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcConfig" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxCppProjects" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcAxes" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcAxis" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxTask" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxTComGrp" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxTComObj" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcAxisElement" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxVarGrp" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxVar" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcGroup" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcGroup2" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoPnModule" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoIbsSlave" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoIbsSlave2" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxECatSyncUnits" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxECatSyncUnit" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxCanPdo" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcSafTask" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxCncGeoTask" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxCncChannel" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxCncAxis" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxEcatSimuDevice" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxEcatSimuBox" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxMultiSelection" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxEthIpSlave" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxCncAxes" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNcAxisFolder" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxEthIpDevice" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxEthIpConnection" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxNc3Def" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxPtpDevice" />
+    </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxPtpSlave" />
+    </CommandPlacement>
+  </CommandPlacements>
   <Symbols>
     <GuidSymbol name="guidTcAgentBridgePkg" value="{86c8609c-4aac-4e7e-95e6-6b96179a3c4f}" />
     <GuidSymbol name="guidTcAgentCmdSet" value="{c3f1a2d4-7b8e-4c5a-9d6f-1e2b3a4c5d6e}">
@@ -207,6 +319,7 @@
       <IDSymbol name="grpCopyPath" value="0x0119" />
       <IDSymbol name="cmdidCopyPathReadable" value="0x011A" />
       <IDSymbol name="cmdidCopyPathRaw" value="0x011B" />
+      <IDSymbol name="grpCopyPathTree" value="0x011C" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">
@@ -215,6 +328,45 @@
     <!-- TwinCAT PLC package command set (TwinCAT XAE Plc, same in TcXaeShell and VS 2022, 4026): group of Export/Import PLCopenXML -->
     <GuidSymbol name="guidTwinCatPlcCmdSet" value="{3b11520b-7e70-4008-a6cf-b60ae84e12b1}">
       <IDSymbol name="IDG_TC_PlcOpenXML" value="0x7028" />
+    </GuidSymbol>
+    <!-- TwinCAT XAE Base package command set: the context menus of the tree nodes outside the PLC (4026, read from the menu
+         resource of TwinCAT XAE BaseUI.dll; the names are the ones in that resource) -->
+    <GuidSymbol name="guidTwinCatXaeCmdSet" value="{40ee08e0-8fb4-46e9-baab-100e60019b7b}">
+      <IDSymbol name="ctxIoDevice" value="0x8004" />
+      <IDSymbol name="ctxNcConfig" value="0x8006" />
+      <IDSymbol name="ctxCppProjects" value="0x800A" />
+      <IDSymbol name="ctxIoBox" value="0x800B" />
+      <IDSymbol name="ctxNcAxes" value="0x800D" />
+      <IDSymbol name="ctxNcAxis" value="0x800E" />
+      <IDSymbol name="ctxTask" value="0x800F" />
+      <IDSymbol name="ctxTComGrp" value="0x8011" />
+      <IDSymbol name="ctxTComObj" value="0x8012" />
+      <IDSymbol name="ctxNcAxisElement" value="0x8013" />
+      <IDSymbol name="ctxVarGrp" value="0x8014" />
+      <IDSymbol name="ctxVar" value="0x8015" />
+      <IDSymbol name="ctxNcGroup" value="0x8017" />
+      <IDSymbol name="ctxNcGroup2" value="0x8018" />
+      <IDSymbol name="ctxIoPnModule" value="0x801D" />
+      <IDSymbol name="ctxIoIbsSlave" value="0x801E" />
+      <IDSymbol name="ctxIoIbsSlave2" value="0x8023" />
+      <IDSymbol name="ctxECatSyncUnits" value="0x8029" />
+      <IDSymbol name="ctxECatSyncUnit" value="0x802A" />
+      <IDSymbol name="ctxCanPdo" value="0x802E" />
+      <IDSymbol name="ctxNcSafTask" value="0x802F" />
+      <IDSymbol name="ctxCncGeoTask" value="0x8030" />
+      <IDSymbol name="ctxCncChannel" value="0x8031" />
+      <IDSymbol name="ctxCncAxis" value="0x8032" />
+      <IDSymbol name="ctxEcatSimuDevice" value="0x8034" />
+      <IDSymbol name="ctxEcatSimuBox" value="0x8035" />
+      <IDSymbol name="ctxMultiSelection" value="0x8038" />
+      <IDSymbol name="ctxEthIpSlave" value="0x803A" />
+      <IDSymbol name="ctxCncAxes" value="0x803C" />
+      <IDSymbol name="ctxNcAxisFolder" value="0x8042" />
+      <IDSymbol name="ctxEthIpDevice" value="0x8048" />
+      <IDSymbol name="ctxEthIpConnection" value="0x8049" />
+      <IDSymbol name="ctxNc3Def" value="0x804D" />
+      <IDSymbol name="ctxPtpDevice" value="0x8052" />
+      <IDSymbol name="ctxPtpSlave" value="0x8053" />
     </GuidSymbol>
   </Symbols>
 </CommandTable>

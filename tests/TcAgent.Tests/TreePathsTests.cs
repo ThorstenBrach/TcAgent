@@ -100,6 +100,10 @@ public class TreePathsTests
         Assert.Equal("TINC^NC-Task 1 SAF^Axes^Axis 1", TreePaths.FromExplorer(new[] { sol, "Demo", "MOTION", "NC-Task 1 SAF", "Axes", "Axis 1" }));
         Assert.Null(TreePaths.FromExplorer(new[] { sol, "Demo", "PLC" }));
         Assert.Null(TreePaths.FromExplorer(new[] { sol, "Demo", "SYSTEM", "Tasks" }));
+        Assert.Null(TreePaths.FromExplorer(new[] { sol, "Demo", "SYSTEM", "License" }));
+        Assert.Equal("TIRT^PlcTask", TreePaths.FromExplorer(new[] { sol, "Demo", "SYSTEM", "Tasks", "PlcTask" }));
+        Assert.Equal("TIRC^TcCOM Objects^Object1 (Module)", TreePaths.FromExplorer(new[] { sol, "Demo", "SYSTEM", "TcCOM Objects", "Object1 (Module)" }));
+        Assert.Equal("TICC^Driver1", TreePaths.FromExplorer(new[] { sol, "Demo", "C++", "Driver1" }));
     }
 }
 
