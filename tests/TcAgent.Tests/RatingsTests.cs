@@ -102,6 +102,16 @@ public class RatingsTests
         Assert.Null(items.Single(i => (string)i!["turn"]! == "old")!["skills"]);
     }
 
+    [Fact]
+    public void The_titles_of_the_used_lessons_come_once_unknown_ones_not()
+    {
+        string R(string turn, string lessons) => Ratings.Record(J($"{{\"turn\":\"{turn}\",\"value\":\"up\",\"skills\":[],\"lessons\":[{lessons}]}}"), T, "PC", "1").ToJsonString();
+        var t = Ratings.Json(new[] { R("a", "\"L1\",\"L2\""), R("b", "\"L1\""), Line("old", "up", 1) }, null, lessonTitle: id => id == "L1" ? "Names clash" : null)["lessonTitles"]!.AsObject();
+        Assert.Equal("Names clash", (string)t.Single().Value!);
+        Assert.Equal("L1", t.Single().Key);
+        Assert.Empty(Ratings.Json(new[] { R("a", "\"L1\"") }, null)["lessonTitles"]!.AsObject());
+    }
+
     [Theory]
     [InlineData(1, true)]
     [InlineData(4, true)]

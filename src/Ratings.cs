@@ -116,8 +116,9 @@ public static class Ratings
     public const int MinMeaningful = 5;
 
     /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
-    /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone.</summary>
-    public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500)
+    /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone;
+    /// lessonTitle(id) = the title of a lesson, null if it is not known here (another project, deleted).</summary>
+    public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500, Func<string, string> lessonTitle = null)
     {
         var all = lines?.ToList();
         var rated = Current(all);
@@ -137,7 +138,10 @@ public static class Ratings
                 ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
                 ["skills"] = (o["skills"] as JsonArray)?.DeepClone(), ["lessons"] = (o["lessons"] as JsonArray)?.DeepClone(),
                 ["comment"] = S(o, "comment"), ["question"] = question?.Invoke(S(o, "conversation"), S(o, "turn"))
-            }).ToArray())
+            }).ToArray()),
+            ["lessonTitles"] = new JsonObject(rated.SelectMany(o => (o["lessons"] as JsonArray)?.OfType<JsonValue>().Select(v => v.ToString()) ?? Array.Empty<string>())
+                .Distinct(StringComparer.Ordinal).Select(id => (id, title: lessonTitle?.Invoke(id))).Where(x => !string.IsNullOrWhiteSpace(x.title))
+                .Select(x => KeyValuePair.Create(x.id, (JsonNode)x.title)))
         };
     }
 

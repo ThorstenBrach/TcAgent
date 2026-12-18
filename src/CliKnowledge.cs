@@ -321,13 +321,14 @@ public static partial class Cli
         try
         {
             var chats = new Dictionary<string, ChatHistory.Conversation>(StringComparer.OrdinalIgnoreCase);
+            var lessons = new Lazy<List<Lessons.Lesson>>(() => Lessons.All(dir));
             o["ratings"] = Ratings.Json(Feedback.AllLines(), (conversation, turn) =>
             {
                 if (conversation == null) return null;
                 if (!chats.TryGetValue(conversation, out var c)) chats[conversation] = c = ChatHistory.FileOf(conversation) is { } f ? ChatHistory.Load(f) : null;
                 var q = c?.Questions.FirstOrDefault(x => x.S("turn") == turn)?.S("text")?.Replace("\r", "").Replace('\n', ' ').Trim();
                 return q is { Length: > 200 } ? q[..200] + " …" : q;
-            });
+            }, lessonTitle: id => lessons.Value.FirstOrDefault(l => id.Equals(l.Id, StringComparison.OrdinalIgnoreCase))?.Title);
         }
         catch (Exception ex) { Log.Error("Ratings not readable: " + ex.Message); }
         o["entries"] = entries;

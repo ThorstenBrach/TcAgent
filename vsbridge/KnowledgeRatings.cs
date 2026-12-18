@@ -33,8 +33,8 @@ namespace TcAgentBridge
             Columns(ratingModels, ("Backend", 150, nameof(Line.C1)), ("Model", 130, nameof(Line.C2)), ("👍", 50, nameof(Line.N1)), ("👎", 50, nameof(Line.N2)), ("Good %", 80, nameof(Line.N3)), ("Ratings", 75, nameof(Line.N4)));
             SortBy(ratingModels, nameof(Line.N3), System.ComponentModel.ListSortDirection.Descending, nameof(Line.N4));      // the best first
             Columns(ratingReasons, ("Reason", 210, nameof(Line.C1)), ("Count", 60, nameof(Line.N1)));
-            Columns(ratingList, ("Rating", 75, "!" + nameof(Line.C1)), ("Time", 125, nameof(Line.C2)), ("Backend", 120, nameof(Line.C3)), ("Model", 90, nameof(Line.C4)),
-                    ("Reasons", 190, nameof(Line.C5)), ("Comment", 200, nameof(Line.C6)), ("Used", 230, nameof(Line.C8)), ("Question", 420, nameof(Line.C7)));
+            Columns(ratingList, ("Rating", 75, "!" + nameof(Line.C1)), ("Time", 125, nameof(Line.C2)), ("Backend", 120, nameof(Line.C3)), ("Model", 90, nameof(Line.C4)), ("Used", 230, nameof(Line.C8)),
+                    ("Reasons", 190, nameof(Line.C5)), ("Comment", 200, nameof(Line.C6)), ("Question", 420, nameof(Line.C7)));
             foreach (var l in new[] { ratingModels, ratingReasons, ratingList })
             {
                 l.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
@@ -87,25 +87,30 @@ namespace TcAgentBridge
                 Few = B(m, "few"), Tip = B(m, "few") ? "fewer than 5 ratings - not meaningful yet" : null
             }).ToList();
             ratingReasons.ItemsSource = Part("reasons").Select(x => new Line { D = x, C1 = S(x, "reason"), N1 = I(x, "count") }).ToList();
+            var titles = r != null && r.TryGetValue("lessonTitles", out var lt) ? lt as Dictionary<string, object> : null;
             var want = ratingShow.SelectedIndex == 1 ? "up" : ratingShow.SelectedIndex == 2 ? "down" : null;
             ratingList.ItemsSource = Part("items").Where(x => want == null || S(x, "value") == want).Select(x => new Line
             {
                 D = x, C1 = S(x, "value") == "up" ? "👍 good" : "👎 bad", Mark = S(x, "value") == "up" ? Green : Red,
                 C2 = RatingTime(S(x, "time")), C3 = S(x, "backend") ?? "–", C4 = S(x, "model") ?? "–",
                 C5 = string.Join(", ", Strings(x, "reasons")), C6 = S(x, "comment"), C7 = S(x, "question") ?? "(conversation no longer saved)",
-                C8 = RatingUsed(x, " · "), Tip = (S(x, "question") ?? "The conversation of this answer was deleted or cleaned up.") + (RatingUsed(x, "\n") is string u && u.Length > 0 ? "\n\n" + u : "")
+                C8 = RatingUsed(x) is string used && used.Length > 0 ? used : x.TryGetValue("skills", out var known) && known != null ? "none" : "–", Tip = (S(x, "question") ?? "The conversation of this answer was deleted or cleaned up.") + (RatingUsed(x, titles) is string u && u.Length > 0 ? "\n\n" + u
+                    : x.TryGetValue("skills", out var k) && k != null ? "\n\nNo skill, lesson or workflow used." : "\n\nUsed skills and lessons: not recorded (older version).")
             }).ToList();
             Summary();
         }
 
-        // the workflow with its step, the skills and the lessons the answer used (#603); empty for a rating of an older version
-        static string RatingUsed(Dictionary<string, object> x, string separator)
+        // the workflow with its step, the skills and the lessons the answer used (#603), empty if none or not recorded. In one line
+        // for the list; with the titles of the lessons (null allowed) one below the other for the tooltip.
+        static string RatingUsed(Dictionary<string, object> x) => string.Join(" · ", RatingParts(x, l => string.Join(", ", l)));
+        static string RatingUsed(Dictionary<string, object> x, Dictionary<string, object> titles) =>
+            string.Join("\n", RatingParts(x, l => string.Concat(l.Select(id => "\n    " + id + (S(titles, id) is string t ? "  " + t : "")))));
+
+        static IEnumerable<string> RatingParts(Dictionary<string, object> x, Func<List<string>, string> lessons)
         {
-            var parts = new List<string>();
-            if (S(x, "workflow") is string w) parts.Add("Workflow: " + w + (S(x, "step") is string st ? " (" + st + ")" : ""));
-            if (Strings(x, "skills") is List<string> s && s.Count > 0) parts.Add("Skills: " + string.Join(", ", s));
-            if (Strings(x, "lessons") is List<string> l && l.Count > 0) parts.Add("Lessons: " + string.Join(", ", l));
-            return string.Join(separator, parts);
+            if (S(x, "workflow") is string w) yield return "Workflow: " + w + (S(x, "step") is string st ? " (" + st + ")" : "");
+            if (Strings(x, "skills") is List<string> s && s.Count > 0) yield return "Skills: " + string.Join(", ", s);
+            if (Strings(x, "lessons") is List<string> l && l.Count > 0) yield return "Lessons: " + lessons(l);
         }
 
         static string RatingTime(string iso) =>
@@ -126,7 +131,7 @@ namespace TcAgentBridge
                 }
                 var text = TcAgent.ChatHistory.TurnText(S(l.D, "conversation"), turn);
                 if (text == null) { Hint("The conversation of this answer is no longer saved."); return; }
-                var about = string.Join(" · ", new[] { l.C1, l.C2, l.C3, l.C4, l.C5, l.C6, l.C8 }.Where(x => !string.IsNullOrEmpty(x)));
+                var about = string.Join(" · ", new[] { l.C1, l.C2, l.C3, l.C4, l.C5, l.C6, RatingUsed(l.D) }.Where(x => !string.IsNullOrEmpty(x)));
                 ChatControl.TextDialog("Rated answer", about + "\n\n" + text);
             }
             catch (Exception ex) { Error("Could not show the answer: " + ex.Message); }
