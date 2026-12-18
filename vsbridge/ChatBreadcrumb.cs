@@ -90,7 +90,8 @@ namespace TcAgentBridge
         static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool Ok, DateTime At)> existsCache =
             new System.Collections.Concurrent.ConcurrentDictionary<string, (bool, DateTime)>(StringComparer.OrdinalIgnoreCase);
 
-        static string ExpandPath(string p) => Environment.ExpandEnvironmentVariables(p ?? "");
+        // D:/a/b as D:\a\b: explorer.exe /select does not take slashes
+        static string ExpandPath(string p) => Environment.ExpandEnvironmentVariables(p ?? "").Replace('/', '\\');
 
         /// <summary>A network path (\\server\share or a mapped network drive): never touched while the text is drawn - the check
         /// could hang the IDE and makes Windows sign in to the server named in the text (NTLM); it runs only on a click.</summary>

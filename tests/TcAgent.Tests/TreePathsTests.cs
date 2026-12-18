@@ -194,8 +194,20 @@ public class FilePathsTests
     }
 
     [Fact]
+    public void Paths_with_forward_slashes()
+    {
+        Assert.Equal(new[] { "D:/Projects/Demo/st/MAIN.st" }, Paths("- `D:/Projects/Demo/st/MAIN.st` (with slashes)"));
+        Assert.Equal(new[] { @"D:/Projects\Demo/MAIN.st", "%TEMP%/a.log" }, Paths(@"see D:/Projects\Demo/MAIN.st, and %TEMP%/a.log."));
+        Assert.Equal(new[] { "C:/Program Files/Demo/a.txt" }, Paths("in C:/Program Files/Demo/a.txt now", "C:/Program Files/Demo/a.txt"));
+        Assert.Empty(Paths("https://example.com/a/b file:///C:/x/y //server/share/a x://host/a and I/O or 1:/2"));
+        Assert.Equal("C:/Temp".Replace('/', '\\'), FilePaths.NearestFolder("C:/Temp/new/a.xml", d => d == @"C:\Temp"));
+    }
+
+    [Fact]
     public void Programs_and_scripts_are_never_opened()
     {
+        Assert.True(FilePaths.IsRunnable("C:/x.y/TcAgent.exe"));
+        Assert.False(FilePaths.IsRunnable("C:/x.exe/folder"));
         Assert.True(FilePaths.IsRunnable(@"C:\x\TcAgent.exe"));
         Assert.True(FilePaths.IsRunnable(@"C:\x\setup.PS1"));
         Assert.False(FilePaths.IsRunnable(@"C:\x\bridge.log"));

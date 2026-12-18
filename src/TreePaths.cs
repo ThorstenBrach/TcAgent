@@ -245,7 +245,7 @@ namespace TcAgent
     /// <summary>File system paths in a text (#596): "C:\...", "\\server\share\...", "%LOCALAPPDATA%\...".</summary>
     public static class FilePaths
     {
-        static readonly Regex StartRx = new Regex(@"(?<![\w\\/%])(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._$-]+\\|%[A-Za-z_][A-Za-z0-9_()]*%\\)");
+        static readonly Regex StartRx = new Regex(@"(?<![\w\\/%])(?:[A-Za-z]:(?:\\|/(?![/\\]))|\\\\[A-Za-z0-9._$-]+\\|%[A-Za-z_][A-Za-z0-9_()]*%[\\/])");
         static readonly char[] Stop = "\"<>|*?\r\n`'".ToCharArray();
         static readonly HashSet<string> Runnable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -257,7 +257,7 @@ namespace TcAgent
         public static bool IsRunnable(string path)
         {
             var dot = (path ?? "").LastIndexOf('.');
-            var slash = (path ?? "").LastIndexOf('\\');
+            var slash = (path ?? "").LastIndexOfAny(new[] { '\\', '/' });
             return dot > slash && Runnable.Contains(path.Substring(dot));
         }
 
