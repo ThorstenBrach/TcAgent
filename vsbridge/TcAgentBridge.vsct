@@ -117,6 +117,16 @@
           <ButtonText>Rewrite condition (TcAgent) ...</ButtonText>
         </Strings>
       </Button>
+      <!-- voice input of the chat (ChatVoice.cs, #573): opens the chat and starts / stops a dictation; Ctrl+Shift+Alt+M below -->
+      <Button guid="guidTcAgentCmdSet" id="cmdidDictate" priority="0x0106" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="AudioRecording" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Dictate into the TcAgent Chat</ButtonText>
+          <CommandName>TcAgentDictation</CommandName>
+        </Strings>
+      </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidLogToday" priority="0x0100" type="Button">
         <Parent guid="guidTcAgentCmdSet" id="grpLogs" />
         <Icon guid="ImageCatalogGuid" id="Log" />
@@ -302,6 +312,10 @@
       <Parent guid="guidTwinCatXaeCmdSet" id="ctxPtpSlave" />
     </CommandPlacement>
   </CommandPlacements>
+  <!-- Tools > Dictate into the TcAgent Chat: Ctrl+Shift+Alt+M everywhere in the IDE (rebind: Tools > Options > Environment > Keyboard) -->
+  <KeyBindings>
+    <KeyBinding guid="guidTcAgentCmdSet" id="cmdidDictate" editor="guidVSStd97" key1="M" mod1="Control Shift Alt" />
+  </KeyBindings>
   <Symbols>
     <GuidSymbol name="guidTcAgentBridgePkg" value="{86c8609c-4aac-4e7e-95e6-6b96179a3c4f}" />
     <GuidSymbol name="guidTcAgentCmdSet" value="{c3f1a2d4-7b8e-4c5a-9d6f-1e2b3a4c5d6e}">
@@ -329,6 +343,7 @@
       <IDSymbol name="cmdidCopyPathRaw" value="0x011B" />
       <IDSymbol name="grpCopyPathTree" value="0x011C" />
       <IDSymbol name="cmdidCopyPathRelative" value="0x011D" />
+      <IDSymbol name="cmdidDictate" value="0x011E" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">

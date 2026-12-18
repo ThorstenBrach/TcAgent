@@ -1,0 +1,184 @@
+// TcAgent Chat - voice input (TcAgent-internal#573), the pure parts without WPF, microphone or process: the settings in
+// chat-backends.json "voiceInput", the language of the recognition, the vocabulary prompt from the open project, inserting
+// the text at the cursor and the level of a piece of audio. The window: ChatVoice.cs, the settings dialog: ChatVoiceDialog.cs,
+// the transcription itself: TcAgent.exe stt (src/SpeechToText.cs). Linked into the unit tests.
+//
+// chat-backends.json "voiceInput":
+//   enabled     false (default): the microphone button only offers the settings - nothing is recorded
+//   engine      "whisper" (built-in, offline, default) | "api" (an OpenAI-compatible /v1/audio/transcriptions service)
+//   model       a model name of the download list (base, small, large-v3-turbo-q5_0) or the path of an own ggml file
+//   language    "" = the answer language of the chat, "auto" = Whisper detects it, or a language ("de", "en")
+//   device      -1 = the Windows default microphone, otherwise the number of a recording device
+//   autoSend    true: the text is sent right after the dictation (default false: it waits in the input box)
+//   vocabulary  true (default): the names of the PLC objects of the open project go to the recognition as a hint
+//   apiUrl, apiModel, apiKeyVar   the external service: address, model name, the NAME of the environment variable with the key
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace TcAgentBridge
+{
+    internal sealed class VoiceSettings
+    {
+        public bool Enabled;
+        public string Engine = "whisper";
+        public string Model = "small";
+        public string Language = "";
+        public int Device = -1;
+        public bool AutoSend;
+        public bool Vocabulary = true;
+        public string ApiUrl = "", ApiModel = "whisper-1", ApiKeyVar = "";
+
+        public bool UsesApi => Engine == "api";
+
+        public VoiceSettings Clone() => (VoiceSettings)MemberwiseClone();
+
+        public static VoiceSettings From(object value)
+        {
+            var v = new VoiceSettings();
+            if (!(value is IDictionary<string, object> d)) return v;
+            string S(string k, string def) => d.TryGetValue(k, out var x) && x is string s ? s.Trim() : def;
+            bool B(string k, bool def) => d.TryGetValue(k, out var x) && x is bool b ? b : def;
+            v.Enabled = B("enabled", false);
+            v.Engine = S("engine", "whisper").ToLowerInvariant() == "api" ? "api" : "whisper";
+            v.Model = S("model", "small");
+            if (v.Model.Length == 0) v.Model = "small";
+            v.Language = S("language", "");
+            v.Device = d.TryGetValue("device", out var dev) && int.TryParse(Convert.ToString(dev, CultureInfo.InvariantCulture), out var n) && n >= -1 ? n : -1;
+            v.AutoSend = B("autoSend", false);
+            v.Vocabulary = B("vocabulary", true);
+            v.ApiUrl = S("apiUrl", "");
+            v.ApiModel = S("apiModel", "whisper-1");
+            v.ApiKeyVar = S("apiKeyVar", "");
+            return v;
+        }
+
+        public Dictionary<string, object> ToJson() => new Dictionary<string, object>
+        {
+            ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["language"] = Language, ["device"] = Device,
+            ["autoSend"] = AutoSend, ["vocabulary"] = Vocabulary, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
+        };
+    }
+
+    internal static class VoiceCore
+    {
+        /// <summary>16 kHz mono 16-bit PCM - what TcAgent.exe stt takes (SpeechCore.SampleRate).</summary>
+        internal const int SampleRate = 16000;
+
+        /// <summary>%LOCALAPPDATA%\TcAgent\models\whisper - where TcAgent.exe stt download puts the models (SpeechCore.ModelFolder).</summary>
+        internal static string ModelFolder =>
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "models", "whisper");
+
+        /// <summary>The model file of a setting: a path as it is, a model name of the download list as ggml-&lt;name&gt;.bin in the
+        /// model folder (the same rule as SpeechCore.ModelPath - a unit test keeps them equal).</summary>
+        internal static string ModelPath(string setting, string folder = null)
+        {
+            var s = (setting ?? "").Trim().Trim('"');
+            if (s.Length == 0) s = "small";
+            if (s.IndexOf('\\') >= 0 || s.IndexOf('/') >= 0 || s.EndsWith(".bin", StringComparison.OrdinalIgnoreCase))
+                return System.IO.Path.IsPathRooted(s) ? s : System.IO.Path.Combine(folder ?? ModelFolder, s);
+            if (!Regex.IsMatch(s, @"^[A-Za-z0-9._-]+$")) return null;
+            return System.IO.Path.Combine(folder ?? ModelFolder, "ggml-" + s + ".bin");
+        }
+
+        /// <summary>Words of the trade the recognition should know even without a project (Whisper takes them as context).</summary>
+        internal const string BaseTerms = "TwinCAT, PLC, MAIN, POU, FB, FC, DUT, GVL, ST, SFC, TON, TOF, TP, R_TRIG, F_TRIG, CTU, TcUnit, EtherCAT, ADS, NC, HMI";
+
+        // Whisper reads at most 224 tokens of prompt - about 600 characters of names
+        internal const int PromptChars = 600;
+
+        /// <summary>The hint for the recognition: the base terms and the names of the project (most useful first, no duplicates).</summary>
+        internal static string Prompt(IEnumerable<string> names, int maxChars = PromptChars)
+        {
+            var sb = new StringBuilder(BaseTerms);
+            var seen = new HashSet<string>(BaseTerms.Split(',').Select(x => x.Trim()), StringComparer.OrdinalIgnoreCase);
+            foreach (var n in names ?? Enumerable.Empty<string>())
+            {
+                var name = (n ?? "").Trim();
+                if (name.Length < 2 || name.Length > 40 || !seen.Add(name)) continue;
+                if (sb.Length + 2 + name.Length > maxChars) break;
+                sb.Append(", ").Append(name);
+            }
+            return sb.ToString();
+        }
+
+        /// <summary>The names of the code objects in a .plcproj (&lt;Compile Include="POUs\Conveyor\ConveyorFB.TcPOU"&gt; -> ConveyorFB).</summary>
+        internal static IEnumerable<string> ObjectNames(string plcprojText)
+        {
+            foreach (Match m in Regex.Matches(plcprojText ?? "", "<Compile\\s+Include=\"([^\"]+)\\.(TcPOU|TcGVL|TcDUT)\"", RegexOptions.IgnoreCase))
+            {
+                var path = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value).Replace('/', '\\');
+                var i = path.LastIndexOf('\\');
+                yield return i >= 0 ? path.Substring(i + 1) : path;
+            }
+        }
+
+        /// <summary>The language for the recognition: the setting, else the answer language ("de-DE" -> "de"); "request" or
+        /// nothing -> the Windows language. "auto" stays.</summary>
+        internal static string ResolveLanguage(string setting, string answerLanguage, string windowsLanguage)
+        {
+            string Two(string tag)
+            {
+                var t = (tag ?? "").Trim().ToLowerInvariant();
+                var i = t.IndexOfAny(new[] { '-', '_' });
+                return i > 0 ? t.Substring(0, i) : t;
+            }
+            var s = Two(setting);
+            if (s.Length > 0) return s;
+            var a = Two(answerLanguage);
+            if (a.Length > 0 && a != "request") return a;
+            var w = Two(windowsLanguage);
+            return w.Length > 0 ? w : "en";
+        }
+
+        /// <summary>True for an address on this PC (the audio does not leave it): localhost, 127.x, ::1.</summary>
+        internal static bool IsLocal(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return true;
+            var u = url.Trim();
+            if (!Regex.IsMatch(u, "^[a-z]+://", RegexOptions.IgnoreCase)) u = "http://" + u;
+            if (!Uri.TryCreate(u, UriKind.Absolute, out var uri)) return false;
+            var h = uri.Host.Trim('[', ']');
+            return h.Equals("localhost", StringComparison.OrdinalIgnoreCase) || h.StartsWith("127.") || h == "::1";
+        }
+
+        /// <summary>The dictated text in place of the selection at the caret, with a space where it touches other words.
+        /// Returns the new text and the caret behind the insertion.</summary>
+        internal static (string Text, int Caret) Insert(string text, int selectionStart, int selectionLength, string add)
+        {
+            text = text ?? "";
+            add = (add ?? "").Trim();
+            selectionStart = Math.Max(0, Math.Min(selectionStart, text.Length));
+            selectionLength = Math.Max(0, Math.Min(selectionLength, text.Length - selectionStart));
+            if (add.Length == 0) return (text, selectionStart + selectionLength);
+            var before = text.Substring(0, selectionStart);
+            var after = text.Substring(selectionStart + selectionLength);
+            if (before.Length > 0 && !char.IsWhiteSpace(before[before.Length - 1])) add = " " + add;
+            if (after.Length > 0 && !char.IsWhiteSpace(after[0]) && !char.IsPunctuation(after[0])) add += " ";
+            return (before + add + after, before.Length + add.Length);
+        }
+
+        /// <summary>The loudness of 16-bit PCM as 0..1 (RMS, scaled so normal speech fills about half).</summary>
+        internal static double Level(byte[] pcm16, int count)
+        {
+            var n = Math.Min(count, pcm16?.Length ?? 0) / 2;
+            if (n == 0) return 0;
+            double sum = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var s = (short)(pcm16[2 * i] | pcm16[2 * i + 1] << 8) / 32768.0;
+                sum += s * s;
+            }
+            var rms = Math.Sqrt(sum / n);
+            return Math.Min(1.0, rms * 6);
+        }
+
+        /// <summary>"0:07" - minutes and seconds of a recording.</summary>
+        internal static string Clock(TimeSpan t) => ((int)t.TotalMinutes).ToString(CultureInfo.InvariantCulture) + ":" + t.Seconds.ToString("00", CultureInfo.InvariantCulture);
+    }
+}

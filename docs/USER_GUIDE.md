@@ -190,6 +190,33 @@ work without the extension. The extension runs **inside** the IDE process and ad
   rewrite it (a hint only, nothing is blocked).
 
   <img src="img/chat/answer-language.png" width="264" alt="The choices of Answer language">
+- **Voice input** – dictate a question instead of typing it (at the machine, with gloves, laptop on a cart). The
+  microphone button left in the row under the input: **click** starts, the next click stops; **hold** it while you talk
+  (push-to-talk, release stops); **Esc** cancels and drops the audio. **Ctrl+Shift+Alt+M** (command
+  `Tools.TcAgentDictation`, also *Tools > Dictate into the TcAgent Chat*; change the key under *Tools > Options >
+  Environment > Keyboard*) opens the chat and starts or stops a dictation from anywhere in the IDE. While it records, the
+  button is red and a red dot shows the time and the level of the microphone; after 2 minutes it stops by itself. The
+  recognised text goes into the input box at the cursor - check it and press Enter; with *Send right after the dictation*
+  it is sent at once.
+  **Off by default**: until you switch it on (right click on the microphone > *Voice input settings …*, or *Settings >
+  Voice input*) the button only opens these settings. The recognition:
+  - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the CPU. The model is
+    not part of the package: the settings download it once (`base` 142 MB fast · `small` 466 MB recommended ·
+    `large-v3-turbo-q5_0` 547 MB best with technical terms, needs a strong CPU) into `%LOCALAPPDATA%\TcAgent\models\whisper`
+    and check it; a PC without internet takes an own ggml file (*Own model file*, e.g. from a company share). Nothing
+    leaves the PC.
+  - **External service** – any server with the OpenAI-compatible `POST /v1/audio/transcriptions`: a local whisper.cpp
+    `whisper-server` (`--inference-path /v1/audio/transcriptions`), Speaches, LocalAI, or a cloud service. Address,
+    model name and the **name** of an environment variable that holds the key (TcAgent never stores the key). An address
+    that is not on this PC is marked: the audio of each dictation then leaves the PC. The proxy settings apply.
+
+  The language follows the answer language (or *Detect automatically*, German, English); the microphone is the Windows
+  default or one you choose. The names of the open project's POUs, DUTs and GVLs and common PLC terms (TON, R_TRIG,
+  TcUnit, EtherCAT …) go to the recognition as a hint, so it writes them as you named them. **Test** records 5 seconds
+  and shows the text and how long the recognition took. The audio exists only in memory and is cleared after the
+  recognition - no file is written. If Windows blocks the microphone for desktop apps (*Settings > Privacy >
+  Microphone*), the chat says so and opens that page. Windows dictation (**Win+H**) types into the input box too, without
+  any setup. Settings: `"voiceInput"` in `chat-backends.json`.
 - **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
   question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
   permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more

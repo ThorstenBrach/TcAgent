@@ -1,0 +1,189 @@
+// Tests for the voice input of the chat (internal#573): the pure parts of TcAgent.exe stt (src/SpeechCore.cs) and of the
+// chat (vsbridge/VoiceCore.cs) - WAV and multipart bodies, the endpoint address, the model catalog and paths, the clean-up of
+// a transcription, the settings, the vocabulary prompt, inserting at the cursor.
+//
+// SPDX-License-Identifier: MIT
+using System.Text;
+using TcAgentBridge;
+using Xunit;
+
+namespace TcAgent.Tests;
+
+public sealed class VoiceInputTests
+{
+    static byte[] Pcm(params short[] samples)
+    {
+        var b = new byte[samples.Length * 2];
+        for (int i = 0; i < samples.Length; i++) { b[2 * i] = (byte)(samples[i] & 0xFF); b[2 * i + 1] = (byte)((samples[i] >> 8) & 0xFF); }
+        return b;
+    }
+
+    [Fact]
+    public void Wav_has_a_16k_mono_16bit_header_and_the_audio()
+    {
+        var pcm = Pcm(0, 1000, -1000, short.MaxValue);
+        var wav = SpeechCore.Wav(pcm);
+        Assert.Equal(44 + pcm.Length, wav.Length);
+        Assert.Equal("RIFF", Encoding.ASCII.GetString(wav, 0, 4));
+        Assert.Equal("WAVE", Encoding.ASCII.GetString(wav, 8, 4));
+        Assert.Equal(1, BitConverter.ToInt16(wav, 22));          // mono
+        Assert.Equal(16000, BitConverter.ToInt32(wav, 24));      // rate
+        Assert.Equal(16, BitConverter.ToInt16(wav, 34));         // bits
+        Assert.Equal(pcm.Length, BitConverter.ToInt32(wav, 40)); // data size
+        Assert.Equal(pcm, wav.Skip(44).ToArray());
+    }
+
+    [Fact]
+    public void Samples_are_scaled_to_minus_one_to_one()
+    {
+        var s = SpeechCore.Samples(Pcm(0, 16384, -32768));
+        Assert.Equal(new[] { 0f, 0.5f, -1f }, s);
+        Assert.Equal(0.5, SpeechCore.Seconds(new byte[16000]), 3);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:8080", "http://127.0.0.1:8080/v1/audio/transcriptions")]
+    [InlineData("127.0.0.1:8080/", "http://127.0.0.1:8080/v1/audio/transcriptions")]
+    [InlineData("https://speech.example.com/v1", "https://speech.example.com/v1/audio/transcriptions")]
+    [InlineData("http://gpu-pc:8000/v1/audio/transcriptions", "http://gpu-pc:8000/v1/audio/transcriptions")]
+    [InlineData("http://gpu-pc:8000/inference/transcriptions/", "http://gpu-pc:8000/inference/transcriptions")]
+    [InlineData("", null)]
+    [InlineData("ftp://x", null)]
+    public void Transcription_endpoint_from_the_address(string url, string expected) => Assert.Equal(expected, SpeechCore.TranscriptionsUrl(url));
+
+    [Fact]
+    public void Multipart_body_has_file_model_language_prompt_and_format()
+    {
+        var (body, type) = SpeechCore.Multipart(new byte[] { 1, 2, 3 }, "whisper-1", "de", "TON, MAIN", "BOUND");
+        Assert.Equal("multipart/form-data; boundary=BOUND", type);
+        var text = Encoding.UTF8.GetString(body);
+        Assert.Contains("name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav", text);
+        Assert.Contains("name=\"model\"\r\n\r\nwhisper-1\r\n", text);
+        Assert.Contains("name=\"language\"\r\n\r\nde\r\n", text);
+        Assert.Contains("name=\"prompt\"\r\n\r\nTON, MAIN\r\n", text);
+        Assert.Contains("name=\"response_format\"\r\n\r\njson\r\n", text);
+        Assert.EndsWith("--BOUND--\r\n", text);
+        // auto: no language field, the service detects it; no model: whisper-1
+        var auto = Encoding.UTF8.GetString(SpeechCore.Multipart(new byte[0], "", "auto", null, "B").Body);
+        Assert.DoesNotContain("name=\"language\"", auto);
+        Assert.DoesNotContain("name=\"prompt\"", auto);
+        Assert.Contains("whisper-1", auto);
+    }
+
+    [Theory]
+    [InlineData("[BLANK_AUDIO]", "")]
+    [InlineData(" Create a function block   for a conveyor. ", "Create a function block for a conveyor.")]
+    [InlineData("(Musik) Starte den Test. [Applaus]", "Starte den Test.")]
+    [InlineData(" . ", "")]
+    [InlineData("TON und R_TRIG", "TON und R_TRIG")]
+    public void Clean_text_drops_whisper_markers(string raw, string expected) => Assert.Equal(expected, SpeechCore.CleanText(raw));
+
+    [Fact]
+    public void Model_catalog_is_complete_and_the_chat_finds_the_same_files()
+    {
+        Assert.Contains(SpeechCore.Models, m => m.Name == SpeechCore.DefaultModel);
+        foreach (var m in SpeechCore.Models)
+        {
+            Assert.Matches("^[0-9a-f]{40}$", m.Sha1);
+            Assert.StartsWith("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-", SpeechCore.ModelUrl(m));
+            // the chat computes the path without TcAgent.exe: both must agree
+            Assert.Equal(SpeechCore.ModelPath(m.Name, "models"), VoiceCore.ModelPath(m.Name, "models"));
+            Assert.Equal(Path.Combine("models", m.File), VoiceCore.ModelPath(m.Name, "models"));
+        }
+        Assert.Equal(SpeechCore.ModelPath("", "x"), VoiceCore.ModelPath("", "x"));
+        var own = Path.Combine(Path.GetTempPath(), "share", "ggml-medium.bin");      // an own file stays as it is
+        Assert.Equal(own, VoiceCore.ModelPath(own));
+        Assert.Equal(own, SpeechCore.ModelPath(own));
+        Assert.Null(SpeechCore.ModelPath("nonsense"));
+    }
+
+    [Theory]
+    [InlineData("de-DE", "de")]
+    [InlineData("", "auto")]
+    [InlineData("AUTO", "auto")]
+    [InlineData("en", "en")]
+    public void Language_tag_to_whisper_language(string tag, string expected) => Assert.Equal(expected, SpeechCore.Language(tag));
+
+    [Fact]
+    public void Settings_are_off_by_default_and_round_trip()
+    {
+        var d = VoiceSettings.From(null);
+        Assert.False(d.Enabled);
+        Assert.Equal("whisper", d.Engine);
+        Assert.Equal("small", d.Model);
+        Assert.Equal(-1, d.Device);
+        Assert.True(d.Vocabulary);
+        Assert.False(d.AutoSend);
+        var v = new VoiceSettings { Enabled = true, Engine = "api", ApiUrl = "http://127.0.0.1:8080", ApiKeyVar = "MY_KEY", Device = 2, AutoSend = true, Language = "de" };
+        var back = VoiceSettings.From(v.ToJson());
+        Assert.True(back.Enabled); Assert.True(back.UsesApi); Assert.Equal(2, back.Device); Assert.True(back.AutoSend);
+        Assert.Equal("http://127.0.0.1:8080", back.ApiUrl); Assert.Equal("MY_KEY", back.ApiKeyVar); Assert.Equal("de", back.Language);
+        // a hand-written odd value falls back to the default
+        Assert.Equal("whisper", VoiceSettings.From(new Dictionary<string, object> { ["engine"] = "windows" }).Engine);
+    }
+
+    [Theory]
+    [InlineData("", null, "de-DE", "de")]
+    [InlineData("", "en-US", "de-DE", "en")]
+    [InlineData("", "request", "de-DE", "de")]
+    [InlineData("auto", "en", "de-DE", "auto")]
+    [InlineData("de", "en", "en-US", "de")]
+    [InlineData("", null, null, "en")]
+    public void Recognition_language_follows_the_setting_then_the_answer_language(string setting, string answer, string windows, string expected) =>
+        Assert.Equal(expected, VoiceCore.ResolveLanguage(setting, answer, windows));
+
+    [Fact]
+    public void Prompt_has_the_base_terms_and_project_names_without_duplicates_within_the_limit()
+    {
+        var names = new[] { "MAIN", "ConveyorFB", "ConveyorFB", "TON", "x", new string('A', 60) }.Concat(Enumerable.Range(0, 200).Select(i => "Station" + i + "FB"));
+        var p = VoiceCore.Prompt(names);
+        Assert.StartsWith(VoiceCore.BaseTerms, p);
+        Assert.Contains("ConveyorFB", p);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(p, "ConveyorFB"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(p, @"\bMAIN\b"));
+        Assert.DoesNotContain(", x,", p);
+        Assert.True(p.Length <= VoiceCore.PromptChars);
+    }
+
+    [Fact]
+    public void Object_names_come_from_the_plcproj()
+    {
+        var plcproj = "<Compile Include=\"POUs\\MAIN.TcPOU\"><SubType>Code</SubType></Compile>\n<Compile Include=\"POUs/Conveyor/ConveyorFB.TcPOU\" />\n" +
+                      "<Compile Include=\"DUTs\\StateEnum.TcDUT\" /><Compile Include=\"GVLs\\Io.TcGVL\" /><Compile Include=\"PlcTask.TcTTO\" />";
+        Assert.Equal(new[] { "MAIN", "ConveyorFB", "StateEnum", "Io" }, VoiceCore.ObjectNames(plcproj).ToArray());
+    }
+
+    [Theory]
+    [InlineData("", 0, 0, "Start the test", "Start the test", 14)]
+    [InlineData("Please", 6, 0, "start", "Please start", 12)]
+    [InlineData("Please now", 6, 1, "start", "Please start now", 13)]
+    [InlineData("Hello", 0, 0, "Well", "Well Hello", 5)]
+    [InlineData("Fix it.", 6, 0, "now", "Fix it now.", 10)]
+    [InlineData("abc", 1, 1, "  ", "abc", 2)]
+    public void Insert_at_the_caret_with_spaces(string text, int start, int length, string add, string expected, int caret)
+    {
+        var (t, c) = VoiceCore.Insert(text, start, length, add);
+        Assert.Equal(expected, t);
+        Assert.Equal(caret, c);
+    }
+
+    [Fact]
+    public void Level_is_zero_for_silence_and_grows_with_loudness()
+    {
+        Assert.Equal(0, VoiceCore.Level(new byte[3200], 3200));
+        var quiet = VoiceCore.Level(Pcm(Enumerable.Repeat((short)500, 1600).ToArray()), 3200);
+        var loud = VoiceCore.Level(Pcm(Enumerable.Repeat((short)8000, 1600).ToArray()), 3200);
+        Assert.True(quiet > 0 && loud > quiet && loud <= 1);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:8080", true)]
+    [InlineData("localhost:9000", true)]
+    [InlineData("http://[::1]:8080", true)]
+    [InlineData("https://api.example.com/v1", false)]
+    [InlineData("http://gpu-pc:8000", false)]
+    public void Local_address_keeps_the_audio_on_the_pc(string url, bool local) => Assert.Equal(local, VoiceCore.IsLocal(url));
+
+    [Fact]
+    public void Clock_shows_minutes_and_seconds() => Assert.Equal("1:07", VoiceCore.Clock(TimeSpan.FromSeconds(67)));
+}

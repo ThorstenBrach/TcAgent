@@ -141,6 +141,82 @@ namespace TcAgentBridge
             Add("sounds.suggest.long", "\n\nThe text is long: it is in the clipboard - paste it into the issue.",
                                        "\n\nDer Text ist lang: Er liegt in der Zwischenablage – füg ihn in das Issue ein.");
             Add("sounds.suggest.failed", "Could not open the browser: {0}", "Der Browser konnte nicht geöffnet werden: {0}");
+
+            // ---------------------------------------------------------------- voice input (ChatVoice.cs, ChatVoiceDialog.cs, #573)
+            Add("voice.title", "Voice input", "Spracheingabe");
+            Add("voice.menu.settings", "Voice input settings …", "Einstellungen der Spracheingabe …");
+            Add("voice.button.off", "Voice input is off - click to set it up.\nWindows dictation (Win+H) also types into the input box.",
+                                    "Die Spracheingabe ist aus - klick, um sie einzurichten.\nDas Windows-Diktat (Win+H) schreibt auch ins Eingabefeld.");
+            Add("voice.button.tip", "Dictate ({0}): click to start and stop, or hold while you talk · Esc cancels · Ctrl+Shift+Alt+M · right click: settings",
+                                    "Diktieren ({0}): klicken zum Starten und Stoppen, oder gedrückt halten, solange du sprichst · Esc bricht ab · Strg+Umschalt+Alt+M · Rechtsklick: Einstellungen");
+            Add("voice.button.recording", "Listening - click to stop, Esc cancels", "Ich höre zu - klicken stoppt, Esc bricht ab");
+            Add("voice.recording.tip", "Recording: the time and the level of the microphone. The audio stays in memory and is deleted after the recognition.",
+                                       "Aufnahme: die Zeit und der Pegel des Mikrofons. Das Audio bleibt im Speicher und wird nach der Erkennung gelöscht.");
+            Add("voice.engine.whisper.short", "Whisper on this PC", "Whisper auf diesem PC");
+            Add("voice.engine.api.short", "external service", "externer Dienst");
+            Add("voice.status.listening", "🎙 Listening … click the microphone again (or release it) to stop, Esc cancels.",
+                                          "🎙 Ich höre zu … Mikrofon nochmal klicken (oder loslassen) zum Stoppen, Esc bricht ab.");
+            Add("voice.status.recognising", "Recognising the text …", "Erkenne den Text …");
+            Add("voice.status.done", "Dictation in the input box ({0} s) - check it and send.", "Diktat im Eingabefeld ({0} s) - prüfen und senden.");
+            Add("voice.status.nothing", "Nothing recognised - speak a little louder or closer to the microphone.", "Nichts erkannt - sprich etwas lauter oder näher am Mikrofon.");
+            Add("voice.status.cancelled", "Dictation cancelled - nothing was kept.", "Diktat abgebrochen - nichts wurde behalten.");
+            Add("voice.status.tooshort", "Too short - hold the button while you talk, or click once to start and once to stop.",
+                                         "Zu kurz - halte den Knopf, solange du sprichst, oder klick einmal zum Starten und einmal zum Stoppen.");
+            Add("voice.status.failed", "Voice input failed: {0}", "Spracheingabe fehlgeschlagen: {0}");
+            Add("voice.status.micfailed", "Microphone: {0}", "Mikrofon: {0}");
+            Add("voice.status.nomodel", "No Whisper model on this PC yet - download one in the voice input settings.",
+                                        "Noch kein Whisper-Modell auf diesem PC - lade eins in den Einstellungen der Spracheingabe herunter.");
+            Add("voice.status.noapi", "No address of the transcription service - enter it in the voice input settings.",
+                                      "Keine Adresse des Transkriptionsdienstes - trag sie in den Einstellungen der Spracheingabe ein.");
+            Add("voice.status.noexe", "TcAgent.exe was not found - set up TcAgent first (⋯ > Set up clients).",
+                                      "TcAgent.exe wurde nicht gefunden - richte TcAgent zuerst ein (⋯ > Set up clients).");
+            Add("voice.status.savefailed", "Could not save the voice input settings: {0}", "Die Einstellungen der Spracheingabe konnten nicht gespeichert werden: {0}");
+            Add("voice.privacy.title", "Microphone blocked", "Mikrofon gesperrt");
+            Add("voice.privacy.text", "Windows does not let desktop apps use the microphone (Settings > Privacy > Microphone).\n\nOpen these settings now?",
+                                      "Windows erlaubt Desktop-Apps den Zugriff auf das Mikrofon nicht (Einstellungen > Datenschutz > Mikrofon).\n\nDiese Einstellungen jetzt öffnen?");
+            Add("voice.privacy.blocked", "Windows blocks the microphone for desktop apps: Settings > Privacy > Microphone.",
+                                         "Windows sperrt das Mikrofon für Desktop-Apps: Einstellungen > Datenschutz > Mikrofon.");
+            Add("voice.enabled", "Use voice input", "Spracheingabe verwenden");
+            Add("voice.privacy", "Off by default. The audio is only kept in memory and deleted after the recognition - never stored. With the built-in Whisper nothing leaves this PC.",
+                                 "Standardmäßig aus. Das Audio liegt nur im Speicher und wird nach der Erkennung gelöscht - nie gespeichert. Mit dem eingebauten Whisper verlässt nichts diesen PC.");
+            Add("voice.engine.heading", "Recognition", "Erkennung");
+            Add("voice.engine.whisper", "Built-in Whisper - offline, on this PC (recommended)", "Eingebautes Whisper - offline, auf diesem PC (empfohlen)");
+            Add("voice.engine.api", "External service with the OpenAI-compatible API (/v1/audio/transcriptions)", "Externer Dienst mit der OpenAI-kompatiblen API (/v1/audio/transcriptions)");
+            Add("voice.model", "Model", "Modell");
+            Add("voice.model.own", "Own model file (ggml) …", "Eigene Modelldatei (ggml) …");
+            Add("voice.model.browse", "Browse …", "Durchsuchen …");
+            Add("voice.model.download", "Download", "Herunterladen");
+            Add("voice.model.installed", "on this PC", "auf diesem PC");
+            Add("voice.model.notthere", "Not on this PC yet ({0} MB, one-time download).", "Noch nicht auf diesem PC ({0} MB, einmaliger Download).");
+            Add("voice.model.nofile", "The file does not exist.", "Die Datei gibt es nicht.");
+            Add("voice.model.downloading", "Downloading {0} MB …", "Lade {0} MB herunter …");
+            Add("voice.model.ready", "Downloaded and checked.", "Heruntergeladen und geprüft.");
+            Add("voice.model.failed", "Download failed: {0}", "Download fehlgeschlagen: {0}");
+            Add("voice.model.cancelled", "Download cancelled.", "Download abgebrochen.");
+            Add("voice.model.hint", "The model is downloaded once from the model repository of whisper.cpp and checked. On a PC without internet: copy a ggml file (e.g. from a company share) and choose it as own model file.",
+                                    "Das Modell wird einmal aus dem Modell-Repository von whisper.cpp geladen und geprüft. Auf einem PC ohne Internet: eine ggml-Datei kopieren (z. B. von einem Firmenlaufwerk) und als eigene Modelldatei wählen.");
+            Add("voice.model.folder", "Open the model folder", "Modellordner öffnen");
+            Add("voice.api.url", "Address", "Adresse");
+            Add("voice.api.model", "Model name", "Modellname");
+            Add("voice.api.keyvar", "Key variable", "Schlüssel-Variable");
+            Add("voice.api.leaves", "This address is not on this PC: the audio of each dictation leaves the PC.", "Diese Adresse ist nicht auf diesem PC: Das Audio jedes Diktats verlässt den PC.");
+            Add("voice.api.hint", "E.g. a local whisper.cpp whisper-server http://127.0.0.1:8080 (started with --inference-path /v1/audio/transcriptions), Speaches or LocalAI. Key variable: only the NAME of a Windows environment variable that holds the key - TcAgent never stores the key. The proxy settings of TcAgent apply.",
+                                  "Z. B. ein lokaler whisper.cpp-whisper-server http://127.0.0.1:8080 (gestartet mit --inference-path /v1/audio/transcriptions), Speaches oder LocalAI. Schlüssel-Variable: nur der NAME einer Windows-Umgebungsvariablen mit dem Schlüssel - TcAgent speichert den Schlüssel nie. Es gelten die Proxy-Einstellungen von TcAgent.");
+            Add("voice.more.heading", "Language and microphone", "Sprache und Mikrofon");
+            Add("voice.language", "Language", "Sprache");
+            Add("voice.language.answer", "Like the answer language ({0})", "Wie die Antwortsprache ({0})");
+            Add("voice.language.auto", "Detect automatically", "Automatisch erkennen");
+            Add("voice.mic", "Microphone", "Mikrofon");
+            Add("voice.mic.default", "Windows default", "Windows-Standard");
+            Add("voice.autosend", "Send right after the dictation (otherwise the text waits in the input box)", "Direkt nach dem Diktat senden (sonst wartet der Text im Eingabefeld)");
+            Add("voice.vocabulary", "Help the recognition with the names of the open project (POUs, DUTs, GVLs) and PLC terms", "Die Erkennung mit den Namen des offenen Projekts (POUs, DUTs, GVLs) und SPS-Begriffen unterstützen");
+            Add("voice.keys", "Microphone button: click to start and stop, or hold while you talk; Esc cancels. Keyboard: Ctrl+Shift+Alt+M (command Tools.TcAgentDictation - change it under Tools > Options > Environment > Keyboard).",
+                              "Mikrofon-Knopf: klicken zum Starten und Stoppen, oder gedrückt halten, solange du sprichst; Esc bricht ab. Tastatur: Strg+Umschalt+Alt+M (Befehl Tools.TcAgentDictation - änderbar unter Extras > Optionen > Umgebung > Tastatur).");
+            Add("voice.test.heading", "Test", "Test");
+            Add("voice.test.button", "Record 5 s and recognise", "5 s aufnehmen und erkennen");
+            Add("voice.test.speak", "Speak now … {0} s", "Sprich jetzt … {0} s");
+            Add("voice.test.result", "“{0}” - recognised in {1} s", "„{0}“ - erkannt in {1} s");
+            Add("voice.test.nothing", "Nothing recognised ({0} s) - is the right microphone chosen and the level moving?", "Nichts erkannt ({0} s) - ist das richtige Mikrofon gewählt und bewegt sich der Pegel?");
         }
 
         /// <summary>Every key of the table (the tests check each one).</summary>

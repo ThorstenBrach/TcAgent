@@ -59,7 +59,25 @@
     <PackageReference Include="Beckhoff.TwinCAT.Ads" Version="7.0.453" />
     <!-- PDF text for tc_docs (Apache-2.0) -->
     <PackageReference Include="PdfPig" Version="0.1.16" />
+    <!-- speech to text for the voice input of the chat (MIT, internal#573, SpeechToText.cs): Whisper.net and its CPU runtime
+         (whisper.cpp, native DLLs in runtimes\win-x64 and runtimes\noavx\win-x64 next to TcAgent.exe). The models are not shipped - the user downloads one. -->
+    <PackageReference Include="Whisper.net" Version="1.8.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.8.1" />
+    <!-- the same without AVX2 (older or industrial CPUs): Whisper.net picks it when the CPU lacks AVX, AVX2 or FMA -->
+    <PackageReference Include="Whisper.net.Runtime.NoAvx" Version="1.8.1" />
   </ItemGroup>
+  <!-- the native Whisper libraries are content files of the Whisper.net runtime packages (runtimes\[noavx\]<rid>\*.dll): only
+       the win-x64 ones are published, and as loose files next to TcAgent.exe - Whisper.net looks for them under the exe's
+       folder; a single-file publish would otherwise pack them into the exe where they cannot be loaded -->
+  <Target Name="WhisperRuntimeLoose" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <_WhisperNative Include="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\','/').StartsWith('runtimes/')) And $([System.String]::Copy('%(ResolvedFileToPublish.Filename)').Contains('whisper'))" />
+      <ResolvedFileToPublish Remove="@(_WhisperNative)" />
+      <ResolvedFileToPublish Include="@(_WhisperNative)" ExcludeFromSingleFile="true"
+        Condition="$([System.String]::Copy('%(_WhisperNative.RelativePath)').Replace('\','/').Contains('/win-x64/'))" />
+    </ItemGroup>
+  </Target>
   <!-- VSIX build (InteropPrivate=false): Visual Studio automation assemblies may not be redistributed (Microsoft license) -
        they are loaded at runtime from the user's Visual Studio installation (InteropResolver.cs). -->
   <Target Name="ExcludeVsAssembliesFromVsix" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(InteropPrivate)' == 'false'">

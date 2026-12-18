@@ -1,0 +1,323 @@
+// TcAgent Chat - voice input (TcAgent-internal#573): the microphone button in the input row, the recording state and the
+// way from the voice to the text in the input box.
+//
+//   click             starts the dictation, the next click stops it (toggle)
+//   hold (> 0.6 s)    push-to-talk: talk while the button is held, release stops
+//   Esc               cancels a running dictation (the audio is dropped)
+//   Tools > Dictate into the TcAgent Chat (VS command Tools.TcAgentDictation, Ctrl+Shift+Alt+M by default, rebind in
+//                     Tools > Options > Environment > Keyboard): opens the chat and starts / stops the dictation
+//   right click       Voice input settings … (ChatVoiceDialog.cs)
+// The recognised text goes into the input box at the cursor, never straight to the agent - unless "send automatically"
+// is on. Off by default: until it is switched on, the button only opens the settings. While recording: red button, a red dot
+// with the time and a level meter next to it; after 2 minutes the dictation stops by itself.
+// The audio stays in memory; it goes to TcAgent.exe stt (VoiceRecorder.cs) and is cleared after the transcription.
+// Windows dictation (Win+H) types into the input box as well - the tooltip says so.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.VisualStudio.PlatformUI;
+
+namespace TcAgentBridge
+{
+    public sealed partial class ChatControl
+    {
+        static readonly TimeSpan HoldThreshold = TimeSpan.FromMilliseconds(600), MaxDictation = TimeSpan.FromMinutes(2);
+
+        readonly Button micButton = new Button();
+        readonly StackPanel recPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 4, 0) };
+        readonly TextBlock recClock = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Margin = new Thickness(3, 0, 6, 0) };
+        readonly Border recLevel = new Border { Height = 6, Width = 0, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        readonly DispatcherTimer recTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+
+        MicRecorder recorder;
+        static SttClient stt;
+        DateTime micDownAt;
+        bool micIgnoreUp, transcribing;
+        double lastLevel;
+        VoiceSettings voice;
+
+        // the texts follow the language of the voice notices, like the sound settings (UiText.cs)
+        static string VT(string key, params object[] args) => UiText.Get(key, ChatSounds.Language, args);
+
+        static SttClient Stt => stt ?? (stt = new SttClient(m => BridgePackage.Instance?.LogLine(m)));
+
+        internal bool Dictating => recorder != null && recorder.Running;
+
+        /// <summary>The voice settings of chat-backends.json "voiceInput" (read again each time: the dialog or a hand edit).</summary>
+        VoiceSettings Voice
+        {
+            get
+            {
+                try
+                {
+                    if (File.Exists(SettingsFile))
+                    {
+                        var js = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsFile));
+                        if (js != null && js.TryGetValue("voiceInput", out var v)) voice = VoiceSettings.From(v);
+                    }
+                }
+                catch { }
+                return voice ?? (voice = new VoiceSettings());
+            }
+        }
+
+        /// <summary>Writes the voice settings (no file yet: they last until the IDE closes, like the sound settings).</summary>
+        string SaveVoice(VoiceSettings v)
+        {
+            voice = v.Clone();
+            return SaveSoundSettings(js => js["voiceInput"] = v.ToJson());
+        }
+
+        /// <summary>The microphone button and the recording state in the input row; called once by BuildView.</summary>
+        void AddMicButton(Panel row)
+        {
+            micButton.Template = TcUnitControl.FlatButton;
+            micButton.Focusable = false;
+            micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            Symbol(micButton, "\uE720", null);           // Segoe MDL2 Assets: Microphone
+            AutomationProperties.SetName(micButton, "Voice input");
+            micButton.ToolTipOpening += (s, e) => micButton.ToolTip = MicTip();
+            micButton.ToolTip = "";
+            micButton.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                micButton.CaptureMouse();          // the release arrives even off the button (push-to-talk)
+                MicDown();
+                if (!Dictating) micButton.ReleaseMouseCapture();   // stopped, or the settings opened instead
+            };
+            micButton.PreviewMouseLeftButtonUp += (s, e) => { e.Handled = true; micButton.ReleaseMouseCapture(); MicUp(); };
+            var menu = new ContextMenu();
+            var settings = new MenuItem();
+            settings.Click += (s, e) => ShowVoiceSettings();
+            menu.Items.Add(settings);
+            menu.Opened += (s, e) => settings.Header = VT("voice.menu.settings");
+            micButton.ContextMenu = menu;
+
+            var dot = new TextBlock { Text = "●", Foreground = ErrorBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            recClock.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            recLevel.Background = ErrorBrush;
+            var meter = new Border { Width = 44, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, Child = recLevel };
+            meter.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            recPanel.Children.Add(dot); recPanel.Children.Add(recClock); recPanel.Children.Add(meter);
+            recPanel.ToolTip = "";
+            recPanel.ToolTipOpening += (s, e) => recPanel.ToolTip = VT("voice.recording.tip");
+            row.Children.Add(micButton);
+            row.Children.Add(recPanel);
+
+            recTimer.Tick += (s, e) =>
+            {
+                if (!Dictating) return;
+                recClock.Text = VoiceCore.Clock(recorder.Elapsed);
+                recLevel.Width = 44 * Math.Max(0.04, lastLevel);
+                if (recorder.Elapsed >= MaxDictation) StopDictation();
+            };
+            // Esc cancels a dictation - before the input's own Esc (stop the answer / back to the editor)
+            PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape && Dictating) { e.Handled = true; CancelDictation(); }
+            };
+            Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); stt?.Dispose(); } catch { } };
+            UpdateMicButton();
+        }
+
+        string MicTip()
+        {
+            var v = Voice;
+            if (!v.Enabled) return VT("voice.button.off");
+            if (Dictating) return VT("voice.button.recording");
+            return VT("voice.button.tip", v.UsesApi ? VT("voice.engine.api.short") : VT("voice.engine.whisper.short"));
+        }
+
+        void UpdateMicButton()
+        {
+            var on = Dictating;
+            if (on) micButton.Foreground = ErrorBrush;
+            else micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            ((TextBlock)micButton.Content).Text = transcribing ? "\uE916" : "\uE720";      // Stopwatch while the text is recognised
+            micButton.Opacity = Voice.Enabled || on ? 1 : 0.6;
+            recPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void MicDown()
+        {
+            if (transcribing) return;
+            if (Dictating) { micIgnoreUp = true; StopDictation(); return; }
+            micIgnoreUp = false;
+            micDownAt = DateTime.UtcNow;
+            StartDictation();
+        }
+
+        void MicUp()
+        {
+            if (micIgnoreUp) { micIgnoreUp = false; return; }
+            // held long: push-to-talk - releasing stops; a short click leaves it running until the next click
+            if (Dictating && DateTime.UtcNow - micDownAt >= HoldThreshold) StopDictation();
+        }
+
+        /// <summary>The command Tools > Dictate into the TcAgent Chat: starts or stops.</summary>
+        internal void ToggleDictation()
+        {
+            if (transcribing) return;
+            if (Dictating) StopDictation(); else StartDictation();
+        }
+
+        void StartDictation()
+        {
+            var v = Voice;
+            if (!v.Enabled) { ShowVoiceSettings(); return; }
+            if (v.UsesApi && string.IsNullOrWhiteSpace(v.ApiUrl)) { status.Text = VT("voice.status.noapi"); ShowVoiceSettings(); return; }
+            string model = null;
+            if (!v.UsesApi)
+            {
+                model = VoiceCore.ModelPath(v.Model);
+                if (model == null || !File.Exists(model)) { status.Text = VT("voice.status.nomodel"); ShowVoiceSettings(); return; }
+            }
+            if (MicRecorder.BlockedByPrivacy()) { MicPrivacyHint(); return; }
+            try
+            {
+                recorder = new MicRecorder();
+                recorder.Level += l => lastLevel = l;
+                recorder.Start(v.Device);
+            }
+            catch (Exception ex)
+            {
+                recorder?.Dispose(); recorder = null;
+                status.Text = VT("voice.status.micfailed", ex.Message);
+                return;
+            }
+            lastLevel = 0; recClock.Text = "0:00";
+            recTimer.Start();
+            UpdateMicButton();
+            status.Text = VT("voice.status.listening");
+            // the model loads while the person talks
+            if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
+        }
+
+        void CancelDictation()
+        {
+            recTimer.Stop();
+            try { recorder?.Cancel(); } catch { }
+            recorder?.Dispose(); recorder = null;
+            UpdateMicButton();
+            status.Text = VT("voice.status.cancelled");
+        }
+
+        async void StopDictation()
+        {
+            recTimer.Stop();
+            byte[] pcm;
+            try { pcm = recorder?.Stop(); } catch (Exception ex) { pcm = null; status.Text = VT("voice.status.micfailed", ex.Message); }
+            recorder?.Dispose(); recorder = null;
+            UpdateMicButton();
+            if (pcm == null) return;
+            if (pcm.Length < VoiceCore.SampleRate / 2)       // under 0.25 s: a click, not a dictation
+            {
+                Array.Clear(pcm, 0, pcm.Length);
+                status.Text = VT("voice.status.tooshort");
+                return;
+            }
+            transcribing = true; UpdateMicButton();
+            status.Text = VT("voice.status.recognising");
+            try
+            {
+                var (text, ms) = await Transcribe(Voice, pcm, ProjectPrompt());
+                if (text.Length == 0) { status.Text = VT("voice.status.nothing"); return; }
+                var (newText, caret) = VoiceCore.Insert(input.Text, input.SelectionStart, input.SelectionLength, text);
+                input.Text = newText;
+                input.CaretIndex = caret;
+                FocusInputAt(caret);
+                status.Text = VT("voice.status.done", (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture));
+                if (Voice.AutoSend && !busy && input.Text.Trim().Length > 0) Send();
+            }
+            catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); BridgePackage.Instance?.LogLine("Voice input: " + ex); }
+            finally { transcribing = false; UpdateMicButton(); }
+        }
+
+        void FocusInputAt(int caret)
+        {
+            input.Focus();
+            Keyboard.Focus(input);
+            input.CaretIndex = caret;
+        }
+
+        /// <summary>Audio -> text with the given settings (also the test of the settings dialog). The audio is cleared afterwards.</summary>
+        internal static async Task<(string Text, long Ms)> Transcribe(VoiceSettings v, byte[] pcm, string prompt, string answerLanguageSetting = null)
+        {
+            var sw = Stopwatch.StartNew();
+            var b64 = Convert.ToBase64String(pcm);
+            Array.Clear(pcm, 0, pcm.Length);
+            var rq = new Dictionary<string, object>
+            {
+                ["op"] = "transcribe", ["engine"] = v.UsesApi ? "api" : "whisper", ["pcm"] = b64,
+                ["language"] = VoiceCore.ResolveLanguage(v.Language, answerLanguageSetting ?? Instance?.answerLanguage, WindowsLanguageTag),
+            };
+            if (v.Vocabulary && !string.IsNullOrEmpty(prompt)) rq["prompt"] = prompt;
+            if (v.UsesApi) { rq["url"] = v.ApiUrl; rq["apiModel"] = v.ApiModel; rq["keyVar"] = v.ApiKeyVar; }
+            else rq["model"] = VoiceCore.ModelPath(v.Model);
+            var answer = await Stt.Send(rq, TimeSpan.FromMinutes(3));
+            b64 = null;
+            if (answer.TryGetValue("error", out var err) && err != null) throw new InvalidOperationException(Convert.ToString(err));
+            var text = answer.TryGetValue("text", out var t) ? Convert.ToString(t) ?? "" : "";
+            return (text.Trim(), sw.ElapsedMilliseconds);
+        }
+
+        static string WindowsLanguageTag => WindowsLanguage.Name;
+
+        // ------------------------------------------------------------------ the vocabulary of the open project
+        static (string Dir, DateTime At, string Prompt) promptCache;
+
+        /// <summary>The base terms and the names of the PLC objects of the open solution (*.plcproj up to 4 folders deep).</summary>
+        static string ProjectPrompt()
+        {
+            var dir = SolutionDir();
+            if (dir == null) return VoiceCore.Prompt(null);
+            if (promptCache.Dir == dir && (DateTime.UtcNow - promptCache.At).TotalMinutes < 5) return promptCache.Prompt;
+            var names = new List<string>();
+            try
+            {
+                foreach (var f in PlcProjects(dir, 4).Take(20))
+                    try { names.AddRange(VoiceCore.ObjectNames(File.ReadAllText(f))); } catch { }
+            }
+            catch { }
+            // the program and the function blocks first: they are what people say
+            var ordered = names.OrderBy(n => n.Equals("MAIN", StringComparison.OrdinalIgnoreCase) ? 0 : n.EndsWith("FB", StringComparison.Ordinal) || n.StartsWith("FB_", StringComparison.Ordinal) ? 1 : 2);
+            var p = VoiceCore.Prompt(ordered);
+            promptCache = (dir, DateTime.UtcNow, p);
+            return p;
+        }
+
+        static IEnumerable<string> PlcProjects(string dir, int depth)
+        {
+            string[] here;
+            try { here = Directory.GetFiles(dir, "*.plcproj"); } catch { yield break; }
+            foreach (var f in here) yield return f;
+            if (depth <= 0) yield break;
+            string[] subs;
+            try { subs = Directory.GetDirectories(dir); } catch { yield break; }
+            foreach (var s in subs)
+            {
+                var name = Path.GetFileName(s);
+                if (name.StartsWith(".") || name.Equals("_Boot", StringComparison.OrdinalIgnoreCase) || name.Equals("_Libraries", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var f in PlcProjects(s, depth - 1)) yield return f;
+            }
+        }
+
+        void MicPrivacyHint()
+        {
+            if (MessageBox.Show(VT("voice.privacy.text"), VT("voice.privacy.title"), MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                try { Process.Start(new ProcessStartInfo("ms-settings:privacy-microphone") { UseShellExecute = true }); } catch { }
+        }
+    }
+}

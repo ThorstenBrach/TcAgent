@@ -213,7 +213,8 @@ public static partial class Cli
                 C(".NET runtime and libraries", Environment.Version.ToString(), "MIT"),
                 C("Beckhoff.TwinCAT.Ads", Of(typeof(TwinCAT.Ads.AdsClient)), "MIT"),
                 C("PdfPig", Of(typeof(UglyToad.PdfPig.PdfDocument)), "Apache 2.0"),
-                C("Adobe Core 14 AFM files", "in PdfPig", "Adobe AFM"))
+                C("Adobe Core 14 AFM files", "in PdfPig", "Adobe AFM"),
+                C("Whisper.net with whisper.cpp", Of(typeof(Whisper.net.WhisperFactory)), "MIT"))
         }.ToJsonString());
         return Ok;
     }

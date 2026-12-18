@@ -123,3 +123,12 @@ own agent can work alongside, and TcAgent's command line (`TcAgent.exe check`, `
 
 Without network these calls fail quietly (the update notice stays away, a source keeps its last state); nothing else
 in TcAgent needs the internet. The AI client in front of it – here OpenCode with a local model – decides what it sends.
+
+## Voice input without internet
+
+The voice input of the chat (*Settings > Voice input*, see the user guide) works offline with the built-in Whisper: the
+recognition runs on the CPU in `TcAgent.exe stt`. Only the model has to come onto the PC once - either the download in
+the settings (from whisper.cpp's model repository, checked against its SHA-1), or on a PC without internet a ggml file
+copied there (e.g. `ggml-small.bin` from a company share) and chosen as *Own model file*. The audio is kept in memory only
+and never leaves the PC. An external transcription service (OpenAI-compatible `/v1/audio/transcriptions`) can be a
+server in the local network as well, e.g. whisper.cpp's `whisper-server` on a PC with a GPU.

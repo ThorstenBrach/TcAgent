@@ -127,6 +127,15 @@ namespace TcAgentBridge
             ChatControl.Instance.ShowSoundSettings();
         }
 
+        /// <summary>Settings > Voice input: the voice input settings of the TcAgent Chat (ChatVoiceDialog.cs, chat-backends.json
+        /// "voiceInput"); the chat window is created first if needed, like the sound settings.</summary>
+        internal void ShowVoiceSettingsFromSettings()
+        {
+            if (ChatControl.Instance == null) ShowChat(false);
+            if (ChatControl.Instance == null) throw new Exception("the TcAgent Chat could not be opened");
+            ChatControl.Instance.ShowVoiceSettings();
+        }
+
         internal void ShowSettings(string page = null)
         {
             fmtGerman = UiGerman();
@@ -904,6 +913,7 @@ namespace TcAgentBridge
                 }
                 pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Formatter ›", "Formatierer ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "formatter", ToolTip = T("Opens the formatter settings", "Öffnet die Formatierer-Einstellungen") });
                 pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Sounds ›", "Sounds ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "sounds", ToolTip = T("Opens the sound settings of the TcAgent Chat", "Öffnet die Sound-Einstellungen des TcAgent Chats") });
+                pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Voice input ›", "Spracheingabe ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "voice", ToolTip = T("Opens the voice input settings of the TcAgent Chat (dictation into the input box)", "Öffnet die Einstellungen der Spracheingabe des TcAgent Chats (Diktat ins Eingabefeld)") });
                 current = keep;
                 pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current) ?? pages.Items[0];
                 var outside = rows.Count(r => SStr(r.Def, "from") == "outside");
@@ -926,6 +936,12 @@ namespace TcAgentBridge
                 {
                     pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
                     try { ShowSoundSettingsFromSettings(); } catch (Exception ex) { Log("Sound settings: " + Inner(ex)); }
+                    return;
+                }
+                if (id == "voice")
+                {
+                    pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
+                    try { ShowVoiceSettingsFromSettings(); } catch (Exception ex) { Log("Voice input settings: " + Inner(ex)); }
                     return;
                 }
                 if (id == current && content.Content != null) return;

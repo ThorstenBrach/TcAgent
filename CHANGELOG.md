@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- TcAgent Chat: **voice input** – dictate a question into the input box. A microphone button in the input row (click starts and stops, hold = push-to-talk, Esc cancels), *Tools > Dictate into the TcAgent Chat* with **Ctrl+Shift+Alt+M** (command `Tools.TcAgentDictation`), a red dot with the time and a level meter while recording. The text goes into the input box at the cursor (optionally sent right away). Off by default; set up in **Settings > Voice input** (or right click on the microphone): built-in **Whisper** (offline, on the CPU, in `TcAgent.exe stt` - not inside the IDE; models `base`/`small`/`large-v3-turbo-q5_0` downloaded once and checked, or an own ggml file) or an **external service** with the OpenAI-compatible `/v1/audio/transcriptions` (whisper.cpp server, Speaches, LocalAI or a cloud service; the key only as the name of an environment variable; addresses outside the PC are marked). Language like the answer language, microphone choice, the names of the open project as a hint for the recognition, a 5-second test. The audio stays in memory and is never written to disk. New third-party components: Whisper.net and whisper.cpp (MIT). New command `TcAgent.exe stt models|download|serve`. (TcAgent-internal#573)
+
 ## [0.63.0] – 2026-12-18
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 plus the new skills `plc-st-semantics` and `plc-sfc-step-chain`. The TcAgent Chat gets ratings and an action bar under each answer, readable tree paths, clickable file paths, compacting and the number of open cards; the Knowledge window gets the tab Ratings; the Solution Explorer gets Copy Path.
