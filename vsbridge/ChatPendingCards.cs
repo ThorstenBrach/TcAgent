@@ -45,7 +45,7 @@ namespace TcAgentBridge
             pendingBubble = new Border
             {
                 Child = row, CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(1), Padding = new Thickness(3, 1, 9, 1),
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0),
                 Cursor = Cursors.Hand, Visibility = Visibility.Collapsed, Focusable = false
             };
             elapsedLine.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -60,8 +60,9 @@ namespace TcAgentBridge
                 Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(6, 4, 6, 0), Visibility = Visibility.Collapsed
             };
-            agentStrip.Children.Add(elapsedPill);
+            // open cards left of the clock: the clock keeps its place at the right end when the bubble comes and goes (Thorsten)
             agentStrip.Children.Add(pendingBubble);
+            agentStrip.Children.Add(elapsedPill);
             pendingBubble.BorderBrush = DimBrush;
             pendingBubble.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             pendingBubble.ToolTip = new ToolTip();          // filled when it opens
