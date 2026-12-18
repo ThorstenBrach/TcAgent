@@ -812,6 +812,11 @@ namespace TcAgentBridge
                     var quote = new Section { BorderThickness = new Thickness(3, 0, 0, 0), BorderBrush = CardBorder, Padding = new Thickness(10, 2, 4, 2),
                                               Margin = new Thickness(0, 4, 0, 4), Background = CodeBack };
                     RenderLines(inner, quote.Blocks);
+                    // copy icon top right, floating beside the first lines; copies the quote's text without the "> "
+                    var floater = new Floater(new BlockUIContainer(CopyButton(string.Join("\n", inner).Trim(), "Copy this quote", "Quote copied.")))
+                                  { HorizontalAlignment = HorizontalAlignment.Right, Width = 26, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0) };
+                    if (quote.Blocks.FirstBlock is Paragraph first && first.Inlines.FirstInline != null) first.Inlines.InsertBefore(first.Inlines.FirstInline, floater);
+                    else if (quote.Blocks.FirstBlock != null) quote.Blocks.InsertBefore(quote.Blocks.FirstBlock, new Paragraph(floater) { Margin = new Thickness(0) });
                     blocks.Add(quote);
                     continue;
                 }
@@ -901,25 +906,32 @@ namespace TcAgentBridge
                 FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(0, 0, 30, 0)
             };
             box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            var copy = new Button
-            {
-                Content = ChatIcons.Icon(ChatIcons.Copy, 14), ToolTip = "Copy the parameters and the result", Padding = new Thickness(4),
-                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Opacity = 0.7,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
-            };
-            System.Windows.Automation.AutomationProperties.SetName(copy, "Copy the details");
-            copy.MouseEnter += (s, e) => copy.Opacity = 1;
-            copy.MouseLeave += (s, e) => copy.Opacity = 0.7;
-            copy.Click += (s, e) =>
-            {
-                try { Clipboard.SetText(text); status.Text = "Details copied."; }
-                catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
-            };
+            var copy = CopyButton(text, "Copy the parameters and the result", "Details copied.");
             var grid = new Grid();
             grid.Children.Add(box);
             grid.Children.Add(copy);
             var border = new Border { Background = CodeBack, Padding = new Thickness(6, 4, 4, 4), Child = grid };
             return new BlockUIContainer(border) { Margin = new Thickness(0, 4, 0, 4) };
+        }
+
+        /// <summary>The small copy icon in the top right corner of a box (details #590, quotes).</summary>
+        Button CopyButton(string text, string tip, string done)
+        {
+            var copy = new Button
+            {
+                Content = ChatIcons.Icon(ChatIcons.Copy, 14), ToolTip = tip, Padding = new Thickness(4),
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Opacity = 0.7,
+                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top
+            };
+            System.Windows.Automation.AutomationProperties.SetName(copy, tip);
+            copy.MouseEnter += (s, e) => copy.Opacity = 1;
+            copy.MouseLeave += (s, e) => copy.Opacity = 0.7;
+            copy.Click += (s, e) =>
+            {
+                try { Clipboard.SetText(text); status.Text = done; }
+                catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
+            };
+            return copy;
         }
 
         static Block CodeBlock(string text) => new Paragraph(new Run(text))
