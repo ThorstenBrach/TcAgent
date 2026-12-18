@@ -230,28 +230,36 @@ namespace TcAgentBridge
             double scale = 1;                            // device pixels per pixel of the editor (1.25 when Windows scales a DPI-unaware editor)
             string where = "";                           // how the last position was found, for the log
 
-            /// <summary>The caret in device pixels of the screen. The TwinCAT editor may run DPI-unaware inside a DPI-aware IDE:
-            /// then its own pixels (caret, line height, WinForms sizes) are smaller than the screen's. The factor comes from the
-            /// window's real size (GetWindowRect, device pixels) over its WinForms size (the editor's own pixels).</summary>
-            bool CaretScreen(IntPtr hwnd, out POINT p)
+            /// <summary>The caret in device pixels of the screen. The TwinCAT editor draws its own caret (GetCaretPos says 0,0),
+            /// so the position comes from SynEdControl.OffsetToXY (TextArea client pixels). The editor may also run DPI-unaware
+            /// inside a DPI-aware IDE: the factor between its pixels and the screen's comes from the TextArea window's real size
+            /// (GetWindowRect, device pixels) over its WinForms size.</summary>
+            bool CaretScreen(System.Windows.Forms.Control s, IntPtr hwnd, out POINT p)
             {
                 p = default;
-                if (hwnd == IntPtr.Zero || !GetCaretPos(out var c)) return false;
-                System.Windows.Forms.Control ctl = null;
-                try { ctl = System.Windows.Forms.Control.FromHandle(hwnd); } catch { }
-                if (ctl != null && ctl.Width > 0 && GetWindowRect(hwnd, out var r) && r.Right > r.Left)
-                {
-                    scale = (r.Right - r.Left) / (double)ctl.Width;
-                    if (Math.Abs(scale - 1) < 0.02) scale = 1;
-                    p = new POINT { X = r.Left + (int)Math.Round(c.X * scale), Y = r.Top + (int)Math.Round(c.Y * scale) };
-                    var q = c; ClientToScreen(hwnd, ref q);
-                    where = $"caret client {c.X},{c.Y}, window {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top} device px, WinForms {ctl.Width}x{ctl.Height}, scale {scale:0.###}, ClientToScreen {q.X},{q.Y}";
-                    return true;
-                }
-                p = c;
-                scale = 1;
-                where = $"caret client {c.X},{c.Y} (no window size, ClientToScreen)";
-                return ClientToScreen(hwnd, ref p);
+                var area = TextAreaOf(s, hwnd);
+                if (area == null || !area.IsHandleCreated || area.Width <= 0 || !GetWindowRect(area.Handle, out var r) || r.Right <= r.Left) { where = "no TextArea"; return false; }
+                scale = (r.Right - r.Left) / (double)area.Width;
+                if (Math.Abs(scale - 1) < 0.02) scale = 1;
+                var text = SafeGet(s, "Text") as string ?? "";
+                int off = Caret(s, text);
+                object xy = null;
+                try { xy = AllMethods(s.GetType()).FirstOrDefault(m => m.Name == "OffsetToXY" && m.GetParameters().Length == 1)?.Invoke(s, new object[] { off }); } catch (Exception ex) { where = "OffsetToXY: " + Inner(ex); }
+                int x, y;
+                if (xy is System.Drawing.Point dp) { x = dp.X; y = dp.Y; }
+                else if (xy != null && SafeGet(xy, "X") is int xx && SafeGet(xy, "Y") is int yy) { x = xx; y = yy; }
+                else { where = $"OffsetToXY gave {Short(xy, 60)} ({xy?.GetType().FullName})"; return false; }
+                p = new POINT { X = r.Left + (int)Math.Round(x * scale), Y = r.Top + (int)Math.Round(y * scale) };
+                where = $"OffsetToXY({off}) = {x},{y} ({xy.GetType().Name}), TextArea {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top} device px, WinForms {area.Width}x{area.Height}, scale {scale:0.###}";
+                return true;
+            }
+
+            static System.Windows.Forms.Control TextAreaOf(System.Windows.Forms.Control s, IntPtr hwnd)
+            {
+                System.Windows.Forms.Control c = null;
+                try { c = System.Windows.Forms.Control.FromHandle(hwnd); } catch { }
+                if (c != null && c.GetType().Name == "TextArea") return c;
+                return s == null ? null : Descendants(s).FirstOrDefault(k => k.GetType().Name == "TextArea");
             }
 
             static bool IdeInForeground()
@@ -272,7 +280,7 @@ namespace TcAgentBridge
                 var text = SafeGet(s, "Text") as string ?? "";
                 int off = Caret(s, text);
                 if (off < 0) { Write("caret offset unknown (CaretPosition = " + Short(SafeGet(s, "CaretPosition"), 40) + ")"); return; }
-                if (!CaretScreen(hwnd, out var pt)) { Write("GetCaretPos failed"); return; }
+                if (!CaretScreen(s, hwnd, out var pt)) { Write("caret position unknown: " + where); return; }
                 Dismiss(null);
 
                 var id = ++request;
@@ -390,10 +398,12 @@ namespace TcAgentBridge
                 { Write($"#{id} dropped after {sw.ElapsedMilliseconds} ms, the text or caret changed"); return; }
 
                 syn = s; focusHwnd = hwnd; offset = off; textAtShow = text; suggestion = ghost; caretAtShow = pt;
-                var area = Descendants(s).FirstOrDefault(c => c.GetType().Name == "TextArea") ?? System.Windows.Forms.Control.FromChildHandle(hwnd) ?? s;
+                var area = TextAreaOf(s, hwnd) ?? s;
                 var font = area.Font ?? s.Font;
                 int lineH = SafeGet(area, "LineHeight") is int lh && lh > 0 ? lh : font.Height;
-                var charW = CharWidth(area, font);       // in the editor's own pixels, like the caret and the line height
+                // in the editor's own pixels, like the caret and the line height; the editor knows its character width
+                float charW = SafeGet(s, "CharWidth") is int cw && cw > 0 ? cw : CharWidth(area, font);
+                tabWidth = SafeGet(s, "TabWidth") is int tw && tw > 0 ? tw : 4;
                 var lineStart = text.LastIndexOf('\n', Math.Max(0, off - 1)) + 1;
                 if (off == 0) lineStart = 0;
                 var col = Columns(text.Substring(lineStart, off - lineStart));
@@ -405,7 +415,7 @@ namespace TcAgentBridge
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
                 Write($"#{id} shown after {sw.ElapsedMilliseconds} ms ({source}): caret px {pt.X},{pt.Y} offset {off} column {col}, font {font.Name} {font.SizeInPoints}pt, " +
-                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, {where}, {ghost.Split('\n').Length} line(s): {Short(ghost.Replace("\r\n", "⏎"), 120)}");
+                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, zoom {Short(SafeGet(s, "ZoomFactor"), 8)}, tab {tabWidth}, {where}, {ghost.Split('\n').Length} line(s): {Short(ghost.Replace("\r\n", "⏎"), 120)}");
             }
 
             void Follow()
@@ -417,7 +427,7 @@ namespace TcAgentBridge
                 var text = SafeGet(s, "Text") as string ?? "";
                 if (text != textAtShow) { Dismiss("text changed"); return; }
                 if (Caret(s, text) != offset) { Dismiss("caret moved"); return; }
-                if (CaretScreen(hwnd, out var pt) && (pt.X != caretAtShow.X || pt.Y != caretAtShow.Y))
+                if (CaretScreen(s, hwnd, out var pt) && (pt.X != caretAtShow.X || pt.Y != caretAtShow.Y))
                 {
                     Write($"caret moved on screen {caretAtShow.X},{caretAtShow.Y} -> {pt.X},{pt.Y} (scroll/zoom), window follows");
                     caretAtShow = pt;
@@ -449,11 +459,12 @@ namespace TcAgentBridge
                 }
             }
 
-            /// <summary>Screen columns of the text before the caret (tabs to the next multiple of 4 - logged, to be checked).</summary>
-            static int Columns(string s)
+            /// <summary>Screen columns of the text before the caret (tabs to the next multiple of the editor's TabWidth).</summary>
+            int tabWidth = 4;
+            int Columns(string s)
             {
                 int c = 0;
-                foreach (var ch in s) c = ch == '\t' ? (c / 4 + 1) * 4 : c + 1;
+                foreach (var ch in s) c = ch == '\t' ? (c / tabWidth + 1) * tabWidth : c + 1;
                 return c;
             }
 
@@ -484,7 +495,7 @@ namespace TcAgentBridge
                 {
                     var rest = all.Substring(part.Length);
                     var id = ++request;
-                    if (CaretScreen(focusHwnd, out var pt)) Show(s, focusHwnd, caret, after, pt, rest, id, Stopwatch.StartNew(), "rest");
+                    if (CaretScreen(s, focusHwnd, out var pt)) Show(s, focusHwnd, caret, after, pt, rest, id, Stopwatch.StartNew(), "rest");
                 }
             }
 
