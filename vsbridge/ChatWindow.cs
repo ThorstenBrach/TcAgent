@@ -879,7 +879,7 @@ namespace TcAgentBridge
             var docs = AttachmentPrompt(att);
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
             busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
-            turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
+            beforeCard.Clear(); turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
             lock (turnCalls) turnCalls.Clear(); turnWorkflow = workflowName;
             SetState(be, "working");
             turnClock.Start();

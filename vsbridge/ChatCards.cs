@@ -66,7 +66,7 @@ namespace TcAgentBridge
             lock (openCards) openCards.Add(cancel);
             Dispatcher.Invoke(new Action(() =>
             {
-                FlushAgent(); cur = null;          // the card comes after the text so far; later text starts a new bubble
+                FlushAgent(); EndBubble();         // the card comes after the text so far; later text starts a new bubble
                 var body = new StackPanel();
                 cardBody = body;
                 card = build(Close, body);
@@ -157,7 +157,10 @@ namespace TcAgentBridge
             b.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
         }
 
-        static readonly ControlTemplate DisabledPrimary = DisabledPrimaryTemplate();
+        // per thread like FlatButton: a static field can be created by the reader thread of the pipe, and the card then fails with
+        // "a different thread owns it" (#601)
+        [ThreadStatic] static ControlTemplate disabledPrimary;
+        static ControlTemplate DisabledPrimary => disabledPrimary ?? (disabledPrimary = DisabledPrimaryTemplate());
         static ControlTemplate DisabledPrimaryTemplate()
         {
             var border = new FrameworkElementFactory(typeof(Border));

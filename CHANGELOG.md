@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Fixed
 
 - TcAgent Chat: a disabled *Answer* button on a question card is readable (it was white on light grey), and the tables in the token details show their column headers again. (TcAgent-internal#601)
+- TcAgent Chat: the line of a tool call that asked with a card changes from ◐ to ✓ / ✗ when the call ends. (TcAgent-internal#601)
 
 ## [0.62.0] – 2026-12-17
 

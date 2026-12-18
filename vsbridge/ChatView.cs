@@ -560,7 +560,23 @@ namespace TcAgentBridge
         }
 
         // a tool call got its result: draw the answer again (the line turns ✓ / ✗)
-        void ToolChanged() => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() => { FlushAgent(); if (cur != null) Render(cur); }));
+        void ToolChanged(string id) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+        {
+            FlushAgent();
+            if (cur != null) Render(cur);
+            foreach (var m in beforeCard.Where(x => x.Raw.ToString().Contains(ToolMark + "#" + id + "\n")).ToList()) Render(m);
+        }));
+
+        // the bubbles of this turn that a card closed: the call that asked ends only after the answer, its line is in such a
+        // bubble and must still change from ◐ to ✓ / ✗ (#601)
+        readonly List<AgentMsg> beforeCard = new List<AgentMsg>();
+
+        /// <summary>A card comes next: later text starts a new bubble.</summary>
+        void EndBubble()
+        {
+            if (cur != null) beforeCard.Add(cur);
+            cur = null;
+        }
 
         void FlushAgent()
         {
@@ -653,7 +669,7 @@ namespace TcAgentBridge
             call.Full = Tail((result ?? "").Trim(), 3000);
             RecordTool(call.Name, ok, call.Short);
             TokensTool(call.Name, result);
-            ToolChanged();
+            ToolChanged(call.Id);
         }
 
         // the object as it is saved now - before the agent writes it (the IDE writes only when the tool runs, a moment later)
