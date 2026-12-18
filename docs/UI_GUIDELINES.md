@@ -94,7 +94,11 @@ Buttons can be reached with Tab.
 ## 7. Lists, selection and empty states
 
 - **Empty lists and views say what they are for and how to fill them** ("No source yet - New … adds a Git
-  repository"); an empty chat shows suggestions to click; an empty chart says from when it shows something.
+  repository"): `WithEmpty` for a list (its column heads are hidden meanwhile), `Quiet` for any other place. One look:
+  UI font, quiet, centred, one short sentence what to do. Monospace is only for real file contents and output.
+- **A detail area folds to one line while nothing is selected** (`FoldDetail`: "Select a file to see …"); the lists get its
+  height, a selection opens it with the split as it was. No tiles or tables without data.
+- An empty chat shows suggestions to click; an empty chart says from when it shows something.
 - **Several items in a list: Shift/Ctrl selection** (Thorsten 13.11., all lists of the Knowledge window): the actions of
   the bar and the context menu work on every selected line with one question that names them; actions that need exactly
   one item (open folder, rename, edit, propose) are grey while several are selected. A right-click on a selected line

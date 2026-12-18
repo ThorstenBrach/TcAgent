@@ -494,15 +494,40 @@ namespace TcAgentBridge
             return g;
         }
 
+        /// <summary>The one look of an empty state (internal#508): UI font, quiet, centred, one short sentence what to do.</summary>
+        static TextBlock Quiet(string text)
+        {
+            var t = new TextBlock { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 6, 20, 8),
+                                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, MaxWidth = 560 };
+            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            return t;
+        }
+
+        static T Descendant<T>(DependencyObject o) where T : DependencyObject
+        {
+            for (int i = 0, n = VisualTreeHelper.GetChildrenCount(o); i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(o, i);
+                if ((c as T ?? Descendant<T>(c)) is T hit) return hit;
+            }
+            return null;
+        }
+
         // a list with a text in its middle while it is empty (what it is for and how to fill it)
         static Grid WithEmpty(ListView l, string text)
         {
             var g = new Grid();
-            var t = new TextBlock { Text = text, Opacity = 0.65, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Margin = new Thickness(20, 34, 20, 8),
-                                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false, MaxWidth = 560 };
-            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            t.Visibility = l.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => t.Visibility = l.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var t = Quiet(text);
+            t.Margin = new Thickness(20, 12, 20, 8);
+            void Update()
+            {
+                var none = l.Items.Count == 0;
+                t.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+                if (Descendant<GridViewHeaderRowPresenter>(l) is FrameworkElement head) head.Visibility = none ? Visibility.Collapsed : Visibility.Visible;     // no column heads over nothing
+            }
+            Update();
+            l.Loaded += (s, e) => Update();
+            ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => Update();
             g.Children.Add(l); g.Children.Add(t);
             return g;
         }
@@ -590,9 +615,50 @@ namespace TcAgentBridge
             foreach (var s in page.Children.OfType<GridSplitter>())
             {
                 s.ToolTip = "Drag to change the heights - double-click: the default split";
-                s.DragCompleted += (o, e) => WriteSplit(tab, stars.Select(r => r.ActualHeight).ToList());
-                s.MouseDoubleClick += (o, e) => { for (int i = 0; i < stars.Count; i++) stars[i].Height = defaults[i]; WriteSplit(tab, null); e.Handled = true; };
+                // a folded detail area (FoldDetail) keeps its share in the Tag of its row
+                s.DragCompleted += (o, e) =>
+                {
+                    var open = stars.Where(r => !(r.Tag is double)).Sum(r => r.ActualHeight);
+                    WriteSplit(tab, stars.Select(r => r.Tag is double share ? share * open : r.ActualHeight).ToList());
+                };
+                s.MouseDoubleClick += (o, e) =>
+                {
+                    var open = stars.Select((r, i) => r.Tag is double ? 0 : defaults[i].Value).Sum();
+                    for (int i = 0; i < stars.Count; i++)
+                        if (stars[i].Tag is double) stars[i].Tag = defaults[i].Value / open; else stars[i].Height = defaults[i];
+                    WriteSplit(tab, null); e.Handled = true;
+                };
             }
+            return page;
+        }
+
+        /// <summary>The detail area at the bottom of a page folds to one quiet line while nothing is selected, the lists get its height;
+        /// a selection opens it with the split as it was (internal#508, #516).</summary>
+        static Grid FoldDetail(Grid page, FrameworkElement detail, string hint, Func<bool> empty, ListView list, ListView second = null, TextBox output = null)
+        {
+            var at = Grid.GetRow(detail);
+            var row = page.RowDefinitions[at];
+            var min = row.MinHeight;
+            var splitter = page.Children.OfType<GridSplitter>().First(s => Grid.GetRow(s) == at - 1);
+            var line = Quiet(hint);
+            Grid.SetRow(line, at);
+            page.Children.Add(line);
+            double Others() => page.RowDefinitions.Where(r => r != row && r.Height.IsStar).Sum(r => r.Height.Value);
+            void Update()
+            {
+                var fold = empty();
+                if (fold && !(row.Tag is double)) { row.Tag = row.Height.Value / Others(); row.MinHeight = 0; row.Height = AutoH; }
+                else if (!fold && row.Tag is double share) { row.Height = Star(share * Others()); row.MinHeight = min; row.Tag = null; }
+                detail.Visibility = splitter.Visibility = fold ? Visibility.Collapsed : Visibility.Visible;
+                // empty lists say what to do themselves
+                line.Visibility = fold && list.Items.Count + (second?.Items.Count ?? 0) > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
+            foreach (var l in new[] { list, second }) if (l != null) ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => Update();
+            list.SelectionChanged += (s, e) => Update();
+            if (second != null) second.SelectionChanged += (s, e) => Update();
+            page.Loaded += (s, e) => Update();
+            if (output != null) output.TextChanged += (s, e) => Update();
+            Update();
             return page;
         }
 
@@ -869,6 +935,9 @@ namespace TcAgentBridge
 
         FrameworkElement overviewPage, effectivePage, sourcesPage, historyPage, platformsPage, docsPage, feedbackPage, backupsPage;
 
+        readonly StackPanel runsPanel = new StackPanel { Visibility = Visibility.Collapsed };
+        readonly TextBlock noRuns = Quiet("No workflow run yet - start one in the chat, e.g. new-feature.");
+
         FrameworkElement OverviewPage()
         {
             if (overviewPage != null) return overviewPage;
@@ -893,8 +962,11 @@ namespace TcAgentBridge
             sp.Children.Add(attention);
             sp.Children.Add(runsHeading);
             sp.Children.Add(tiles);
-            sp.Children.Add(Heading("Workflows (double-click: the runs over time)"));
-            sp.Children.Add(WithEmpty(workflows, "No workflow run yet - the workflows appear here after their first run."));
+            // before the first run one line instead of the tiles and the table (internal#516)
+            sp.Children.Add(noRuns);
+            runsPanel.Children.Add(Heading("Workflows (double-click: the runs over time)"));
+            runsPanel.Children.Add(workflows);
+            sp.Children.Add(runsPanel);
             sp.Children.Add(Heading("Improvement proposals (ask the agent: \"apply proposal <id>\")"));
             sp.Children.Add(proposals);
             sp.Children.Add(facts);
@@ -967,7 +1039,8 @@ namespace TcAgentBridge
             dp.Children.Add(head); dp.Children.Add(detailKv); dp.Children.Add(exp);
             var detailView = new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels / All platforms.");
-            effectivePage = Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files");
+            effectivePage = FoldDetail(Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files"),
+                                       detailView, "Select a file to see where it comes from, why it applies and what it says.", () => entries.SelectedItem == null, entries);
             ShowEntry();
             return effectivePage;
         }
@@ -1051,8 +1124,11 @@ namespace TcAgentBridge
             // the selected item (head) and the output share one star row below a second splitter (internal#567): a splitter
             // next to an Auto row sets that row to a fixed height when dragged (see FeedbackPage); the output fills the row
             var itemArea = Rows((sourceHead, AutoH, 0), (Output(sourceDetail), Star(1), 30));
-            return sourcesPage = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
-                                               (installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)), "sources");
+            var page = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
+                                     (installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)), "sources");
+            // the output of an action stays in view without a selection too
+            return sourcesPage = FoldDetail(page, itemArea, "Select a source or an installed item to see where it comes from and its license.",
+                                            () => sourceList.SelectedItem == null && installedList.SelectedItem == null && sourceDetail.Text.Length == 0, sourceList, installedList, sourceDetail);
         }
 
         void OpenInEditor(string path)
@@ -1177,12 +1253,12 @@ namespace TcAgentBridge
             };
             backupList.MouseDoubleClick += (s, e) => DiffBackup(null);
             backupDetail.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            backupDetail.Text = "Select a backup - its file and contents appear here; double-click (or Enter) compares it with the current state.";
             var list = WithEmpty(backupList, "No backup yet - they are made automatically before every change, or now with \"" + BackupLabel + "\".");
             LoadBackups();
             // head and contents in one row below the splitter (see FeedbackPage)
             var detail = Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50));
-            return backupsPage = Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups");
+            return backupsPage = FoldDetail(Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups"),
+                                            detail, "Select a backup to see its contents; a double-click compares it with the current state.", () => backupList.SelectedItem == null, backupList);
         }
 
         // ------------------------------------------------------------------ load
@@ -1334,8 +1410,10 @@ namespace TcAgentBridge
             var series = Arr(o?["series"]).ToList();
             int runs = (int)(N(o, "runs") ?? 0);
             bool few = runs < MinRuns;
-            Heading(runsHeading, "Workflow runs", runs == 0 ? "none yet - start a workflow in the chat (e.g. new-feature)"
+            Heading(runsHeading, "Workflow runs", runs == 0 ? ""
                                                    : $"{runs} run{(runs == 1 ? "" : "s")} so far" + (runs < 20 ? "; trends appear from 20 runs" : "; the last 10 against the 10 before"));
+            noRuns.Visibility = runs == 0 ? Visibility.Visible : Visibility.Collapsed;
+            tiles.Visibility = runsPanel.Visibility = runs == 0 ? Visibility.Collapsed : Visibility.Visible;
             string Rate(string v) => few ? "—" : v;
             var fewNote = $"needs {MinRuns} runs";
             tiles.Children.Add(Tile("Runs", runs.ToString(CultureInfo.InvariantCulture), null, null, false, null, "all recorded runs of the project (the last 100 are kept)",
@@ -1375,7 +1453,7 @@ namespace TcAgentBridge
                 t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 proposals.Children.Add(t);
             }
-            if (proposals.Children.Count == 0) proposals.Children.Add(new TextBlock { Text = "None - the run logs, lessons and knowledge files show nothing to change.", Foreground = Gray });
+            if (proposals.Children.Count == 0) proposals.Children.Add(Quiet("None - the run logs, lessons and knowledge files show nothing to change."));
             var errors = Arr(data["topErrors"]).Select(e => $"{S(e, "code")} ({S(e, "count")}×)").ToList();
             facts.Text = (errors.Count > 0 ? "Most frequent compiler errors in failed checks: " + string.Join(", ", errors) + "\n" : "") +
                          "Run logs are kept locally (%LOCALAPPDATA%\\TcAgent\\runs) - counts and names only, no code.";
@@ -1535,8 +1613,6 @@ namespace TcAgentBridge
             detailSub.Text = l == null ? "" : S(l.D, "description") ?? TcAgent.KnowledgeIconCatalog.Kind(S(l.D, "kind"))?.Description ?? "";
             if (l == null)
             {
-                detailTitle.Inlines.Add(new System.Windows.Documents.Run("Select a file") { FontWeight = FontWeights.Normal, Foreground = Gray });
-                Row("", "A later level replaces a file with the same name; locked files can only be switched off by the company level.");
                 detail.Text = "";
                 if (exp != null) { exp.Header = "Preview"; exp.IsExpanded = false; exp.Visibility = Visibility.Collapsed; }
                 return;
@@ -2488,7 +2564,7 @@ namespace TcAgentBridge
             // the details: the line the cursor is on
             void Selected()
             {
-                if (!(list.SelectedItem is Line sel)) { infoBody.Content = new TextBlock { Text = "Select a line to see its details; tick the items to install.", Opacity = 0.7 }; return; }
+                if (!(list.SelectedItem is Line sel)) { infoBody.Content = Quiet("Select a line to see its details; tick the items to install."); return; }
                 infoBody.Content = BrowseDetails(sel);
             }
             list.SelectionChanged += (s, e) => Selected();
@@ -2985,8 +3061,9 @@ namespace TcAgentBridge
             // between each (internal#499); a long list of libraries scrolls in its own area
             var projectArea = Rows((new ScrollViewer { Content = platformInfo, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Star(1), 24), (decide, AutoH, 0));
             var platformsArea = Rows((h, AutoH, 0), (tools, AutoH, 0), (list, Star(1), 60));
-            return platformsPage = Remember(Rows((projectArea, Star(0.8), 70), (Splitter(), AutoH, 0), (platformsArea, Star(2), 125),
-                                                 (Splitter(), AutoH, 0), (detailView, Star(1.2), 60)), "platforms");
+            return platformsPage = FoldDetail(Remember(Rows((projectArea, Star(0.8), 70), (Splitter(), AutoH, 0), (platformsArea, Star(2), 125),
+                                                            (Splitter(), AutoH, 0), (detailView, Star(1.2), 60)), "platforms"),
+                                              detailView, "Select a platform to see its description, how it is detected and its icon.", () => platformList.SelectedItem == null, platformList);
         }
 
         // the selected platform (internal#496): its tile 64x64, name, description, detection and its icon
@@ -2997,7 +3074,7 @@ namespace TcAgentBridge
         {
             platformDetail.Children.Clear();
             var l = platformList.SelectedItem as Line;
-            if (l == null) { platformDetail.Children.Add(Words("Select a platform - its description, how it is detected and its icon appear here.")); return; }
+            if (l == null) return;                       // the line of FoldDetail says what to do
             var d = l.D;
             platformDetail.Children.Add(DetailHead(l.Icon, S(d, "name"), B(d, "active") ? "✓ applies to this project" : "not active in this project", S(d, "description")));
             void Kv(string k, string v)
@@ -3609,13 +3686,13 @@ namespace TcAgentBridge
             var tools = Bar(acts);
             var textHead = Heading("");
             Heading(textHead, "Issue text", "anonymized and editable - check it before you share it");
-            feedbackInfo.Text = "Select one or more reports above.";
             var list = WithEmpty(feedbackList, "No reports with this status - the agent writes one with tc_feedback when a tool fails or is missing.");
             ShowFeedbackHead();
             // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
             // height when dragged (0 = the tile never shows again, internal#496)
             var detail = Rows((feedbackHead, AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(1), 80));
-            return feedbackPage = Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback");
+            return feedbackPage = FoldDetail(Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback"),
+                                             detail, "Select one or more reports to get the anonymized text for an issue.", () => feedbackList.SelectedItem == null, feedbackList);
         }
 
         // the selected report (internal#496): the tile of its type 64x64, id, status and summary - one report only
@@ -3692,7 +3769,7 @@ namespace TcAgentBridge
         async void PrepareIssue()
         {
             var ids = feedbackList.SelectedItems.OfType<Line>().Select(l => S(l.D, "id")).ToList();
-            if (ids.Count == 0) { feedbackText.Text = ""; feedbackInfo.Text = "Select one or more reports above."; return; }
+            if (ids.Count == 0) { feedbackText.Text = feedbackInfo.Text = ""; return; }
             var (ok, output) = await Cli("knowledge feedback --action issue --key " + Quote(string.Join(",", ids)), "Anonymizing");
             // the selection changed meanwhile: a newer call fills the text
             if (!ids.SequenceEqual(feedbackList.SelectedItems.OfType<Line>().Select(l => S(l.D, "id")))) return;
@@ -3852,9 +3929,12 @@ namespace TcAgentBridge
             {
                 // too little for a curve: say why instead of an empty frame
                 if (data != null && W >= 50)
-                    chart.Children.Add(new TextBlock { Margin = new Thickness(12), Foreground = Gray, TextWrapping = TextWrapping.Wrap, MaxWidth = Math.Max(100, W - 24),
-                                                       Text = w == null ? "No workflow runs yet - start a workflow in the chat (e.g. new-feature); every run adds a point here."
-                                                                        : $"{runs.Count} run of {S(w, "name")} so far - the curve appears from the second run, trends from 20 runs." });
+                {
+                    var t = Quiet(w == null ? "No workflow run yet - start one in the chat, e.g. new-feature; every run adds a point here."
+                                            : $"{runs.Count} run of {S(w, "name")} so far - the curve appears from the second run, trends from 20 runs.");
+                    t.Width = Math.Max(100, W - 40); t.MaxWidth = double.PositiveInfinity;      // a canvas does not centre
+                    chart.Children.Add(t);
+                }
                 return;
             }
             const double padL = 34, padB = 22, padT = 8, padR = 8;

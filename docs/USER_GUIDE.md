@@ -507,7 +507,7 @@ reference sources …); a click shows them in the Files tab. Then **Needs attent
 or newer, Git changes, reference sources not reachable, open blocker/major feedback), each with a link to its tab. Below
 the tiles for runs, first-time-right, failed checks, corrections and minutes per run and gate stops – the last 10
 workflow runs against the 10 before, with a sparkline; with fewer than 5 runs the rates show "—" (needs 5 runs), trends
-need 20 runs. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
+need 20 runs; before the first run one line says how to start one. Then the workflows, open improvement proposals and the most frequent compiler errors. Double-click a
 workflow for its runs over time.
 
 **Icon size** (top right: Small, Medium, Large; Medium for a new user) sets one size for the icons in the lists of every tab and in the
