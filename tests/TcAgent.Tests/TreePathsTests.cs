@@ -85,6 +85,20 @@ public class TreePathsTests
         Assert.False(TreePaths.WantsRaw("readable"));
     }
 
+    [Theory]
+    [InlineData("TIRT^PlcTask", "SYSTEM › Tasks › PlcTask")]
+    [InlineData("TIRC^TcCOM Objects^Object1", "SYSTEM › TcCOM Objects › Object1")]
+    [InlineData("TINC^NC-Task 1 SAF^Axes^Axis 1^Enc", "Motion › NC-Task 1 SAF › Axes › Axis 1 › Enc")]
+    public void System_and_motion_paths_start_with_their_root(string raw, string readable) => Assert.Equal(readable, TreePaths.Readable(raw));
+
+    [Theory]
+    [InlineData("TINC^NC-Task 1 SAF^Axes^Axis 1^Enc", "MOTION", "NC-Task 1 SAF", "Axes", "Axis 1", "Enc")]
+    [InlineData("TINC^NC-Task 1 SAF^Axes^Axis 1^Drive", "MOTION", "NC-Task 1 SAF", "Axes", "Axis 1", "Drive")]
+    [InlineData("TINC^NC-Task 1 SAF^Axes^Axis 1^Ctrl", "MOTION", "NC-Task 1 SAF", "Axes", "Axis 1", "Ctrl")]
+    [InlineData("TIRC^TcCOM Objects^Object1", "SYSTEM", "TcCOM Objects", "Object1")]
+    public void Explorer_names_of_axis_parts_and_TcCOM_objects(string raw, params string[] names) =>
+        Assert.Equal(raw, TreePaths.FromExplorer(new[] { "Solution 'Example'", "Example" }.Concat(names).ToList()));
+
     [Fact]
     public void Relative_path_counts_from_the_terminal_on()
     {
