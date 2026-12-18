@@ -1,6 +1,6 @@
 // TcAgent Chat - the cards that wait for the user's answer (TcAgent-internal#580): confirmation, question, choice and
 // permission cards. The chat shows their number in a thought bubble at the bottom of the conversation and in the tab caption;
-// a click jumps to the oldest open card, Ctrl+Alt+N cycles through them. Pure logic (no WPF), linked into the unit tests.
+// a click jumps to the oldest open card. Pure logic (no WPF), linked into the unit tests.
 // A card is added when it is shown and removed when it is answered, cancelled (Stop, New chat) or its session ends.
 //
 // SPDX-License-Identifier: MIT
@@ -57,7 +57,7 @@ namespace TcAgentBridge
         /// <summary>The oldest open card (the click on the bubble), null if none is open.</summary>
         public long? Oldest() { lock (gate) { if (cards.Count == 0) return null; lastJump = cards[0].Id; return lastJump; } }
 
-        /// <summary>The next open card after the one of the last jump, from the oldest again after the newest (Ctrl+Alt+N).</summary>
+        /// <summary>The next open card after the one of the last jump, from the oldest again after the newest (no key bound to it).</summary>
         public long? Next()
         {
             lock (gate)

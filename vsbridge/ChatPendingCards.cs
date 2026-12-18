@@ -1,6 +1,6 @@
 // TcAgent Chat - the number of open cards (TcAgent-internal#580): a thought bubble at the bottom left of the conversation,
 // next to the agent figure, says "2 cards waiting for you" (with "· thinking …" while the turn runs); the mouse on it shows the
-// list (label and time), a click scrolls to the oldest open card and highlights it, Ctrl+Alt+N goes to the next one. The tab
+// list (label and time), a click scrolls to the oldest open card and highlights it. The tab
 // caption shows the number too ("TcAgent Chat (2)"), so it is seen when the chat is docked behind other windows. 0 = nothing.
 // Only the cards the chat itself shows are counted (ChatCards.cs). The count logic: PendingCards.cs.
 //
@@ -70,14 +70,6 @@ namespace TcAgentBridge
             pendingBubble.ToolTipOpening += (s, e) => pendingBubble.ToolTip = PendingList();
             pendingBubble.MouseLeftButtonUp += (s, e) => { JumpToCard(openCardList.Oldest()); e.Handled = true; };
             openCardList.Changed += () => Dispatcher.BeginInvoke(new Action(UpdatePendingBubble));
-            PreviewKeyDown += (s, e) =>
-            {
-                if (e.Key == Key.N && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Alt) && openCardList.Count > 0)
-                {
-                    JumpToCard(openCardList.Next());
-                    e.Handled = true;
-                }
-            };
             return agentStrip;
         }
 
@@ -138,7 +130,7 @@ namespace TcAgentBridge
             var i = 0;
             foreach (var c in openCardList.Items)
                 panel.Children.Add(new TextBlock { Text = $"{++i}  {c.Label} · {c.Shown:HH:mm}", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 1) });
-            panel.Children.Add(new TextBlock { Text = "Click: jump to the oldest · Ctrl+Alt+N: next card", Opacity = 0.6, FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
+            panel.Children.Add(new TextBlock { Text = "Click: jump to the oldest", Opacity = 0.6, FontSize = 11, Margin = new Thickness(0, 5, 0, 0) });
             return new ToolTip { Content = panel };
         }
 

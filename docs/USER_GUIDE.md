@@ -168,8 +168,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **Open cards** – while a card waits for your answer (a confirmation, a question, a refactoring proposal, a permission),
   a bubble in the same strip under the conversation (never over a card) says *"2 cards waiting for you"* (with *"· thinking …"* while the agent
   still works), and the tab caption shows the number too: *TcAgent Chat (2)*. Rest the mouse on the bubble for the list
-  (what each card asks and when it came); a click scrolls to the oldest open card and lets its frame light up, and
-  **Ctrl+Alt+N** goes to the next one. With no open card the bubble is gone. Only the cards of the TcAgent Chat count.
+  (what each card asks and when it came); a click scrolls to the oldest open card and lets its frame light up. With no open card the bubble is gone. Only the cards of the TcAgent Chat count.
 - **Answer language** – **⋯ > Answer language**: the language of Windows (the default), the language of the question, or one
   of the languages of your Windows user. It also holds for the prepared prompts, which are written in English. Code and
   identifiers stay as they are. **Knowledge files are always English**, whatever the answer language: lessons, skills,
