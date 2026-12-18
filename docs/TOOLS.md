@@ -61,7 +61,10 @@ Shows the version of the TcAgent server.
 
 ### `tc_coding_rules`
 
-Returns the project's coding rules (see README, coding rules section). Call before first writing code.
+Returns the project's coding rules (see README, coding rules section). Call before first writing code. It starts with
+the naming style for new names – without type prefixes (`MotorFB`, `Speed`) or with (`FB_Motor`, `fSpeed`), from the
+project's `.tcagent\config.json`, the setting `TCAGENT_NAMING_STYLE` or detected from the existing names (count and
+examples); "not decided" tells the agent to ask the user once.
 
 No parameters.
 
@@ -71,10 +74,13 @@ Adds a rule to the coding rules ("remember ...", "from now on always ..."). The 
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `rule` | string | yes | the rule as one sentence |
+| `rule` | string | yes¹ | the rule as one sentence |
+| `namingStyle` | string |  | instead of a rule: `plain`, `prefixed` or `auto` – saved for the project (`.tcagent\config.json`) or, with `scope=personal`, in the user's settings |
 | `scope` | string |  | `project` (default, `.tcagent\coding-rules.md` in the solution) or `personal` |
 | `section` | string |  | Heading, e.g. Names, Structure, Formatting (default: Additions) |
 | `dryRun` | boolean |  | Only show what would be added |
+
+¹ not needed with `namingStyle`.
 
 ### `tc_risk_rules`
 
@@ -333,7 +339,7 @@ these in a pipeline.
 ### `tc_test_skeleton`
 
 Generates the TcUnit test suite of a function block deterministically (docs/DETERMINISTIC_FIRST.md): `<FB>_Test EXTENDS
-TcUnit.FB_TestSuite` with the enable bools of the TcUnit Tests window (`bRunSuite`, `bRun_<Test>`), a complete test
+TcUnit.FB_TestSuite` with the enable bools of the TcUnit Tests window (`RunSuite`, `Run_<Test>`; with prefixes `bRunSuite`, `bRun_<Test>` – as the existing suites spell them, otherwise the naming style), a complete test
 `InitialOutputs` (a fresh instance, one call, every output with a comparable type against its declared initial value or
 the default of its type) and one test `Test_<Method>` per public method – arrange (the inputs as comments), act (the
 call with every parameter as a local variable), and an assertion that **fails until the TODO is replaced**. The suite name and folder follow the existing suites of the project (e.g. `<FB>TestSuiteFB` in their folder, or a folder `Tests`). Private
@@ -1310,7 +1316,7 @@ After `tc_test_run` the details per suite can be missing, because it resets the 
 TcUnit tests of the open solution ([TCUNIT_TESTS.md](TCUNIT_TESTS.md)). `action=list`: suites, instances and tests read
 from the code with their `///` description, file and line and the enable bools (read only, no runtime).
 `action=run` (default): runs the selection – build and activation only if the code changed since the last download,
-reset of the PLC via ADS, enable bools `bRunSuite` / `bRun_<TestMethod>` (TRUE = selected, FALSE = the rest), start,
+reset of the PLC via ADS, enable bools `RunSuite` / `Run_<TestMethod>` or `bRunSuite` / `bRun_<TestMethod>` (TRUE = selected, FALSE = the rest), start,
 results per test (with `EXP`/`ACT`/`MSG`), reset again; TwinCAT stays in Run mode. The boot project autostart of the PLC
 project is never changed: with autostart off the run loads the program through the IDE after the activation (login,
 download, Stop) like `tc_activate`. Runtime action: allowed targets only,

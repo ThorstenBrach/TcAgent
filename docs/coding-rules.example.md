@@ -5,17 +5,18 @@
      Keep it short and unambiguous - every rule costs context in every session. -->
 
 ## Names
-- POUs: `FB_`, `FC_`, `PRG_`, interfaces `I_`, methods and properties in PascalCase without prefix.
-- Data types: `ST_` (struct), `E_` (enum), `T_` (alias); enum values in PascalCase.
-- Variables with type prefix: `b` BOOL, `n` integer, `f` REAL/LREAL, `s` STRING, `t` TIME, `st` struct, `e` enum, `fb` FB instance.
-- Scope in front: `i` VAR_INPUT, `q` VAR_OUTPUT, `io` VAR_IN_OUT, `_` internal variables (e.g. `inSpeed`, `qbDone`, `_nState`).
+<!-- With or without type prefixes (FB_, ST_, bReady, fSpeed ...) is the setting "Naming style" (TcAgent settings > Code
+     style, or "namingStyle" in .tcagent\config.json) - no rule needed here. Add only what differs from it, e.g. a company
+     prefix table. -->
+- Names in PascalCase, descriptive, English; methods and properties without prefix.
+- Enum values in PascalCase; internal variables start with `_` (e.g. `_state`).
 - Global variables only in GVLs with `{attribute 'qualified_only'}`.
 
 ## Structure
 - Every POU, method and property gets a `///` header comment (purpose; for FBs also sequence and error behavior).
 - State machines as `CASE` over an enum, no bare numbers as states.
 - No magic numbers – constants in `VAR CONSTANT` or a parameter GVL.
-- Report errors via `bError` + `nErrorId` (or `hrErrorCode`), never silently continue.
+- Report errors via an error flag + error id (e.g. `Error` + `ErrorId`), never silently continue.
 - No `ADR`/pointer code without a justification in a comment.
 
 ## Formatting
@@ -26,4 +27,4 @@
 - Keep code symmetric: branches of one IF or CASE and pairs such as open/close are written the same way.
 
 ## Tests
-- New FBs get a TcUnit test suite `FB_<Name>_Test` in the `Tests` folder.
+- New FBs get a TcUnit test suite in the `Tests` folder (`tc_test_skeleton` names it in the project's style).

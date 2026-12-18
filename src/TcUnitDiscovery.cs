@@ -4,7 +4,8 @@
 //   suite     = FUNCTION_BLOCK that EXTENDS (TcUnit.)FB_TestSuite, directly or through other suites
 //   instance  = variable of a suite type in a PROGRAM or GVL (also ARRAY[..] OF suite), e.g. MAIN.fbMotor
 //   test      = TEST('Name') / TEST_ORDERED('Name') in a method or in the body of the suite (or of a base suite)
-//   enable    = bRunSuite / bRun_<TestMethod> (bRun_<TestName> for inline tests) declared in the suite: they switch
+//   enable    = RunSuite / Run_<TestMethod> (Run_<TestName> for inline tests) declared in the suite - with prefixes
+//               bRunSuite / bRun_<TestMethod>, both spellings count (naming style, internal#594): they switch
 //               suites and tests off for a run (docs/TCUNIT_TESTS.md). Without them a suite runs as a whole.
 //   text      = the /// comment above the suite, the test method and the instance
 // Tests whose name is not a literal (TEST(sName)) are only known at run time: the suite is marked "dynamic".
@@ -33,7 +34,7 @@ public static class TcUnitDiscovery
         public int Line;
         public bool Dynamic;
         public readonly List<Test> Tests = new();
-        /// <summary>All tests can be switched off one by one (bRun_ for every test).</summary>
+        /// <summary>All tests can be switched off one by one (Run_/bRun_ for every test).</summary>
         public bool TestsSelectable => Tests.Count > 0 && !Dynamic && Tests.All(t => t.EnableVar != null);
     }
 
@@ -210,8 +211,11 @@ public static class TcUnitDiscovery
         var fb = chain[0];
         var s = new Suite { Type = fb.Name, Description = fb.Description, Details = fb.Details, File = fb.File, Line = fb.HeaderLine, EditorPath = fb.EditorPath };
         var vars = new HashSet<string>(chain.SelectMany(c => c.Vars.Select(v => v.Name)), StringComparer.OrdinalIgnoreCase);
-        string Enable(string n) => vars.FirstOrDefault(v => v.Equals("bRun_" + n, StringComparison.OrdinalIgnoreCase));
-        s.RunSuiteVar = vars.FirstOrDefault(v => v.Equals("bRunSuite", StringComparison.OrdinalIgnoreCase));
+        // both spellings: with prefix (bRunSuite, bRun_X) and without (RunSuite, Run_X) - the naming style of the project (#594)
+        string Enable(string n) => vars.FirstOrDefault(v => v.Equals("bRun_" + n, StringComparison.OrdinalIgnoreCase))
+                                   ?? vars.FirstOrDefault(v => v.Equals("Run_" + n, StringComparison.OrdinalIgnoreCase));
+        s.RunSuiteVar = vars.FirstOrDefault(v => v.Equals("bRunSuite", StringComparison.OrdinalIgnoreCase))
+                        ?? vars.FirstOrDefault(v => v.Equals("RunSuite", StringComparison.OrdinalIgnoreCase));
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var methods = chain.SelectMany(c => c.Methods).GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         foreach (var pou in chain)
@@ -439,7 +443,7 @@ public static class TcUnitDiscovery
         public readonly List<(string Path, bool Value)> Writes = new();
         /// <summary>Instance path -> names of the tests expected to run (null = all, also the ones known only at run time).</summary>
         public readonly Dictionary<string, HashSet<string>> Selected = new(StringComparer.OrdinalIgnoreCase);
-        /// <summary>Tests that run although they were not selected (no enable bool), e.g. "MAIN.fbLegacy (no bRunSuite)".</summary>
+        /// <summary>Tests that run although they were not selected (no enable bool), e.g. "MAIN.fbLegacy (no enable bool RunSuite)".</summary>
         public readonly List<string> AlsoRun = new();
         public readonly List<string> Errors = new();
         public bool Everything;
@@ -511,7 +515,7 @@ public static class TcUnitDiscovery
                     foreach (var t in s.Tests.Where(t => t.EnableVar == null && !tests.Contains(t.Name)))
                     {
                         running.Add(t.Name);
-                        sel.AlsoRun.Add($"{i.Path}@{t.Name} (no {(t.Method != null ? "bRun_" + t.Method : "bRun_" + t.Name)})");
+                        sel.AlsoRun.Add($"{i.Path}@{t.Name} (no enable bool Run_{t.Method ?? t.Name})");
                     }
                     if (s.Dynamic) { running = null; sel.AlsoRun.Add($"{i.Path}: all tests - test names known only at run time"); }
                 }
@@ -520,13 +524,13 @@ public static class TcUnitDiscovery
             }
             else if (s.RunSuiteVar == null)
             {
-                // without bRunSuite: switched-off test bools leave an empty suite; tests without bools still run
+                // without RunSuite/bRunSuite: switched-off test bools leave an empty suite; tests without bools still run
                 var left = s.Tests.Where(t => t.EnableVar == null).Select(t => t.Name).ToList();
                 if (left.Count > 0 || s.Dynamic || s.Tests.Count == 0)
                 {
                     sel.Selected[i.Path] = s.Dynamic || s.Tests.Count == 0 ? null : new HashSet<string>(left, StringComparer.OrdinalIgnoreCase);
                     sel.ExpectedCount += left.Count;
-                    sel.AlsoRun.Add($"{i.Path} (no bRunSuite)");
+                    sel.AlsoRun.Add($"{i.Path} (no enable bool RunSuite)");
                 }
             }
         }

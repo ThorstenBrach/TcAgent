@@ -969,7 +969,7 @@ public static partial class Cli
 
   TcAgent.exe tcunit list --solution <sln>|--attach [pid] [--plc <name>]
       TcUnit tests read from the code (no IDE): PLC projects, suites, instances, tests with file, line, the /// description
-      and the paths of the enable bools (bRunSuite, bRun_<TestMethod>) as JSON. Format: docs/TCUNIT_TESTS.md.
+      and the paths of the enable bools (RunSuite, Run_<TestMethod> or with prefix bRunSuite, bRun_<TestMethod>) as JSON. Format: docs/TCUNIT_TESTS.md.
 
   TcAgent.exe tcunit run --solution <sln>|--attach [pid] [--tests <a,b>] [--plc <name>] [--target local|<AmsNetId>]
                          [--timeout <s>] [--junit <file>] [--no-build] [--download]

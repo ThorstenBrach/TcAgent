@@ -155,6 +155,27 @@ public sealed class TcUnitDiscoveryTests : IDisposable
     }
 
     [Fact]
+    public void EnableBoolsWithoutPrefixAreRecognizedToo()
+    {
+        // naming style without prefixes (internal#594): RunSuite / Run_<TestMethod>
+        Pou(@"Suites\FB_Motor_Test.TcPOU", "FB_Motor_Test", """
+            FUNCTION_BLOCK FB_Motor_Test EXTENDS TcUnit.FB_TestSuite
+            VAR
+                RunSuite                     : BOOL := TRUE;
+                Run_WhenStartedExpectRunning : BOOL := TRUE;
+            END_VAR
+            """, """
+            IF RunSuite THEN
+                IF Run_WhenStartedExpectRunning THEN WhenStartedExpectRunning(); END_IF
+            END_IF
+            """,
+            ("WhenStartedExpectRunning", "METHOD WhenStartedExpectRunning\n", "TEST('WhenStartedExpectRunning');\nTEST_FINISHED();\n"));
+        var motor = Project().Suites.Single(s => s.Type == "FB_Motor_Test");
+        Assert.Equal("RunSuite", motor.RunSuiteVar);
+        Assert.Equal("Run_WhenStartedExpectRunning", Assert.Single(motor.Tests).EnableVar);
+    }
+
+    [Fact]
     public void ReadsTestsWithMethodDescriptionEnableBoolAndLine()
     {
         var motor = Project().Suites.Single(s => s.Type == "FB_Motor_Test");

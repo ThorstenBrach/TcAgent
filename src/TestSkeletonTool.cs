@@ -20,7 +20,7 @@ public sealed partial class ToolRegistry
                                 "(TcUnit.RUN() must be called). dryRun=true shows the code (plain-text ST) without creating anything.",
             Schema(Req(P("name", "string", "the function block (name or tree path)")),
                    P("suiteName", "string", "name of the suite (default: in the style of the existing suites, e.g. <FB>TestSuiteFB, otherwise <FB>_Test)"),
-                   P("instanceName", "string", "name of the instance under test in the tests (default fbUnderTest - follow the naming of the coding rules)"),
+                   P("instanceName", "string", "name of the instance under test in the tests (default UnderTest, with prefixes fbUnderTest - follow the naming of the coding rules)"),
                    P("parentPath", "string", "folder for the suite (default: the folder of the existing suites, a folder Tests/Test, otherwise the folder of the function block)"),
                    P("dryRun", "boolean", "only show the generated code")),
             a => tc.Sta.Run(() => TestSkeletonCall(a)));
@@ -54,13 +54,25 @@ public sealed partial class ToolRegistry
             try { if (c.ItemType == 609 && c is ITcPlcDeclaration md) methods.Add((c.Name, md.DeclarationText)); } catch { }
         // defaults in the style of the project: the naming of the existing suites, their folder (or a folder Tests/Test)
         var existing = new List<string>();
+        var enableVars = new List<string>();
+        string slnDir = null;
         try
         {
             var sln = (string)tc.RequireDte().Solution.FullName;
-            foreach (var p in TcUnitDiscovery.Discover(sln).Projects) existing.AddRange(p.Suites.Select(s => s.Type));
+            slnDir = Path.GetDirectoryName(sln);
+            foreach (var p in TcUnitDiscovery.Discover(sln).Projects)
+            {
+                existing.AddRange(p.Suites.Select(s => s.Type));
+                enableVars.AddRange(p.Suites.Where(s => s.RunSuiteVar != null).Select(s => s.RunSuiteVar));
+            }
         }
         catch { }
-        var suite = TestSkeleton.Generate(item.Name, decl, methods, Str(a, "suiteName") ?? TestSkeleton.SuiteName(item.Name, existing), Str(a, "instanceName"));
+        // naming of the enable bools (internal#594): as the existing suites spell them, otherwise the naming style of the
+        // project; undecided = without prefixes
+        var style = enableVars.Count > 0
+            ? (enableVars.Count(v => v.StartsWith("b")) * 2 >= enableVars.Count ? NamingStyle.Style.Prefixed : NamingStyle.Style.Plain)
+            : NamingStyle.Resolve(slnDir).Style == NamingStyle.Style.Prefixed ? NamingStyle.Style.Prefixed : NamingStyle.Style.Plain;
+        var suite = TestSkeleton.Generate(item.Name, decl, methods, Str(a, "suiteName") ?? TestSkeleton.SuiteName(item.Name, existing, style), Str(a, "instanceName"), style);
         var parentPath = Str(a, "parentPath") ?? TestFolder(path, existing) ?? path[..path.LastIndexOf('^')];
         var text = TestSkeleton.ToPlainText(suite);
         var notes = suite.Notes.Count > 0 ? "\nNotes: " + string.Join("; ", suite.Notes) : "";
@@ -77,8 +89,10 @@ public sealed partial class ToolRegistry
         foreach (var m in suite.Methods) sb.AppendLine(Create(suitePath, m.Name, "method", m));
         tc.InvalidatePlcIndex();
         sb.AppendLine($"\nGenerated {suite.Methods.Count} test(s){notes}.");
+        var example = style == NamingStyle.Style.Prefixed ? "PRG_TEST: fb" + item.Name.Replace("FB_", "") + "_Test : " + suite.Fb.Name + ";"
+                                                           : "TestProgram: " + System.Text.RegularExpressions.Regex.Replace(item.Name, "FB$", "") + "Tests : " + suite.Fb.Name + ";";
         sb.AppendLine("Next: replace the TODO assertions with the expected behaviour (they fail until then), declare an instance of the suite in " +
-                      "the test program (e.g. PRG_TEST: fb" + item.Name.Replace("FB_", "") + "_Test : " + suite.Fb.Name + ";) that calls TcUnit.RUN(), then tc_check.");
+                      "the test program (e.g. " + example + ") that calls TcUnit.RUN(), then tc_check.");
         return sb.ToString();
     }
 }

@@ -30,6 +30,7 @@ public static class SettingsSchema
         ("general", "General and mode", "Allgemein und Modus"),
         ("targets", "Target systems", "Zielsysteme"),
         ("gates", "Gates and confirmations", "Gates und Bestätigungen"),
+        ("coding", "Code style", "Codestil"),
         ("knowledge", "Knowledge and levels", "Wissen und Ebenen"),
         ("localmodel", "Local model", "Lokales Modell"),
         ("proxy", "Proxy", "Proxy"),
@@ -103,6 +104,13 @@ public static class SettingsSchema
         new("TCAGENT_LESSONS_RECALL", "gates", "onoff", "1", OnOff,
             "Recall lessons on errors", "Bei Fehlern an Lessons erinnern",
             "On an error, TcAgent adds matching lessons to the answer.", "Bei einem Fehler hängt TcAgent passende Lessons an die Antwort.") { ValueLabels = OnOffLabels },
+
+        // ---------------------------------------------------------------- code style (NamingStyle.cs, internal#594)
+        new("TCAGENT_NAMING_STYLE", "coding", "choice", "auto", new[] { "auto", "plain", "prefixed" },
+            "Naming style (prefixes)", "Namensstil (Präfixe)",
+            "Whether the agent gives new names type prefixes (Hungarian notation). As in the project: TcAgent counts the existing names and follows the majority; with a mixed or empty project the agent asks once and stores the answer in the project. Without prefixes: MotorFB, AxisStateEnum, Speed, Ready. With prefixes: FB_Motor, E_AxisState, fSpeed, bReady. Existing names are never renamed. A project can set its own style in .tcagent\\config.json \"namingStyle\" - it wins over this setting. Takes effect with the next tc_coding_rules call.",
+            "Ob der Agent neuen Namen Typ-Präfixe gibt (ungarische Notation). Wie im Projekt: TcAgent zählt die vorhandenen Namen und folgt der Mehrheit; bei gemischtem oder leerem Projekt fragt der Agent einmal und speichert die Antwort im Projekt. Ohne Präfixe: MotorFB, AxisStateEnum, Speed, Ready. Mit Präfixen: FB_Motor, E_AxisState, fSpeed, bReady. Vorhandene Namen werden nie umbenannt. Ein Projekt kann in .tcagent\\config.json „namingStyle“ einen eigenen Stil setzen - der gilt vor dieser Einstellung. Wirkt ab dem nächsten tc_coding_rules-Aufruf.")
+        { ValueLabels = new[] { ("as in the project (detect)", "wie im Projekt (erkennen)"), ("without prefixes", "ohne Präfixe"), ("with prefixes (Beckhoff style)", "mit Präfixen (Beckhoff-Stil)") } },
 
         // ---------------------------------------------------------------- knowledge
         new("TCAGENT_COMPANY", "knowledge", "path", "", null,

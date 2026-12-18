@@ -41,7 +41,8 @@ Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remo
 3. **Read before writing:** `tc_plc_read` on the object. Follow existing header comments, naming conventions and
    project rules (e.g. the project's coding-rules skills).
    **Coding rules:** before first writing/creating code, call `tc_coding_rules` once and align all changes
-   with them (names, comments, structure). Without that call TcAgent rejects the first write once and returns the
+   with them (names, comments, structure). It starts with the **naming style** - new names with or without type prefixes
+   (`MotorFB`, `Speed` or `FB_Motor`, `fSpeed`): follow it, never rename existing names because of it. Without that call TcAgent rejects the first write once and returns the
    rules. Details - where rules come from, precedence, adding rules - in the section "Coding rules" below.
 4. **Change:** take the user's verb literally - "add" creates a new object, "change"/"fix" edits the named one.
    `tc_plc_write` (always send the COMPLETE declaration or implementation part) or
@@ -72,7 +73,7 @@ Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remo
    (`tc_ask_user`: fix them / leave them) - do not fix them on your own.
 6. **Save:** `tc_save`. Otherwise tool changes exist only in the IDE, not on disk/in Git.
 7. **Tests:** `tc_test_run` runs TcUnit tests: `action=list` shows the suites and tests of the code, `tests=` selects
-   (instance `MAIN.fbMotor`, suite type, `MAIN.fbMotor@Test` or test name; empty = all) - build/activation only if the
+   (instance `MAIN.MotorTests`, suite type, `MAIN.MotorTests@Test` or test name; empty = all) - build/activation only if the
    code changed, results per test. `tc_test_results` returns the result of the last TcUnit run (suites, tests, failures with names).
    TcUnit output appears in the IDE as "errors" in the error list - these are runtime messages, not
    compiler errors; `tc_errors kind=compile|runtime` separates them.
@@ -80,19 +81,24 @@ Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remo
    (`docs/TCUNIT_TESTS.md`). Applies to new suites and to every test you add to an existing suite:
    - One suite = one FB `EXTENDS TcUnit.FB_TestSuite`; one test = one method, called from the suite body.
      The name in `TEST('...')` is the method name, so a result maps to its method.
-   - Enable bools with exactly these names and initial value `TRUE`: `bRunSuite` for the suite and
-     `bRun_<TestMethod>` per test. The suite body keeps running; only the test calls are inside the IFs:
+   - Enable bools with exactly these names and initial value `TRUE`: `RunSuite` for the suite and
+     `Run_<TestMethod>` per test - with naming style "with prefixes" `bRunSuite` / `bRun_<TestMethod>`; a suite that
+     already has enable bools keeps their spelling. The suite body keeps running; only the test calls are inside the IFs:
      ```
      VAR
-         bRunSuite                     : BOOL := TRUE;
-         bRun_WhenStartedExpectRunning : BOOL := TRUE;
+       RunSuite                     : BOOL := TRUE;
+       Run_WhenStartedExpectRunning : BOOL := TRUE;
      END_VAR
 
-     IF bRunSuite THEN
-         IF bRun_WhenStartedExpectRunning THEN WhenStartedExpectRunning(); END_IF
+     IF (RunSuite)
+     THEN
+       IF (Run_WhenStartedExpectRunning)
+       THEN
+         WhenStartedExpectRunning();
+       END_IF
      END_IF
      ```
-     Inline tests (`TEST('X') ... TEST_FINISHED();` in the body) get the same IF with `bRun_X`.
+     Inline tests (`TEST('X') ... TEST_FINISHED();` in the body) get the same IF with `Run_X`.
      Never set these bools to FALSE in code - tests are selected only at runtime via ADS, so without
      anyone selecting, all tests run (pipeline, `sil`/`hil`).
    - A `///` comment above every test method and above every suite instance in the test program: one sentence
@@ -165,13 +171,15 @@ says otherwise. If a rule contradicts the user's request, point it out briefly a
   TcAgent rejects the first of these calls without it once and returns the rules.
 - Apply them to everything you write: new variables, comments, method names, generated tests - also in code you only
   extend. Do not reformat untouched code just to make it conform; offer `tc_refactor` for that (the user confirms).
-- No rules found ("No coding guidelines defined"): use common TwinCAT conventions and the style of the existing
-  code, and ask the user before introducing a convention of your own.
+- No rules found ("No coding guidelines defined"): use the naming style from `tc_coding_rules` and the style of the
+  existing code, and ask the user before introducing a convention of your own.
+- Naming style "not decided" (mixed or empty project): ask once with `tc_ask_user` (without / with prefixes), then save the
+  answer with `tc_coding_rules_add namingStyle=plain|prefixed` (scope project). Do not ask again in later sessions.
 
 **Adding rules** (`tc_coding_rules_add rule="..." scope=project|personal section=...`)
 - When the user says "remember ...", "from now on always ...", "this is how I want it" or corrects the same thing twice.
 - Phrase it as ONE general, unambiguous sentence with an example if needed
-  (e.g. `Internal variables start with _ (e.g. _nState).`), not as a note about the current object.
+  (e.g. `Internal variables start with _ (e.g. _state).`), not as a note about the current object.
 - `scope=personal` = only this user, all solutions; `scope=project` (default) = this solution, for the team (Git);
   `scope=platform:<name>` = this user's rules for that framework. If it is unclear whether the user means "always" or
   "in this project", ask briefly.
@@ -264,7 +272,7 @@ treat them like project rules for that library.
   clickable breadcrumb. Never write a hand-made `A › B › C` path: it cannot be clicked.
 - New chain: `tc_plc_create language=SFC`, then the actions (`tc_plc_create kind=action parentPath=<POU>`, ST code) and
   transitions with code if needed (`kind=transition`), then `tc_sfc action=write chain=...` with the complete chain.
-  A transition line holds an ST condition (`bDone AND NOT bError`) or the name of a transition object.
+  A transition line holds an ST condition (`Done AND NOT Error`) or the name of a transition object.
 - Rules: steps and transitions alternate; ALTERNATIVE follows a step and every branch starts with a TRANSITION;
   PARALLEL follows a transition and every branch starts with a STEP; branches end with a STEP (alternative also JUMP,
   or all alternative branches end with a TRANSITION and a STEP follows END_ALTERNATIVE - the form TwinCAT draws);
@@ -309,7 +317,7 @@ treat them like project rules for that library.
   comment/explanation with their code - write 1-2 sentences each, `tc_doc action=save summaries={...}`, repeat until none are left.
 - Read the important objects (`tc_plc_read`, `tc_sfc action=read`), then `tc_doc action=html` with `overview`
   (how the program works: tasks, main sequence, important blocks, interfaces to hardware) and `summaries`
-  `{"FB_Axis": "1-3 sentences what it does", "FB_Axis.MoveAbs": "..."}` - keys exactly as in the outline.
+  `{"AxisFB": "1-3 sentences what it does", "AxisFB.MoveAbs": "..."}` - keys exactly as in the outline.
   Explain what the code does, not what you assume; mark uncertainties.
 - Explanations are stored in `<solution>\.tcagent\doc-summaries.json` and reused - later pass only new or changed
   ones. The page (default `<solution>\doc\<PLC>.html`) has a clickable hierarchy, call graph, class diagram,
@@ -350,7 +358,7 @@ treat them like project rules for that library.
 - `tc_activate` activates the configuration and restarts TwinCAT (running tests are aborted!).
 - `tc_plc_online` with login / stop / start / logout - commands run in sequence; the response includes the
   PLC state via ADS (Run/Stop). After `tc_activate`, first `login`, then `start`. `tc_plc_state` reads the state alone.
-- `ads_symbols` (with `filter`), `ads_read`, `ads_write` - symbol paths like `MAIN.nCounter` or `GVL_X.y`.
+- `ads_symbols` (with `filter`), `ads_read`, `ads_write` - symbol paths like `MAIN.Counter` or `GVL.Speed`.
 - `tc_backup` (experimental, not yet tested against a running PLC - tell the user) - runtime data (persistent, retain, recipes via `include`): `backup`, `list`, `diff`; `restore` only when the
   user asks, after `diff`, with the PLC stopped - never on a machine target without the user's agreement.
 - `tc_policy` shows the mode (agent / propose / ask) and enabled target systems. If a tool blocks a target, do NOT work around it;
@@ -378,7 +386,7 @@ treat them like project rules for that library.
   "... needs at least one sync variable". Ask the user to confirm it with OK - the PLC process image is created anyway -
   link the I/O, build again: the dialog does not come back.
 - `tc_link source target` links variables, e.g.
-  `TIPC^MyPlc^MyPlc Instance^PlcTask Inputs^MAIN.bIn` with `TIID^Device 1 (EtherCAT)^Term 2 (EL1008)^Channel 1^Input`.
+  `TIPC^MyPlc^MyPlc Instance^PlcTask Inputs^MAIN.Input1` with `TIID^Device 1 (EtherCAT)^Term 2 (EL1008)^Channel 1^Input`.
   Determine paths with `tc_tree` first.
 - **Struct to PDO group in one step:** `tc_link source=<PLC struct/array variable> target=<PDO group or struct>` (e.g.
   `...^PlcTask Inputs^MAIN.SerialCom.ComIn` => `...^Term 2 (EL6001)^COM Inputs`) links element-wise - same names first,

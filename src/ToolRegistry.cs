@@ -99,8 +99,8 @@ public sealed partial class ToolRegistry
                 return o.ToJsonString(opts);
             });
 
-        Add("tc_coding_rules", "Returns this project's coding guidelines (naming conventions, comments, structure ...). Call BEFORE first " +
-                               "writing or creating code and align all changes with them.",
+        Add("tc_coding_rules", "Returns this project's coding guidelines (naming conventions, comments, structure ...) and the naming style for new " +
+                               "names (with or without type prefixes). Call BEFORE first writing or creating code and align all changes with them.",
             Schema(), a =>
             {
                 var dir = SolutionDir();
@@ -109,9 +109,13 @@ public sealed partial class ToolRegistry
                 var active = KnowledgeLayers.Platforms(dir).Active;
                 var tail = string.Concat(new[] { Workflows.Catalog(Workflows.Entries(dir, active)), Skills.Catalog(Skills.Entries(dir, active)) }
                                              .Where(c => c != null).Select(c => "\n\n" + c));
+                // the naming style first (internal#594): with or without type prefixes, set or detected
+                string naming;
+                try { naming = NamingStyle.Text(NamingStyle.Resolve(dir)) + "\n\n"; }
+                catch (Exception ex) { naming = "Naming style: not readable (" + ex.Message + ") - follow the code you are changing.\n\n"; }
                 return CodingRules.Text(dir) is { } t
-                    ? "Coding guidelines (later sections take precedence in case of conflict):\n\n" + t + tail
-                    : "No coding guidelines defined - use common TwinCAT conventions and the style of the existing code.\n" + CodingRules.Where(dir) + tail;
+                    ? naming + "Coding guidelines (later sections take precedence in case of conflict):\n\n" + t + tail
+                    : naming + "No coding guidelines defined - use the naming style above and the style of the existing code.\n" + CodingRules.Where(dir) + tail;
             });
 
         Add("tc_coding_rules_add", "Adds a rule to the coding guidelines - when the user says 'remember ...', 'from now on always ...', " +
@@ -119,13 +123,29 @@ public sealed partial class ToolRegistry
                                    "if needed), tell the user and add it. Applies immediately and to all future sessions/agents. Before adding: compare it " +
                                    "with the current rules (tc_coding_rules) - if it contradicts a platform or company rule, tell the user which one and ask " +
                                    "with tc_ask_user whether they want it anyway; only then add it with scope=personal and force=true (a locked rule cannot be overridden).",
-            Schema(Req(P("rule", "string", "the rule as one sentence, e.g. 'Internal variables start with _ (e.g. _nState).'")),
+            Schema(P("rule", "string", "the rule as one sentence, e.g. 'Internal variables start with _ (e.g. _state).' (required unless namingStyle is given)"),
+                   P("namingStyle", "string", "instead of a rule: the naming style for new names - plain (without type prefixes: MotorFB, Speed), " +
+                                              "prefixed (FB_Motor, fSpeed) or auto (as detected in the project). scope project (default) saves it in " +
+                                              ".tcagent\\config.json, personal in the user's TcAgent settings. Only after the user chose it."),
                    P("scope", "string", "project (default: Solution\\.tcagent\\coding-rules\\, in Git for the team), personal (this user only), team (the shared team folder, TCAGENT_TEAM) or platform:<name> (this user's rules for that platform)"),
                    P("section", "string", "Topic = file name, e.g. Names, Structure, Formatting (default: Additions)"),
                    P("force", "boolean", "personal: keep this rule even against a platform rule (only after the user confirmed it)"),
                    P("dryRun", "boolean", "Only show what would be added")),
             a =>
             {
+                if (Str(a, "namingStyle") is { Length: > 0 } ns)
+                {
+                    var style = NamingStyle.Parse(ns) ?? NamingStyle.Style.Auto;
+                    var personal = (Str(a, "scope") ?? "project").Equals("personal", StringComparison.OrdinalIgnoreCase);
+                    if (!personal && !(Str(a, "scope") ?? "project").Equals("project", StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("namingStyle: scope project or personal");
+                    rulesSeen = true;
+                    var what = $"naming style {NamingStyle.Name(style)} ({(personal ? "personal" : "this project")})";
+                    if (DryRun(a)) return $"DRY RUN: would save {what}";
+                    var f = personal ? KnowledgeLayers.SetSetting(NamingStyle.EnvKey, style == NamingStyle.Style.Auto ? "" : NamingStyle.Name(style))
+                                     : NamingStyle.SetProject(SolutionDir(), style);
+                    return $"Saved {what}.\nFile: {f}\n\n" + NamingStyle.Text(NamingStyle.Resolve(SolutionDir()));
+                }
                 var (file, res) = CodingRules.Add(SolutionDir(), Str(a, "scope"), Str(a, "rule"), Str(a, "section"), DryRun(a), Bool(a, "force", false));
                 rulesSeen = true;
                 return $"{res}\nFile: {file}";
@@ -701,9 +721,9 @@ public sealed partial class ToolRegistry
                     var s = i.Suite;
                     var desc = i.Description ?? s.Description;
                     sb.AppendLine($"  {i.Path} : {s.Type}{(desc != null ? " - " + desc : "")}" +
-                                  (s.RunSuiteVar == null ? " [no bRunSuite: runs as a whole]" : "") + (s.Dynamic ? " [test names known only at run time]" : ""));
+                                  (s.RunSuiteVar == null ? " [no enable bool RunSuite/bRunSuite: runs as a whole]" : "") + (s.Dynamic ? " [test names known only at run time]" : ""));
                     foreach (var t in s.Tests)
-                        sb.AppendLine($"    {t.Name}{(t.Description != null ? " - " + t.Description : "")}{(t.EnableVar == null ? " [no bRun_" + (t.Method ?? t.Name) + "]" : "")}  ({Path.GetFileName(t.File)}:{t.Line})");
+                        sb.AppendLine($"    {t.Name}{(t.Description != null ? " - " + t.Description : "")}{(t.EnableVar == null ? " [no enable bool Run_" + (t.Method ?? t.Name) + "]" : "")}  ({Path.GetFileName(t.File)}:{t.Line})");
                 }
                 foreach (var n in p.Notes) sb.AppendLine("  note: " + n);
             }

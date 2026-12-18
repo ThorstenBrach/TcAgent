@@ -750,8 +750,8 @@ namespace TcAgentBridge
             sn.Row = new Row
             {
                 Suite = sn, Name = sn.Path, Indent = 14, CanTick = true, Weight = FontWeights.SemiBold, OnTick = OnTick,
-                Tip = (sn.Description ?? sn.Type) + (sn.RunSuite == null ? "\nNo bRunSuite: this suite always runs." : "") +
-                      (!sn.Selectable && sn.Tests.Count > 0 ? "\nWhole suite only: not every test has a bRun_<TestMethod> bool." : "") +
+                Tip = (sn.Description ?? sn.Type) + (sn.RunSuite == null ? "\nNo enable bool RunSuite (bRunSuite): this suite always runs." : "") +
+                      (!sn.Selectable && sn.Tests.Count > 0 ? "\nWhole suite only: not every test has a Run_<TestMethod> (bRun_<TestMethod>) bool." : "") +
                       (sn.Dynamic ? "\nTest names are built at run time: they appear after the first run." : "")
             };
             foreach (var t in sn.Tests) MakeRow(sn, t);
@@ -762,7 +762,7 @@ namespace TcAgentBridge
             t.Row = new Row
             {
                 Suite = sn, Test = t, Name = t.Name, Indent = 28, CanTick = CanTick(sn, t), OnTick = OnTick, Expander = "",
-                Tip = (t.Description ?? t.Name) + (t.Enable == null ? "\nNo bRun_ bool: runs with its suite." : ""),
+                Tip = (t.Description ?? t.Name) + (t.Enable == null ? "\nNo Run_ (bRun_) bool: runs with its suite." : ""),
                 TickTip = CanTick(sn, t) ? "Tick to run this test with \"Run selected\"" : "no enable bool – runs only with its whole suite or Run all"
             };
         }
@@ -1269,8 +1269,8 @@ namespace TcAgentBridge
                 detailBox.Children.Add(Facts(
                     ("Type", s.Type),
                     ("Code", s.File != null ? (object)Links((Path.GetFileName(s.File) + ":" + s.Line, OpenSelected)) : null),
-                    ("Enable bool", s.RunSuite ?? "– (no bRunSuite: the suite always runs)"),
-                    ("Note", !s.Selectable && s.Tests.Count > 0 ? "Single tests cannot be switched off (bRun_<TestMethod> missing) - whole suite only." : s.Dynamic ? "Test names are built at run time; they appear after the first run." : null),
+                    ("Enable bool", s.RunSuite ?? "– (no RunSuite/bRunSuite: the suite always runs)"),
+                    ("Note", !s.Selectable && s.Tests.Count > 0 ? "Single tests cannot be switched off (Run_<TestMethod>/bRun_<TestMethod> missing) - whole suite only." : s.Dynamic ? "Test names are built at run time; they appear after the first run." : null),
                     ("Actions", Links(("Open code", OpenSelected), ("Run again", () => StartRun(new List<string> { s.Path }, s.Path))))));
             }
             else if (r != null && r == projectRow)

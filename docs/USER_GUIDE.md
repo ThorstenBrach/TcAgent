@@ -1264,9 +1264,30 @@ file `coding-rules.md` is read too) – and concatenates them. Later levels take
 Overall precedence: your explicit instruction in the chat > project rules > platform rules > team rules > personal rules > company
 standard. If a rule contradicts your request, the agent points it out briefly and follows you.
 
-Start from the template [coding-rules.example.md](coding-rules.example.md) (prefixes like `FB_`, `ST_`, `E_`, `b`/`n`/`f`
-type prefixes, `///` header comments, `CASE` over an enum, TcUnit suite per FB …). Keep it short – every rule costs
-context in every session.
+Start from the template [coding-rules.example.md](coding-rules.example.md) (`///` header comments, `CASE` over an enum,
+TcUnit suite per FB …). Keep it short – every rule costs context in every session.
+
+### Naming style: with or without prefixes
+
+Whether the agent gives **new** names type prefixes (Hungarian notation) is a setting of its own, not a coding rule:
+
+| Value | New names look like |
+|---|---|
+| **As in the project** (`auto`, default) | whatever most existing names of the PLC project use. TcAgent counts the names of POUs, DUTs, GVLs and their variables (70 % or more decide; system names such as `FB_init` or `MAIN` do not count). With a mixed or almost empty project the agent asks you once and saves the answer in the project. |
+| **Without prefixes** (`plain`) | `MotorFB`, `AxisStateEnum`, `Speed`, `Ready`, `Timer` – function blocks end in `FB`, enums in `Enum` |
+| **With prefixes** (`prefixed`) | `FB_Motor`, `E_AxisState`, `ST_Data`, `GVL_IO`; `fSpeed`, `bReady`, `nCount`, `stData`, `fbTimer` |
+
+- Set it in **Tools > TcAgent settings > Code style** (`TCAGENT_NAMING_STYLE`) for all your projects, or per project in
+  `.tcagent\config.json` (`"namingStyle": "plain"`, versioned with Git) – the project wins. The agent can save the
+  project value for you (`tc_coding_rules_add namingStyle=plain`) after asking.
+- `tc_coding_rules` shows the effective style and where it comes from (for `auto` the count with examples).
+- **Existing names are never renamed** because of the setting – only new or changed identifiers follow it. A rename to
+  the other style only on request (`tc_refactor`). Names given by TwinCAT, IEC or libraries stay (`FB_init`,
+  `bInCopyCode`, `F_TRIG`, `TcUnit.FB_TestSuite`).
+- TcUnit: the enable bools are `RunSuite` / `Run_<TestMethod>` without prefixes and `bRunSuite` / `bRun_<TestMethod>`
+  with prefixes. The TcUnit window and `tc_test_run` recognize both; `tc_test_skeleton` follows the existing suites, then
+  the naming style.
+- Your coding rules win in the details (for example a company prefix table with `i` instead of `n`).
 
 ### How they are applied
 
@@ -1276,8 +1297,8 @@ context in every session.
 - The rules apply to everything new: variables, comments, method names, generated tests – also in code that is only
   extended. Untouched code is not reformatted; the agent offers `tc_refactor` for that.
 - `tc_refactor` and `tc_sfc` (step comments) follow the rules too.
-- Without any rules ("No coding guidelines defined") the agent uses common TwinCAT conventions and the style of the
-  existing code, and asks before introducing a convention of its own.
+- Without any rules ("No coding guidelines defined") the agent uses the [naming style](#naming-style-with-or-without-prefixes)
+  and the style of the existing code, and asks before introducing a convention of its own.
 
 ### Skills: how a kind of task is done
 
@@ -2718,6 +2739,7 @@ client.
 | `TCAGENT_SOLUTION` | – | Part of the solution path to pin one IDE instance (normally not needed) |
 | `TCAGENT_AUDIT` | `%LOCALAPPDATA%\TcAgent\audit.jsonl` | Audit log of every changing call |
 | `TCAGENT_RULES` | – | Additional coding rules (files/folders, `;`-separated), e.g. company rules |
+| `TCAGENT_NAMING_STYLE` | `auto` | Naming style of new names: `auto` (as in the project: detected from the existing names; mixed or empty → the agent asks once and saves the answer in the project), `plain` (without type prefixes: `MotorFB`, `Speed`), `prefixed` (`FB_Motor`, `fSpeed`). A project's `.tcagent\config.json` `"namingStyle"` wins. Existing names are never renamed – see [Naming style](#naming-style-with-or-without-prefixes) |
 | `TCAGENT_RULES_GATE` | on | `0` disables the one-time rejection of the first write before the rules were read |
 | `TCAGENT_RISK_RULES` | – | Additional risk rules (files/folders, `;`-separated) |
 | `TCAGENT_UPDATE_FOLDER` | – | Folder with test builds (`TcAgent-<version>.vsix`, `TcAgent-XaeShell-<version>.zip`): offered when newer or the same version built again |
@@ -2750,8 +2772,8 @@ client.
 ### The TcAgent settings window
 
 Tools > **TcAgent settings …** (also ⋯ in the TcAgent Chat and in the Knowledge window) shows every variable above in
-plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Knowledge and levels*, *Local model*, *Proxy* and
-*Advanced*, followed by the pages *Sounds* and *Voice input* of the TcAgent Chat (a page that does not fit scrolls) and a
+plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Code style*, *Knowledge and levels*, *Local model*,
+*Proxy* and *Advanced*, followed by the pages *Sounds* and *Voice input* of the TcAgent Chat (a page that does not fit scrolls) and a
 link to the Formatter settings, which keep a window of their own. Search with Ctrl+F.
 
 <p><img src="img/settings/general.png" width="820" alt="TcAgent settings, page General and mode: each setting with value and origin, the details of the selected one"></p>

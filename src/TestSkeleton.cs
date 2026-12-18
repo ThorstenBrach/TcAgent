@@ -2,7 +2,8 @@
 // structure the same way every time, the agent only fills in what needs understanding (the expected values).
 //
 //   suite         FUNCTION_BLOCK <FB>_Test EXTENDS TcUnit.FB_TestSuite with the enable bools of the TcUnit Tests window
-//                 (bRunSuite, bRun_<TestMethod>) and one call per test (docs/TCUNIT_TESTS.md, section 4)
+//                 (RunSuite, Run_<TestMethod>; with prefixes bRunSuite, bRun_<TestMethod> - NamingStyle.cs, internal#594)
+//                 and one call per test (docs/TCUNIT_TESTS.md, section 4)
 //   InitialOutputs  a complete test: a fresh instance, one call, every output with a known type is compared with its
 //                 declared initial value (or the default of its type)
 //   Test_<Method>   one test per public method: arrange (the inputs as comments, a local per parameter), act (the call
@@ -102,23 +103,29 @@ public static class TestSkeleton
 
     // ------------------------------------------------------------------ generate
     /// <summary>The suite name in the style of the existing suites: the suffix most of them use (e.g. TestSuiteFB, _Test);
-    /// a trailing FB of the block is dropped when the suffix ends with FB. Default &lt;FB&gt;_Test.</summary>
-    public static string SuiteName(string fbName, IEnumerable<string> existingSuites)
+    /// a trailing FB of the block is dropped when the suffix ends with FB. Default &lt;FB&gt;_Test; without prefixes
+    /// (naming style plain) &lt;FB&gt;Test, or &lt;Name&gt;TestFB for a block that ends in FB (MotorFB → MotorTestFB).</summary>
+    public static string SuiteName(string fbName, IEnumerable<string> existingSuites, NamingStyle.Style style = NamingStyle.Style.Prefixed)
     {
         var names = existingSuites?.ToList() ?? new List<string>();
         var suffix = new[] { "TestSuiteFB", "Test_FB", "TestSuite", "_Tests", "_Test", "Tests", "Test" }
                      .Select(s => (S: s, N: names.Count(n => n.EndsWith(s, StringComparison.OrdinalIgnoreCase))))
                      .Where(x => x.N > 0).OrderByDescending(x => x.N).ThenByDescending(x => x.S.Length).Select(x => x.S).FirstOrDefault();
+        if (suffix == null && style == NamingStyle.Style.Plain)
+            return fbName.EndsWith("FB") && fbName.Length > 2 ? fbName[..^2] + "TestFB" : fbName + "Test";
         if (suffix == null) return fbName + "_Test";
         var bas = suffix.EndsWith("FB") && fbName.EndsWith("FB") && fbName.Length > 2 ? fbName[..^2] : fbName;
         return bas + suffix;
     }
 
-    public static Suite Generate(string fbName, string fbDecl, IEnumerable<(string Name, string Decl)> methods, string suiteName = null, string instance = null)
+    /// <summary>style: names of the enable bools and the default instance (plain: RunSuite, Run_X, UnderTest; otherwise
+    /// bRunSuite, bRun_X, fbUnderTest).</summary>
+    public static Suite Generate(string fbName, string fbDecl, IEnumerable<(string Name, string Decl)> methods, string suiteName = null, string instance = null,
+                                 NamingStyle.Style style = NamingStyle.Style.Prefixed)
     {
         var s = new Suite();
-        suiteName ??= fbName + "_Test";
-        var inst = string.IsNullOrWhiteSpace(instance) ? "fbUnderTest" : instance.Trim();    // the instance name of the coding rules, if any
+        suiteName ??= SuiteName(fbName, null, style);
+        var inst = string.IsNullOrWhiteSpace(instance) ? (style == NamingStyle.Style.Plain ? "UnderTest" : "fbUnderTest") : instance.Trim();    // the instance name of the coding rules, if any
         var vars = ParseVars(fbDecl);
         var inOuts = vars.Where(v => v.Section == "VAR_IN_OUT").ToList();
         var tests = new List<string>();
@@ -178,11 +185,12 @@ public static class TestSkeleton
         }
         if (tests.Count == 0) s.Notes.Add($"{fbName} has no outputs and no public methods - write the tests by hand");
 
-        var fbDeclText = new StringBuilder($"FUNCTION_BLOCK {suiteName} EXTENDS TcUnit.FB_TestSuite\nVAR\n    bRunSuite : BOOL := TRUE;\n");
-        foreach (var t in tests) fbDeclText.Append($"    bRun_{t} : BOOL := TRUE;\n");
+        var runSuite = NamingStyle.RunSuiteVar(style);
+        var fbDeclText = new StringBuilder($"FUNCTION_BLOCK {suiteName} EXTENDS TcUnit.FB_TestSuite\nVAR\n    {runSuite} : BOOL := TRUE;\n");
+        foreach (var t in tests) fbDeclText.Append($"    {NamingStyle.RunTestVar(style, t)} : BOOL := TRUE;\n");
         fbDeclText.Append("END_VAR");
-        var body = new StringBuilder("IF bRunSuite THEN\n");
-        foreach (var t in tests) body.Append($"    IF bRun_{t} THEN {t}(); END_IF\n");
+        var body = new StringBuilder($"IF {runSuite} THEN\n");
+        foreach (var t in tests) body.Append($"    IF {NamingStyle.RunTestVar(style, t)} THEN {t}(); END_IF\n");
         body.Append("END_IF");
         s.Fb = new Block(suiteName, fbDeclText.ToString(), body.ToString(), $"/// Tests of {fbName} (generated skeleton - replace the TODO assertions)");
         return s;

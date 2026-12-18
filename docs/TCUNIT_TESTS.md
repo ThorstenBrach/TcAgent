@@ -116,10 +116,12 @@ FB_Motor_Test selectable"* for an existing suite. By hand:
 
 | Bool | Where | Effect when `FALSE` |
 |---|---|---|
-| `bRunSuite : BOOL := TRUE;` | in the `VAR` of the suite (or of a base suite) | no test of this suite instance runs |
-| `bRun_<TestMethod> : BOOL := TRUE;` | in the `VAR` of the suite, one per test | this test is not called |
+| `RunSuite : BOOL := TRUE;` (with prefixes `bRunSuite`) | in the `VAR` of the suite (or of a base suite) | no test of this suite instance runs |
+| `Run_<TestMethod> : BOOL := TRUE;` (with prefixes `bRun_<TestMethod>`) | in the `VAR` of the suite, one per test | this test is not called |
 
-- Exactly these names. For a test in its own method the bool is named after the **method**; for a test written
+- Exactly these names, in either spelling – TcAgent recognizes both. Which one new suites get follows the existing suites,
+  then the [naming style](USER_GUIDE.md#naming-style-with-or-without-prefixes) (without prefixes: `RunSuite`, with
+  prefixes: `bRunSuite`). The examples below use the prefixed spelling. For a test in its own method the bool is named after the **method**; for a test written
   directly in the suite body (or called from it with a literal name) after the **test name**.
 - Initial value `TRUE`, never written in your code, not `RETAIN`/`PERSISTENT` – the reset before a run must set them
   back to `TRUE`.
@@ -216,8 +218,8 @@ with a literal name per test instead of a loop over `TEST(sName)`.
 
 ### 4.6 Without the bools
 
-Suites without the convention keep working everywhere: without `bRunSuite` the suite always runs, tests without
-`bRun_…` run whenever their suite runs ("whole suite only" in the window, greyed-out checkbox). Test names that are
+Suites without the convention keep working everywhere: without `RunSuite`/`bRunSuite` the suite always runs, tests without
+`Run_…`/`bRun_…` run whenever their suite runs ("whole suite only" in the window, greyed-out checkbox). Test names that are
 not a literal (`TEST(sName)`) are known only at run time: they appear in the window after the first run, and their
 suite runs as a whole.
 
@@ -225,7 +227,7 @@ suite runs as a whole.
 
 `TcAgent.exe tcunit list --solution <sln>` (or the agent: `tc_test_run action=list`) lists every test with the path of
 its enable bool, e.g. `MAIN.fbMotor.bRun_WhenStartedExpectRunning`; a test without one has `"enable": null` (in the
-list of the agent: `[no bRun_…]`).
+list of the agent: `[no enable bool Run_…]`).
 
 ## 5. Describing tests
 
@@ -403,8 +405,8 @@ results\tcunit.xml`.
 
 | Situation | Explanation / remedy |
 |---|---|
-| A test has a greyed-out checkbox | No `bRun_<Test>` bool: it runs with its whole suite ([4.1](#41-the-rules)). |
-| A suite always runs | No `bRunSuite` bool in the suite (or its base suite). |
+| A test has a greyed-out checkbox | No `Run_<Test>`/`bRun_<Test>` bool: it runs with its whole suite ([4.1](#41-the-rules)). |
+| A suite always runs | No `RunSuite`/`bRunSuite` bool in the suite (or its base suite). |
 | Tests appear only after the first run | Their names are not literals (`TEST(sName)`); give each test a literal name ([4.4](#44-one-method-several-tests-parameters)). |
 | The window stays empty, "PLC project … file … not found" | The PLC project points to a `.plcproj` that is not there (in the `.tsproj` or its own `.xti` in `_Config\PLC`, path relative to that file) – check the path, or open and save the project once in TwinCAT. |
 | A suite instance is missing | Instances are found in `PROGRAM`s and GVLs (also `ARRAY[..] OF`), not inside other function blocks. |
@@ -510,9 +512,9 @@ works with a real one. Names follow the library's style: no type prefixes, `FB`/
 /// Demo gripper: manual checks by a person (TcAgent.ManualCheckFB, TcAgent.UserInputFB)
 FUNCTION_BLOCK DemoGripperTestFB EXTENDS TcUnit.FB_TestSuite
 VAR
-    bRunSuite : BOOL := TRUE;
-    bRun_GripperHoldsPart : BOOL := TRUE;
-    bRun_TeachPickPosition : BOOL := TRUE;
+    RunSuite : BOOL := TRUE;
+    Run_GripperHoldsPart : BOOL := TRUE;
+    Run_TeachPickPosition : BOOL := TRUE;
     /// Simulated gripper of the demo station (stands in for real hardware)
     Gripper : DemoGripperFB;
     Check : TcAgent.ManualCheckFB;
@@ -522,9 +524,9 @@ VAR
     PartSize : INT;
 END_VAR
 
-IF bRunSuite THEN
-    IF bRun_GripperHoldsPart THEN GripperHoldsPart(); END_IF
-    IF bRun_TeachPickPosition THEN TeachPickPosition(); END_IF
+IF RunSuite THEN
+    IF Run_GripperHoldsPart THEN GripperHoldsPart(); END_IF
+    IF Run_TeachPickPosition THEN TeachPickPosition(); END_IF
 END_IF
 ```
 
