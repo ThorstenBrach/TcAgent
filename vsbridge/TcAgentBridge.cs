@@ -781,6 +781,7 @@ namespace TcAgentBridge
                     try { ShowConditionWindowFromEditor(); } catch (Exception ex) { Log("Condition window: " + Inner(ex)); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdConditionWindow)));
                 AddStMenuCommands(mcs);   // Export ST ... / Import ST ... in the context menu of the project tree (StMenu.cs)
+                AddCopyPathCommands(mcs); // Copy Path > Readable / Raw (^) next to them (CopyPathMenu.cs, #595)
                 AddLogMenuCommands(mcs);  // Tools > TcAgent logs (LogMenu.cs)
                 Log("Menu commands registered");
             }

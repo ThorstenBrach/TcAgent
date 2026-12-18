@@ -158,6 +158,41 @@ namespace TcAgent
             return sb.Append(text, at, text.Length - at).ToString();
         }
 
+        static readonly Regex KindSuffixRx = new Regex(@"\s+\([^()]*\)$");   // "FB_Axis (FB)" in the Solution Explorer
+
+        /// <summary>The raw tree path of a Solution Explorer node from the names of the nodes down to it (solution first), or
+        /// null if it is not below a known root. PLC: the kind "(FB)" and ".TcPOU" are dropped and the PLC project node
+        /// (shown as "&lt;Plc&gt;" under "&lt;Plc&gt;") is "&lt;Plc&gt; Project"; I/O and Motion names are taken as they are.</summary>
+        public static string FromExplorer(IList<string> names)
+        {
+            if (names == null) return null;
+            for (int i = 0; i < names.Count - 1; i++)
+            {
+                var n = (names[i] ?? "").Trim();
+                var rest = names.Skip(i + 1).Select(x => (x ?? "").Trim()).ToList();
+                if (rest.Any(x => x.Length == 0 || x.Contains('^'))) return null;
+                if (n.Equals("PLC", StringComparison.OrdinalIgnoreCase))
+                {
+                    var segs = rest.Select(x =>
+                    {
+                        x = KindSuffixRx.Replace(x, "").Trim();
+                        var dot = x.LastIndexOf('.');
+                        return dot > 0 && x.Substring(dot).StartsWith(".Tc", StringComparison.OrdinalIgnoreCase) ? x.Substring(0, dot) : x;
+                    }).ToList();
+                    if (segs.Count >= 2 && segs[1].Equals(segs[0], StringComparison.OrdinalIgnoreCase)) segs[1] = segs[0] + " Project";
+                    return "TIPC^" + string.Join("^", segs);
+                }
+                if (n.Equals("I/O", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (rest[0].Equals("Devices", StringComparison.OrdinalIgnoreCase) || rest[0].Equals("Geräte", StringComparison.OrdinalIgnoreCase))
+                        return rest.Count > 1 ? "TIID^" + string.Join("^", rest.Skip(1)) : null;
+                    return "TIIC^" + string.Join("^", rest);
+                }
+                if (n.Equals("MOTION", StringComparison.OrdinalIgnoreCase)) return "TINC^" + string.Join("^", rest);
+            }
+            return null;
+        }
+
         /// <summary>Whether the display style setting (TCAGENT_PATHS) asks for raw paths ("raw"); anything else is readable.</summary>
         public static bool WantsRaw(string setting) => string.Equals((setting ?? "").Trim(), "raw", StringComparison.OrdinalIgnoreCase);
     }

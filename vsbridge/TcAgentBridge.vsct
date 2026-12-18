@@ -11,8 +11,15 @@
   <!-- icons: images of the VS image catalog (KnownImageIds) and the TcAgent figure (TcAgentBridge.imagemanifest) -->
   <Include href="KnownImageIds.vsct" />
   <Commands package="guidTcAgentBridgePkg">
-    <!-- Tools > TcAgent logs: after the TcAgent entries of the Tools menu -->
     <Menus>
+      <!-- Copy Path in TwinCAT's PLCopenXML group (context menus of the PLC tree), after Export/Import ST (#595) -->
+      <Menu guid="guidTcAgentCmdSet" id="menuCopyPath" priority="0x0130" type="Menu">
+        <Parent guid="guidTwinCatPlcCmdSet" id="IDG_TC_PlcOpenXML" />
+        <Strings>
+          <ButtonText>Copy Path</ButtonText>
+        </Strings>
+      </Menu>
+      <!-- Tools > TcAgent logs: after the TcAgent entries of the Tools menu -->
       <Menu guid="guidTcAgentCmdSet" id="menuLogs" priority="0x0110" type="Menu">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
         <Strings>
@@ -24,6 +31,9 @@
       <!-- View > Other Windows: the TcAgent windows in a group of their own, at the top (a separator below them) -->
       <Group guid="guidTcAgentCmdSet" id="grpWindows" priority="0x0010">
         <Parent guid="guidSHLMainMenu" id="IDM_VS_CSCD_WINDOWS" />
+      </Group>
+      <Group guid="guidTcAgentCmdSet" id="grpCopyPath" priority="0x0100">
+        <Parent guid="guidTcAgentCmdSet" id="menuCopyPath" />
       </Group>
       <Group guid="guidTcAgentCmdSet" id="grpLogs" priority="0x0100">
         <Parent guid="guidTcAgentCmdSet" id="menuLogs" />
@@ -157,6 +167,19 @@
           <ButtonText>Import ST ...</ButtonText>
         </Strings>
       </Button>
+      <!-- Copy Path > Readable / Raw (^) (CopyPathMenu.cs, #595): in the same TwinCAT group, after Import ST -->
+      <Button guid="guidTcAgentCmdSet" id="cmdidCopyPathReadable" priority="0x0100" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpCopyPath" />
+        <Strings>
+          <ButtonText>Readable</ButtonText>
+        </Strings>
+      </Button>
+      <Button guid="guidTcAgentCmdSet" id="cmdidCopyPathRaw" priority="0x0101" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpCopyPath" />
+        <Strings>
+          <ButtonText>Raw (^)</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
   <Symbols>
@@ -180,6 +203,10 @@
       <IDSymbol name="cmdidLogFolder" value="0x0115" />
       <IDSymbol name="grpWindows" value="0x0116" />
       <IDSymbol name="cmdidScope" value="0x0117" />
+      <IDSymbol name="menuCopyPath" value="0x0118" />
+      <IDSymbol name="grpCopyPath" value="0x0119" />
+      <IDSymbol name="cmdidCopyPathReadable" value="0x011A" />
+      <IDSymbol name="cmdidCopyPathRaw" value="0x011B" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">

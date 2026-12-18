@@ -84,4 +84,21 @@ public class TreePathsTests
         Assert.False(TreePaths.WantsRaw(null));
         Assert.False(TreePaths.WantsRaw("readable"));
     }
+
+    [Fact]
+    public void Path_from_the_Solution_Explorer_names()
+    {
+        var sol = "Solution 'Demo' (1 project)";
+        Assert.Equal("TIPC^PlcProject^PlcProject Project^POUs^FB_Blinker^Reset",
+                     TreePaths.FromExplorer(new[] { sol, "Demo", "PLC", "PlcProject", "PlcProject", "POUs", "FB_Blinker (FB)", "Reset" }));
+        Assert.Equal("TIPC^PlcProject^PlcProject Project^GVLs^GVL_Main",
+                     TreePaths.FromExplorer(new[] { sol, "Demo", "PLC", "PlcProject", "PlcProject", "GVLs", "GVL_Main.TcGVL" }));
+        Assert.Equal("TIPC^PlcProject", TreePaths.FromExplorer(new[] { sol, "Demo", "PLC", "PlcProject" }));
+        Assert.Equal("TIPC^PlcProject^PlcProject Instance", TreePaths.FromExplorer(new[] { sol, "Demo", "PLC", "PlcProject", "PlcProject Instance" }));
+        Assert.Equal("TIID^Device 1 (EtherCAT)^Term 2 (EL6001)",
+                     TreePaths.FromExplorer(new[] { sol, "Demo", "I/O", "Devices", "Device 1 (EtherCAT)", "Term 2 (EL6001)" }));
+        Assert.Equal("TINC^NC-Task 1 SAF^Axes^Axis 1", TreePaths.FromExplorer(new[] { sol, "Demo", "MOTION", "NC-Task 1 SAF", "Axes", "Axis 1" }));
+        Assert.Null(TreePaths.FromExplorer(new[] { sol, "Demo", "PLC" }));
+        Assert.Null(TreePaths.FromExplorer(new[] { sol, "Demo", "SYSTEM", "Tasks" }));
+    }
 }
