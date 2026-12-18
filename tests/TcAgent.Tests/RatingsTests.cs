@@ -102,6 +102,16 @@ public class RatingsTests
         Assert.Null(items.Single(i => (string)i!["turn"]! == "old")!["skills"]);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(4, true)]
+    [InlineData(5, false)]
+    public void A_model_with_few_ratings_is_marked(int count, bool few)
+    {
+        var m = Ratings.Json(Enumerable.Range(1, count).Select(i => Line("t" + i, "up", i)), null)["models"]!.AsArray().Single();
+        Assert.Equal(few, (bool)m!["few"]!);
+    }
+
     [Fact]
     public void Without_ratings_stats_says_so() => Assert.Contains("none yet", Ratings.Format(Ratings.Summarise(Array.Empty<string>())));
 

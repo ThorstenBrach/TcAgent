@@ -87,7 +87,8 @@ namespace TcAgentBridge
             public string this[string k] => S(D, k);
             public string C1 { get; set; } public string C2 { get; set; } public string C3 { get; set; }
             public string C4 { get; set; } public string C5 { get; set; } public string C6 { get; set; } public string C7 { get; set; } public string C8 { get; set; }
-            public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; }     // numbers: sorted as such
+            public int N1 { get; set; } public int N2 { get; set; } public int N3 { get; set; } public int N4 { get; set; }     // numbers: sorted as such
+            public bool Few { get; set; }          // too few ratings to compare: greyed, always at the end (Ratings tab)
             public Brush Mark { get; set; }
             bool on;
             public bool On { get => on; set { if (on == value) return; on = value; PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(On))); } }   // ticked in a list with check boxes (the box in the head of a kind group follows it)
@@ -326,16 +327,25 @@ namespace TcAgentBridge
             l.AddHandler(GridViewColumnHeader.ClickEvent, new RoutedEventHandler((s, e) =>
             {
                 if (!(e.OriginalSource is GridViewColumnHeader h) || h.Column == null || !sortable.TryGetValue(h.Column, out var info)) return;
-                var now = sorts.TryGetValue(l, out var st) && st.Prop == info.Prop && st.Dir == System.ComponentModel.ListSortDirection.Ascending ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;
-                sorts.Remove(l); sorts.Add(l, new SortState { Prop = info.Prop, Dir = now });
-                foreach (var col in g.Columns)
-                    if (sortable.TryGetValue(col, out var ci)) col.Header = ci.Header + (col == h.Column ? (now == System.ComponentModel.ListSortDirection.Ascending ? "  ▲" : "  ▼") : "");
-                ApplySort(l);
+                sorts.TryGetValue(l, out var st);
+                var first = info.Prop.StartsWith("N") ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;      // numbers: the highest first
+                var other = first == System.ComponentModel.ListSortDirection.Ascending ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending;
+                SortBy(l, info.Prop, st?.Prop == info.Prop && st.Dir == first ? other : first, st?.Then);
             }));
             System.ComponentModel.DependencyPropertyDescriptor.FromProperty(ItemsControl.ItemsSourceProperty, typeof(ListView))?.AddValueChanged(l, (s, e) => ApplySort(l));
         }
 
-        sealed class SortState { public string Prop; public System.ComponentModel.ListSortDirection Dir; }
+        /// <summary>Sorts a list by a column and marks its header. then = for equal values, the highest first; the lines with too few
+        /// ratings (Line.Few) stay at the end then, whatever the direction (Ratings tab).</summary>
+        static void SortBy(ListView l, string prop, System.ComponentModel.ListSortDirection dir, string then = null)
+        {
+            sorts.Remove(l); sorts.Add(l, new SortState { Prop = prop, Dir = dir, Then = then });
+            foreach (var col in ((GridView)l.View).Columns)
+                if (sortable.TryGetValue(col, out var ci)) col.Header = ci.Header + (ci.Prop == prop ? (dir == System.ComponentModel.ListSortDirection.Ascending ? "  ▲" : "  ▼") : "");
+            ApplySort(l);
+        }
+
+        sealed class SortState { public string Prop, Then; public System.ComponentModel.ListSortDirection Dir; }
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListView, SortState> sorts = new System.Runtime.CompilerServices.ConditionalWeakTable<ListView, SortState>();
         static readonly Dictionary<GridViewColumn, (string Header, string Prop)> sortable = new Dictionary<GridViewColumn, (string Header, string Prop)>();
 
@@ -347,7 +357,10 @@ namespace TcAgentBridge
             using (view.DeferRefresh())
             {
                 view.SortDescriptions.Clear();
-                if (sorts.TryGetValue(l, out var st)) view.SortDescriptions.Add(new System.ComponentModel.SortDescription(st.Prop, st.Dir));
+                if (!sorts.TryGetValue(l, out var st)) return;
+                if (st.Then != null) view.SortDescriptions.Add(new System.ComponentModel.SortDescription(nameof(Line.Few), System.ComponentModel.ListSortDirection.Ascending));
+                view.SortDescriptions.Add(new System.ComponentModel.SortDescription(st.Prop, st.Dir));
+                if (st.Then != null) view.SortDescriptions.Add(new System.ComponentModel.SortDescription(st.Then, System.ComponentModel.ListSortDirection.Descending));
             }
         }
 

@@ -30,7 +30,8 @@ namespace TcAgentBridge
         FrameworkElement RatingsPage()
         {
             if (ratingsPage != null) return ratingsPage;
-            Columns(ratingModels, ("Backend", 150, nameof(Line.C1)), ("Model", 130, nameof(Line.C2)), ("👍", 50, nameof(Line.N1)), ("👎", 50, nameof(Line.N2)), ("Good %", 70, nameof(Line.N3)));
+            Columns(ratingModels, ("Backend", 150, nameof(Line.C1)), ("Model", 130, nameof(Line.C2)), ("👍", 50, nameof(Line.N1)), ("👎", 50, nameof(Line.N2)), ("Good %", 80, nameof(Line.N3)), ("Ratings", 75, nameof(Line.N4)));
+            SortBy(ratingModels, nameof(Line.N3), System.ComponentModel.ListSortDirection.Descending, nameof(Line.N4));      // the best first
             Columns(ratingReasons, ("Reason", 210, nameof(Line.C1)), ("Count", 60, nameof(Line.N1)));
             Columns(ratingList, ("Rating", 75, "!" + nameof(Line.C1)), ("Time", 125, nameof(Line.C2)), ("Backend", 120, nameof(Line.C3)), ("Model", 90, nameof(Line.C4)),
                     ("Reasons", 190, nameof(Line.C5)), ("Comment", 200, nameof(Line.C6)), ("Used", 230, nameof(Line.C8)), ("Question", 420, nameof(Line.C7)));
@@ -41,6 +42,9 @@ namespace TcAgentBridge
                 var item = new Style(typeof(ListViewItem));
                 item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
                 item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Line.Tip))));
+                var few = new DataTrigger { Binding = new Binding(nameof(Line.Few)), Value = true };
+                few.Setters.Add(new Setter(OpacityProperty, 0.5));
+                item.Triggers.Add(few);
                 TcUnitControl.ThemedSelection(item, true);
                 l.ItemContainerStyle = item;
             }
@@ -79,7 +83,8 @@ namespace TcAgentBridge
                                                                     : $"{up} 👍 · {down} 👎 · {100 * up / (up + down)} % good");
             ratingModels.ItemsSource = Part("models").Select(m => new Line
             {
-                D = m, C1 = S(m, "backend") ?? "–", C2 = S(m, "model") ?? "–", N1 = I(m, "up"), N2 = I(m, "down"), N3 = 100 * I(m, "up") / Math.Max(1, I(m, "up") + I(m, "down"))
+                D = m, C1 = S(m, "backend") ?? "–", C2 = S(m, "model") ?? "–", N1 = I(m, "up"), N2 = I(m, "down"), N3 = 100 * I(m, "up") / Math.Max(1, I(m, "up") + I(m, "down")), N4 = I(m, "up") + I(m, "down"),
+                Few = B(m, "few"), Tip = B(m, "few") ? "fewer than 5 ratings - not meaningful yet" : null
             }).ToList();
             ratingReasons.ItemsSource = Part("reasons").Select(x => new Line { D = x, C1 = S(x, "reason"), N1 = I(x, "count") }).ToList();
             var want = ratingShow.SelectedIndex == 1 ? "up" : ratingShow.SelectedIndex == 2 ? "down" : null;

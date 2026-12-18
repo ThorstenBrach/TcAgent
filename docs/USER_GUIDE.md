@@ -699,7 +699,8 @@ than two runs the chart says so instead of staying empty.
 ### Ratings
 
 The 👍 / 👎 you gave in the bar under the answers of the TcAgent Chat. On top the counts per backend and model with the share
-of good answers, next to it the most frequent reasons of a 👎; below every rated answer with time, backend, model, reasons, your
+of good answers, the best first (a click on a header sorts by another column); a model with fewer than 5 ratings is greyed and
+stays at the end, because its share says nothing yet. Next to it the most frequent reasons of a 👎; below every rated answer with time, backend, model, reasons, your
 comment, what it **used** (workflow and step, skills, ids of the lessons) and the beginning of the question (read from the saved conversation, not stored with the rating). **Show** filters good or
 bad. **Open answer** (or a double-click) jumps to the answer in the chat and highlights it; if another conversation is open there,
 the question and the answer are shown as text and your running chat stays as it is. Conversations are kept for 90 days; after

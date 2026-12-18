@@ -112,6 +112,9 @@ public static class Ratings
         return last.Values.Where(o => S(o, "value") is "up" or "down").ToList();
     }
 
+    /// <summary>With fewer ratings the share of good answers says nothing yet (one 👍 = 100 %): greyed and at the end of the table.</summary>
+    public const int MinMeaningful = 5;
+
     /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
     /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone.</summary>
     public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500)
@@ -125,7 +128,7 @@ public static class Ratings
             ["models"] = new JsonArray(rated.GroupBy(o => (Backend: S(o, "backend"), Model: S(o, "model")))
                 .Select(g => (g.Key, Up: g.Count(o => S(o, "value") == "up"), All: g.Count()))
                 .OrderByDescending(g => g.All).ThenBy(g => g.Key.Backend, StringComparer.Ordinal).ThenBy(g => g.Key.Model, StringComparer.Ordinal)
-                .Select(g => (JsonNode)new JsonObject { ["backend"] = g.Key.Backend, ["model"] = g.Key.Model, ["up"] = g.Up, ["down"] = g.All - g.Up }).ToArray()),
+                .Select(g => (JsonNode)new JsonObject { ["backend"] = g.Key.Backend, ["model"] = g.Key.Model, ["up"] = g.Up, ["down"] = g.All - g.Up, ["few"] = g.All < MinMeaningful }).ToArray()),
             ["reasons"] = new JsonArray(s.Reasons.Select(kv => (JsonNode)new JsonObject { ["reason"] = kv.Key, ["count"] = kv.Value }).ToArray()),
             ["items"] = new JsonArray(rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal).Take(max).Select(o => (JsonNode)new JsonObject
             {
