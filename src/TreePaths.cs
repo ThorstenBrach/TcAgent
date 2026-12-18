@@ -196,4 +196,72 @@ namespace TcAgent
         /// <summary>Whether the display style setting (TCAGENT_PATHS) asks for raw paths ("raw"); anything else is readable.</summary>
         public static bool WantsRaw(string setting) => string.Equals((setting ?? "").Trim(), "raw", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>File system paths in a text (#596): "C:\...", "\\server\share\...", "%LOCALAPPDATA%\...".</summary>
+    public static class FilePaths
+    {
+        static readonly Regex StartRx = new Regex(@"(?<![\w\\/%])(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._$-]+\\|%[A-Za-z_][A-Za-z0-9_()]*%\\)");
+        static readonly char[] Stop = "\"<>|*?\r\n`'".ToCharArray();
+        static readonly HashSet<string> Runnable = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".exe", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".psd1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp",
+            ".scr", ".lnk", ".url", ".reg", ".hta", ".cpl", ".jar", ".py", ".pyw", ".sh", ".appref-ms", ".application", ".msc", ".pif",
+        };
+
+        /// <summary>Whether opening the file would run something (programs, scripts, installers): such files are only shown.</summary>
+        public static bool IsRunnable(string path)
+        {
+            var dot = (path ?? "").LastIndexOf('.');
+            var slash = (path ?? "").LastIndexOf('\\');
+            return dot > slash && Runnable.Contains(path.Substring(dot));
+        }
+
+        /// <summary>The paths in the text: start and length. A path with spaces is the longest part that exists
+        /// (exists = null: up to the first space); a trailing '.', ',', ';', ':' or unbalanced ')' belongs to the sentence.</summary>
+        public static List<(int Index, int Length)> Find(string text, Func<string, bool> exists = null)
+        {
+            var r = new List<(int Index, int Length)>();
+            if (string.IsNullOrEmpty(text)) return r;
+            var from = 0;
+            while (from < text.Length)
+            {
+                var m = StartRx.Match(text, from);
+                if (!m.Success) break;
+                var end = text.IndexOfAny(Stop, m.Index);
+                if (end < 0) end = text.Length;
+                var cand = text.Substring(m.Index, Math.Min(end - m.Index, 400));
+                var len = Choose(cand, exists);
+                if (len > m.Length) r.Add((m.Index, len));
+                from = m.Index + Math.Max(len, m.Length);
+            }
+            return r;
+        }
+
+        static int Choose(string cand, Func<string, bool> exists)
+        {
+            if (exists != null)
+                for (var i = cand.Length; i > 3; i--)
+                {
+                    if (i < cand.Length && cand[i] != ' ' && cand[i] != '\t') continue;
+                    var p = Trim(cand.Substring(0, i));
+                    bool ok;
+                    try { ok = p.Length > 3 && exists(p); } catch { ok = false; }
+                    if (ok) return p.Length;
+                }
+            var ws = cand.IndexOfAny(new[] { ' ', '\t' });
+            return Trim(ws < 0 ? cand : cand.Substring(0, ws)).Length;
+        }
+
+        static string Trim(string p)
+        {
+            while (p.Length > 0)
+            {
+                var c = p[p.Length - 1];
+                if (c == ' ' || c == '\t' || c == '.' || c == ',' || c == ';' || c == ':') p = p.Substring(0, p.Length - 1);
+                else if (c == ')' && p.Count(x => x == ')') > p.Count(x => x == '(')) p = p.Substring(0, p.Length - 1);
+                else break;
+            }
+            return p;
+        }
+    }
 }

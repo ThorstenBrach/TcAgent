@@ -119,7 +119,9 @@ namespace TcAgentBridge
             var t = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, Opacity = opacity, Margin = new Thickness(0, 1, 0, 1) };
             if (mono) t.FontFamily = new FontFamily("Consolas");
             // raw tree paths on every card (goal, question, options) as clickable breadcrumbs (ChatBreadcrumb.cs, #575)
-            if (!mono && !RawPaths && TcAgent.TreePaths.Find(text).Count > 0) { t.Text = ""; AddPathText(t.Inlines, text); }
+            // file paths as links, also in monospace texts such as commands (#596)
+            if ((!mono && !RawPaths && TcAgent.TreePaths.Find(text).Count > 0) || TcAgent.FilePaths.Find(text).Count > 0)
+            { t.Text = ""; AddPathText(t.Inlines, text, mono); }
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             return t;
         }

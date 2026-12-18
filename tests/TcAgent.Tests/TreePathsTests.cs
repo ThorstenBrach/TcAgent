@@ -102,3 +102,43 @@ public class TreePathsTests
         Assert.Null(TreePaths.FromExplorer(new[] { sol, "Demo", "SYSTEM", "Tasks" }));
     }
 }
+
+public class FilePathsTests
+{
+    static string[] Paths(string text, params string[] existing) =>
+        FilePaths.Find(text, existing.Length == 0 ? null : p => existing.Contains(p, StringComparer.OrdinalIgnoreCase)).Select(h => text.Substring(h.Index, h.Length)).ToArray();
+
+    [Fact]
+    public void Quoted_path_with_spaces_and_a_command_after_it()
+    {
+        Assert.Equal(new[] { @"C:\Users\me\AppData\Local\TcAgent\app\0.62.12\TcAgent.exe" },
+                     Paths(@"PowerShell in & ""C:\Users\me\AppData\Local\TcAgent\app\0.62.12\TcAgent.exe"" stats | Select-Object -Last 6"));
+    }
+
+    [Fact]
+    public void Spaces_inside_a_path_need_the_file_to_exist()
+    {
+        var text = @"Installed to C:\Program Files (x86)\Beckhoff\TcXaeShell\Common7 for all users.";
+        Assert.Equal(new[] { @"C:\Program Files (x86)\Beckhoff\TcXaeShell\Common7" }, Paths(text, @"C:\Program Files (x86)\Beckhoff\TcXaeShell\Common7"));
+        Assert.Equal(new[] { @"C:\Program" }, Paths(text));                       // unknown: up to the first space
+    }
+
+    [Fact]
+    public void Sentence_punctuation_env_vars_and_unc()
+    {
+        Assert.Equal(new[] { @"D:\Projects\Demo\Demo.sln" }, Paths(@"Open D:\Projects\Demo\Demo.sln."));
+        Assert.Equal(new[] { @"%LOCALAPPDATA%\TcAgent\bridge\bridge.log" }, Paths(@"(see %LOCALAPPDATA%\TcAgent\bridge\bridge.log)"));
+        Assert.Equal(new[] { @"\\server\share\file.txt" }, Paths(@"copy \\server\share\file.txt, then"));
+        Assert.Empty(Paths(@"https://example.com/a\b and TIPC^Plc^Plc Project^POUs and plain text"));
+    }
+
+    [Fact]
+    public void Programs_and_scripts_are_never_opened()
+    {
+        Assert.True(FilePaths.IsRunnable(@"C:\x\TcAgent.exe"));
+        Assert.True(FilePaths.IsRunnable(@"C:\x\setup.PS1"));
+        Assert.False(FilePaths.IsRunnable(@"C:\x\bridge.log"));
+        Assert.False(FilePaths.IsRunnable(@"C:\x.y\folder"));
+    }
+}
+

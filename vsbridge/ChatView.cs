@@ -950,6 +950,7 @@ namespace TcAgentBridge
                 if (m.Groups[1].Success) p.Inlines.Add(new Bold(new Run(m.Groups[1].Value)));
                 else if (m.Groups[2].Success && !RawPaths && TreePaths.IsPath(m.Groups[2].Value.Trim()) && TreePaths.Find(m.Groups[2].Value).Count == 1)
                     AddPathText(p.Inlines, m.Groups[2].Value.Trim());
+                else if (m.Groups[2].Success && FilePaths.Find(m.Groups[2].Value).Count > 0) AddPathText(p.Inlines, m.Groups[2].Value, mono: true);   // #596
                 else if (m.Groups[2].Success) p.Inlines.Add(new Run(m.Groups[2].Value) { FontFamily = new FontFamily("Consolas"), Background = CodeBack });
                 else if (m.Groups[3].Success)
                 {

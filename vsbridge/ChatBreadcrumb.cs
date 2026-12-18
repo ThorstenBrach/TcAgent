@@ -63,19 +63,102 @@ namespace TcAgentBridge
         /// <summary>The text with its tree paths in the readable form (unchanged with the raw setting); long paths shortened.</summary>
         static string ShowPaths(string text) => string.IsNullOrEmpty(text) || RawPaths ? text : TreePaths.ReplaceAll(text, 6);
 
-        /// <summary>Adds the text to the inlines, every tree path in it as a breadcrumb (or the raw text with the raw setting).</summary>
-        void AddPathText(InlineCollection inlines, string text)
+        /// <summary>Adds the text to the inlines, every tree path in it as a breadcrumb (or the raw text with the raw setting)
+        /// and every file path as a link (#596). mono: Consolas on a code background, tree paths left as text.</summary>
+        void AddPathText(InlineCollection inlines, string text, bool mono = false)
         {
             if (string.IsNullOrEmpty(text)) return;
-            var hits = RawPaths ? new List<(int Index, int Length)>() : TreePaths.Find(text);
+            var hits = (RawPaths || mono ? new List<(int Index, int Length)>() : TreePaths.Find(text)).Select(h => (h.Index, h.Length, Tree: true)).ToList();
+            foreach (var f in FilePaths.Find(text, PathExists))
+                if (!hits.Any(h => f.Index < h.Index + h.Length && h.Index < f.Index + f.Length)) hits.Add((f.Index, f.Length, false));
+            Run Plain(string t) { var r = new Run(t); if (mono) { r.FontFamily = new FontFamily("Consolas"); r.Background = CodeBack; } return r; }
             var at = 0;
-            foreach (var (i, n) in hits)
+            foreach (var (i, n, tree) in hits.OrderBy(h => h.Index))
             {
-                if (i > at) inlines.Add(new Run(text.Substring(at, i - at)));
-                inlines.Add(new InlineUIContainer(Breadcrumb(text.Substring(i, n))) { BaselineAlignment = BaselineAlignment.Center });
+                if (i > at) inlines.Add(Plain(text.Substring(at, i - at)));
+                if (tree) inlines.Add(new InlineUIContainer(Breadcrumb(text.Substring(i, n))) { BaselineAlignment = BaselineAlignment.Center });
+                else inlines.Add(FileLink(text.Substring(i, n), mono));
                 at = i + n;
             }
-            if (at < text.Length) inlines.Add(new Run(text.Substring(at)));
+            if (at < text.Length) inlines.Add(Plain(text.Substring(at)));
+        }
+
+        // ------------------------------------------------------------------ file paths (#596)
+        // the same scheme as the breadcrumbs: click = show in Explorer (the file selected), Ctrl+click = open with its app
+        // (programs and scripts are never started: their folder is shown), right-click = copy / show / open.
+        // A path that does not exist can only be copied.
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (bool Ok, DateTime At)> existsCache =
+            new System.Collections.Concurrent.ConcurrentDictionary<string, (bool, DateTime)>(StringComparer.OrdinalIgnoreCase);
+
+        static string ExpandPath(string p) => Environment.ExpandEnvironmentVariables(p ?? "");
+
+        /// <summary>Whether the file or folder exists (remembered 30 s; the text is drawn again while an answer streams).</summary>
+        static bool PathExists(string p)
+        {
+            if (existsCache.TryGetValue(p, out var c) && DateTime.UtcNow - c.At < TimeSpan.FromSeconds(30)) return c.Ok;
+            bool ok;
+            try { var x = ExpandPath(p); ok = System.IO.File.Exists(x) || System.IO.Directory.Exists(x); } catch { ok = false; }
+            if (existsCache.Count > 2000) existsCache.Clear();
+            existsCache[p] = (ok, DateTime.UtcNow);
+            return ok;
+        }
+
+        Hyperlink FileLink(string path, bool mono)
+        {
+            var link = new Hyperlink(new Run(path)) { TextDecorations = null, Cursor = Cursors.Hand };
+            if (mono) { link.FontFamily = new FontFamily("Consolas"); link.Background = CodeBack; }
+            link.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
+            link.MouseEnter += (s, e) => link.TextDecorations = TextDecorations.Underline;
+            link.MouseLeave += (s, e) => link.TextDecorations = null;
+            var exists = PathExists(path);
+            link.ToolTip = exists
+                ? path + "\nClick: show in Explorer · Ctrl+click: open" + (FilePaths.IsRunnable(path) ? " (a program: only its folder is shown)" : "") + " · right-click: copy"
+                : path + "\n(not found on this PC) click: copy the path";
+            link.Click += (s, e) =>
+            {
+                if (!PathExists(path)) { CopyFilePath(path); return; }
+                if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) OpenFilePath(path); else RevealFilePath(path);
+            };
+            var menu = new ContextMenu();
+            void Item(string header, Action act, bool on = true)
+            {
+                var mi = new MenuItem { Header = header, IsEnabled = on };
+                mi.Click += (s, e) => act();
+                menu.Items.Add(mi);
+            }
+            Item("Copy path", () => CopyFilePath(path));
+            Item("Show in Explorer", () => RevealFilePath(path), exists);
+            Item(FilePaths.IsRunnable(path) ? "Open (a program: shows its folder)" : "Open", () => OpenFilePath(path), exists);
+            link.ContextMenu = menu;
+            return link;
+        }
+
+        void CopyFilePath(string path)
+        {
+            try { Clipboard.SetText(path); status.Text = "Path copied: " + path; }
+            catch (Exception ex) { status.Text = "Could not copy: " + ex.Message; }
+        }
+
+        void RevealFilePath(string path)
+        {
+            try
+            {
+                var x = ExpandPath(path);
+                if (System.IO.Directory.Exists(x)) System.Diagnostics.Process.Start("explorer.exe", "\"" + x + "\"");
+                else if (System.IO.File.Exists(x)) System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + x + "\"");
+                else { CopyFilePath(path); return; }
+                status.Text = "Shown in Explorer: " + path;
+            }
+            catch (Exception ex) { status.Text = "Could not show it: " + ex.Message; }
+        }
+
+        void OpenFilePath(string path)
+        {
+            var x = ExpandPath(path);
+            // never start a program or script from a link in the chat
+            if (System.IO.Directory.Exists(x) || FilePaths.IsRunnable(x)) { RevealFilePath(path); return; }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(x) { UseShellExecute = true }); status.Text = "Opened: " + path; }
+            catch (Exception ex) { status.Text = "Could not open it: " + ex.Message; }
         }
 
         /// <summary>A breadcrumb for a raw tree path: clickable segments, "…" for the hidden middle, a context menu.</summary>
