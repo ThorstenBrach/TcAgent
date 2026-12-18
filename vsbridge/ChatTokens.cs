@@ -50,7 +50,7 @@ namespace TcAgentBridge
         readonly Button tokenButton = new Button { Visibility = Visibility.Collapsed };
         readonly Path tokenArc = new Path { StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         readonly TextBlock tokenText = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0) };
-        readonly ChatPicker profileBox = new ChatPicker(110, "⚖", "Token profile");
+        readonly ChatPicker profileBox = new ChatPicker(110, ChatIcons.Coins(), "Token profile");
 
         static readonly Brush WarnFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E))), FullFill = Freeze(new SolidColorBrush(Color.FromRgb(0xE0, 0x31, 0x2B)));
 

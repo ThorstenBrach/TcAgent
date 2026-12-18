@@ -307,7 +307,9 @@ namespace TcAgentBridge
         readonly string kind;
         string note;
 
-        public ChatPicker(double maxWidth, string symbol, string kind)
+        public ChatPicker(double maxWidth, string symbol, string kind) : this(maxWidth, new TextBlock { Text = symbol }, kind) { }
+
+        public ChatPicker(double maxWidth, FrameworkElement symbol, string kind)
         {
             this.kind = kind;
             Template = TcUnitControl.FlatButton;
@@ -319,7 +321,9 @@ namespace TcAgentBridge
             label.MaxWidth = maxWidth;
             var arrow = new TextBlock { Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 8, Margin = new Thickness(4, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
-            sp.Children.Add(new TextBlock { Text = symbol, Margin = new Thickness(0, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center });
+            symbol.Margin = new Thickness(0, 0, 4, 0);
+            symbol.VerticalAlignment = VerticalAlignment.Center;
+            sp.Children.Add(symbol);
             sp.Children.Add(label); sp.Children.Add(arrow);
             System.Windows.Automation.AutomationProperties.SetName(this, kind);
             Content = sp;
