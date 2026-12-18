@@ -148,13 +148,30 @@ namespace TcAgentBridge
             if (id == null || !pendingElements.TryGetValue(id.Value, out var card)) return;
             card.BringIntoView();
             if (!(card is Border b)) return;
-            var brush = b.BorderBrush; var thick = b.BorderThickness;
+            EndFlash();                      // a second jump must not take the highlight as the card's own frame
+            flashCard = b; flashBrush = b.BorderBrush; flashThick = b.BorderThickness;
             b.BorderBrush = WarnBrush; b.BorderThickness = new Thickness(3);
-            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
-            t.Tick += (s, e) => { t.Stop(); b.BorderBrush = brush; b.BorderThickness = thick; };
-            t.Start();
+            if (flashTimer == null)
+            {
+                flashTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1600) };
+                flashTimer.Tick += (s, e) => EndFlash();
+                // the next click anywhere in the chat ends the highlight at once (Thorsten)
+                PreviewMouseDown += (s, e) => EndFlash();
+            }
+            flashTimer.Stop(); flashTimer.Start();
             var primary = FindPrimary(b);
             primary?.Focus();
+        }
+
+        Border flashCard; Brush flashBrush; Thickness flashThick; DispatcherTimer flashTimer;
+
+        /// <summary>The card the jump highlighted gets its own frame back.</summary>
+        void EndFlash()
+        {
+            flashTimer?.Stop();
+            if (flashCard == null) return;
+            flashCard.BorderBrush = flashBrush; flashCard.BorderThickness = flashThick;
+            flashCard = null;
         }
 
         // the primary button of a card (Tag "primary"), so Enter answers after the jump

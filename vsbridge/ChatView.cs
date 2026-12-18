@@ -599,7 +599,7 @@ namespace TcAgentBridge
             var tool = Regex.Match(name, @"\b((?:tc|ads)_[a-z_]+)\b");      // an ACP title like "tc_status (MCP: tcagent)"
             name = tool.Success ? tool.Groups[1].Value : Short(name, 50);
             var call = new ToolCall { Id = string.IsNullOrEmpty(id) ? Guid.NewGuid().ToString("N") : id, Name = name, Input = input, Start = t,
-                                      Args = input != null && input.Count > 0 ? string.Join(", ", input.Take(4).Select(kv => kv.Key + "=" + Short(Convert.ToString(kv.Value), 60))) : "" };
+                                      Args = input != null && input.Count > 0 ? string.Join(", ", input.Take(4).Select(kv => kv.Key + "=" + Short(ArgText(kv.Value), 60))) : "" };
             if (CodeWriters.Contains(name) && input != null) try { Snapshot(call); } catch { }
             lock (toolCalls) toolCalls[call.Id] = call;
             System.Threading.Interlocked.Increment(ref turnTools);
@@ -608,6 +608,26 @@ namespace TcAgentBridge
             NoteWorkflow(name, input);
             ChatSounds.WorkToolStarted(this, call.Id, name);     // the typing sound follows the tool calls (ChatSounds.cs, #581)
             return ToolMark + "#" + call.Id + "\n";
+        }
+
+        /// <summary>An argument for the tool line: lists and objects readable (the question of tc_ask_user, not "System.Collections.ArrayList").</summary>
+        static string ArgText(object v)
+        {
+            if (v == null || v is string) return (string)v ?? "";
+            if (v is IDictionary<string, object> d)
+            {
+                foreach (var k in new[] { "question", "title", "text", "name", "path" })
+                    if (d.TryGetValue(k, out var x) && x is string xs && xs.Length > 0) return xs;
+                return string.Join(", ", d.Take(2).Select(kv => kv.Key + "=" + ArgText(kv.Value)));
+            }
+            if (v is System.Collections.IEnumerable e)
+            {
+                var items = e.Cast<object>().ToList();
+                if (items.Count == 0) return "[]";
+                var first = ArgText(items[0]);
+                return items.Count == 1 ? first : first + $" (+{items.Count - 1})";
+            }
+            return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
         }
 
         /// <summary>The result of a tool call (reader thread): ✓ / ✗, the first line of the result, the time.</summary>
