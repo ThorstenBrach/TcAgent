@@ -325,15 +325,18 @@ namespace TcAgentBridge
         /// last one again. Null if the pack has none.</summary>
         internal static SoundEntry HoverQuip(string lastText) => Pack().PickHoverQuip(Character, lastText);
 
-        /// <summary>The voice of a hover quip, if its entry names a file that is there and the sound mode plays now.</summary>
-        internal static bool PlayHoverQuip(SoundEntry quip)
+        /// <summary>The voice of a hover quip, if its entry names a file that is there and the sound mode plays now; how long
+        /// it takes (zero: it does not play).</summary>
+        internal static TimeSpan PlayHoverQuip(SoundEntry quip)
         {
             try
             {
-                if (quip == null || !SoundPack.ShouldPlay(Mode, IdeFocused()) || Pack().VoicePath(Root, Language, quip) == null) return false;
-                return Play(quip, "hover quip", chime: false);
+                if (quip == null || !SoundPack.ShouldPlay(Mode, IdeFocused())) return TimeSpan.Zero;
+                var file = Pack().VoicePath(Root, Language, quip);
+                if (file == null || !Play(quip, "hover quip", chime: false)) return TimeSpan.Zero;
+                return TimeSpan.FromSeconds(new FileInfo(file).Length / 48000.0);     // the format of the pack: 24 kHz, 16 bit, mono
             }
-            catch (Exception ex) { Log("hover quip: " + ex.Message); return false; }
+            catch (Exception ex) { Log("hover quip: " + ex.Message); return TimeSpan.Zero; }
         }
 
         /// <summary>The "question" notice of the chosen character, whatever the mode (the menu item "Play test sound").</summary>

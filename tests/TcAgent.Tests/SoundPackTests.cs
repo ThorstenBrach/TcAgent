@@ -321,8 +321,8 @@ public sealed class SoundPackTests
         Assert.DoesNotContain("&body=", longLink);
     }
 
-    // the old voice files (no clean licence) are gone for good: only the chime, the character folders, the quips and the
-    // effects of sounds.json ship
+    // the old voice files (no clean licence) are gone for good: only the chime, the character folders, the quips (also
+    // the hover quips) and the effects of sounds.json ship
     [Fact]
     public void The_pack_ships_no_voice_files_outside_the_character_folders()
     {
@@ -334,10 +334,10 @@ public sealed class SoundPackTests
                              .OrderBy(f => f, StringComparer.Ordinal).ToList();
         var expected = new[] { "de", "en" }
             .SelectMany(l => pack.Characters.SelectMany(c => pack.Events.Values.Select(e => l + "/" + c.Key + "/" + e.File))
-                                 .Concat(pack.Quips.Values.Select(q => l + "/" + q.File)))
+                                 .Concat(pack.Quips.Values.Concat(pack.HoverQuips.Values.SelectMany(x => x)).Where(q => q.File != null).Select(q => l + "/" + q.File)))
             .Concat(pack.Effects.Values.Select(e => e.File))
             .Append("chime.wav").OrderBy(f => f, StringComparer.Ordinal).ToList();
-        Assert.Equal(56, expected.Count);
+        Assert.Equal(64, expected.Count);
         Assert.Equal(expected, audio);
     }
 
@@ -646,9 +646,11 @@ public sealed class SoundPackTests
             Assert.False(string.IsNullOrWhiteSpace(q.Text));
             Assert.NotEqual(q.Text, q.TextIn("de"));
             Assert.Equal(q.Text, q.TextIn("fr"));                                  // no such language: English
-            if (q.File != null) Assert.NotNull(pack.VoicePath(Sounds, "de", q));    // a named file must ship
+            if (q.File != null)                                                     // a named file ships in both languages
+                foreach (var lang in new[] { "en", "de" }) Assert.Equal(Path.Combine(Sounds, lang, q.File), pack.VoicePath(Sounds, lang, q));
         }
         Assert.All(pack.HoverQuips.Values, l => Assert.True(l.Count >= 2));         // never the same twice in a row
+        Assert.All(pack.HoverQuips.Values, l => Assert.Single(l, q => q.File != null));      // one spoken quip per character
     }
 
     [Fact]

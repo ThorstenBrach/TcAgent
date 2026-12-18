@@ -1,6 +1,6 @@
 // TcAgent Chat - the agent reacts when the mouse keeps coming back (TcAgent-internal#600): the tooltip of a TcAgent figure
 // opens for the 3rd time within 10 s - instead of the tooltip a cloud with a short quip of the sound character shows for
-// about 4 s (sounds.json "hoverQuips"), then nothing for 2 minutes. It is not a message of the conversation.
+// about 4 s, or as long as its voice (sounds.json "hoverQuips"), then nothing for 2 minutes. It is not a message of the conversation.
 // When and which one: HoverQuipTrigger and SoundPack.PickHoverQuip (SoundPack.cs); the sound: ChatSounds.PlayHoverQuip.
 //
 // SPDX-License-Identifier: MIT
@@ -46,14 +46,16 @@ namespace TcAgentBridge
                 quipCloud = new ToolTip { Template = CloudTemplate, Placement = PlacementMode.Top, HasDropShadow = false, BorderBrush = DimBrush };
                 quipCloud.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
                 quipCloud.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                quipTimer = new DispatcherTimer { Interval = QuipShown };
+                quipTimer = new DispatcherTimer();
                 quipTimer.Tick += (s, e) => CloseQuip();
             }
             quipCloud.Content = new TextBlock { Text = q.TextIn(ChatSounds.Language), TextWrapping = TextWrapping.Wrap, MaxWidth = 280 };
             quipCloud.PlacementTarget = avatar;
             quipCloud.IsOpen = true;
-            quipTimer.Stop(); quipTimer.Start();
-            ChatSounds.PlayHoverQuip(q);
+            var voice = ChatSounds.PlayHoverQuip(q) + TimeSpan.FromSeconds(0.5);      // the cloud stays until it is said
+            quipTimer.Stop();
+            quipTimer.Interval = voice > QuipShown ? voice : QuipShown;
+            quipTimer.Start();
             return true;
         }
 
