@@ -66,6 +66,8 @@ namespace TcAgentBridge
             [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
             [DllImport("user32.dll")] static extern bool GetCaretPos(out POINT p);
             [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT p);
+            [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out RECT r);
 
             const int VK_TAB = 0x09, VK_ESCAPE = 0x1B, VK_RIGHT = 0x27;
 
@@ -225,10 +227,31 @@ namespace TcAgentBridge
                 return -1;
             }
 
-            static bool CaretScreen(IntPtr hwnd, out POINT p)
+            double scale = 1;                            // device pixels per pixel of the editor (1.25 when Windows scales a DPI-unaware editor)
+            string where = "";                           // how the last position was found, for the log
+
+            /// <summary>The caret in device pixels of the screen. The TwinCAT editor may run DPI-unaware inside a DPI-aware IDE:
+            /// then its own pixels (caret, line height, WinForms sizes) are smaller than the screen's. The factor comes from the
+            /// window's real size (GetWindowRect, device pixels) over its WinForms size (the editor's own pixels).</summary>
+            bool CaretScreen(IntPtr hwnd, out POINT p)
             {
                 p = default;
-                return hwnd != IntPtr.Zero && GetCaretPos(out p) && ClientToScreen(hwnd, ref p);
+                if (hwnd == IntPtr.Zero || !GetCaretPos(out var c)) return false;
+                System.Windows.Forms.Control ctl = null;
+                try { ctl = System.Windows.Forms.Control.FromHandle(hwnd); } catch { }
+                if (ctl != null && ctl.Width > 0 && GetWindowRect(hwnd, out var r) && r.Right > r.Left)
+                {
+                    scale = (r.Right - r.Left) / (double)ctl.Width;
+                    if (Math.Abs(scale - 1) < 0.02) scale = 1;
+                    p = new POINT { X = r.Left + (int)Math.Round(c.X * scale), Y = r.Top + (int)Math.Round(c.Y * scale) };
+                    var q = c; ClientToScreen(hwnd, ref q);
+                    where = $"caret client {c.X},{c.Y}, window {r.Left},{r.Top} {r.Right - r.Left}x{r.Bottom - r.Top} device px, WinForms {ctl.Width}x{ctl.Height}, scale {scale:0.###}, ClientToScreen {q.X},{q.Y}";
+                    return true;
+                }
+                p = c;
+                scale = 1;
+                where = $"caret client {c.X},{c.Y} (no window size, ClientToScreen)";
+                return ClientToScreen(hwnd, ref p);
             }
 
             static bool IdeInForeground()
@@ -272,7 +295,7 @@ namespace TcAgentBridge
                     pkg.ui.BeginInvoke(new Action(() => Guard("answer", () =>
                     {
                         if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
-                        var answer = Trim(t.Result, restOfLine);
+                        var answer = Trim(t.Result, linePrefix, restOfLine);
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
                         Show(s, hwnd, off, text, pt, answer, id, sw, "model");
                     })));
@@ -345,11 +368,12 @@ namespace TcAgentBridge
 
             static string Tail(string s, int n) => s.Length > n ? s.Substring(s.Length - n) : s;
 
-            /// <summary>At most 8 lines, no trailing blanks, and nothing that only repeats the rest of the line.</summary>
-            static string Trim(string s, string restOfLine)
+            /// <summary>Only the rest of the line when the line already has code before the caret (like VS Code); at most 8 lines
+            /// on an empty line; no trailing blanks, and nothing that only repeats the rest of the line.</summary>
+            static string Trim(string s, string linePrefix, string restOfLine)
             {
                 if (s == null) return null;
-                var lines = s.Replace("\r\n", "\n").Split('\n').Take(8).ToList();
+                var lines = s.Replace("\r\n", "\n").Split('\n').Take(linePrefix.Trim().Length > 0 ? 1 : 8).ToList();
                 while (lines.Count > 1 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
                 var r = string.Join("\r\n", lines).TrimEnd();
                 if (restOfLine.Trim().Length > 0 && r.Trim() == restOfLine.Trim()) return null;
@@ -369,18 +393,19 @@ namespace TcAgentBridge
                 var area = Descendants(s).FirstOrDefault(c => c.GetType().Name == "TextArea") ?? System.Windows.Forms.Control.FromChildHandle(hwnd) ?? s;
                 var font = area.Font ?? s.Font;
                 int lineH = SafeGet(area, "LineHeight") is int lh && lh > 0 ? lh : font.Height;
-                var charW = CharWidth(area, font);
+                var charW = CharWidth(area, font);       // in the editor's own pixels, like the caret and the line height
                 var lineStart = text.LastIndexOf('\n', Math.Max(0, off - 1)) + 1;
                 if (off == 0) lineStart = 0;
                 var col = Columns(text.Substring(lineStart, off - lineStart));
                 var bg = area.BackColor; var fg = area.ForeColor;
 
                 if (win == null) win = new GhostWindow();
-                win.SetContent(ghost, font, lineH, charW, col, bg, fg);
+                float areaDpi = 96; try { using (var g = area.CreateGraphics()) areaDpi = g.DpiY; } catch { }
+                win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg);
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
                 Write($"#{id} shown after {sw.ElapsedMilliseconds} ms ({source}): caret px {pt.X},{pt.Y} offset {off} column {col}, font {font.Name} {font.SizeInPoints}pt, " +
-                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, {ghost.Split('\n').Length} line(s): {Short(ghost.Replace("\r\n", "⏎"), 120)}");
+                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, {where}, {ghost.Split('\n').Length} line(s): {Short(ghost.Replace("\r\n", "⏎"), 120)}");
             }
 
             void Follow()
@@ -416,8 +441,12 @@ namespace TcAgentBridge
             static float CharWidth(System.Windows.Forms.Control area, System.Drawing.Font font)
             {
                 var flags = System.Windows.Forms.TextFormatFlags.NoPadding | System.Windows.Forms.TextFormatFlags.NoPrefix;
-                var w = System.Windows.Forms.TextRenderer.MeasureText("MMMMMMMMMMMMMMMMMMMM", font, new System.Drawing.Size(int.MaxValue, int.MaxValue), flags).Width;
-                return w / 20f;
+                // measured on the editor's own device context, so it is in the editor's pixels
+                using (var g = area.CreateGraphics())
+                {
+                    var w = System.Windows.Forms.TextRenderer.MeasureText(g, "MMMMMMMMMMMMMMMMMMMM", font, new System.Drawing.Size(int.MaxValue, int.MaxValue), flags).Width;
+                    return w / 20f;
+                }
             }
 
             /// <summary>Screen columns of the text before the caret (tabs to the next multiple of 4 - logged, to be checked).</summary>
@@ -603,15 +632,15 @@ namespace TcAgentBridge
                 };
             }
 
-            /// <summary>First line starts at the caret; the following lines start at column 0 of the editor and cover the lines below.</summary>
-            internal void SetContent(string ghost, System.Drawing.Font font, int lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg)
+            /// <summary>First line starts at the caret; the following lines start at column 0 of the editor and cover the lines below.
+            /// fontPx, lineH and charW in device pixels of the screen.</summary>
+            internal void SetContent(string ghost, System.Drawing.Font font, double fontPx, double lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg)
             {
                 if (hwnd == IntPtr.Zero) new WindowInteropHelper(this).EnsureHandle();   // SourceInitialized sets hwnd and the styles
                 try { DpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { DpiScale = 1; }
                 double px = 1 / DpiScale;                                        // one device pixel in WPF units
                 var family = new FontFamily(font.Name);
-                double size;                                                     // the editor's font in device pixels, then in WPF units
-                using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) size = font.SizeInPoints * g.DpiY / 72.0 * px;
+                double size = fontPx * px;                                       // the editor's font in WPF units
                 var back = new SolidColorBrush(Color.FromRgb(bg.R, bg.G, bg.B));
                 // grey halfway between text and background, like VS Code's ghost text
                 var grey = new SolidColorBrush(Color.FromRgb((byte)((fg.R + bg.R * 2) / 3), (byte)((fg.G + bg.G * 2) / 3), (byte)((fg.B + bg.B * 2) / 3)));
