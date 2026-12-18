@@ -174,7 +174,7 @@ namespace TcAgentBridge
                             ("Gate", why ?? $"The permission rules of {ShortName(agent)} do not cover this call."));
                 if (what != null) body.Children.Add(CardText(what, 12, 1, true));
                 if (what == null && input != null)
-                    foreach (var kv in input.Take(6)) body.Children.Add(CardText($"{kv.Key} = {Short(Convert.ToString(kv.Value), 200)}", 12, 1, true));
+                    foreach (var kv in input.Take(6)) body.Children.Add(CardText($"{kv.Key} = {Short(ArgText(kv.Value), 200)}", 12, 1, true));
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 var result = CardText("", 11.5, 0.8);
                 void Pick(string key, string text) { result.Text = text; buttons.Visibility = Visibility.Collapsed; done(key); }

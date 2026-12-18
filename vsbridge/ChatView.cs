@@ -630,6 +630,15 @@ namespace TcAgentBridge
             return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        /// <summary>An argument in full for the details box: lists and objects as JSON.</summary>
+        static string ArgFull(object v)
+        {
+            if (v == null || v is string) return (string)v ?? "";
+            if (v is System.Collections.IEnumerable)
+                try { return new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(v); } catch { }
+            return Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
         /// <summary>The result of a tool call (reader thread): ✓ / ✗, the first line of the result, the time.</summary>
         void ToolEnd(string id, bool ok, string result, double t)
         {
@@ -717,7 +726,7 @@ namespace TcAgentBridge
             p.Inlines.Add(new Run(mark + " ") { Foreground = brush, FontFamily = new FontFamily("Segoe UI Symbol") });
             p.Inlines.Add(new Run(c.Name) { FontWeight = FontWeights.SemiBold });
             // tree paths readable (ChatBreadcrumb.cs, #575); the tooltip and "details" keep the raw arguments
-            var args = c.Input != null && c.Input.Count > 0 ? string.Join(", ", c.Input.Take(4).Select(kv => kv.Key + "=" + Short(ShowPaths(Convert.ToString(kv.Value)), 60))) : "";
+            var args = c.Input != null && c.Input.Count > 0 ? string.Join(", ", c.Input.Take(4).Select(kv => kv.Key + "=" + Short(ShowPaths(ArgText(kv.Value)), 60))) : "";
             var rest = c.Ok == null ? (args.Length > 0 ? " · " + Short(args, 70) : "") + " …"
                                     : (c.First?.Length > 0 ? " · " + Short(ShowPaths(c.First), 90) : "") + $" · {Math.Max(0, c.End - c.Start):0.0} s";
             p.Inlines.Add(new Run(rest) { Foreground = c.Ok == false ? ErrorBrush : DimBrush });
@@ -745,7 +754,7 @@ namespace TcAgentBridge
         string Details(ToolCall c)
         {
             var sb = new StringBuilder(c.Name).Append('\n');
-            if (c.Input != null) foreach (var kv in c.Input) sb.Append("  ").Append(kv.Key).Append(" = ").Append(Short(Convert.ToString(kv.Value), 400)).Append('\n');
+            if (c.Input != null) foreach (var kv in c.Input) sb.Append("  ").Append(kv.Key).Append(" = ").Append(Short(ArgFull(kv.Value), 400)).Append('\n');
             if (c.Ok != null) sb.Append(c.Ok == true ? "Result:\n" : "Failed:\n").Append(c.Full ?? "");
             return sb.ToString().TrimEnd();
         }

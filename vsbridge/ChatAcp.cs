@@ -273,7 +273,7 @@ namespace TcAgentBridge
             var title = (u.TryGetValue("title", out var to) ? to as string : null) ?? "tool";
             title = System.Text.RegularExpressions.Regex.Replace(title, @"^(?:tcagent[-_/:.]|mcp__tcagent__)", "");
             if (u.TryGetValue("rawInput", out var ri) && ri is Dictionary<string, object> d && d.Count > 0 && title.IndexOf(' ') < 0)
-                title += " " + string.Join(", ", d.Take(4).Select(kv => kv.Key + "=" + Short(Convert.ToString(kv.Value), 60)));
+                title += " " + string.Join(", ", d.Take(4).Select(kv => kv.Key + "=" + Short(ArgText(kv.Value), 60)));
             return Short(title, 160);
         }
 
