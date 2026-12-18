@@ -475,6 +475,7 @@ namespace TcAgentBridge
             var l = new ListView { View = g, ItemsSource = rows, ItemContainerStyle = item, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
                                    HorizontalAlignment = HorizontalAlignment.Stretch };
             l.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            KnowledgeControl.WithHeaderRow(l);                     // the themed dialog styles leave the column headers out (#601)
             // a long table scrolls by itself below its fixed header row; a short one lets the wheel scroll the dialog
             if (maxHeight > 0) { l.MaxHeight = maxHeight; ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Auto); }
             else ScrollViewer.SetVerticalScrollBarVisibility(l, ScrollBarVisibility.Disabled);
