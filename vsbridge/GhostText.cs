@@ -374,14 +374,32 @@ namespace TcAgentBridge
                 }
             }
 
+            static int Indent(string l) { int c = 0; foreach (var ch in l) { if (ch == ' ') c++; else if (ch == '\t') c += 2; else break; } return c; }
+
             static string Tail(string s, int n) => s.Length > n ? s.Substring(s.Length - n) : s;
 
-            /// <summary>Only the rest of the line when the line already has code before the caret (like VS Code); at most 8 lines
-            /// on an empty line; no trailing blanks, and nothing that only repeats the rest of the line.</summary>
+            /// <summary>Only the rest of the line when the line already has code before the caret (like VS Code). On an empty line
+            /// only the block the caret is in: further lines while they are indented at least like the caret line, plus the
+            /// ELSE/ELSIF/END_xx line that closes it; a blank line or a line further left ends it; at most 6 lines.
+            /// Nothing that only repeats the rest of the line.</summary>
             static string Trim(string s, string linePrefix, string restOfLine)
             {
                 if (s == null) return null;
-                var lines = s.Replace("\r\n", "\n").Split('\n').Take(linePrefix.Trim().Length > 0 ? 1 : 8).ToList();
+                var all = s.Replace("\r\n", "\n").Split('\n');
+                var lines = new List<string> { all[0] };
+                if (linePrefix.Trim().Length == 0)
+                {
+                    int baseIndent = Indent(linePrefix);
+                    for (int i = 1; i < all.Length && lines.Count < 6; i++)
+                    {
+                        var l = all[i];
+                        if (l.Trim().Length == 0) break;
+                        var closing = Regex.IsMatch(l, @"^\s*(ELSE|ELSIF|END_\w+|UNTIL)\b", RegexOptions.IgnoreCase);
+                        if (Indent(l) < baseIndent && !closing) break;
+                        lines.Add(l);
+                        if (Indent(l) < baseIndent && Regex.IsMatch(l, @"^\s*(END_\w+|UNTIL)\b", RegexOptions.IgnoreCase)) break;
+                    }
+                }
                 while (lines.Count > 1 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
                 var r = string.Join("\r\n", lines).TrimEnd();
                 if (restOfLine.Trim().Length > 0 && r.Trim() == restOfLine.Trim()) return null;
@@ -403,7 +421,8 @@ namespace TcAgentBridge
                 int lineH = SafeGet(area, "LineHeight") is int lh && lh > 0 ? lh : font.Height;
                 // in the editor's own pixels, like the caret and the line height; the editor knows its character width
                 float charW = SafeGet(s, "CharWidth") is int cw && cw > 0 ? cw : CharWidth(area, font);
-                tabWidth = SafeGet(s, "TabWidth") is int tw && tw > 0 ? tw : 4;
+                // TabWidth is in pixels in this editor (18 = 2 characters of 9 px)
+                tabWidth = SafeGet(s, "TabWidth") is int tw && tw > 0 ? (tw > 8 && charW > 0 ? Math.Max(1, (int)Math.Round(tw / charW)) : tw) : 4;
                 var lineStart = text.LastIndexOf('\n', Math.Max(0, off - 1)) + 1;
                 if (off == 0) lineStart = 0;
                 var col = Columns(text.Substring(lineStart, off - lineStart));
@@ -411,11 +430,15 @@ namespace TcAgentBridge
 
                 if (win == null) win = new GhostWindow();
                 float areaDpi = 96; try { using (var g = area.CreateGraphics()) areaDpi = g.DpiY; } catch { }
-                win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg);
+                // further lines go where they will be after Tab - unless real code is there: then into a box right of that code
+                var rows = ghost.Replace("\r\n", "\n").Split('\n').Length;
+                var below = text.Substring(Math.Min(text.Length, off)).Replace("\r\n", "\n").Split('\n').Skip(1).Take(rows - 1).ToList();
+                int peekCols = below.Any(l => l.Trim().Length > 0) ? below.Max(l => Columns(l)) + 4 : 0;
+                win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols);
                 win.ShowAt(pt.X + dx, pt.Y + dy);
                 follow.Start();
                 Write($"#{id} shown after {sw.ElapsedMilliseconds} ms ({source}): caret px {pt.X},{pt.Y} offset {off} column {col}, font {font.Name} {font.SizeInPoints}pt, " +
-                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, zoom {Short(SafeGet(s, "ZoomFactor"), 8)}, tab {tabWidth}, {where}, {ghost.Split('\n').Length} line(s): {Short(ghost.Replace("\r\n", "⏎"), 120)}");
+                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, zoom {Short(SafeGet(s, "ZoomFactor"), 8)}, tab {tabWidth}, {where}, {ghost.Split('\n').Length} line(s){(peekCols > 0 ? $" in a box at column {peekCols} (code below)" : "")}: {Short(ghost.Replace("\r\n", "⏎"), 120)}");
             }
 
             void Follow()
@@ -582,6 +605,11 @@ namespace TcAgentBridge
                     if (area != null) Dump(sb, area.GetType());
                     var undo = UndoManager(s);
                     if (undo != null) Dump(sb, undo.GetType());
+                    // how the editor paints into its lines (for real inline ghost text): its extensions and the types around them
+                    if (area != null && SafeGet(area, "Extensions") is System.Collections.IEnumerable exts)
+                        foreach (var x in exts) if (x != null) { sb.AppendLine(); sb.AppendLine("TextArea extension: " + x.GetType().FullName); }
+                    foreach (var t in SafeTypes(s.GetType().Assembly))
+                        if (Regex.IsMatch(t.Name, "^(TextAreaExtension|ExtensionManager|LineInfo|Buffer|LineBackground|WrapGuide|Mark|IndentationGuideExtension)$")) Dump(sb, t);
                     var seen = new HashSet<Type>();
                     foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
                     {
@@ -643,9 +671,10 @@ namespace TcAgentBridge
                 };
             }
 
-            /// <summary>First line starts at the caret; the following lines start at column 0 of the editor and cover the lines below.
-            /// fontPx, lineH and charW in device pixels of the screen.</summary>
-            internal void SetContent(string ghost, System.Drawing.Font font, double fontPx, double lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg)
+            /// <summary>First line starts at the caret. The following lines start at column 0 where they would land after Tab,
+            /// or - with peekCols > 0, when real code is below - in a framed box from that column on, right of the code, so nothing
+            /// is hidden. fontPx, lineH and charW in device pixels of the screen.</summary>
+            internal void SetContent(string ghost, System.Drawing.Font font, double fontPx, double lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg, int peekCols)
             {
                 if (hwnd == IntPtr.Zero) new WindowInteropHelper(this).EnsureHandle();   // SourceInitialized sets hwnd and the styles
                 try { DpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { DpiScale = 1; }
@@ -657,6 +686,7 @@ namespace TcAgentBridge
                 var grey = new SolidColorBrush(Color.FromRgb((byte)((fg.R + bg.R * 2) / 3), (byte)((fg.G + bg.G * 2) / 3), (byte)((fg.B + bg.B * 2) / 3)));
                 var rows = ghost.Replace("\r\n", "\n").Split('\n');
                 lines.Children.Clear();
+                StackPanel peek = null;
                 for (int i = 0; i < rows.Length; i++)
                 {
                     var tb = new TextBlock
@@ -667,7 +697,18 @@ namespace TcAgentBridge
                         // following lines from column 0: left of the caret by the columns before it
                         Margin = new Thickness(i == 0 ? col * charW * px : 0, 0, 0, 0),
                     };
-                    lines.Children.Add(tb);
+                    if (i == 0 || peekCols == 0) { lines.Children.Add(tb); continue; }
+                    if (peek == null)
+                    {
+                        peek = new StackPanel();
+                        lines.Children.Add(new Border
+                        {
+                            Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
+                            Padding = new Thickness(4 * px, 0, 4 * px, 0), HorizontalAlignment = HorizontalAlignment.Left,
+                            Margin = new Thickness(peekCols * charW * px, 0, 0, 0),
+                        });
+                    }
+                    peek.Children.Add(tb);
                 }
                 // the first line starts at the caret, the window starts at column 0
                 lines.Tag = col * charW;
