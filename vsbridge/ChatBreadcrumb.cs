@@ -69,7 +69,7 @@ namespace TcAgentBridge
         {
             if (string.IsNullOrEmpty(text)) return;
             var hits = (RawPaths || mono ? new List<(int Index, int Length)>() : TreePaths.Find(text)).Select(h => (h.Index, h.Length, Tree: true)).ToList();
-            foreach (var f in FilePaths.Find(text, PathExists))
+            foreach (var f in FilePaths.Find(text, p => !IsRemotePath(p) && PathExists(p)))
                 if (!hits.Any(h => f.Index < h.Index + h.Length && h.Index < f.Index + f.Length)) hits.Add((f.Index, f.Length, false));
             Run Plain(string t) { var r = new Run(t); if (mono) { r.FontFamily = new FontFamily("Consolas"); r.Background = CodeBack; } return r; }
             var at = 0;
@@ -92,6 +92,19 @@ namespace TcAgentBridge
 
         static string ExpandPath(string p) => Environment.ExpandEnvironmentVariables(p ?? "");
 
+        /// <summary>A network path (\\server\share or a mapped network drive): never touched while the text is drawn - the check
+        /// could hang the IDE and makes Windows sign in to the server named in the text (NTLM); it runs only on a click.</summary>
+        static bool IsRemotePath(string p)
+        {
+            try
+            {
+                var x = ExpandPath(p);
+                if (x.StartsWith(@"\\", StringComparison.Ordinal) || x.StartsWith("//", StringComparison.Ordinal)) return true;
+                return x.Length >= 2 && x[1] == ':' && new System.IO.DriveInfo(x.Substring(0, 1)).DriveType == System.IO.DriveType.Network;
+            }
+            catch { return true; }
+        }
+
         /// <summary>Whether the file or folder exists (remembered 30 s; the text is drawn again while an answer streams).</summary>
         static bool PathExists(string p)
         {
@@ -110,15 +123,22 @@ namespace TcAgentBridge
             link.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
             link.MouseEnter += (s, e) => link.TextDecorations = TextDecorations.Underline;
             link.MouseLeave += (s, e) => link.TextDecorations = null;
-            var exists = PathExists(path);
-            link.ToolTip = exists
+            var remote = IsRemotePath(path);
+            var exists = remote || PathExists(path);
+            link.ToolTip = remote
+                ? path + "\nNetwork path - click: show in Explorer · Ctrl+click: open · right-click: copy"
+                : exists
                 ? path + "\nClick: show in Explorer · Ctrl+click: open" + (FilePaths.IsRunnable(path) ? " (a program: only its folder is shown)" : "") + " · right-click: copy"
                 : path + "\n(not found on this PC) click: copy the path";
-            link.Click += (s, e) =>
+            void Go(bool open)
             {
-                if (!PathExists(path)) { CopyFilePath(path); return; }
-                if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) OpenFilePath(path); else RevealFilePath(path);
-            };
+                void Act(bool ok) { if (!ok) CopyFilePath(path); else if (open) OpenFilePath(path); else RevealFilePath(path); }
+                if (!remote) { Act(PathExists(path)); return; }
+                // a network path is checked only now, off the UI thread (an unreachable server must not hang the IDE)
+                status.Text = "Looking for " + path + " …";
+                System.Threading.Tasks.Task.Run(() => PathExists(path)).ContinueWith(t => Dispatcher.BeginInvoke(new Action(() => Act(!t.IsFaulted && t.Result))));
+            }
+            link.Click += (s, e) => Go((Keyboard.Modifiers & ModifierKeys.Control) != 0);
             var menu = new ContextMenu();
             void Item(string header, Action act, bool on = true)
             {
@@ -127,8 +147,8 @@ namespace TcAgentBridge
                 menu.Items.Add(mi);
             }
             Item("Copy path", () => CopyFilePath(path));
-            Item("Show in Explorer", () => RevealFilePath(path), exists);
-            Item(FilePaths.IsRunnable(path) ? "Open (a program: shows its folder)" : "Open", () => OpenFilePath(path), exists);
+            Item("Show in Explorer", () => Go(false), exists);
+            Item(FilePaths.IsRunnable(path) ? "Open (a program: shows its folder)" : "Open", () => Go(true), exists);
             link.ContextMenu = menu;
             return link;
         }
