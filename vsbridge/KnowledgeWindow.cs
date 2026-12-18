@@ -2960,7 +2960,7 @@ namespace TcAgentBridge
                 A("Open", "Its platform.md: description and detection of the selected platform (or double-click)", OpenPlatform, PSel, "Enter"),
                 A("Open folder", "The folder of the platform (its coding rules, skills, lessons ...)", OpenPlatformFolder, PSel),
                 Sep,
-                A("Delete …", "Delete the selected platform of your own with its folder", DeletePlatform, PSel, "Del"),
+                A("Delete …", "Delete the selected platforms of your own with their folders, detach those of a connected folder (Ctrl / Shift + click selects several)", DeletePlatforms, () => AnySelected(platformList), "Del"),
                 Sep,
                 A("Copy path", "Copy the paths of the platform.md of the selected platforms", () => CopyPath(Joined(Selected(platformList), "file")), () => AnySelected(platformList)) };
             var tools = Bar(acts);
@@ -2975,7 +2975,7 @@ namespace TcAgentBridge
             decide.Children.Add(set); decide.Children.Add(auto);
             platformList.MouseDoubleClick += (s, e) => OpenPlatform();
             platformList.ContextMenu = MenuOf(acts);
-            platformList.PreviewKeyDown += (s, e) => { if (!PSel()) return; if (e.Key == Key.Delete) { DeletePlatform(); e.Handled = true; } else if (e.Key == Key.Enter) { OpenPlatform(); e.Handled = true; } };
+            platformList.PreviewKeyDown += (s, e) => { if (e.Key == Key.Delete && AnySelected(platformList)) { DeletePlatforms(); e.Handled = true; } else if (e.Key == Key.Enter && PSel()) { OpenPlatform(); e.Handled = true; } };
             var h = Heading("");
             Heading(h, "All platforms", "a platform brings its own rules, skills and lessons - it applies when its libraries or terms are found in the project");
             var list = WithEmpty(platformList, "No platform defined - \"New …\" creates one (a name, the libraries and terms that detect it).");
@@ -3141,33 +3141,29 @@ namespace TcAgentBridge
             catch { return new List<string>(); }
         }
 
-        // a connected platform is not ours to delete: it is detached and its files stay where they are
-        async System.Threading.Tasks.Task<bool> DetachPlatform(string name, string folder)
+        // the selected platforms, one or several (internal#59), with one question: those of a connected folder are detached, those of
+        // the user (or of the company folder without Git) are deleted - the delete of KnowledgeOps checks each of them
+        async void DeletePlatforms()
         {
-            var all = ConnectedPlatforms();
-            bool Holds(string r) => folder.Equals(r.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) || folder.StartsWith(r.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase);
-            var root = all.FirstOrDefault(Holds);
-            if (root == null) return false;
-            if (MessageBox.Show($"Detach the platform {name}?\n\nTcAgent no longer uses its skills, rules and lessons. The files stay in\n{root}\n\nAI clients get the change with \"Set up clients\".",
-                                "TcAgent Knowledge", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return true;
-            var rest = string.Join(";", all.Where(r => r != root));
-            var (ok, output) = await Cli("knowledge settings --name TCAGENT_PLATFORMS --url " + Quote(rest.Length > 0 ? rest : " "), "Detaching the platform");
-            Report(ok, output, "Detach platform");
-            Load();
-            return true;
-        }
-
-        // a platform folder of the user (or of the company folder without Git) is deleted - the delete of KnowledgeOps checks it
-        async void DeletePlatform()
-        {
-            var d = (platformList.SelectedItem as Line)?.D;
-            var folder = S(d, "file") is string f ? Path.GetDirectoryName(f) : null;
-            if (folder == null) { Hint("This platform has no folder of its own to delete."); return; }
-            if (await DetachPlatform(S(d, "name"), folder)) return;
-            if (MessageBox.Show($"Delete the platform {S(d, "name")} with everything in its folder?\n\n{folder}\n\n(rules, skills and lessons of the platform go too; the level is backed up first)",
-                                "TcAgent Knowledge", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-            var (ok, output) = await Cli("knowledge delete --path " + Quote(folder), "Deleting the platform");
-            Report(ok, output, "Delete platform");
+            var plan = PlatformDelete.Plan(Selected(platformList).Select(l => new KeyValuePair<string, string>(S(l.D, "name"), S(l.D, "file"))), ConnectedPlatforms());
+            if (!plan.Any) { Hint(plan.Not.Count > 1 ? "These platforms have no folder of their own to delete." : "This platform has no folder of its own to delete."); return; }
+            if (MessageBox.Show(plan.Question(), "TcAgent Knowledge", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            var errors = new List<string>();
+            int deleted = 0, detached = 0;
+            foreach (var x in plan.Delete)
+            {
+                var (ok, output) = await Cli("knowledge delete --path " + Quote(x.Value), "Deleting the platform " + x.Key);
+                if (ok) deleted++; else errors.Add(x.Key + ": " + output.Trim());
+            }
+            if (plan.Detach.Count > 0)
+            {
+                var rest = string.Join(";", plan.Rest);
+                var (ok, output) = await Cli("knowledge settings --name TCAGENT_PLATFORMS --url " + Quote(rest.Length > 0 ? rest : " "), "Detaching");
+                if (ok) detached = plan.Detach.Count; else errors.Add(string.Join(", ", plan.Detach.Select(x => x.Key)) + ": " + output.Trim());
+            }
+            var done = string.Join(", ", new[] { deleted > 0 ? $"{deleted} platform(s) deleted" : null, detached > 0 ? $"{detached} platform(s) detached" : null }.Where(x => x != null));
+            if (errors.Count > 0) Report(false, (done.Length > 0 ? done + ".\n\n" : "") + string.Join("\n", errors), "Delete platforms");
+            else Report(true, done + ".", "Delete platforms");
             Load();
         }
 

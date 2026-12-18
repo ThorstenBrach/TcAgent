@@ -614,7 +614,8 @@ libraries of the project – with **Set for this project …** and **Detect auto
 disabled PLC project references are listed greyed as **Not counted** with the project – they do not detect a platform,
 and a platform they would match shows the reason in its second line and in its details. Below all platforms
 (automation frameworks) with the libraries and terms that detect them and **✓ applies**. **New …** (a platform of your own – for you or, with a company
-level, for the whole company), **Open** (its platform.md), **Open folder**, **Delete …** (only platforms of your own), **Copy path**;
+level, for the whole company), **Open** (its platform.md), **Open folder**, **Delete …** (Ctrl / Shift + click selects several, one
+question for all: platforms of your own are deleted with their folders, those of a connected folder are only detached), **Copy path**;
 the same in the context menu. A click on the platform name
 in the top bar opens this tab. Below the list the selected platform: its tile, name, description, detection and icon.
 A platform shows the default platform tile, or its own icon when its `platform.md` names one – `icon`, `iconDark` (for

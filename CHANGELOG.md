@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- Knowledge window, tab **Platforms**: **Delete …** (Del) works on several selected platforms with one question; platforms of a connected folder are detached, their files stay. (TcAgent-internal#59)
 - TcAgent Chat: a symbol in front of the token profile, the **model** and the **effort** in the input bar; without a choice both just say *Default*. (TcAgent-internal#42)
 - TcAgent Chat: two buttons at the right end of the status line open the **Knowledge** window and the **Settings**. (TcAgent-internal#42)
 - TcAgent Chat: the **TcAgent figure** reacts when the mouse keeps coming back: on the third tooltip within 10 seconds a cloud shows the quip of the voice character (one each for Normal, Serious, Funny and Sarcastic; Random takes all four in turn, in a new order each round), in German or English, with a pause you set in the Sound settings (default 30 seconds, `0` = none). It is also spoken, but only with the sound mode *Always* (the IDE is in front when the mouse is there). (TcAgent-internal#600)
