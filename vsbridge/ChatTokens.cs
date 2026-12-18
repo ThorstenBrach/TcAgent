@@ -45,7 +45,7 @@ namespace TcAgentBridge
         readonly List<TokenTurn> tokenTurns = new List<TokenTurn>();
         long? contextUsed, contextSize;                          // the last known fill of the context window
         bool tokensReported;                                     // the backend reported anything at all in this conversation
-        double claudeCostSeen;                                   // the last total_cost_usd of the Claude session
+        readonly TcAgent.ChatHistory.SessionCost sessionCost = new TcAgent.ChatHistory.SessionCost();   // total_cost_usd of the Claude session -> cost per question (#602)
 
         readonly Button tokenButton = new Button { Visibility = Visibility.Collapsed };
         readonly Path tokenArc = new Path { StrokeThickness = 2.2, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
@@ -108,7 +108,7 @@ namespace TcAgentBridge
 
         void TokensClear()
         {
-            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; compactBefore = null; }
+            lock (tokenLock) { tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Reset(); compactBefore = null; }
             Dispatcher.BeginInvoke(new Action(UpdateTokens));
         }
 
@@ -141,13 +141,12 @@ namespace TcAgentBridge
                     t.CacheRead = L(us, "cache_read_input_tokens"); t.CacheWrite = L(us, "cache_creation_input_tokens");
                     tokensReported = true;
                 }
-                // total_cost_usd counts up over the CLI session: the question's share is the difference (a new session starts at 0)
+                // total_cost_usd counts up over the CLI session, also after --resume: the question's share is the difference
                 if (t != null && e.TryGetValue("total_cost_usd", out var c) && c != null)
                     try
                     {
                         var total = Convert.ToDouble(c, CultureInfo.InvariantCulture);
-                        t.Cost = (t.Cost ?? 0) + (total >= claudeCostSeen ? total - claudeCostSeen : total);
-                        claudeCostSeen = total;
+                        if (sessionCost.Next(total) is double own) t.Cost = (t.Cost ?? 0) + own;
                     }
                     catch { }
                 if (e.TryGetValue("modelUsage", out var mu) && mu is Dictionary<string, object> models)
@@ -198,6 +197,7 @@ namespace TcAgentBridge
                 void Put(string k, long? v) { if (v != null) d[k] = v.Value; }
                 Put("in", t.In); Put("out", t.Out); Put("cacheRead", t.CacheRead); Put("cacheWrite", t.CacheWrite);
                 if (t.Cost != null) d["cost"] = Math.Round(t.Cost.Value, 6);
+                if (sessionCost.Total > 0) d[TcAgent.ChatHistory.SessionCost.Key] = sessionCost.Total.Value;     // where a continued session goes on (#602)
                 Put("context", contextUsed); Put("window", contextSize);
                 if (t.Tools.Count > 0)
                     d["tools"] = t.Tools.Select(x => (object)new Dictionary<string, object> { ["name"] = x.Key, ["chars"] = x.Value }).ToList();
@@ -210,7 +210,7 @@ namespace TcAgentBridge
         {
             lock (tokenLock)
             {
-                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; claudeCostSeen = 0; compactBefore = null;
+                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Restore(c); compactBefore = null;
                 string question = null;
                 foreach (var e in c.Entries)
                 {

@@ -187,6 +187,40 @@ namespace TcAgent
             }
         }
 
+        /// <summary>The cost per question from total_cost_usd, which counts up over the agent's session - also when a saved
+        /// conversation continues it (--resume). The last total is saved with the conversation; in one saved without it the first
+        /// result only gives the total to go on from, that question has no cost of its own (TcAgent-internal#602).</summary>
+        public sealed class SessionCost
+        {
+            public const string Key = "costTotal";
+            /// <summary>The last total of the session, null when it is not known.</summary>
+            public double? Total { get; private set; } = 0;
+
+            public void Reset() => Total = 0;
+
+            /// <summary>A process of the agent started: only a continued session keeps its total.</summary>
+            public void Started(bool resumed) { if (!resumed) Total = 0; }
+
+            public void Restore(Conversation c)
+            {
+                Total = 0;
+                foreach (var e in c.Entries)
+                {
+                    if (e.Type == "session") Total = 0;                // another session of the agent counts from 0
+                    else if (e.Type == "tokens")
+                        Total = double.TryParse(e.S(Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : (double?)null;
+                }
+            }
+
+            /// <summary>The share of the question that ended with this total, null when it cannot be told.</summary>
+            public double? Next(double total)
+            {
+                var own = Total == null ? (double?)null : total >= Total ? total - Total : total;
+                Total = total;
+                return own;
+            }
+        }
+
         /// <summary>The conversation files of a project, newest first.</summary>
         public static List<string> Files(string solutionDir)
         {

@@ -26,6 +26,50 @@ public sealed class ChatHistoryTests : IDisposable
         try { Directory.Delete(dir, true); } catch { }
     }
 
+    ChatHistory.SessionCost Restored(params (string Type, string Key, object Value)[] lines)
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        foreach (var (type, key, value) in lines) ChatHistory.Append(f, type, new() { [key] = value }, T0);
+        var c = new ChatHistory.SessionCost();
+        c.Restore(ChatHistory.Load(f));
+        return c;
+    }
+
+    [Fact]
+    public void Cost_per_question_is_the_difference_of_the_session_totals()
+    {
+        var c = new ChatHistory.SessionCost();
+        Assert.Equal(0.8, c.Next(0.8)!.Value, 6);
+        Assert.Equal(0.1, c.Next(0.9)!.Value, 6);
+        c.Started(resumed: true);                                  // another model: the same session in a new process
+        Assert.Equal(0.1, c.Next(1.0)!.Value, 6);
+        c.Started(resumed: false);
+        Assert.Equal(1.5, c.Next(1.5)!.Value, 6);
+        Assert.Equal(0.2, c.Next(0.2)!.Value, 6);                  // counts from 0 again
+    }
+
+    [Fact]
+    public void Cost_goes_on_from_the_saved_total_when_a_saved_chat_continues()
+    {
+        var c = Restored(("session", "id", "a"), ("tokens", "costTotal", 1.25), ("tokens", "costTotal", 2.355));
+        c.Started(resumed: true);
+        Assert.Equal(0.079, c.Next(2.434)!.Value, 6);
+        c = Restored(("session", "id", "a"), ("tokens", "costTotal", 2.355), ("session", "id", "b"));
+        Assert.Equal(0.3, c.Next(0.3)!.Value, 6);                  // another session of the agent
+    }
+
+    [Fact]
+    public void A_chat_saved_without_the_total_takes_the_first_result_as_the_baseline()
+    {
+        var c = Restored(("session", "id", "a"), ("tokens", "cost", 0.8), ("tokens", "cost", 0.1));
+        c.Started(resumed: true);
+        Assert.Null(c.Next(2.4));                                  // not the cost of the whole session
+        Assert.Equal(0.1, c.Next(2.5)!.Value, 6);
+        c = Restored(("tokens", "cost", 0.8));
+        c.Started(resumed: false);
+        Assert.Equal(0.3, c.Next(0.3)!.Value, 6);
+    }
+
     string Conversation(DateTime start, bool withPlan = true, bool stopped = false)
     {
         var f = ChatHistory.NewFile(Sln, start);

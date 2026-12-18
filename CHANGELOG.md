@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 - TcAgent Chat: a disabled *Answer* button on a question card is readable (it was white on light grey), and the tables in the token details show their column headers again. (TcAgent-internal#601)
 - TcAgent Chat: the line of a tool call that asked with a card changes from ◐ to ✓ / ✗ when the call ends. (TcAgent-internal#601)
+- TcAgent Chat: the cost per question is right when a saved conversation continues; before, the first question after that got the cost of the whole session. In a conversation saved by an older version that question shows no cost; rows saved with a wrong cost stay as they are. (TcAgent-internal#602)
 
 ## [0.62.0] – 2026-12-17
 

@@ -619,6 +619,7 @@ namespace TcAgentBridge
                 s.Turn?.TrySetResult(null);
             });
             _ = Task.Run(() => { string line; try { while ((line = s.P.StandardError.ReadLine()) != null) { lock (s.Err) s.Err.AppendLine(line); ProxyHint(line); } } catch { } });
+            if (s.Acp == null) lock (tokenLock) sessionCost.Started(s.Resumed);     // a new process counts its cost from 0 (#602)
             sess = s;
             if (s.Resumed) { handover = null; SystemLine("↻ Continues the agent's session of the last conversation."); }
             return s;
