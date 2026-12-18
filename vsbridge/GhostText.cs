@@ -11,7 +11,7 @@
 //   - what the editor offers natively (ghost-text-probe.txt: members of SynEdControl, TextArea, *InlineTextBox* types).
 //
 // Settings (TcAgent settings "env" or Windows environment; read when the IDE starts):
-//   TCAGENT_GHOST          off | hotkey (default) | auto (suggest after a typing pause as well)
+//   TCAGENT_GHOST          auto (default: suggest after a typing pause, the hotkey works too) | hotkey (only the hotkey) | off
 //   TCAGENT_GHOST_KEY      hotkey, default Alt+. (Alt+OemPeriod; Ctrl+Alt+Space is taken by the Claude Desktop quick entry)
 //   TCAGENT_GHOST_PAUSE_MS typing pause for auto, default 450
 //   TCAGENT_GHOST_URL      OpenAI-compatible server (default: TCAGENT_LOCAL_LLM_URL); without one a fixed test text is shown
@@ -48,7 +48,7 @@ namespace TcAgentBridge
         /// <summary>Started once from InitializeAsync (UI thread, idle).</summary>
         void StartGhostText()
         {
-            var mode = (ChatControl.TcSetting("TCAGENT_GHOST") ?? "hotkey").Trim().ToLowerInvariant();
+            var mode = (ChatControl.TcSetting("TCAGENT_GHOST") ?? "auto").Trim().ToLowerInvariant();
             if (mode == "off" || mode == "0" || mode == "false") { Log("Ghost text: off"); return; }
             try { ghostText = new GhostText(this, mode == "auto"); }
             catch (Exception ex) { Log("Ghost text: " + Inner(ex)); }
