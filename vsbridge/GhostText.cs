@@ -690,7 +690,7 @@ namespace TcAgentBridge
                 if (peekCols > 0 && charW > 0)
                 {
                     int areaCols = (int)(area.ClientSize.Width / charW) - 1;
-                    int boxCols = ghost.Replace("\r\n", "\n").Split('\n').Select((l, i) => Columns(l) + (i == 0 ? col : 0)).Max() + 2;
+                    int boxCols = ghost.Replace("\r\n", "\n").Split('\n').Select((l, i) => Columns(l) + (i == 0 ? col : 0)).Max() + 2 + (rows > 2 ? 4 : 0);   // + the buttons right of a block
                     if (peekCols + boxCols > areaCols) peekCols = Math.Max(col + 2, areaCols - boxCols);
                 }
                 win.SetContent(ghost, font, font.SizeInPoints * areaDpi / 72.0 * scale, lineH * scale, charW * (float)scale, col, bg, fg, peekCols);
@@ -982,33 +982,45 @@ namespace TcAgentBridge
                     FontStyle = FontStyles.Normal, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
                     HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(left, 0, 0, 0),
                 };
-                // the buttons beside the first line of the suggestion: take it, another one, drop it
-                Border Button(string glyph, string tip, string what)
+                // the buttons for a block of three or more lines: take it, another one, drop it. They stand outside the
+                // suggestion, at its right edge, one above the other, in the editor's normal colours (Thorsten, 2026-12-18)
+                var fgB = new SolidColorBrush(Color.FromRgb(fg.R, fg.G, fg.B));
+                var bgB = new SolidColorBrush(Color.FromRgb(bg.R, bg.G, bg.B));
+                bool lightBg = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
+                var edge = new SolidColorBrush(lightBg ? Color.FromRgb(0xA0, 0xA0, 0xA0) : Color.FromRgb(0x70, 0x70, 0x70));
+                var hoverBg = new SolidColorBrush(lightBg ? Color.FromRgb(0xE5, 0xF1, 0xFB) : Color.FromRgb(0x3E, 0x3E, 0x40));
+                var hoverEdge = new SolidColorBrush(Color.FromRgb(0x00, 0x78, 0xD7));
+                bool mdl2 = Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe MDL2 Assets");
+                Border Button(string glyph, string fallback, Color? tint, string tip, string what)
                 {
                     var b = new Border
                     {
-                        Child = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe UI Symbol"), FontSize = size * 0.85, Foreground = grey, VerticalAlignment = VerticalAlignment.Center },
-                        Background = back, BorderBrush = grey, BorderThickness = new Thickness(px), CornerRadius = new CornerRadius(2 * px),
-                        Height = lineH * px, MinWidth = lineH * px, Padding = new Thickness(3 * px, 0, 3 * px, 0), Margin = new Thickness(3 * px, 0, 0, 0),
+                        Child = new TextBlock
+                        {
+                            Text = mdl2 ? glyph : fallback, FontFamily = new FontFamily(mdl2 ? "Segoe MDL2 Assets" : "Segoe UI Symbol"),
+                            FontSize = Math.Max(9, lineH * px * 0.6), Foreground = tint.HasValue ? new SolidColorBrush(tint.Value) : fgB,
+                            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                        },
+                        Background = bgB, BorderBrush = edge, BorderThickness = new Thickness(px), CornerRadius = new CornerRadius(2 * px),
+                        Width = lineH * px * 1.3, Height = lineH * px - 2 * px, Margin = new Thickness(0, px, 0, px),
                         Cursor = System.Windows.Input.Cursors.Hand, ToolTip = tip, Focusable = false,
                     };
-                    var hover = new SolidColorBrush(Color.FromArgb(0x40, textColor.R, textColor.G, textColor.B));
-                    b.MouseEnter += (s, e) => b.Background = hover;
-                    b.MouseLeave += (s, e) => b.Background = back;
+                    b.MouseEnter += (s, e) => { b.Background = hoverBg; b.BorderBrush = hoverEdge; };
+                    b.MouseLeave += (s, e) => { b.Background = bgB; b.BorderBrush = edge; };
                     b.MouseLeftButtonDown += (s, e) => e.Handled = true;
                     b.MouseLeftButtonUp += (s, e) => { e.Handled = true; Clicked?.Invoke(what); };
                     return b;
                 }
-                FrameworkElement WithButtons(TextBlock first)
+                StackPanel Toolbar()
                 {
-                    var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = first.Margin };
-                    first.Margin = new Thickness(0);
-                    row.Children.Add(first);
-                    row.Children.Add(Button("✓", "Accept (Tab)", "accept"));
-                    row.Children.Add(anotherButton = Button("↻", "Another suggestion (" + HotkeyText + ")", "another"));
-                    row.Children.Add(Button("✕", "Dismiss (Esc)", "dismiss"));
-                    return row;
+                    var bar = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+                    bar.Children.Add(Button("\uE8FB", "✓", lightBg ? Color.FromRgb(0x10, 0x7C, 0x10) : Color.FromRgb(0x6C, 0xCB, 0x5F), "Accept (Tab)", "accept"));
+                    bar.Children.Add(anotherButton = Button("\uE72C", "↻", null, "Another suggestion (" + HotkeyText + ")", "another"));
+                    bar.Children.Add(Button("\uE711", "✕", lightBg ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromRgb(0xF1, 0x70, 0x7A), "Dismiss (Esc)", "dismiss"));
+                    return bar;
                 }
+                bool buttons = rows.Length > 2;
+                anotherButton = null;
                 // a click on the suggestion itself takes it, too
                 TextBlock Clickable(TextBlock t)
                 {
@@ -1019,24 +1031,34 @@ namespace TcAgentBridge
                 }
 
                 // first line at the caret, where Tab puts it; with the box only an arrow there, the box holds the whole block
-                var head = Clickable(Row(peekCols == 0 ? rows[0] : "→", col * charW * px));
-                lines.Children.Add(peekCols == 0 ? WithButtons(head) : head);
+                lines.Children.Add(Clickable(Row(peekCols == 0 ? rows[0] : "→", col * charW * px)));
                 if (peekCols == 0)
+                {
                     // following lines from column 0, where they land - only when the lines there are empty
                     for (int i = 1; i < rows.Length; i++) lines.Children.Add(Clickable(Row(rows[i], 0)));
+                    if (buttons)
+                    {
+                        lines.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        var bar = Toolbar();
+                        bar.Margin = new Thickness(lines.DesiredSize.Width + 4 * px, 0, 0, 0);
+                        root.Children.Add(bar);
+                    }
+                }
                 else
                 {
                     // real code below: the whole block, as it will read after Tab (the caret line's columns as blanks), in a
                     // framed box right of that code, its top on the caret line - so the indentation of every line is visible
                     var peek = new StackPanel();
-                    peek.Children.Add(WithButtons(Clickable(Row(new string(' ', col) + rows[0], 0))));
+                    peek.Children.Add(Clickable(Row(new string(' ', col) + rows[0], 0)));
                     for (int i = 1; i < rows.Length; i++) peek.Children.Add(Clickable(Row(rows[i], 0)));
-                    root.Children.Add(new Border
+                    var box = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(peekCols * charW * px, 0, 0, 0) };
+                    box.Children.Add(new Border
                     {
                         Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
-                        Padding = new Thickness(4 * px, 0, 4 * px, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-                        Margin = new Thickness(peekCols * charW * px, 0, 0, 0),
+                        Padding = new Thickness(4 * px, 0, 4 * px, 0), VerticalAlignment = VerticalAlignment.Top,
                     });
+                    if (buttons) { var bar = Toolbar(); bar.Margin = new Thickness(4 * px, 0, 0, 0); box.Children.Add(bar); }
+                    root.Children.Add(box);
                 }
                 // the first line starts at the caret, the window starts at column 0
                 lines.Tag = col * charW;
@@ -1045,7 +1067,11 @@ namespace TcAgentBridge
             /// <summary>While another suggestion is on its way the arrows button shows dots.</summary>
             internal void Busy(bool on)
             {
-                if (anotherButton?.Child is TextBlock t) t.Text = on ? "…" : "↻";
+                if (anotherButton?.Child is TextBlock t)
+                {
+                    bool mdl2 = t.FontFamily.Source == "Segoe MDL2 Assets";
+                    t.Text = on ? (mdl2 ? "\uE712" : "…") : (mdl2 ? "\uE72C" : "↻");
+                }
             }
 
             internal void ShowAt(int caretX, int caretY)
