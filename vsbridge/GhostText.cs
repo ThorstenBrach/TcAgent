@@ -1,0 +1,644 @@
+// Inline completion test bed (TcAgent-internal#587, spike): grey "ghost text" after the cursor in the TwinCAT ST editor,
+// Tab accepts, Ctrl+Right accepts one word, Esc dismisses, any other key dismisses - the way VS Code shows inline
+// suggestions. The ST editor (_3S SynEdControl, WinForms) cannot hold such text itself, so a borderless click-through
+// window is drawn at the caret and follows it while it is visible.
+//
+// What the spike answers (everything is written to %LOCALAPPDATA%\TcAgent\logs\ghost-text.log):
+//   - can the keyboard hook take Tab/Esc away from the editor only while a suggestion is shown,
+//   - does the window sit exactly on the caret (font, line height, DPI, scroll, zoom, folding),
+//   - which way of inserting works with one undo step (editor method, SelectedText, paste),
+//   - how fast a real model answers (fill-in-the-middle over an OpenAI-compatible /v1/completions endpoint),
+//   - what the editor offers natively (ghost-text-probe.txt: members of SynEdControl, TextArea, *InlineTextBox* types).
+//
+// Settings (TcAgent settings "env" or Windows environment; read when the IDE starts):
+//   TCAGENT_GHOST          off | hotkey (default) | auto (suggest after a typing pause as well)
+//   TCAGENT_GHOST_KEY      hotkey, default Ctrl+Alt+Space
+//   TCAGENT_GHOST_PAUSE_MS typing pause for auto, default 450
+//   TCAGENT_GHOST_URL      OpenAI-compatible server (default: TCAGENT_LOCAL_LLM_URL); without one a fixed test text is shown
+//   TCAGENT_GHOST_MODEL    model id (default: TCAGENT_LOCAL_LLM_MODEL)
+//   TCAGENT_GHOST_INSERT   force one insert way for testing: method | selectedtext | paste
+//   TCAGENT_GHOST_DX / _DY pixel correction of the window position, for the test only
+// The key of a server that needs one stays in a Windows environment variable named by TCAGENT_LOCAL_LLM_KEY_VAR.
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace TcAgentBridge
+{
+    public sealed partial class BridgePackage
+    {
+        GhostText ghostText;
+
+        /// <summary>Started once from InitializeAsync (UI thread, idle).</summary>
+        void StartGhostText()
+        {
+            var mode = (ChatControl.TcSetting("TCAGENT_GHOST") ?? "hotkey").Trim().ToLowerInvariant();
+            if (mode == "off" || mode == "0" || mode == "false") { Log("Ghost text: off"); return; }
+            try { ghostText = new GhostText(this, mode == "auto"); }
+            catch (Exception ex) { Log("Ghost text: " + Inner(ex)); }
+        }
+
+        sealed class GhostText
+        {
+            delegate IntPtr KeyProc(int code, IntPtr wParam, IntPtr lParam);
+            [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int idHook, KeyProc fn, IntPtr hMod, uint threadId);
+            [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hhk, int code, IntPtr wParam, IntPtr lParam);
+            [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+            [DllImport("user32.dll")] static extern IntPtr GetFocus();
+            [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+            [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+            [DllImport("user32.dll")] static extern bool GetCaretPos(out POINT p);
+            [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT p);
+
+            const int VK_TAB = 0x09, VK_ESCAPE = 0x1B, VK_RIGHT = 0x27;
+
+            readonly BridgePackage pkg;
+            readonly bool auto;
+            readonly KeyProc keyProc;                    // the field keeps the delegate alive
+            readonly IntPtr hook;
+            readonly System.Windows.Forms.Keys key, mods;
+            readonly int pauseMs, dx, dy;
+            readonly string url, model, keyVar, forceInsert;
+            readonly string logFile, probeFile;
+            readonly DispatcherTimer follow, pause;
+            bool probed;
+
+            // the suggestion on screen
+            GhostWindow win;
+            System.Windows.Forms.Control syn;
+            IntPtr focusHwnd;
+            int offset;                                  // caret offset the suggestion belongs to
+            string textAtShow, suggestion;
+            POINT caretAtShow;
+            bool swallowTabUp, swallowEscUp, swallowRightUp;
+            int request;                                 // number of the newest request; older answers are dropped
+
+            public GhostText(BridgePackage p, bool auto)
+            {
+                pkg = p; this.auto = auto;
+                var logs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "logs");
+                Directory.CreateDirectory(logs);
+                logFile = Path.Combine(logs, "ghost-text.log");
+                probeFile = Path.Combine(logs, "ghost-text-probe.txt");
+
+                (key, mods) = ParseKey(ChatControl.TcSetting("TCAGENT_GHOST_KEY") ?? "Ctrl+Alt+Space");
+                pauseMs = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_PAUSE_MS"), out var pm) && pm >= 100 ? pm : 450;
+                dx = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DX"), out var x) ? x : 0;
+                dy = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DY"), out var y) ? y : 0;
+                url = ChatControl.TcSetting("TCAGENT_GHOST_URL") ?? ChatControl.TcSetting("TCAGENT_LOCAL_LLM_URL");
+                model = ChatControl.TcSetting("TCAGENT_GHOST_MODEL") ?? ChatControl.TcSetting("TCAGENT_LOCAL_LLM_MODEL");
+                keyVar = ChatControl.TcSetting("TCAGENT_LOCAL_LLM_KEY_VAR");
+                forceInsert = ChatControl.TcSetting("TCAGENT_GHOST_INSERT")?.ToLowerInvariant();
+
+                follow = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
+                follow.Tick += (s, e) => Guard("follow", Follow);
+                pause = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(pauseMs) };
+                pause.Tick += (s, e) => { pause.Stop(); Guard("auto", () => Request(false)); };
+
+                keyProc = OnKey;
+                hook = SetWindowsHookEx(2 /* WH_KEYBOARD */, keyProc, IntPtr.Zero, GetCurrentThreadId());
+                Write($"==== started: bridge {BridgePackage.BridgeVersion}, mode {(auto ? "auto" : "hotkey")}, key {mods}+{key}, pause {pauseMs} ms, " +
+                      $"source {(url == null ? "fixed test text" : url + " / " + (model ?? "(no model)"))}, insert {forceInsert ?? "auto"}" +
+                      (hook == IntPtr.Zero ? $", HOOK FAILED ({Marshal.GetLastWin32Error()})" : ""));
+                pkg.Log("Ghost text test bed started (logs\\ghost-text.log)");
+            }
+
+            static (System.Windows.Forms.Keys, System.Windows.Forms.Keys) ParseKey(string spec)
+            {
+                System.Windows.Forms.Keys m = 0, k = System.Windows.Forms.Keys.Space;
+                foreach (var part in spec.Split('+').Select(s => s.Trim()).Where(s => s.Length > 0))
+                {
+                    var l = part.ToLowerInvariant();
+                    if (l == "ctrl" || l == "strg" || l == "control") m |= System.Windows.Forms.Keys.Control;
+                    else if (l == "shift" || l == "umschalt") m |= System.Windows.Forms.Keys.Shift;
+                    else if (l == "alt") m |= System.Windows.Forms.Keys.Alt;
+                    else k = (System.Windows.Forms.Keys)Enum.Parse(typeof(System.Windows.Forms.Keys), part, true);
+                }
+                return (k, m);
+            }
+
+            void Write(string line) => AppendShared(logFile, $"{DateTime.Now:HH:mm:ss.fff} [{LogPid}] {line}{Environment.NewLine}");
+
+            void Guard(string what, Action a)
+            {
+                try { a(); }
+                catch (Exception ex) { Write($"{what}: {ex}"); Dismiss("error"); }
+            }
+
+            bool Visible => win != null && win.IsVisible;
+
+            // ------------------------------------------------------------ keys
+
+            IntPtr OnKey(int code, IntPtr wParam, IntPtr lParam)
+            {
+                try
+                {
+                    if (code != 0) return CallNextHookEx(hook, code, wParam, lParam);
+                    int vk = (int)wParam.ToInt64();
+                    long lp = lParam.ToInt64();
+                    bool down = (lp & 0x80000000L) == 0, repeat = (lp & 0x40000000L) != 0;
+                    var m = System.Windows.Forms.Control.ModifierKeys;
+
+                    // the key-up of a key we took must not reach the editor either
+                    if (!down)
+                    {
+                        if (vk == VK_TAB && swallowTabUp) { swallowTabUp = false; return (IntPtr)1; }
+                        if (vk == VK_ESCAPE && swallowEscUp) { swallowEscUp = false; return (IntPtr)1; }
+                        if (vk == VK_RIGHT && swallowRightUp) { swallowRightUp = false; return (IntPtr)1; }
+                        return CallNextHookEx(hook, code, wParam, lParam);
+                    }
+
+                    if (vk == (int)key && m == mods)
+                    {
+                        if (!repeat) pkg.ui.BeginInvoke(new Action(() => Guard("hotkey", () => Request(true))));
+                        return (IntPtr)1;
+                    }
+
+                    if (Visible)
+                    {
+                        if (vk == VK_TAB && m == 0)
+                        {
+                            swallowTabUp = true;
+                            pkg.ui.BeginInvoke(new Action(() => Guard("accept", () => Accept(false))));
+                            return (IntPtr)1;
+                        }
+                        if (vk == VK_RIGHT && m == System.Windows.Forms.Keys.Control)
+                        {
+                            swallowRightUp = true;
+                            pkg.ui.BeginInvoke(new Action(() => Guard("accept word", () => Accept(true))));
+                            return (IntPtr)1;
+                        }
+                        if (vk == VK_ESCAPE)
+                        {
+                            swallowEscUp = true;
+                            pkg.ui.BeginInvoke(new Action(() => Dismiss("Esc")));
+                            return (IntPtr)1;
+                        }
+                        if (!IsModifier(vk)) pkg.ui.BeginInvoke(new Action(() => Dismiss("key " + (System.Windows.Forms.Keys)vk)));
+                    }
+
+                    // auto: every key that changes text in an editor restarts the pause
+                    if (auto && !IsModifier(vk) && (m & (System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Alt)) == 0 && vk != VK_ESCAPE)
+                        pkg.ui.BeginInvoke(new Action(() => { pause.Stop(); request++; pause.Start(); }));
+                }
+                catch { }
+                return CallNextHookEx(hook, code, wParam, lParam);
+            }
+
+            static bool IsModifier(int vk) => vk == 0x10 || vk == 0x11 || vk == 0x12 || (vk >= 0xA0 && vk <= 0xA5) || vk == 0x5B || vk == 0x5C || vk == 0x14;
+
+            // ------------------------------------------------------------ editor
+
+            /// <summary>The ST editor (SynEdControl) that has the keyboard focus, and the focused window itself.</summary>
+            static System.Windows.Forms.Control FocusedSyn(out IntPtr hwnd)
+            {
+                hwnd = GetFocus();
+                System.Windows.Forms.Control c = null;
+                try { c = System.Windows.Forms.Control.FromChildHandle(hwnd); } catch { }
+                for (var p = c; p != null; p = p.Parent)
+                    if (p.GetType().Name.IndexOf("SynEd", StringComparison.Ordinal) >= 0) return p;
+                return null;
+            }
+
+            static int Caret(System.Windows.Forms.Control s, string text)
+            {
+                var cp = SafeGet(s, "CaretPosition");
+                if (cp is int i && i >= 0 && i <= text.Length) return i;
+                if (cp is long l && l >= 0 && l <= text.Length) return (int)l;
+                return -1;
+            }
+
+            static bool CaretScreen(IntPtr hwnd, out POINT p)
+            {
+                p = default;
+                return hwnd != IntPtr.Zero && GetCaretPos(out p) && ClientToScreen(hwnd, ref p);
+            }
+
+            static bool IdeInForeground()
+            {
+                GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+                return pid == (uint)LogPid;
+            }
+
+            // ------------------------------------------------------------ request
+
+            void Request(bool manual)
+            {
+                var s = FocusedSyn(out var hwnd);
+                if (s == null) { if (manual) Write("hotkey: the focus is not in an ST editor (" + FocusName(hwnd) + ")"); return; }
+                if (SafeGet(s, "ReadOnly") is bool ro && ro) { Write("read-only editor, no suggestion"); return; }
+                if (!probed) { probed = true; Probe(s); }
+
+                var text = SafeGet(s, "Text") as string ?? "";
+                int off = Caret(s, text);
+                if (off < 0) { Write("caret offset unknown (CaretPosition = " + Short(SafeGet(s, "CaretPosition"), 40) + ")"); return; }
+                if (!CaretScreen(hwnd, out var pt)) { Write("GetCaretPos failed"); return; }
+                Dismiss(null);
+
+                var id = ++request;
+                var sw = Stopwatch.StartNew();
+                var before = text.Substring(0, off);
+                var after = text.Substring(off);
+                var lineStart = before.LastIndexOf('\n') + 1;
+                var linePrefix = before.Substring(lineStart);
+                var lineEnd = after.IndexOf('\r'); if (lineEnd < 0) lineEnd = after.IndexOf('\n'); if (lineEnd < 0) lineEnd = after.Length;
+                var restOfLine = after.Substring(0, lineEnd);
+
+                if (url == null)
+                {
+                    Show(s, hwnd, off, text, pt, Dummy(linePrefix, restOfLine, text.Contains("\r\n") ? "\r\n" : "\n"), id, sw, "test text");
+                    return;
+                }
+                var other = OtherPart(s);
+                Task.Run(() => Complete(before, after, other)).ContinueWith(t =>
+                {
+                    pkg.ui.BeginInvoke(new Action(() => Guard("answer", () =>
+                    {
+                        if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
+                        var answer = Trim(t.Result, restOfLine);
+                        if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
+                        Show(s, hwnd, off, text, pt, answer, id, sw, "model");
+                    })));
+                });
+            }
+
+            /// <summary>The declaration when the caret is in the implementation, and the other way round - context for the model.</summary>
+            string OtherPart(System.Windows.Forms.Control s)
+            {
+                try
+                {
+                    var dv = ActiveDocView(out _);
+                    var cds = SafeGet(dv, "EditorView") ?? dv;
+                    foreach (var pane in new[] { "InterfaceEditorView", "ImplementationEditorView" })
+                    {
+                        var ctl = SafeGet(cds, pane) as System.Windows.Forms.Control;
+                        if (ctl == null) continue;
+                        var o = ctl.GetType().Name.IndexOf("SynEd", StringComparison.Ordinal) >= 0 ? ctl
+                              : Descendants(ctl).FirstOrDefault(c => c.GetType().Name.IndexOf("SynEd", StringComparison.Ordinal) >= 0);
+                        if (o != null && o != s) return SafeGet(o, "Text") as string;
+                    }
+                }
+                catch { }
+                return null;
+            }
+
+            /// <summary>Fixed test text: several lines on an empty line, the rest of a statement otherwise.</summary>
+            static string Dummy(string linePrefix, string restOfLine, string nl)
+            {
+                var indent = Regex.Match(linePrefix, @"^[ \t]*").Value;
+                if (linePrefix.Trim().Length == 0 && restOfLine.Trim().Length == 0)
+                    return "IF (bStart)" + nl + indent + "THEN" + nl + indent + "  nState := 10;" + nl + indent + "END_IF";
+                if (Regex.IsMatch(linePrefix, @":=\s*$")) return "TRUE;";
+                if (Regex.IsMatch(linePrefix, @"\w$")) return " := TRUE; // ghost text test";
+                return "nCounter := nCounter + 1;";
+            }
+
+            /// <summary>Fill in the middle over an OpenAI-compatible /v1/completions endpoint (prompt + suffix).</summary>
+            string Complete(string before, string after, string other)
+            {
+                var head = string.IsNullOrEmpty(other) ? "" : "(* other part of this object *)\n" + Tail(other, 2000) + "\n(* this part *)\n";
+                var body = new Dictionary<string, object>
+                {
+                    ["model"] = model ?? "",
+                    ["prompt"] = head + Tail(before, 4000),
+                    ["suffix"] = after.Length > 1500 ? after.Substring(0, 1500) : after,
+                    ["max_tokens"] = 96,
+                    ["temperature"] = 0.2,
+                    ["stream"] = false,
+                };
+                var u = url.TrimEnd('/');
+                if (new Uri(u).AbsolutePath.Trim('/').Length == 0) u += "/v1";
+                u += "/completions";
+                var rq = (HttpWebRequest)WebRequest.Create(u);
+                rq.Method = "POST"; rq.ContentType = "application/json"; rq.Timeout = 8000; rq.ReadWriteTimeout = 8000;
+                if (rq.RequestUri.IsLoopback) rq.Proxy = null;
+                var key = keyVar == null ? null : Environment.GetEnvironmentVariable(keyVar);
+                if (!string.IsNullOrEmpty(key)) rq.Headers["Authorization"] = "Bearer " + key;
+                var bytes = new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(body));
+                using (var st = rq.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
+                using (var rs = (HttpWebResponse)rq.GetResponse())
+                using (var rd = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
+                {
+                    var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(rd.ReadToEnd()) as Dictionary<string, object>;
+                    if (js != null && js.TryGetValue("choices", out var c) && c is object[] ch && ch.Length > 0 && ch[0] is Dictionary<string, object> first)
+                        return first.TryGetValue("text", out var t) ? t as string : null;
+                    throw new Exception("answer without choices[0].text");
+                }
+            }
+
+            static string Tail(string s, int n) => s.Length > n ? s.Substring(s.Length - n) : s;
+
+            /// <summary>At most 8 lines, no trailing blanks, and nothing that only repeats the rest of the line.</summary>
+            static string Trim(string s, string restOfLine)
+            {
+                if (s == null) return null;
+                var lines = s.Replace("\r\n", "\n").Split('\n').Take(8).ToList();
+                while (lines.Count > 1 && lines[lines.Count - 1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
+                var r = string.Join("\r\n", lines).TrimEnd();
+                if (restOfLine.Trim().Length > 0 && r.Trim() == restOfLine.Trim()) return null;
+                return r;
+            }
+
+            // ------------------------------------------------------------ show, follow, dismiss
+
+            void Show(System.Windows.Forms.Control s, IntPtr hwnd, int off, string text, POINT pt, string ghost, int id, Stopwatch sw, string source)
+            {
+                if (id != request) { Write($"#{id} dropped, a newer request exists"); return; }
+                // only if the editor still looks the way it did when the request started
+                if (FocusedSyn(out var h2) != s || h2 != hwnd || (SafeGet(s, "Text") as string) != text || Caret(s, text) != off)
+                { Write($"#{id} dropped after {sw.ElapsedMilliseconds} ms, the text or caret changed"); return; }
+
+                syn = s; focusHwnd = hwnd; offset = off; textAtShow = text; suggestion = ghost; caretAtShow = pt;
+                var area = Descendants(s).FirstOrDefault(c => c.GetType().Name == "TextArea") ?? System.Windows.Forms.Control.FromChildHandle(hwnd) ?? s;
+                var font = area.Font ?? s.Font;
+                int lineH = SafeGet(area, "LineHeight") is int lh && lh > 0 ? lh : font.Height;
+                var charW = CharWidth(area, font);
+                var lineStart = text.LastIndexOf('\n', Math.Max(0, off - 1)) + 1;
+                if (off == 0) lineStart = 0;
+                var col = Columns(text.Substring(lineStart, off - lineStart));
+                var bg = area.BackColor; var fg = area.ForeColor;
+
+                if (win == null) win = new GhostWindow();
+                win.SetContent(ghost, font, lineH, charW, col, bg, fg);
+                win.ShowAt(pt.X + dx, pt.Y + dy);
+                follow.Start();
+                Write($"#{id} shown after {sw.ElapsedMilliseconds} ms ({source}): caret px {pt.X},{pt.Y} offset {off} column {col}, font {font.Name} {font.SizeInPoints}pt, " +
+                      $"line height {lineH}px, char width {charW:0.##}px, dpi {win.DpiScale:0.##}, {ghost.Split('\n').Length} line(s): {Short(ghost.Replace("\r\n", "⏎"), 120)}");
+            }
+
+            void Follow()
+            {
+                if (!Visible) { follow.Stop(); return; }
+                if (!IdeInForeground()) { Dismiss("IDE in background"); return; }
+                var s = FocusedSyn(out var hwnd);
+                if (s != syn || hwnd != focusHwnd) { Dismiss("focus left the editor"); return; }
+                var text = SafeGet(s, "Text") as string ?? "";
+                if (text != textAtShow) { Dismiss("text changed"); return; }
+                if (Caret(s, text) != offset) { Dismiss("caret moved"); return; }
+                if (CaretScreen(hwnd, out var pt) && (pt.X != caretAtShow.X || pt.Y != caretAtShow.Y))
+                {
+                    Write($"caret moved on screen {caretAtShow.X},{caretAtShow.Y} -> {pt.X},{pt.Y} (scroll/zoom), window follows");
+                    caretAtShow = pt;
+                    win.ShowAt(pt.X + dx, pt.Y + dy);
+                }
+            }
+
+            void Dismiss(string why)
+            {
+                if (!Visible) return;
+                follow.Stop();
+                win.Hide();
+                if (why != null) Write("dismissed: " + why);
+            }
+
+            static string FocusName(IntPtr hwnd)
+            {
+                try { return System.Windows.Forms.Control.FromChildHandle(hwnd)?.GetType().FullName ?? "no WinForms control"; } catch { return "?"; }
+            }
+
+            static float CharWidth(System.Windows.Forms.Control area, System.Drawing.Font font)
+            {
+                var flags = System.Windows.Forms.TextFormatFlags.NoPadding | System.Windows.Forms.TextFormatFlags.NoPrefix;
+                var w = System.Windows.Forms.TextRenderer.MeasureText("MMMMMMMMMMMMMMMMMMMM", font, new System.Drawing.Size(int.MaxValue, int.MaxValue), flags).Width;
+                return w / 20f;
+            }
+
+            /// <summary>Screen columns of the text before the caret (tabs to the next multiple of 4 - logged, to be checked).</summary>
+            static int Columns(string s)
+            {
+                int c = 0;
+                foreach (var ch in s) c = ch == '\t' ? (c / 4 + 1) * 4 : c + 1;
+                return c;
+            }
+
+            // ------------------------------------------------------------ accept
+
+            void Accept(bool word)
+            {
+                if (!Visible) return;
+                var s = syn; var all = suggestion;
+                var part = word ? Regex.Match(all, @"^(\s*\w+|\s*\S)").Value : all;
+                if (part.Length == 0) part = all;
+                follow.Stop(); win.Hide();
+                var sw = Stopwatch.StartNew();
+                var before = SafeGet(s, "Text") as string ?? "";
+                if (before != textAtShow || Caret(s, before) != offset) { Write("accept refused: the editor changed"); return; }
+                var nl = before.Contains("\r\n") ? "\r\n" : "\n";
+                var ins = part.Replace("\r\n", "\n").Replace("\n", nl);
+                var expected = before.Insert(offset, ins);
+
+                var way = Insert(s, ins, before, expected);
+                var after = SafeGet(s, "Text") as string ?? "";
+                var caret = Caret(s, after);
+                Write($"accepted {(word ? "word" : "all")} via {way} in {sw.ElapsedMilliseconds} ms: text {(after == expected ? "as expected" : after == before ? "UNCHANGED" : "DIFFERENT (auto-indent?) " + Diff(expected, after))}, " +
+                      $"caret {caret} (expected {offset + ins.Length})");
+
+                // Ctrl+Right: the rest stays on screen at the new caret, like VS Code
+                if (word && after == expected && part.Length < all.Length && caret == offset + ins.Length)
+                {
+                    var rest = all.Substring(part.Length);
+                    var id = ++request;
+                    if (CaretScreen(focusHwnd, out var pt)) Show(s, focusHwnd, caret, after, pt, rest, id, Stopwatch.StartNew(), "rest");
+                }
+            }
+
+            /// <summary>Inserts at the caret as one undo step. Tries the ways in order and stops at the first that changed the text.</summary>
+            string Insert(System.Windows.Forms.Control s, string ins, string before, string expected)
+            {
+                var undo = UndoManager(s);
+                bool compound = false;
+                try { undo?.GetType().GetMethod("BeginCompoundAction", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.Invoke(undo, null); compound = undo != null; }
+                catch (Exception ex) { Write("BeginCompoundAction: " + Inner(ex)); }
+                var tried = new List<string>();
+                try
+                {
+                    bool Changed() => (SafeGet(s, "Text") as string) != before;
+
+                    if (forceInsert == null || forceInsert == "method")
+                    {
+                        foreach (var name in new[] { "InsertText", "InsertString", "Insert", "ReplaceSelection", "TypeText" })
+                        {
+                            var m = AllMethods(s.GetType()).FirstOrDefault(x => x.Name == name && x.GetParameters().Length == 1 && x.GetParameters()[0].ParameterType == typeof(string));
+                            if (m == null) continue;
+                            try { m.Invoke(s, new object[] { ins }); tried.Add(name + "()"); }
+                            catch (Exception ex) { tried.Add(name + "() " + Inner(ex)); continue; }
+                            if (Changed()) return "method " + name;
+                        }
+                    }
+                    if (forceInsert == null || forceInsert == "selectedtext")
+                    {
+                        var p = s.GetType().GetProperty("SelectedText", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        if (p != null && p.CanWrite && string.IsNullOrEmpty(p.GetValue(s, null) as string))
+                        {
+                            try { p.SetValue(s, ins, null); tried.Add("SelectedText"); }
+                            catch (Exception ex) { tried.Add("SelectedText " + Inner(ex)); }
+                            if (Changed()) return "SelectedText";
+                        }
+                    }
+                    if (forceInsert == null || forceInsert == "paste")
+                    {
+                        string clip = null; bool had = false;
+                        try { had = System.Windows.Forms.Clipboard.ContainsText(); if (had) clip = System.Windows.Forms.Clipboard.GetText(); } catch { }
+                        try
+                        {
+                            System.Windows.Forms.Clipboard.SetDataObject(ins, true, 10, 100);
+                            var paste = AllMethods(s.GetType()).FirstOrDefault(m => m.Name == "Paste" && m.GetParameters().Length == 0);
+                            if (paste != null) { paste.Invoke(s, null); tried.Add("Paste()"); }
+                            if (Changed()) return "paste";
+                        }
+                        catch (Exception ex) { tried.Add("Paste " + Inner(ex)); }
+                        finally
+                        {
+                            try { if (had && clip != null) System.Windows.Forms.Clipboard.SetText(clip); else System.Windows.Forms.Clipboard.Clear(); } catch { }
+                        }
+                    }
+                    return "NOTHING (" + string.Join(", ", tried) + ")";
+                }
+                finally
+                {
+                    if (compound)
+                        try { undo.GetType().GetMethod("EndCompoundAction", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.Invoke(undo, null); }
+                        catch (Exception ex) { Write("EndCompoundAction: " + Inner(ex)); }
+                    if (tried.Count > 1) Write("insert attempts: " + string.Join(", ", tried));
+                }
+            }
+
+            static string Diff(string a, string b)
+            {
+                int i = 0; while (i < a.Length && i < b.Length && a[i] == b[i]) i++;
+                return $"from offset {i}: expected \"{Short(a.Substring(i).Replace("\r\n", "⏎"), 40)}\", got \"{Short(b.Substring(i).Replace("\r\n", "⏎"), 40)}\"";
+            }
+
+            // ------------------------------------------------------------ what the editor offers
+
+            void Probe(System.Windows.Forms.Control s)
+            {
+                try
+                {
+                    var sb = new StringBuilder();
+                    sb.AppendLine($"Ghost text probe {DateTime.Now:yyyy-MM-dd HH:mm:ss}, bridge {BridgePackage.BridgeVersion}, process {Process.GetCurrentProcess().ProcessName}, 64-bit {Environment.Is64BitProcess}");
+                    var chain = new List<string>();
+                    for (var c = System.Windows.Forms.Control.FromChildHandle(GetFocus()); c != null; c = c.Parent) chain.Add(c.GetType().FullName);
+                    sb.AppendLine("Focus chain: " + string.Join(" < ", chain));
+                    Dump(sb, s.GetType());
+                    var area = Descendants(s).FirstOrDefault(c => c.GetType().Name == "TextArea");
+                    if (area != null) Dump(sb, area.GetType());
+                    var undo = UndoManager(s);
+                    if (undo != null) Dump(sb, undo.GetType());
+                    var seen = new HashSet<Type>();
+                    foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+                    {
+                        var an = a.GetName().Name ?? "";
+                        if (an.StartsWith("System", StringComparison.Ordinal) || an.StartsWith("Microsoft", StringComparison.Ordinal) || an.StartsWith("mscorlib", StringComparison.Ordinal)) continue;
+                        foreach (var t in SafeTypes(a))
+                            if (Regex.IsMatch(t.Name, "InlineTextBox|Ghost|InlineHint|Adornment|TextDecorat|Overlay", RegexOptions.IgnoreCase) && seen.Add(t)) Dump(sb, t);
+                    }
+                    File.WriteAllText(probeFile, sb.ToString(), new UTF8Encoding(false));
+                    Write("probe written: " + probeFile);
+                }
+                catch (Exception ex) { Write("probe: " + Inner(ex)); }
+            }
+
+            static void Dump(StringBuilder sb, Type t)
+            {
+                const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+                sb.AppendLine();
+                sb.AppendLine($"== {t.FullName}  [{t.Assembly.GetName().Name}]  base: {t.BaseType?.FullName}");
+                sb.AppendLine("   interfaces: " + string.Join(", ", t.GetInterfaces().Select(i => i.Name)));
+                for (var x = t; x != null && x != typeof(System.Windows.Forms.Control) && x != typeof(object); x = x.BaseType)
+                {
+                    try
+                    {
+                        foreach (var p in x.GetProperties(all)) sb.AppendLine($"   P {x.Name}.{p.Name} : {p.PropertyType.Name}{(p.CanWrite ? " (set)" : "")}");
+                        foreach (var f in x.GetFields(all)) sb.AppendLine($"   F {x.Name}.{f.Name} : {f.FieldType.Name}");
+                        foreach (var e in x.GetEvents(all)) sb.AppendLine($"   E {x.Name}.{e.Name} : {e.EventHandlerType?.Name}");
+                        foreach (var m in x.GetMethods(all).Where(m => !m.IsSpecialName)) sb.AppendLine($"   M {x.Name}.{Sig(m)}");
+                    }
+                    catch (Exception ex) { sb.AppendLine("   (" + Inner(ex) + ")"); }
+                }
+            }
+        }
+
+        /// <summary>Borderless, click-through window that never takes the focus: the grey suggestion at the caret.</summary>
+        sealed class GhostWindow : Window
+        {
+            [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+            [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+            [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+            const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
+            const uint SWP_NOSIZE = 0x1, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+
+            readonly StackPanel lines = new StackPanel();
+            IntPtr hwnd;
+            internal double DpiScale = 1;
+
+            public GhostWindow()
+            {
+                WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
+                Background = Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Focusable = false;
+                SizeToContent = SizeToContent.WidthAndHeight; IsHitTestVisible = false;
+                try { Owner = Application.Current?.MainWindow; } catch { }
+                Content = lines;
+                SourceInitialized += (s, e) =>
+                {
+                    hwnd = new WindowInteropHelper(this).Handle;
+                    SetWindowLong(hwnd, GWL_EXSTYLE, GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+                };
+            }
+
+            /// <summary>First line starts at the caret; the following lines start at column 0 of the editor and cover the lines below.</summary>
+            internal void SetContent(string ghost, System.Drawing.Font font, int lineH, float charW, int col, System.Drawing.Color bg, System.Drawing.Color fg)
+            {
+                if (hwnd == IntPtr.Zero) new WindowInteropHelper(this).EnsureHandle();   // SourceInitialized sets hwnd and the styles
+                try { DpiScale = VisualTreeHelper.GetDpi(this).DpiScaleX; } catch { DpiScale = 1; }
+                double px = 1 / DpiScale;                                        // one device pixel in WPF units
+                var family = new FontFamily(font.Name);
+                double size;                                                     // the editor's font in device pixels, then in WPF units
+                using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) size = font.SizeInPoints * g.DpiY / 72.0 * px;
+                var back = new SolidColorBrush(Color.FromRgb(bg.R, bg.G, bg.B));
+                // grey halfway between text and background, like VS Code's ghost text
+                var grey = new SolidColorBrush(Color.FromRgb((byte)((fg.R + bg.R * 2) / 3), (byte)((fg.G + bg.G * 2) / 3), (byte)((fg.B + bg.B * 2) / 3)));
+                var rows = ghost.Replace("\r\n", "\n").Split('\n');
+                lines.Children.Clear();
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    var tb = new TextBlock
+                    {
+                        Text = rows[i].Replace("\t", "    "), FontFamily = family, FontSize = size, Foreground = grey, Background = back,
+                        FontStyle = FontStyles.Italic, Height = lineH * px, LineHeight = lineH * px, LineStackingStrategy = LineStackingStrategy.BlockLineHeight,
+                        HorizontalAlignment = HorizontalAlignment.Left,
+                        // following lines from column 0: left of the caret by the columns before it
+                        Margin = new Thickness(i == 0 ? col * charW * px : 0, 0, 0, 0),
+                    };
+                    lines.Children.Add(tb);
+                }
+                // the first line starts at the caret, the window starts at column 0
+                lines.Tag = col * charW;
+            }
+
+            internal void ShowAt(int caretX, int caretY)
+            {
+                double colPx = lines.Tag is float f ? f : 0;
+                if (!IsVisible) Show();
+                SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(caretX - colPx), caretY, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            }
+        }
+    }
+}

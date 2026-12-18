@@ -68,6 +68,8 @@ namespace TcAgentBridge
                 ui?.BeginInvoke(new Action(AddMenuCommands), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // Hotkey "ask from code" (default Ctrl+Shift+Q, "askHotkey" in chat-backends.json)
                 ui?.BeginInvoke(new Action(InstallHotkey), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // inline completion test bed: ghost text at the caret (GhostText.cs, TcAgent-internal#587, TCAGENT_GHOST)
+                ui?.BeginInvoke(new Action(StartGhostText), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // VSIX installation: deploy TcAgent, generate interop, set up AI clients (first time after confirmation)
                 System.Threading.Tasks.Task.Run(() =>
                 {
