@@ -27,6 +27,7 @@ least one AI client is signed in.
 
 - [Getting started](#getting-started)
 - [Voice input (dictation)](#voice-input-dictation)
+- [Inline completion (AI suggestions in the ST editor)](#inline-completion-ai-suggestions-in-the-st-editor)
 - [The knowledge window](#the-knowledge-window)
 - [Understanding code](#understanding-code)
 - [Writing and changing code](#writing-and-changing-code)
@@ -194,6 +195,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **Voice input** – dictate into the input box with the microphone next to Send: offline with the built-in Whisper
   (the text appears while you speak), Windows voice typing (Win+H) or an external service. Off by default; see
   [Voice input (dictation)](#voice-input-dictation).
+- **Inline completion** – while you type in an ST editor, a small local code model suggests how the line or block
+  goes on; Tab takes it. Off by default; see
+  [Inline completion (AI suggestions in the ST editor)](#inline-completion-ai-suggestions-in-the-st-editor).
 - **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
   question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
   permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more
@@ -568,6 +572,38 @@ A `voice.json` on the company or team level (like `updates.json`) locks a settin
 | `{ "enabled": false }` | Voice input off for everyone (no microphone in the chat). |
 | `{ "api": false }` | Only the built-in Whisper: the audio never leaves the PC (also forbids Windows voice typing). |
 | `{ "source": "\\\\server\\share\\tcagent-voice" }` | *Install* takes the files from that folder instead of the internet. |
+
+---
+
+## Inline completion (AI suggestions in the ST editor)
+
+While you type in an ST editor, a small code model suggests how the line or the block goes on.
+The suggestion appears in green at the cursor (a block of several lines with code below it in a framed box right of
+the code); **Tab** or a click takes it, **Ctrl+Right** one word, **Esc** or typing on drops it. **Alt+.** asks for a
+suggestion at once, or for another one while a suggestion is shown; blocks of three or more lines (switchable, and
+the number of lines can be set under *Display*, as well as the layout - at the cursor or always in a column right
+of the code - and the length: whole blocks or only to the end of the line) also have the buttons ✓ / ↻ / ✕.
+Suggestions follow the formatter rules (THEN on its own line) and the naming style of the project.
+
+**Off by default**: switch it on in **Settings > Inline completion** and choose
+
+- **Built-in** (on this PC, offline): the model server (llama.cpp's `llama-server`, 30 MB) and a code model
+  (Qwen2.5-Coder `0.5b` 506 MB · `1.5b` 1.6 GB recommended · `3b` 3.1 GB for a graphics card from 6 GB · `7b` 7.7 GB
+  from 12 GB) are not in the package: switching on installs them into `%LOCALAPPDATA%\TcAgent\completion` from
+  github.com and huggingface.co (through the TcAgent proxy) or *from a folder*, checked against fixed checksums;
+  **Uninstall** deletes both. The server runs on the graphics card (Vulkan; the CPU when there is none), starts with
+  the first key in an ST editor (the first suggestion comes after 1-5 s) and ends after *N minutes* without a
+  suggestion (default 30) and with the IDE. Nothing leaves the PC while you type.
+- **Own server**: an OpenAI-compatible server with `/v1/completions` and fill in the middle (prompt + suffix), e.g.
+  LM Studio or llama-server, on this PC or in the network; the key only as the name of an environment variable.
+- *After a short typing pause* (default 300 ms) or *Only on the hotkey*.
+- *Context*: the model also gets the project types the object at the cursor uses (structures with their
+  sub-structures, function block interfaces, enums, global variables) from the saved object files; a suggestion with a
+  member its type does not have is dropped. Library types are not included yet.
+
+A `completion.json` on the company or team level can switch inline completion off or on (`"enabled"`), forbid the own
+server (`"api": false`) or name the offline folder (`"source"`). `TcAgent.exe complete status|install|download|remove`
+does the same from the command line.
 
 ---
 

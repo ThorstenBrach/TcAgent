@@ -168,7 +168,9 @@ dropped into the input box for the agent to use. When a card waits for you while
 optional chime with a spoken notice (four voice characters or Random, English and German) and a flashing taskbar button
 tell you. **Voice input** – dictate into the chat with the microphone next to Send: offline with the built-in Whisper
 (on the graphics card, the text appears while you speak), Windows voice typing (Win+H) or an OpenAI-compatible service;
-off until you switch it on. **Any MCP client** – Claude Desktop, Copilot agent mode in Visual Studio,
+off until you switch it on. **Inline completion** – while you type in an ST editor, a small local code model
+suggests how the line or block goes on, Tab takes it (offline on your PC or your own server; off until you switch it
+on). **Any MCP client** – Claude Desktop, Copilot agent mode in Visual Studio,
 or a CLI in your terminal use the very same tools.
 
 | Client | How it is connected |
