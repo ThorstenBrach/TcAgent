@@ -362,6 +362,15 @@ work without the extension. The extension runs **inside** the IDE process and ad
   The same prompts are MCP prompts in every other client: slash commands in CLIs such as Claude Code
   (`/mcp__tcagent__<name>`) and the prompt picker of IDEs. The values the card asks for become arguments; `{object}`,
   `{selection}` and `{solution}` are optional there - left empty, the agent takes them from the editor.
+- **@ references to the project tree** – type **@** at the start of the input or after a space, or click **@**: a list opens
+  above the input. **Click the element in the Solution Explorer** (a POU, method, GVL, DUT, folder, task, axis, I/O device or
+  terminal …) and `@Name` goes into the input, the cursor back into the chat. Or type its name after the @ to search the
+  TwinCAT tree; arrow keys choose, Enter or Tab insert, Esc closes. The first entry is the element selected in the Solution
+  Explorer right now (a click on the element that is already selected does not count as a new choice - take it with Enter).
+  Right-click elements in the Solution Explorer and choose **Mention in TcAgent Chat (@)** to put them into the input too.
+  When you send, the agent gets every `@Name` that is still in the text with its tree path (`TIPC^…`), so it does not have
+  to search for it - also when *Send editor context* is off. Two elements of the same name get their parent in front
+  (`@POUs/Reset`, `@Axis1/Reset`).
 - **TcAgent Knowledge** – a tool window with everything the agent knows about your work and where it comes
   from: see [The knowledge window](#the-knowledge-window).
 - **Documents in the chat** – paste (Ctrl+V), drop or attach (**📎 Attach …**) manuals, data sheets, screenshots and long texts. Text files
