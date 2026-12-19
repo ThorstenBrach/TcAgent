@@ -130,7 +130,7 @@ namespace TcAgentBridge
             chips.Children.Add(contextChip);
             BuildContextChip();
             var field = new Grid();
-            field.Children.Add(input); field.Children.Add(placeholder);
+            field.Children.Add(input); field.Children.Add(placeholder); field.Children.Add(mentionPills);   // @Name as pills (ChatMentions.cs, #619)
             input.TextChanged += (s, e) => placeholder.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             var box = new DockPanel();
             // chips left, ⏱ time of the turn and the open cards right in the same row: never over the conversation (ChatPendingCards.cs, #588 #580)
@@ -486,7 +486,8 @@ namespace TcAgentBridge
         void AddUserBubble(string text, string ctx, IList<Attachment> att, bool fromCode)
         {
             var panel = new StackPanel();
-            var t = Selectable(text);
+            // @Names as pills that show the element in the Solution Explorer (ChatMentions.cs, #619); else the plain text
+            var t = MentionBubbleText(text, ctx) ?? (FrameworkElement)Selectable(text);
             t.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             panel.Children.Add(t);
             if (att != null && att.Count > 0)

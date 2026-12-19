@@ -49,6 +49,9 @@ namespace TcAgentBridge
 
         bool MentionsOpen => mentionPanel.Visibility == Visibility.Visible;
 
+        // the pills of the @Names over the input: drawn at the place of the text, a click shows the element (UpdateMentionPills)
+        readonly Canvas mentionPills = new Canvas { ClipToBounds = true };
+
         FrameworkElement BuildMentionPanel()
         {
             mentionPanel.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
@@ -77,6 +80,11 @@ namespace TcAgentBridge
                 input.Focus();
             };
             input.TextChanged += (s, e) => { if (!mentionInserting) Dispatcher.BeginInvoke(new Action(MentionTextChanged), System.Windows.Threading.DispatcherPriority.Input); };
+            // the pills follow the text: after the layout of a change, a new width or scrolling
+            void Pills() => Dispatcher.BeginInvoke(new Action(UpdateMentionPills), System.Windows.Threading.DispatcherPriority.Loaded);
+            input.TextChanged += (s, e) => Pills();
+            input.SizeChanged += (s, e) => Pills();
+            input.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s, e) => Pills()));
             return mentionPanel;
         }
 
@@ -187,6 +195,18 @@ namespace TcAgentBridge
         // Up/Down choose, Enter/Tab insert, Esc closes; true if the key was handled
         bool MentionKey(KeyEventArgs e)
         {
+            // Backspace right after a pill / Delete right before it: the whole @Name goes
+            if ((e.Key == Key.Back || e.Key == Key.Delete) && Keyboard.Modifiers == ModifierKeys.None && input.SelectionLength == 0)
+            {
+                var caret = input.CaretIndex;
+                foreach (var (start, len, _) in MentionHits(input.Text))
+                    if (e.Key == Key.Back ? caret == start + len : caret == start)
+                    {
+                        input.Text = input.Text.Remove(start, len);
+                        input.CaretIndex = start;
+                        return true;
+                    }
+            }
             if (!MentionsOpen) return false;
             if (e.Key == Key.Escape) { CloseMentions(); return true; }
             var rows = mentionList.Items.OfType<ListBoxItem>().Where(i => i.Tag is string).ToList();
@@ -273,12 +293,120 @@ namespace TcAgentBridge
             FocusInput();
         }
 
+        /// <summary>Where the known @Names are in the text: start (at the @), length and the mention.</summary>
+        List<(int Start, int Length, Mention M)> MentionHits(string text) => MentionHits(text, mentions);
+
+        static List<(int Start, int Length, Mention M)> MentionHits(string text, IList<Mention> known)
+        {
+            var hits = new List<(int, int, Mention)>();
+            if (string.IsNullOrEmpty(text) || text.IndexOf('@') < 0 || known.Count == 0) return hits;
+            // the longest names first: "@Axis1/Reset" before "@Reset"
+            foreach (var m in known.OrderByDescending(x => x.Name.Length))
+                foreach (Match x in Regex.Matches(text, @"(?<=^|[\s(\[{""'])@" + Regex.Escape(m.Name) + @"(?![\w/])", RegexOptions.IgnoreCase))
+                    if (!hits.Any(h => x.Index < h.Item1 + h.Item2 && h.Item1 < x.Index + x.Length)) hits.Add((x.Index, x.Length, m));
+            return hits.OrderBy(h => h.Item1).ToList();
+        }
+
+        static readonly Brush MentionPillBack = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0x3A, 0x86, 0xD8)));
+        static readonly Brush MentionPillHover = Freeze(new SolidColorBrush(Color.FromArgb(0x58, 0x3A, 0x86, 0xD8)));
+
+        // a rounded pill behind every @Name of the input (per line it covers); click = show in the Solution Explorer,
+        // Ctrl+click = open in the editor, right-click = copy / show / open / remove
+        void UpdateMentionPills()
+        {
+            mentionPills.Children.Clear();
+            var hits = MentionHits(input.Text);
+            if (hits.Count == 0) return;
+            foreach (var (start, len, m) in hits)
+            {
+                // the parts of the name on each line: from the leading edge of its first to the trailing edge of its last character
+                var parts = new List<Rect>();
+                for (int i = start; i < start + len; i++)
+                {
+                    Rect a, b;
+                    try { a = input.GetRectFromCharacterIndex(i); b = input.GetRectFromCharacterIndex(i, true); } catch { continue; }
+                    if (a.IsEmpty || b.IsEmpty) continue;
+                    var r = new Rect(new Point(Math.Min(a.Left, b.Left), a.Top), new Point(Math.Max(a.Left, b.Left), a.Bottom));
+                    var last = parts.Count - 1;
+                    if (last >= 0 && Math.Abs(parts[last].Top - r.Top) < 1) parts[last] = Rect.Union(parts[last], r);
+                    else parts.Add(r);
+                }
+                foreach (var r in parts)
+                {
+                    var pill = new Border
+                    {
+                        Width = r.Width + 6, Height = Math.Max(1, r.Height), CornerRadius = new CornerRadius(Math.Min(9, r.Height / 2)),
+                        Background = MentionPillBack, Cursor = Cursors.Hand,
+                        ToolTip = "@" + m.Name + "  ·  " + TreePaths.Readable(m.Raw) + "\nClick: show in the Solution Explorer · Ctrl+click: open · right-click: more"
+                    };
+                    Canvas.SetLeft(pill, r.Left - 3); Canvas.SetTop(pill, r.Top);
+                    var raw = m.Raw;
+                    var s0 = start; var l0 = len;
+                    pill.MouseEnter += (o, e) => pill.Background = MentionPillHover;
+                    pill.MouseLeave += (o, e) => pill.Background = MentionPillBack;
+                    pill.MouseLeftButtonDown += (o, e) => { e.Handled = true; Reveal(raw, (Keyboard.Modifiers & ModifierKeys.Control) != 0); };
+                    var cm = new ContextMenu();
+                    void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
+                    Item("Reveal in Solution Explorer", () => Reveal(raw, false));
+                    Item("Open in the editor", () => Reveal(raw, true));
+                    Item("Copy raw path (^)", () => CopyPath(raw, false));
+                    cm.Items.Add(new Separator());
+                    Item("Remove from the question", () =>
+                    {
+                        if (s0 + l0 <= input.Text.Length) { input.Text = input.Text.Remove(s0, l0); input.CaretIndex = s0; }
+                        FocusInputAt(Math.Min(s0, input.Text.Length));
+                    });
+                    pill.ContextMenu = cm;
+                    mentionPills.Children.Add(pill);
+                }
+            }
+        }
+
+        static readonly Regex MentionCtxRx = new Regex(@"^- @(?<n>.+?) = (?<r>TI[A-Z]{2}\^.+?)\s*$", RegexOptions.Multiline);
+
+        /// <summary>The question of a bubble with its @Names as pills (click shows, Ctrl+click opens); null without @Names. The paths
+        /// come from the context sent with it, else from the names inserted in this window.</summary>
+        FrameworkElement MentionBubbleText(string text, string ctx)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf('@') < 0) return null;
+            var known = new List<Mention>();
+            if (ctx != null) foreach (Match x in MentionCtxRx.Matches(ctx)) known.Add(new Mention { Name = x.Groups["n"].Value, Raw = x.Groups["r"].Value });
+            foreach (var m in mentions) if (!known.Any(k => k.Name.Equals(m.Name, StringComparison.OrdinalIgnoreCase))) known.Add(m);
+            var hits = MentionHits(text, known);
+            if (hits.Count == 0) return null;
+            var tb = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Segoe UI"), FontSize = 13 };
+            var at = 0;
+            foreach (var (start, len, m) in hits)
+            {
+                if (start > at) tb.Inlines.Add(new Run(text.Substring(at, start - at)));
+                var raw = m.Raw;
+                var b = SegmentButton("@" + m.Name, true);
+                b.ToolTip = TreePaths.Readable(raw) + "\nClick: show in the Solution Explorer · Ctrl+click: open in the editor";
+                b.Click += (o, e) => Reveal(raw, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
+                var cm = new ContextMenu();
+                void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
+                Item("Reveal in Solution Explorer", () => Reveal(raw, false));
+                Item("Open in the editor", () => Reveal(raw, true));
+                Item("Copy raw path (^)", () => CopyPath(raw, false));
+                b.ContextMenu = cm;
+                tb.Inlines.Add(new InlineUIContainer(b) { BaselineAlignment = BaselineAlignment.Center });
+                at = start + len;
+            }
+            if (at < text.Length) tb.Inlines.Add(new Run(text.Substring(at)));
+            // the text can still be copied as a whole
+            var copy = new ContextMenu();
+            var ci = new MenuItem { Header = "Copy text" };
+            ci.Click += (o, e) => { try { Clipboard.SetText(text); } catch { } };
+            copy.Items.Add(ci);
+            tb.ContextMenu = copy;
+            return tb;
+        }
+
         /// <summary>The @Names in the text and their raw paths, for the agent; null if there are none.</summary>
         string MentionPrompt(string text)
         {
             if (string.IsNullOrEmpty(text) || text.IndexOf('@') < 0 || mentions.Count == 0) return null;
-            var used = mentions.Where(m => Regex.IsMatch(text, @"(^|[\s(\[{""'])@" + Regex.Escape(m.Name) + @"(?![\w/])", RegexOptions.IgnoreCase))
-                               .GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).ToList();
+            var used = MentionHits(text).Select(h => h.M).Distinct().ToList();
             if (used.Count == 0) return null;
             var sb = new StringBuilder("Elements the user referenced with @ in the request (TwinCAT tree paths - pass the raw path to the tc_* tools):");
             foreach (var m in used) sb.Append("\n- @").Append(m.Name).Append(" = ").Append(m.Raw);
@@ -334,6 +462,7 @@ namespace TcAgentBridge
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             pickHandler = handler;
+            HookPickClick();
             try { pickBefore = new HashSet<string>(ExplorerSelection()); } catch { pickBefore = new HashSet<string>(); }
             if (pickCookie != 0) return;
             var mon = (IVsMonitorSelection)GetService(typeof(SVsShellMonitorSelection)) ?? throw new Exception("SVsShellMonitorSelection not available");
@@ -348,6 +477,55 @@ namespace TcAgentBridge
             if (pickCookie == 0) return;
             try { ((IVsMonitorSelection)GetService(typeof(SVsShellMonitorSelection)))?.UnadviseSelectionEvents(pickCookie); } catch (Exception ex) { Log("Mention: unadvise " + ex.Message); }
             pickCookie = 0;
+        }
+
+        // a click on the node that is already selected changes no selection: a class handler sees the mouse-up of every WPF
+        // element of the IDE; on an item of the Solution Explorer's tree (not its expander, scroll bar or search box) the
+        // selection after the click is taken, changed or not
+        static bool pickClickHooked;
+        static MouseButtonEventArgs pickClickSeen;
+        bool pickClickLogged;
+
+        void HookPickClick()
+        {
+            if (pickClickHooked) return;
+            pickClickHooked = true;
+            EventManager.RegisterClassHandler(typeof(UIElement), UIElement.PreviewMouseLeftButtonUpEvent,
+                new MouseButtonEventHandler((s, e) => { if (!ReferenceEquals(e, pickClickSeen)) { pickClickSeen = e; Instance?.PickClick(e); } }), true);
+        }
+
+        void PickClick(MouseButtonEventArgs e)
+        {
+            if (pickHandler == null) return;
+            try
+            {
+                var chain = new List<string>();
+                bool item = false;
+                for (var d = e.OriginalSource as DependencyObject; d != null && chain.Count < 60; )
+                {
+                    if (d is System.Windows.Controls.Primitives.ToggleButton || d is System.Windows.Controls.Primitives.ScrollBar || d is System.Windows.Controls.Primitives.TextBoxBase) return;
+                    var n = d.GetType().Name;
+                    chain.Add(n);
+                    if (d is TreeViewItem || d is ListBoxItem || n.IndexOf("TreeViewItem", StringComparison.Ordinal) >= 0) { item = true; break; }
+                    d = d is Visual || d is System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d);
+                }
+                if (!pickClickLogged) { pickClickLogged = true; Log("Mention click: " + (item ? "item" : "no item") + " - " + string.Join(" < ", chain.Take(12))); }
+                if (!item) return;
+                ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+                {
+                    await System.Threading.Tasks.Task.Delay(120);       // the Solution Explorer has taken the click
+                    await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                    var h = pickHandler;
+                    if (h == null) return;                                 // the selection change took it already
+                    var dte = GetGlobalService(typeof(EnvDTE.DTE)) as EnvDTE80.DTE2;
+                    if (!string.Equals(dte?.ActiveWindow?.ObjectKind, EnvDTE.Constants.vsWindowKindSolutionExplorer, StringComparison.OrdinalIgnoreCase)) return;
+                    var now = ExplorerSelection();
+                    if (now.Count == 0) return;
+                    pickHandler = null;
+                    try { h(now); } catch (Exception ex) { Log("Mention: " + ex); }
+                });
+            }
+            catch (Exception ex) { Log("Mention: click " + ex.Message); }
         }
 
         void PickSelectionChanged()
