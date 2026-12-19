@@ -1,9 +1,11 @@
 // TcAgentBridge - "Keyboard shortcuts": every TcAgent function with its key, in one window (TcAgent-internal#618).
 //
 //   ⌨ at the right end of the last line of the TcAgent Chat (next to Knowledge and Settings)
-//   Groups: code editor, whole IDE, chat input, prepared prompts, popups, chat cards and paths, the TcAgent windows.
+//   Groups: code editor, inline completion, whole IDE, chat input, @ references, prepared prompts, popups, chat cards and
+//   paths, the TcAgent windows.
 //   The keys shown are the ones in effect: askHotkey, formatHotkey, conditionHotkey, scopeHotkey and scopeClick from
-//   chat-backends.json ("off" = switched off) and the key Visual Studio has bound to Tools.TcAgentDictation now.
+//   chat-backends.json ("off" = switched off), the hotkey of the inline completion (off while it is switched off) and the
+//   key Visual Studio has bound to Tools.TcAgentDictation now.
 //   Search (Ctrl+F, Esc clears), double-click or ▶ runs a function that has a command, "Copy as text", Esc closes.
 //
 // SPDX-License-Identifier: MIT
@@ -56,6 +58,9 @@ namespace TcAgentBridge
             catch { return null; }
         }
 
+        /// <summary>The hotkey of the inline completion as the user reads it: "Alt+OemPeriod" -> "Alt+.".</summary>
+        static string CompletionKeyText(string hotkey) => hotkey.Replace("OemPeriod", ".").Replace("Oemcomma", ",");
+
         /// <summary>Back to the code editor the user came from, then run <paramref name="a"/> there (functions at the cursor).</summary>
         void InEditor(Action a, string name)
         {
@@ -92,6 +97,17 @@ namespace TcAgentBridge
             L("Format when saving (if \"Format when saving\" is on)", "Beim Speichern formatieren (wenn \"Beim Speichern formatieren\" an ist)", "Ctrl+S / Ctrl+Shift+S",
               T("Formatter settings: editor.format-on-save", "Formatierer-Einstellungen: editor.format-on-save"));
 
+            // inline completion in the ST editor (#587, #611): its own settings file, off by default
+            var completion = CompletionSettings.Current;
+            var inlineOff = !completion.Enabled;
+            var inlinePage = T("Settings > Inline completion", "Einstellungen > Inline-Ergänzung");
+            G("Inline completion (ST editor)", "Inline-Ergänzung (ST-Editor)");
+            L("Ask for a suggestion, or for another one while one is shown", "Vorschlag anfordern, oder einen anderen, solange einer angezeigt wird", CompletionKeyText(completion.Hotkey), inlinePage, off: inlineOff);
+            L("Accept the suggestion", "Vorschlag übernehmen", T("Tab / Click", "Tab / Klick"), off: inlineOff);
+            L("Accept only the next word", "Nur das nächste Wort übernehmen", "Ctrl+→", off: inlineOff);
+            L("Dismiss the suggestion", "Vorschlag verwerfen", "Esc", off: inlineOff);
+            L("Switch the inline completion on or off, change its hotkey", "Inline-Ergänzung ein- oder ausschalten, Taste ändern", inlinePage, null, () => ShowSettings("completion"));
+
             G("Anywhere in the IDE", "Überall in der IDE");
             L("Dictate into the TcAgent Chat (start / stop)", "In den TcAgent Chat diktieren (Start / Stopp)", dictate ?? T("no key", "keine Taste"),
               T("Tools > Options > Environment > Keyboard: Tools.TcAgentDictation", "Extras > Optionen > Umgebung > Tastatur: Tools.TcAgentDictation"),
@@ -108,6 +124,13 @@ namespace TcAgentBridge
             L("Paste files and screenshots as attachments", "Dateien und Screenshots als Anhang einfügen", "Ctrl+V");
             L("Microphone: start / stop, talk while held, cancel", "Mikrofon: Start / Stopp, sprechen solange gedrückt, abbrechen", T("Click / hold / Esc", "Klick / gedrückt halten / Esc"));
             L("Microphone list and voice input settings", "Mikrofonliste und Einstellungen der Spracheingabe", T("Right click on the microphone", "Rechtsklick auf das Mikrofon"));
+
+            G("@ references in the chat input", "@-Erwähnungen in der Chat-Eingabe");
+            L("Mention an element of the Solution Explorer: click it there or type its name", "Element des Projektmappen-Explorers erwähnen: dort anklicken oder Namen tippen", "@");
+            L("List: choose / insert / close", "Liste: auswählen / einfügen / schließen", "↑ ↓ / Enter / Tab / Esc");
+            L("@Name: show in the Solution Explorer / open in the editor", "@Name: im Projektmappen-Explorer zeigen / im Editor öffnen", T("Click / Ctrl+click", "Klick / Ctrl+Klick"));
+            L("@Name: copy the raw path, remove", "@Name: Rohpfad kopieren, entfernen", T("Right click", "Rechtsklick"));
+            L("@Name: remove the whole name", "@Name: ganzen Namen entfernen", "Backspace / Del");
 
             G("Prepared prompts (list after /)", "Vorbereitete Prompts (Liste nach /)");
             L("Choose", "Auswählen", "↑ / ↓");

@@ -429,10 +429,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
   Without the hotkeys: **Tools > Condition at the cursor (TcAgent)**, **Tools > Inline-Scope at the cursor (TcAgent)** and
   **Tools > Rewrite condition (TcAgent) ...**.
 - **Keyboard shortcuts** – the keyboard symbol (⌨) at the right end of the chat's status line opens a list of every TcAgent
-  function with its key: code editor, whole IDE, chat input, prepared prompts, popups and cards, paths in the chat and the
-  TcAgent windows. It shows the keys in effect now (`askHotkey`, `formatHotkey`, `conditionHotkey`, `scopeHotkey`,
-  `scopeClick` from `chat-backends.json`, marked *off* when switched off, and the key Visual Studio has bound to
-  `Tools.TcAgentDictation`); the tooltip of a line says where its key is changed. Search with Ctrl+F, double-click or ▶ runs
+  function with its key: code editor, inline completion, whole IDE, chat input, @ references, prepared prompts, popups and
+  cards, paths in the chat and the TcAgent windows. It shows the keys in effect now (`askHotkey`, `formatHotkey`,
+  `conditionHotkey`, `scopeHotkey`, `scopeClick` from `chat-backends.json`, marked *off* when switched off, the hotkey of the
+  inline completion from its settings page, and the key Visual Studio has bound to `Tools.TcAgentDictation`); the tooltip
+  of a line says where its key is changed. Search with Ctrl+F, double-click or ▶ runs
   a function that has a command (the ones at the cursor go back to the code editor first), **Copy as text** puts the whole
   list into the clipboard, Esc closes.
 - **Actions in the chat** – **⋯ > Actions** in the TcAgent Chat has the same entries as the Tools menu: **Format ST code**,
