@@ -127,7 +127,7 @@ in TcAgent needs the internet. The AI client in front of it – here OpenCode wi
 ## Voice input without internet
 
 The voice input of the chat (*Settings > Voice input*, see the user guide) works offline with the built-in Whisper: the
-recognition runs on the CPU in `TcAgent.exe stt`. The speech recognition and a model have to come onto the PC once -
+recognition runs in `TcAgent.exe stt`, on the graphics card (Vulkan) when there is one, else on the CPU. The speech recognition and a model have to come onto the PC once -
 neither is in the TcAgent package. With internet, switching voice input on downloads them (nuget.org, whisper.cpp's model
 repository). Without internet, put these files into a folder or company share and choose *Install from folder …* (or set
 `"source"` in the `voice.json` of the company or team level, then *Install* takes them from there):
@@ -136,6 +136,7 @@ repository). Without internet, put these files into a folder or company share an
 |---|---|---|
 | `whisper.net.runtime.1.8.1.nupkg` | https://api.nuget.org/v3-flatcontainer/whisper.net.runtime/1.8.1/whisper.net.runtime.1.8.1.nupkg | SHA-256 `ce839edb02f5ef8967623634b659f8defefa559c6e92c67a1b308f5af0a33821` |
 | `whisper.net.runtime.noavx.1.8.1.nupkg` | https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.noavx/1.8.1/whisper.net.runtime.noavx.1.8.1.nupkg | SHA-256 `17f15160ddd0ea0ff5642957cca6d6d527877c0c78a9c32f23d6fb685a91cebd` |
+| `whisper.net.runtime.vulkan.1.8.1.nupkg` (graphics card) | https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.vulkan/1.8.1/whisper.net.runtime.vulkan.1.8.1.nupkg | SHA-256 `bdb4eaba49348194c5e8774ff208bb9d056f1ce58e3e8c00a4f8fd1e88f245d1` |
 | `ggml-small.bin` (or `ggml-base.bin`, `ggml-large-v3-turbo-q5_0.bin`) | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin | SHA-1 of whisper.cpp's model list |
 
 TcAgent checks every file and refuses one that does not match. From the command line: `TcAgent.exe stt install --from

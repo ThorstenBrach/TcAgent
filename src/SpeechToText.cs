@@ -114,7 +114,7 @@ public static class SpeechToText
             },
             ["runtime"] = new JsonObject
             {
-                ["installed"] = SpeechCore.RuntimeInstalled(rt), ["version"] = SpeechCore.RuntimeVersion, ["folder"] = rt,
+                ["installed"] = SpeechCore.RuntimeInstalled(rt), ["gpu"] = SpeechCore.GpuInstalled(rt), ["version"] = SpeechCore.RuntimeVersion, ["folder"] = rt,
                 ["sizeMb"] = SpeechCore.RuntimeDownloadMb
             },
             ["root"] = SpeechCore.VoiceRoot,
@@ -327,8 +327,8 @@ public static class SpeechToText
         {
             case "ping": return new JsonObject { ["ok"] = true, ["version"] = Program.ServerVersion };
             case "load":
-                Factory(rq["model"]?.ToString());
-                return new JsonObject { ["ok"] = true, ["ms"] = sw.ElapsedMilliseconds };
+                Factory(rq["model"]?.ToString(), Gpu(rq));
+                return new JsonObject { ["ok"] = true, ["ms"] = sw.ElapsedMilliseconds, ["runtime"] = RuntimeName() };
             case "transcribe":
                 var engineApi = (rq["engine"]?.ToString() ?? "whisper") == "api";
                 if (engineApi && Policy() is { Api: false } pol)
@@ -338,39 +338,52 @@ public static class SpeechToText
                 var prompt = rq["prompt"]?.ToString();
                 var text = engineApi
                     ? await ViaApi(pcm, rq["url"]?.ToString(), rq["apiModel"]?.ToString(), rq["keyVar"]?.ToString(), language, prompt)
-                    : await ViaWhisper(pcm, rq["model"]?.ToString(), language, prompt);
+                    : await ViaWhisper(pcm, rq["model"]?.ToString(), language, prompt, Gpu(rq));
+                var seconds = Math.Round(SpeechCore.Seconds(pcm), 1);
                 Array.Clear(pcm);
-                return new JsonObject { ["text"] = SpeechCore.CleanText(text), ["ms"] = sw.ElapsedMilliseconds, ["seconds"] = Math.Round(SpeechCore.Seconds(pcm), 1) };
+                return new JsonObject { ["text"] = SpeechCore.CleanText(text), ["ms"] = sw.ElapsedMilliseconds, ["seconds"] = seconds, ["runtime"] = engineApi ? "api" : RuntimeName() };
             default: throw new ArgumentException("unknown op " + op);
         }
     }
 
     // ------------------------------------------------------------------ built-in Whisper (Whisper.net, whisper.cpp)
-    static WhisperFactory Factory(string path)
+    /// <summary>"gpu": false in the request keeps Whisper on the CPU (default: the graphics card when it can, #616).</summary>
+    static bool Gpu(JsonObject rq) => !(rq["gpu"] is JsonValue v && v.TryGetValue<bool>(out var b) && !b);
+
+    /// <summary>The library whisper.cpp runs with: vulkan (graphics card), cpu, noavx.</summary>
+    static string RuntimeName() => factory == null ? null : (RuntimeOptions.LoadedLibrary?.ToString() ?? "").ToLowerInvariant() + (factoryGpu ? "" : " (gpu off)");
+
+    static bool factoryGpu;
+
+    static WhisperFactory Factory(string path, bool gpu = true)
     {
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("no Whisper model chosen - Settings > Voice input");
         if (!File.Exists(path)) throw new FileNotFoundException($"the Whisper model {path} is not there - download it in Settings > Voice input", path);
-        if (factory != null && string.Equals(factoryPath, path, StringComparison.OrdinalIgnoreCase)) return factory;
+        if (factory != null && string.Equals(factoryPath, path, StringComparison.OrdinalIgnoreCase) && factoryGpu == gpu) return factory;
         factory?.Dispose();
         factory = null;
-        // the runtime installed by "stt install" (runtimes\win-x64, runtimes\noavx\win-x64 for CPUs without AVX2): the loader
-        // searches below the folder of LibraryPath first; only the CPU libraries - no search for CUDA or Vulkan
+        // the runtime installed by "stt install" (runtimes\vulkan\win-x64 for the graphics card, runtimes\win-x64, runtimes\noavx\win-x64
+        // for CPUs without AVX2): the loader searches below the folder of LibraryPath first, in this order; a library that does not
+        // load (no Vulkan driver) is skipped. The library is loaded once per process; gpu=false then only switches the GPU off.
         var rt = SpeechCore.RuntimeFolder();
         if (!SpeechCore.RuntimeInstalled(rt))
             throw new InvalidOperationException("the speech recognition (Whisper runtime) is not installed - Settings > Voice input > Install");
         RuntimeOptions.LibraryPath = Path.Combine(rt, "whisper.dll");
-        RuntimeOptions.RuntimeLibraryOrder = new List<RuntimeLibrary> { RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx };
-        factory = WhisperFactory.FromPath(path);
+        RuntimeOptions.RuntimeLibraryOrder = gpu && SpeechCore.GpuInstalled(rt)
+            ? new List<RuntimeLibrary> { RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx }
+            : new List<RuntimeLibrary> { RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx };
+        factory = WhisperFactory.FromPath(path, new WhisperFactoryOptions { UseGpu = gpu });
         factoryPath = path;
+        factoryGpu = gpu;
         return factory;
     }
 
-    static async Task<string> ViaWhisper(byte[] pcm, string model, string language, string prompt)
+    static async Task<string> ViaWhisper(byte[] pcm, string model, string language, string prompt, bool gpu)
     {
-        var f = Factory(model);
+        var f = Factory(model, gpu);
         var b = f.CreateBuilder()
                  .WithLanguage(language)
-                 .WithThreads(Math.Clamp(Environment.ProcessorCount - 1, 1, 8))
+                 .WithThreads(SpeechCore.WhisperThreads(Environment.ProcessorCount))
                  .WithNoContext();
         if (!string.IsNullOrWhiteSpace(prompt)) b = b.WithPrompt(prompt);
         await using var p = b.Build();

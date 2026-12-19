@@ -44,7 +44,7 @@ namespace TcAgentBridge
         sealed class VoiceStatus
         {
             public List<ModelItem> Models = new List<ModelItem>();
-            public bool RuntimeInstalled, Read;
+            public bool RuntimeInstalled, GpuInstalled, Read;
             public int RuntimeMb = 15, UsedMb;
             public VoicePolicy Policy = new VoicePolicy();
         }
@@ -62,6 +62,7 @@ namespace TcAgentBridge
                 if (js.TryGetValue("runtime", out var r) && r is Dictionary<string, object> rt)
                 {
                     st.RuntimeInstalled = rt.TryGetValue("installed", out var i) && i is bool bi && bi;
+                    st.GpuInstalled = rt.TryGetValue("gpu", out var g) && g is bool bg && bg;
                     if (rt.TryGetValue("sizeMb", out var mb)) st.RuntimeMb = Convert.ToInt32(mb, CultureInfo.InvariantCulture);
                 }
                 if (js.TryGetValue("usedMb", out var u)) st.UsedMb = Convert.ToInt32(u, CultureInfo.InvariantCulture);
@@ -108,7 +109,7 @@ namespace TcAgentBridge
             Action stop = null;                                    // stops a running install or download
             var builds = 0;                                        // Discard builds the page again: late answers of an old build are dropped
             string Signature(VoiceSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Language ?? "", c.Device,
-                                                                               c.AutoSend, c.SilenceStopSeconds, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
+                                                                               c.AutoSend, c.SilenceStopSeconds, c.Gpu, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
 
             void Build()
             {
@@ -172,8 +173,11 @@ namespace TcAgentBridge
                 folderLink.Inlines.Add(new System.Windows.Documents.Run("   ·   "));
                 folderLink.Inlines.Add(fromLink);
                 var runtimeText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+                // the graphics card (Vulkan): much faster than the CPU, falls back to the CPU by itself (#616)
+                var gpuOn = new CheckBox { Content = T("voice.gpu"), IsChecked = v.Gpu, Margin = new Thickness(0, 4, 0, 2), ToolTip = T("voice.gpu.tip") };
                 whisperPanel.Children.Add(runtimeText);
                 whisperPanel.Children.Add(Labeled(T("voice.model"), modelBox));
+                whisperPanel.Children.Add(gpuOn);
                 whisperPanel.Children.Add(ownRow);
                 whisperPanel.Children.Add(dlRow);
                 whisperPanel.Children.Add(Hint(T("voice.model.hint")));
@@ -223,9 +227,11 @@ namespace TcAgentBridge
                     var own = modelBox.SelectedItem is ComboBoxItem i && (string)i.Tag == OwnTag;
                     ownRow.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
                     var m = Chosen();
-                    var needRuntime = st.Read && !st.RuntimeInstalled;
+                    // the GPU part came later (0.63.174): an older install offers Install again when the graphics card is wanted
+                    var needRuntime = st.Read && (!st.RuntimeInstalled || gpuOn.IsChecked == true && !st.GpuInstalled);
                     var needModel = m != null && !m.Installed;
-                    runtimeText.Text = !st.Read ? "" : st.RuntimeInstalled ? T("voice.runtime.installed") : T("voice.runtime.missing", st.RuntimeMb);
+                    runtimeText.Text = !st.Read ? "" : !st.RuntimeInstalled ? T("voice.runtime.missing", st.RuntimeMb)
+                                     : gpuOn.IsChecked == true && !st.GpuInstalled ? T("voice.runtime.nogpu") : T("voice.runtime.installed");
                     download.Visibility = needRuntime || needModel || Busy() ? Visibility.Visible : Visibility.Collapsed;
                     if (!Busy())
                     {
@@ -239,6 +245,7 @@ namespace TcAgentBridge
                     fromLink.IsEnabled = !Busy() && st.Policy.Enabled != false;
                 }
                 modelBox.SelectionChanged += (s, e) => UpdateModelRow();
+                gpuOn.Checked += (s, e) => UpdateModelRow(); gpuOn.Unchecked += (s, e) => UpdateModelRow();
                 ownFile.TextChanged += (s, e) => UpdateModelRow();
                 browse.Click += (s, e) =>
                 {
@@ -332,10 +339,10 @@ namespace TcAgentBridge
                     cancelled = false;
                     var src = from != null ? " --from \"" + from + "\"" : "";
                     string error = null;
-                    if (!st.RuntimeInstalled)
+                    if (!st.RuntimeInstalled || gpuOn.IsChecked == true && !st.GpuInstalled)
                     {
                         error = await RunStep("stt install" + src, T("voice.runtime.installing", st.RuntimeMb));
-                        if (error == null) st.RuntimeInstalled = true;
+                        if (error == null) st.RuntimeInstalled = st.GpuInstalled = true;
                     }
                     var m = Chosen();
                     if (error == null && !cancelled && m != null && !m.Installed)
@@ -435,6 +442,7 @@ namespace TcAgentBridge
                     c.Language = langBox.SelectedItem is ComboBoxItem li ? (string)li.Tag : "";
                     c.Device = micBox.SelectedItem is ComboBoxItem di ? (int)di.Tag : -1;
                     c.AutoSend = autoSend.IsChecked == true;
+                    c.Gpu = gpuOn.IsChecked == true;
                     c.SilenceStopSeconds = silenceOn.IsChecked == true && int.TryParse(silenceSecs.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var sil)
                         ? Math.Max(1, Math.Min(VoiceSettings.MaxSilenceStopSeconds, sil)) : 0;
                     c.Vocabulary = vocab.IsChecked == true;
@@ -469,17 +477,17 @@ namespace TcAgentBridge
                     {
                         rec.Level += l => level = l;
                         rec.Start(c.Device);
-                        if (!c.UsesApi) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = VoiceCore.UsableModel(c.Model, out _) }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
+                        if (!c.UsesApi) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = VoiceCore.UsableModel(c.Model, out _), ["gpu"] = c.Gpu }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
                         timer.Tick += (o, a) => { testLevel.Width = 160 * Math.Max(0.03, level); testResult.Text = T("voice.test.speak", Math.Max(0, 5 - (int)rec.Elapsed.TotalSeconds)); };
                         timer.Start();
                         await Task.Delay(5000);
                         timer.Stop(); testLevel.Width = 0;
                         var pcm = rec.Stop();
                         testResult.Text = T("voice.status.recognising");
-                        var (text, ms) = await Transcribe(c, pcm, ProjectPrompt());
+                        var (text, ms, where) = await Transcribe(c, pcm, ProjectPrompt());
                         testResult.Text = text.Length == 0
                             ? T("voice.test.nothing", (ms / 1000.0).ToString("0.0", CultureInfo.CurrentCulture))
-                            : T("voice.test.result", text, (ms / 1000.0).ToString("0.0", CultureInfo.CurrentCulture));
+                            : T("voice.test.result", text, (ms / 1000.0).ToString("0.0", CultureInfo.CurrentCulture) + (where != null ? ", " + where : ""));
                     }
                     catch (Exception ex) { testResult.Text = T("voice.status.failed", ex.Message); }
                     finally { timer.Stop(); rec.Dispose(); testing = false; testButton.IsEnabled = true; }
@@ -515,6 +523,7 @@ namespace TcAgentBridge
             page.Save = () =>
             {
                 var c = current();
+                if (saved != null && saved.Gpu != c.Gpu) StopStt();     // the library (GPU or CPU) is chosen when the process starts
                 var err = SaveVoice(c);
                 UpdateMicButton();
                 if (err != null) return T("voice.status.savefailed", err);

@@ -195,6 +195,11 @@ namespace TcAgentBridge
             Add("voice.runtime.installed", "Speech recognition (whisper.cpp) is installed.", "Spracherkennung (whisper.cpp) ist installiert.");
             Add("voice.runtime.missing", "Speech recognition (whisper.cpp, {0} MB download) is installed when you switch voice input on - it does not come with TcAgent.",
                                          "Die Spracherkennung (whisper.cpp, {0} MB Download) wird beim Einschalten installiert - sie ist nicht in TcAgent enthalten.");
+            Add("voice.runtime.nogpu", "Speech recognition is installed, but not yet its graphics card part (13 MB) - Install adds it.",
+                                       "Die Spracherkennung ist installiert, aber noch nicht ihr Grafikkarten-Teil (13 MB) - Installieren ergänzt ihn.");
+            Add("voice.gpu", "Use the graphics card (much faster; falls back to the CPU by itself)", "Grafikkarte nutzen (deutlich schneller; fällt von selbst auf die CPU zurück)");
+            Add("voice.gpu.tip", "whisper.cpp with Vulkan: works with the drivers of NVIDIA, AMD and Intel, no CUDA needed. Without a Vulkan graphics card the CPU runs. The status line shows where it ran (GPU / CPU).",
+                                 "whisper.cpp mit Vulkan: läuft mit den Treibern von NVIDIA, AMD und Intel, kein CUDA nötig. Ohne Vulkan-Grafikkarte rechnet die CPU. Die Statuszeile zeigt, wo es lief (GPU / CPU).");
             Add("voice.runtime.installing", "Installing the speech recognition ({0} MB) …", "Installiere die Spracherkennung ({0} MB) …");
             Add("voice.remove.ask", "Remove the speech recognition and all downloaded models ({0} MB) from this PC?\n\nVoice input is switched off; switching it on installs them again.",
                                     "Spracherkennung und alle heruntergeladenen Modelle ({0} MB) von diesem PC entfernen?\n\nDie Spracheingabe wird ausgeschaltet; beim Einschalten wird alles wieder installiert.");

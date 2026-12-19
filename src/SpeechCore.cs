@@ -50,8 +50,10 @@ public static class SpeechCore
     // folder, checked against the SHA-256 below. Only the four win-x64 libraries of each package are unpacked.
 
     /// <summary>A NuGet package with native libraries: Sub is where its win-x64 files go below the runtime folder.</summary>
-    public sealed record RuntimePackage(string Id, string Sha256, string Sub)
+    public sealed record RuntimePackage(string Id, string Sha256, string Sub, bool Gpu = false)
     {
+        /// <summary>The libraries of this package that are unpacked (the GPU package has its backend on top).</summary>
+        public string[] Libraries => Gpu ? RuntimeLibraries.Append(VulkanLibrary).ToArray() : RuntimeLibraries;
         public string FileName => $"{Id.ToLowerInvariant()}.{RuntimeVersion}.nupkg";
         /// <summary>The folder of its libraries below the runtime folder (the layout Whisper.net's loader searches).</summary>
         public string Folder(string runtimeFolder) => Path.Combine(new[] { runtimeFolder }.Concat(Sub.Split('/')).ToArray());
@@ -66,12 +68,18 @@ public static class SpeechCore
         new("Whisper.net.Runtime", "ce839edb02f5ef8967623634b659f8defefa559c6e92c67a1b308f5af0a33821", "runtimes/win-x64"),
         // for CPUs without AVX2/FMA
         new("Whisper.net.Runtime.NoAvx", "17f15160ddd0ea0ff5642957cca6d6d527877c0c78a9c32f23d6fb685a91cebd", "runtimes/noavx/win-x64"),
+        // the graphics card through Vulkan (NVIDIA, AMD, Intel - the driver brings Vulkan; no CUDA toolkit needed). Optional:
+        // without it, or when the PC has no Vulkan device, the CPU libraries run (#616)
+        new("Whisper.net.Runtime.Vulkan", "bdb4eaba49348194c5e8774ff208bb9d056f1ce58e3e8c00a4f8fd1e88f245d1", "runtimes/vulkan/win-x64", Gpu: true),
     };
+
+    /// <summary>The Vulkan backend of whisper.cpp (only in the GPU package).</summary>
+    public const string VulkanLibrary = "ggml-vulkan-whisper.dll";
 
     public static readonly string[] RuntimeLibraries = { "whisper.dll", "ggml-whisper.dll", "ggml-base-whisper.dll", "ggml-cpu-whisper.dll" };
 
-    /// <summary>What "stt install" downloads (both packages, MB); unpacked only about 3 MB stay.</summary>
-    public const int RuntimeDownloadMb = 15;
+    /// <summary>What "stt install" downloads (the three packages, MB); unpacked about 24 MB stay (21 MB of it the GPU backend).</summary>
+    public const int RuntimeDownloadMb = 28;
 
     /// <summary>%LOCALAPPDATA%\TcAgent\voice\runtime\&lt;version&gt;.</summary>
     public static string RuntimeFolder(string root = null) => Path.Combine(root ?? VoiceRoot, "runtime", RuntimeVersion);
@@ -83,13 +91,20 @@ public static class SpeechCore
         const string prefix = "build/win-x64/";
         if (!e.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
         var name = e.Substring(prefix.Length);
-        var lib = RuntimeLibraries.FirstOrDefault(l => l.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var lib = p.Libraries.FirstOrDefault(l => l.Equals(name, StringComparison.OrdinalIgnoreCase));
         return lib == null ? null : Path.Combine(p.Sub.Split('/').Append(lib).ToArray());
     }
 
-    /// <summary>All libraries of all packages are in the runtime folder.</summary>
+    /// <summary>All libraries of the CPU packages are in the runtime folder (the GPU package is optional).</summary>
     public static bool RuntimeInstalled(string runtimeFolder) =>
-        RuntimePackages.All(p => RuntimeLibraries.All(l => File.Exists(Path.Combine(p.Folder(runtimeFolder), l))));
+        RuntimePackages.Where(p => !p.Gpu).All(p => p.Libraries.All(l => File.Exists(Path.Combine(p.Folder(runtimeFolder), l))));
+
+    /// <summary>The GPU (Vulkan) libraries are in the runtime folder too (installed before 0.63.174: not yet - Install again).</summary>
+    public static bool GpuInstalled(string runtimeFolder) =>
+        RuntimePackages.Where(p => p.Gpu).All(p => p.Libraries.All(l => File.Exists(Path.Combine(p.Folder(runtimeFolder), l))));
+
+    /// <summary>Threads for the CPU: about one per physical core (Whisper gains nothing from hyper-threads), 2 to 16.</summary>
+    public static int WhisperThreads(int logicalProcessors) => Math.Clamp(logicalProcessors / 2, 2, 16);
 
     /// <summary>The SHA-256 of a file, lowercase hex.</summary>
     public static string Sha256Of(string file)

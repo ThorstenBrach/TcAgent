@@ -10,6 +10,7 @@
 //   language    "" = the answer language of the chat, "auto" = Whisper detects it, or a language ("de", "en")
 //   device      -1 = the Windows default microphone, otherwise the number of a recording device
 //   autoSend    true: the text is sent right after the dictation (default false: it waits in the input box)
+//   gpu         true (default): the built-in Whisper runs on the graphics card (Vulkan) when there is one, else on the CPU (#616)
 //   silenceStopSeconds  0 (default) = off; 1..60: the recording stops by itself after that many seconds without speech (#616)
 //   vocabulary  true (default): the names of the PLC objects of the open project go to the recognition as a hint
 //   apiUrl, apiModel, apiKeyVar   the external service: address, model name, the NAME of the environment variable with the key
@@ -33,6 +34,7 @@ namespace TcAgentBridge
         public int Device = -1;
         public bool AutoSend;
         public int SilenceStopSeconds;
+        public bool Gpu = true;
         internal const int MaxSilenceStopSeconds = 60;
         public bool Vocabulary = true;
         public string ApiUrl = "", ApiModel = "whisper-1", ApiKeyVar = "";
@@ -54,6 +56,7 @@ namespace TcAgentBridge
             v.Language = S("language", "");
             v.Device = d.TryGetValue("device", out var dev) && int.TryParse(Convert.ToString(dev, CultureInfo.InvariantCulture), out var n) && n >= -1 ? n : -1;
             v.AutoSend = B("autoSend", false);
+            v.Gpu = B("gpu", true);
             v.SilenceStopSeconds = d.TryGetValue("silenceStopSeconds", out var sil) && int.TryParse(Convert.ToString(sil, CultureInfo.InvariantCulture), out var ss)
                 ? Math.Max(0, Math.Min(MaxSilenceStopSeconds, ss)) : 0;
             v.Vocabulary = B("vocabulary", true);
@@ -66,7 +69,7 @@ namespace TcAgentBridge
         public Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["language"] = Language, ["device"] = Device,
-            ["autoSend"] = AutoSend, ["silenceStopSeconds"] = SilenceStopSeconds, ["vocabulary"] = Vocabulary, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
+            ["autoSend"] = AutoSend, ["silenceStopSeconds"] = SilenceStopSeconds, ["gpu"] = Gpu, ["vocabulary"] = Vocabulary, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
         };
     }
 
@@ -220,6 +223,15 @@ namespace TcAgentBridge
             }
             var rms = Math.Sqrt(sum / n);
             return Math.Min(1.0, rms * 6);
+        }
+
+        /// <summary>Where the recognition ran, for the status line: "vulkan" -> GPU, "cpu"/"noavx" -> CPU, "api" -> the service.</summary>
+        internal static string RuntimeLabel(string runtime, string serviceLabel)
+        {
+            var r = (runtime ?? "").Trim().ToLowerInvariant();
+            if (r.Length == 0) return null;
+            if (r == "api") return serviceLabel;
+            return r.StartsWith("vulkan", StringComparison.Ordinal) && !r.Contains("gpu off") ? "GPU" : "CPU";
         }
 
         /// <summary>Level (0..1, see Level) below which a piece of audio counts as silence (room noise, breathing).</summary>

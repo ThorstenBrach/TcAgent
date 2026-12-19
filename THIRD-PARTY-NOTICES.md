@@ -22,8 +22,8 @@ the following third-party components. Their license texts follow below.
 * **EnvDTE / Visual Studio automation assemblies** – loaded at runtime from the user's own Visual Studio installation.
 * **TwinCAT Automation Interface interop** – generated on the user's machine from the local TwinCAT installation.
 * Packages used only to compile the Visual Studio extension (Visual Studio SDK, VSSDK build tools) are not redistributed.
-* **whisper.cpp / ggml native libraries** (`whisper.dll`, `ggml*-whisper.dll` of the NuGet packages `Whisper.net.Runtime`
-  and `Whisper.net.Runtime.NoAvx` 1.8.1, MIT – The ggml authors, Sandro Hanea) – not shipped. Switching voice input on
+* **whisper.cpp / ggml native libraries** (`whisper.dll`, `ggml*-whisper.dll` of the NuGet packages `Whisper.net.Runtime`,
+  `Whisper.net.Runtime.NoAvx` and `Whisper.net.Runtime.Vulkan` 1.8.1, MIT – The ggml authors, Sandro Hanea) – not shipped. Switching voice input on
   installs them into `%LOCALAPPDATA%\TcAgent\voice` from nuget.org or an offline folder, checked against a fixed SHA-256.
 * **Whisper models** – not shipped. The voice input settings download a ggml model of whisper.cpp's model repository
   (the Whisper weights of OpenAI, MIT License) on request, or use a file the user chooses.
@@ -425,7 +425,7 @@ SOFTWARE.
 ## Whisper.net
 
 Source: https://github.com/sandrohanea/whisper.net (NuGet `Whisper.net` 1.8.1) - the .NET binding of whisper.cpp, used
-unchanged. Its runtime packages with the prebuilt native libraries (`Whisper.net.Runtime`, `Whisper.net.Runtime.NoAvx`) are
+unchanged. Its runtime packages with the prebuilt native libraries (`Whisper.net.Runtime`, `Whisper.net.Runtime.NoAvx`, `Whisper.net.Runtime.Vulkan`) are
 installed on demand only, not shipped.
 
 MIT License

@@ -329,7 +329,7 @@ namespace TcAgentBridge
             UpdateMicButton();
             status.Text = VT("voice.status.listening") + (fallbackNote != null ? " " + fallbackNote : "");
             // the model loads while the person talks
-            if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
+            if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model, ["gpu"] = v.Gpu }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
         }
 
         void CancelDictation()
@@ -359,13 +359,13 @@ namespace TcAgentBridge
             status.Text = VT("voice.status.recognising");
             try
             {
-                var (text, ms) = await Transcribe(Voice, pcm, ProjectPrompt());
+                var (text, ms, where) = await Transcribe(Voice, pcm, ProjectPrompt());
                 if (text.Length == 0) { status.Text = VT("voice.status.nothing"); return; }
                 var (newText, caret) = VoiceCore.Insert(input.Text, input.SelectionStart, input.SelectionLength, text);
                 input.Text = newText;
                 input.CaretIndex = caret;
                 FocusInputAt(caret);
-                status.Text = VT("voice.status.done", (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture));
+                status.Text = VT("voice.status.done", (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + (where != null ? ", " + where : ""));
                 if (Voice.AutoSend && !busy && input.Text.Trim().Length > 0) Send();
             }
             catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); BridgePackage.Instance?.LogLine("Voice input: " + ex); }
@@ -380,7 +380,7 @@ namespace TcAgentBridge
         }
 
         /// <summary>Audio -> text with the given settings (also the test of the settings dialog). The audio is cleared afterwards.</summary>
-        internal static async Task<(string Text, long Ms)> Transcribe(VoiceSettings v, byte[] pcm, string prompt, string answerLanguageSetting = null)
+        internal static async Task<(string Text, long Ms, string Where)> Transcribe(VoiceSettings v, byte[] pcm, string prompt, string answerLanguageSetting = null)
         {
             var sw = Stopwatch.StartNew();
             var b64 = Convert.ToBase64String(pcm);
@@ -392,12 +392,14 @@ namespace TcAgentBridge
             };
             if (v.Vocabulary && !string.IsNullOrEmpty(prompt)) rq["prompt"] = prompt;
             if (v.UsesApi) { rq["url"] = v.ApiUrl; rq["apiModel"] = v.ApiModel; rq["keyVar"] = v.ApiKeyVar; }
-            else rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model);
+            else { rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model); rq["gpu"] = v.Gpu; }
             var answer = await Stt.Send(rq, TimeSpan.FromMinutes(3));
             b64 = null;
             if (answer.TryGetValue("error", out var err) && err != null) throw new InvalidOperationException(Convert.ToString(err));
             var text = answer.TryGetValue("text", out var t) ? Convert.ToString(t) ?? "" : "";
-            return (text.Trim(), sw.ElapsedMilliseconds);
+            var where = VoiceCore.RuntimeLabel(answer.TryGetValue("runtime", out var r) ? Convert.ToString(r) : null, VT("voice.engine.api.short"));
+            BridgePackage.Instance?.LogLine($"Voice input: {sw.ElapsedMilliseconds} ms, {(answer.TryGetValue("seconds", out var secs) ? secs : "?")} s audio, {(r ?? "?")}");
+            return (text.Trim(), sw.ElapsedMilliseconds, where);
         }
 
         static string WindowsLanguageTag => WindowsLanguage.Name;

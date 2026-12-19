@@ -262,6 +262,12 @@ public sealed class VoiceInputTests
         Assert.Null(SpeechCore.RuntimeTarget(rt, "build/win-x64/other.dll"));
         Assert.Null(SpeechCore.RuntimeTarget(rt, "build/win-x64/../../evil.dll"));
         Assert.Null(SpeechCore.RuntimeTarget(rt, null));
+        var vk = SpeechCore.RuntimePackages.Single(p => p.Gpu);
+        Assert.Equal(Path.Combine("runtimes", "vulkan", "win-x64", "ggml-vulkan-whisper.dll"), SpeechCore.RuntimeTarget(vk, "build/win-x64/ggml-vulkan-whisper.dll"));
+        Assert.Null(SpeechCore.RuntimeTarget(rt, "build/win-x64/ggml-vulkan-whisper.dll"));
+        Assert.Equal(14, SpeechCore.WhisperThreads(28));
+        Assert.Equal(2, SpeechCore.WhisperThreads(2));
+        Assert.Equal(16, SpeechCore.WhisperThreads(64));
     }
 
     [Fact]
@@ -281,6 +287,11 @@ public sealed class VoiceInputTests
                 }
             Assert.True(SpeechCore.RuntimeInstalled(folder));
             Assert.True(VoiceCore.RuntimeInstalled(root));
+            // the graphics card (Vulkan) is optional: the CPU runtime counts without it
+            Assert.False(SpeechCore.GpuInstalled(folder));
+            var vk = SpeechCore.RuntimePackages.Single(p => p.Gpu);
+            File.WriteAllText(Path.Combine(vk.Folder(folder), SpeechCore.VulkanLibrary), "x");
+            Assert.True(SpeechCore.GpuInstalled(folder));
             File.Delete(Path.Combine(SpeechCore.RuntimePackages[1].Folder(folder), "ggml-whisper.dll"));
             Assert.False(SpeechCore.RuntimeInstalled(folder));
         }
