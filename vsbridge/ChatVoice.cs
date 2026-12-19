@@ -241,6 +241,7 @@ namespace TcAgentBridge
             winDict = d;
             d.Hypothesis += t => Dispatcher.BeginInvoke(new Action(() => { if (winDict == d) WinText(t, false); }));
             d.Final += t => Dispatcher.BeginInvoke(new Action(() => { if (winDict == d) WinText(t, true); }));
+            d.Log += m => BridgePackage.Instance?.LogLine("Voice input (Windows): " + m);
             d.Ended += err => Dispatcher.BeginInvoke(new Action(() => WinEnded(d, err)));
             winStarted = DateTime.UtcNow;
             lastLevel = 0; recLevel.Width = 0; recClock.Text = "0:00";

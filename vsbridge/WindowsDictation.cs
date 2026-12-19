@@ -30,7 +30,11 @@ namespace TcAgentBridge
         /// <summary>The session ended: null when stopped normally, else the reason. Raised off the UI thread.</summary>
         public event Action<string> Ended;
 
+        /// <summary>What happened, for bridge.log (states, results, end). Raised off the UI thread.</summary>
+        public event Action<string> Log;
+
         public string LanguageTag { get; private set; }
+        int hypotheses;
 
         /// <summary>A dictation language of Windows for the wanted one ("de", "en-US"): the exact tag, else the first with the
         /// same base language, preferring Windows' speech language; null = Windows' speech language.</summary>
@@ -49,7 +53,12 @@ namespace TcAgentBridge
 
         /// <param name="language">"de", "en", a full tag, or null for Windows' speech language</param>
         /// <param name="silenceSeconds">stop after that long without speech; 0 = only by the button (up to maxMinutes)</param>
-        public async Task Start(string language, int silenceSeconds, double maxMinutes)
+        public Task Start(string language, int silenceSeconds, double maxMinutes) =>
+            // off the UI thread (multithreaded apartment): compiling the dictation takes a second, and the recognizer's events
+            // come reliably there
+            Task.Run(() => StartMta(language, silenceSeconds, maxMinutes));
+
+        async Task StartMta(string language, int silenceSeconds, double maxMinutes)
         {
             var lang = Pick(language);
             recognizer = lang != null ? new SpeechRecognizer(lang) : new SpeechRecognizer();
@@ -60,17 +69,21 @@ namespace TcAgentBridge
                 throw new InvalidOperationException("Windows speech recognition: " + compiled.Status);
             var session = recognizer.ContinuousRecognitionSession;
             session.AutoStopSilenceTimeout = silenceSeconds > 0 ? TimeSpan.FromSeconds(silenceSeconds) : TimeSpan.FromMinutes(maxMinutes);
-            recognizer.HypothesisGenerated += (s, e) => { if (!stopping) Hypothesis?.Invoke(e.Hypothesis?.Text ?? ""); };
+            recognizer.StateChanged += (s, e) => Log?.Invoke("state " + e.State);
+            recognizer.RecognitionQualityDegrading += (s, e) => Log?.Invoke("quality " + e.Problem);
+            recognizer.HypothesisGenerated += (s, e) => { if (hypotheses++ == 0) Log?.Invoke("first hypothesis"); if (!stopping) Hypothesis?.Invoke(e.Hypothesis?.Text ?? ""); };
             session.ResultGenerated += (s, e) =>
             {
                 if (stopping) return;
                 var r = e.Result;
+                Log?.Invoke($"result {r.Status}, {r.Confidence}, {(r.Text ?? "").Length} chars");
                 if (r.Status == SpeechRecognitionResultStatus.Success && r.Confidence != SpeechRecognitionConfidence.Rejected)
                     Final?.Invoke(r.Text ?? "");
                 else Final?.Invoke("");                      // the hypothesis is gone
             };
             session.Completed += (s, e) =>
             {
+                Log?.Invoke("completed " + e.Status);
                 var ok = e.Status == SpeechRecognitionResultStatus.Success || e.Status == SpeechRecognitionResultStatus.TimeoutExceeded
                          || e.Status == SpeechRecognitionResultStatus.UserCanceled;
                 Ended?.Invoke(ok ? null : e.Status.ToString());
