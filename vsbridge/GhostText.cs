@@ -1133,7 +1133,7 @@ namespace TcAgentBridge
                 var caret = Caret(s, after);
                 // repaint: the editor showed the inserted text only after the next Enter (0.63.225, with SelectNone + CaretPosition
                 // after the insert - dropped again, the crash was a click during the insert, see OnMouse)
-                try { (SafeGet(s, "TextArea") as System.Windows.Forms.Control)?.Invalidate(); s.Invalidate(true); } catch { }
+                Flush(s);
                 Write($"accepted {(word ? "word" : "all")} via {way} in {sw.ElapsedMilliseconds} ms: text {(after == expected ? "as expected" : after == before ? "UNCHANGED" : "DIFFERENT (auto-indent?) " + Diff(expected, after))}, " +
                       $"caret {caret} (expected {offset + ins.Length})");
 
@@ -1144,6 +1144,38 @@ namespace TcAgentBridge
                     var id = ++request;
                     if (CaretScreen(s, focusHwnd, out var pt)) Show(s, focusHwnd, caret, after, pt, rest, id, Stopwatch.StartNew(), "rest");
                 }
+            }
+
+            /// <summary>After an insert from outside its key handling the editor keeps its delayed updates (line table, last
+            /// physical line, queued jobs): the new lines were painted only at the next Enter, and a click-and-drag then threw
+            /// in SynEdControl.DoSingleDrag (Thorsten, 2026-12-19). This runs what the editor runs after a key: the queued
+            /// jobs, the line recalculation, the scroll bars, the caret update, a repaint. The editor's state before/after is logged.</summary>
+            void Flush(System.Windows.Forms.Control s)
+            {
+                string State()
+                {
+                    string F(string n) { try { var v = s.GetType().GetField(n, BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(s); return n.TrimStart('_') + "=" + (v == null ? "null" : v is System.Collections.ICollection c ? "[" + c.Count + "]" : Short(v.ToString(), 30)); } catch { return n + "=?"; } }
+                    return string.Join(" ", new[] { "_bDelayedUpdate", "_bDelayedMultilineUpdate", "_bDelayedRecalculateLastPhysicalLine", "_bQueuedScrollTo", "_bQueuedFireCaretEvent", "_queuedJobs", "_nLastPhysicalLine", "_nCaretLine", "_holdPosition" }.Select(F));
+                }
+                var was = State();
+                var tried = new List<string>();
+                void Call(string name, params object[] args)
+                {
+                    try
+                    {
+                        var m = AllMethods(s.GetType()).FirstOrDefault(x => x.Name == name && x.GetParameters().Length == args.Length);
+                        if (m == null) { tried.Add(name + " missing"); return; }
+                        m.Invoke(s, args); tried.Add(name);
+                    }
+                    catch (Exception ex) { tried.Add(name + " " + Inner(ex)); }
+                }
+                Call("QueuedJobMethod");
+                Call("RecalculateLastPhysicalLine");
+                Call("RecalculateVisibleLines");
+                Call("UpdateScrollBars");
+                Call("FinishCaretUpdate", true, true);
+                try { (SafeGet(s, "TextArea") as System.Windows.Forms.Control)?.Invalidate(); s.Invalidate(true); } catch { }
+                Write($"editor after insert: {was} -> {State()} ({string.Join(", ", tried)})");
             }
 
             /// <summary>Inserts at the caret as one undo step. Tries the ways in order and stops at the first that changed the text.</summary>
