@@ -68,6 +68,11 @@ namespace TcAgentBridge
 
             void HideAll() { foreach (var l in layers) l.Hide(); }
 
+            string lastTrace;
+            int lastCount = -1;
+            /// <summary>Logs a state of the overlay once when it changes (bridge.log) - to see why nothing is shown.</summary>
+            void Trace(string state) { if (state != lastTrace) { lastTrace = state; pkg.Log("Change overlay: " + state); } }
+
             void Tick()
             {
                 if (DateTime.Now >= nextSolutionCheck)
@@ -81,9 +86,14 @@ namespace TcAgentBridge
                 if (objects.Count == 0) { HideAll(); return; }
 
                 // the active TwinCAT editor and its object
-                var view = SafeGet(SafeGet(pkg.EnvProp("Engine"), "Frame"), "ActiveView");
+                // the same route as the inline completion and the formatter: DocView of the active document frame > EditorView
+                var dv = ActiveDocView(out _);
+                var view = SafeGet(dv, "EditorView") ?? dv;
+                if (SafeGet(view, "ImplementationEditorView") == null && SafeGet(view, "InterfaceEditorView") == null)
+                    view = SafeGet(SafeGet(pkg.EnvProp("Engine"), "Frame"), "ActiveView");   // the route of the first version (needs the editor focused)
                 var caption = ActiveCaption();
                 var entry = view == null || caption == null ? null : Match(caption);
+                Trace(objects.Count == 0 ? "no open changes" : view == null ? "no TwinCAT editor active" : entry == null ? $"no change for '{caption}'" : $"overlay for '{caption}'");
                 if (entry == null) { HideAll(); return; }
                 var parts = new[] { "InterfaceEditorView", "ImplementationEditorView" };
                 for (int i = 0; i < 2; i++)
@@ -130,6 +140,7 @@ namespace TcAgentBridge
                                     list.AddRange(objs.OfType<Dictionary<string, object>>());
                     }
                     catch (Exception ex) { pkg.Log("Change overlay: list " + ex.Message); }
+                    if (list != null && list.Count != lastCount) { lastCount = list.Count; pkg.Log($"Change overlay: {list.Count} changed object(s) in {solution}"); }
                     pkg.ui?.BeginInvoke(new Action(() => { if (list != null && solution == sln) objects = list; loading = false; }));
                 });
             }
@@ -306,11 +317,33 @@ namespace TcAgentBridge
                         if (!conflict)
                             bar2.Children.Add(Btn("✕ " + T("Reject", "Ablehnen"), T("Reject this change: the old code comes back; tc_check runs afterwards", "Änderung ablehnen: der alte Code kommt zurück; danach läuft tc_check"),
                                                   () => owner.Decide(entryRef(b), id, keep: false)));
+                        bar2.Children.Add(Btn("⇆", T("Compare: the whole object before the agent / now, side by side in the IDE's compare window",
+                                                     "Vergleichen: das ganze Objekt vor dem Agent / jetzt, nebeneinander im Vergleichsfenster der IDE"),
+                                              () => ChangesControl.OpenCompare(owner.sln, Str(current, "path"), Str(current, "group"), t => owner.pkg.Notify("TcAgent: " + t))));
                         bar2.IsEnabled = !owner.busy;
                         bar2.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                         Canvas.SetLeft(bar2, Math.Max(0, W - bar2.DesiredSize.Width - 22));
                         Canvas.SetTop(bar2, Math.Max(0, top / scale));
                         buttons.Canvas.Children.Add(bar2);
+                        if (oldLines.Count > 0)
+                        {
+                            // the old code in red, right of the block below its toolbar (the editor cannot show extra lines between its own)
+                            var oldText = new TextBlock
+                            {
+                                Text = string.Join("\n", oldLines.Take(30).Select(l => "- " + l.Replace("\t", "  "))) + (oldLines.Count > 30 ? $"\n  … {oldLines.Count - 30} " + T("more", "weitere") : ""),
+                                FontFamily = new FontFamily("Consolas"), FontSize = Math.Max(9, lh / scale * 0.72), Foreground = new SolidColorBrush(Color.FromRgb(150, 30, 25)),
+                            };
+                            var box = new Border
+                            {
+                                Child = oldText, Background = new SolidColorBrush(Color.FromArgb(240, 253, 228, 226)), BorderBrush = new SolidColorBrush(Color.FromRgb(210, 60, 50)),
+                                BorderThickness = new Thickness(3, 1, 1, 1), Padding = new Thickness(6, 2, 8, 2),
+                                ToolTip = T("Before the agent's change (Reject brings it back)", "Vor der Änderung des Agents (Ablehnen holt es zurück)"),
+                            };
+                            box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                            Canvas.SetLeft(box, Math.Max(0, W - box.DesiredSize.Width - 22));
+                            Canvas.SetTop(box, Math.Max(0, top / scale) + bar2.DesiredSize.Height + 2);
+                            buttons.Canvas.Children.Add(box);
+                        }
                     }
                     if (tint.Canvas.Children.Count == 0 && buttons.Canvas.Children.Count == 0) { Hide(); return; }
                     tint.ShowNoActivate(); buttons.ShowNoActivate();

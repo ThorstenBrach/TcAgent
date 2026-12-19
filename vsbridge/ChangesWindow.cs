@@ -372,11 +372,14 @@ namespace TcAgentBridge
         }
 
         /// <summary>The IDE's compare window (as for the diff link in the chat): the object before the agent left, the agent's version right.</summary>
-        async void Compare(string path, string group)
+        void Compare(string path, string group) => OpenCompare(sln, path, group, t => status.Text = t);
+
+        /// <summary>Also used by the editor overlay (ChangeOverlay.cs).</summary>
+        internal static async void OpenCompare(string solution, string path, string group, Action<string> report)
         {
+            var status = new StatusSink(report);
             try
             {
-                var solution = sln;
                 var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli($"changes diff --solution \"{solution}\" --path \"{path}\" --group {group}", 20000));
                 var r = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output) as Dictionary<string, object>;
                 if (r == null || !r.ContainsKey("path")) { status.Text = Str(r, "text") ?? output; return; }
@@ -393,6 +396,13 @@ namespace TcAgentBridge
                                            (uint)(__VSDIFFSERVICEOPTIONS.VSDIFFOPT_LeftFileIsTemporary | __VSDIFFSERVICEOPTIONS.VSDIFFOPT_RightFileIsTemporary));
             }
             catch (Exception ex) { status.Text = T("Compare: ", "Vergleichen: ") + ex.Message; }
+        }
+
+        sealed class StatusSink
+        {
+            readonly Action<string> report;
+            public StatusSink(Action<string> r) { report = r; }
+            public string Text { set { try { report?.Invoke(value); } catch { } } }
         }
 
         async void Undo(string path, string block, string group)
