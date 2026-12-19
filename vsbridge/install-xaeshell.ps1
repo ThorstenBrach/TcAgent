@@ -161,7 +161,7 @@ elseif (-not $Uninstall) {
     $winmd = @("$env:WINDIR\Sysnative\WinMetadata", "$env:WINDIR\System32\WinMetadata") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $winmd) { throw "Windows metadata not found ($env:WINDIR\System32\WinMetadata) - needed for the Windows speech recognition" }
     Get-ChildItem $winmd -Filter *.winmd | ForEach-Object { $refs.Add($_.FullName) }
-    foreach ($n in 'System.Runtime') {
+    foreach ($n in 'System.Runtime', 'System.Runtime.InteropServices.WindowsRuntime') {   # the latter: WinRT events
         if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
         elseif (Test-Path "$fw\Facades\$n.dll") { $refs.Add("$fw\Facades\$n.dll") }
     }

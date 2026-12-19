@@ -47,7 +47,7 @@ foreach ($n in 'Microsoft.VisualStudio.Shell.15.0', 'Microsoft.VisualStudio.Shel
 $winmd = @("$env:WINDIR\Sysnative\WinMetadata", "$env:WINDIR\System32\WinMetadata") | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($winmd) { Get-ChildItem $winmd -Filter *.winmd | ForEach-Object { $refs.Add($_.FullName) } }
 else { Write-Host "Windows metadata not found ($env:WINDIR\System32\WinMetadata)" -ForegroundColor Yellow }
-foreach ($n in 'System.Runtime') {
+foreach ($n in 'System.Runtime', 'System.Runtime.InteropServices.WindowsRuntime') {   # the latter: WinRT events
     if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
     elseif (Test-Path "$fw\Facades\$n.dll") { $refs.Add("$fw\Facades\$n.dll") }
 }
