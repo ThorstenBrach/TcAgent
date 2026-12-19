@@ -48,6 +48,8 @@ namespace TcAgentBridge
         public bool Buttons = true;
         /// <summary>From how many lines a suggestion gets the buttons (and so always the box).</summary>
         public int ButtonsFromLines = 3;
+        /// <summary>The project's types (structures, FB interfaces, enums, globals) as extra context, #612.</summary>
+        public bool ProjectTypes = true;
         internal const string DefaultModel = "1.5b";
         internal const int MaxKeepLoadedMinutes = 240;
 
@@ -103,6 +105,7 @@ namespace TcAgentBridge
             v.Hotkey = S("hotkey", "Alt+OemPeriod"); if (v.Hotkey.Length == 0) v.Hotkey = "Alt+OemPeriod";
             v.Buttons = B("buttons", true);
             v.ButtonsFromLines = I("buttonsFromLines", 3, 1, 20);
+            v.ProjectTypes = B("projectTypes", true);
             return v;
         }
 
@@ -110,7 +113,7 @@ namespace TcAgentBridge
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["gpu"] = Gpu, ["keepLoadedMinutes"] = KeepLoadedMinutes,
             ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar, ["trigger"] = Trigger, ["pauseMs"] = PauseMs, ["hotkey"] = Hotkey,
-            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines,
+            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines, ["projectTypes"] = ProjectTypes,
         };
 
         /// <summary>Writes the settings; null when saved, else the reason.</summary>
@@ -194,7 +197,7 @@ namespace TcAgentBridge
             var port = FreePort();
             var key = Guid.NewGuid().ToString("N");
             var threads = Math.Max(2, Math.Min(8, Environment.ProcessorCount / 2));
-            var args = $"-m \"{model}\" --host 127.0.0.1 --port {port} -c 4096 -np 1 --cache-reuse 256 --no-webui -t {threads} --api-key {key} " +
+            var args = $"-m \"{model}\" --host 127.0.0.1 --port {port} -c 8192 -np 1 --cache-reuse 256 --no-webui -t {threads} --api-key {key} " +
                        (cfg.Gpu ? "-ngl all -fa auto" : "--device none -ngl 0");
             var psi = new ProcessStartInfo(exe, args)
             {

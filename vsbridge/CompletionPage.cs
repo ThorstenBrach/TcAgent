@@ -32,7 +32,7 @@ namespace TcAgentBridge
             Action stop = null;
             var builds = 0;
             string Signature(CompletionSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Gpu, c.KeepLoadedMinutes,
-                                                                                    c.ApiUrl, c.ApiModel, c.ApiKeyVar, c.Trigger, c.PauseMs, c.Hotkey, c.Buttons, c.ButtonsFromLines);
+                                                                                    c.ApiUrl, c.ApiModel, c.ApiKeyVar, c.Trigger, c.PauseMs, c.Hotkey, c.Buttons, c.ButtonsFromLines, c.ProjectTypes);
 
             void Build()
             {
@@ -129,6 +129,13 @@ namespace TcAgentBridge
                 body.Children.Add(Labeled(T("Hotkey", "Tastenkürzel"), hotkeyBox));
                 body.Children.Add(Hint(T("The hotkey (default Alt+OemPeriod = Alt+.) asks for a suggestion at once, and for another one while a suggestion is shown.",
                                          "Das Tastenkürzel (Standard Alt+OemPeriod = Alt+.) fragt sofort nach einem Vorschlag, und nach einem anderen, solange einer angezeigt wird.")));
+
+                // ------------------------------------------------------------ context
+                Heading(T("Context", "Kontext"));
+                var typesOn = new CheckBox { Content = T("Give the model the project's types (structures, function block interfaces, enums, global variables)", "Dem Modell die Typen des Projekts mitgeben (Strukturen, FB-Schnittstellen, Enums, globale Variablen)"), IsChecked = v.ProjectTypes, Margin = new Thickness(0, 2, 0, 2) };
+                body.Children.Add(typesOn);
+                body.Children.Add(Hint(T("Only the types the object at the cursor uses, with their sub-structures, from the saved object files of the PLC project. A suggestion with a member its type does not have is dropped. Library types are not included yet.",
+                                         "Nur die Typen, die das Objekt am Cursor benutzt, mit ihren Unterstrukturen, aus den gespeicherten Objektdateien des SPS-Projekts. Ein Vorschlag mit einem Element, das es im Typ nicht gibt, wird verworfen. Typen aus Bibliotheken sind noch nicht dabei.")));
 
                 // ------------------------------------------------------------ display
                 Heading(T("Display", "Anzeige"));
@@ -342,6 +349,7 @@ namespace TcAgentBridge
                     c.PauseMs = int.TryParse(pauseBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pm) ? Math.Max(100, Math.Min(3000, pm)) : v.PauseMs;
                     c.Hotkey = hotkeyBox.Text.Trim().Length > 0 ? hotkeyBox.Text.Trim() : "Alt+OemPeriod";
                     c.Buttons = buttonsOn.IsChecked == true;
+                    c.ProjectTypes = typesOn.IsChecked == true;
                     c.ButtonsFromLines = int.TryParse(fromBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var fl) ? Math.Max(1, Math.Min(20, fl)) : v.ButtonsFromLines;
                     return c;
                 }

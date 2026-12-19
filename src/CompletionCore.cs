@@ -103,7 +103,7 @@ public static class CompletionCore
 
     /// <summary>The command line of llama-server: localhost only, a key of this start, one slot, prompt cache reuse,
     /// no web UI. gpu false: everything on the CPU.</summary>
-    public static string ServerArguments(string modelPath, int port, string apiKey, bool gpu, int threads, int contextSize = 4096)
+    public static string ServerArguments(string modelPath, int port, string apiKey, bool gpu, int threads, int contextSize = 8192)
     {
         var a = new List<string>
         {

@@ -37,6 +37,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
+using TcAgent;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
@@ -412,17 +413,33 @@ namespace TcAgentBridge
                 int nPredict = linePrefix.Trim().Length == 0 && restOfLine.Trim().Length == 0 ? 128 : 64;
                 var other = OtherPart(s);
                 var known = seen.ToList();
+                // the project's types (#612): the object files below the PLC project of this editor, read in the background
+                var inDecl = InDeclaration(text);
+                var decl = inDecl ? text : other;
+                var projectDir = c.ProjectTypes ? ProjectDir() : null;
+                var nearCaret = TailLines(before, 15, 1500) + HeadLines(after, 3, 300);
+                PlcTypeIndex index = null;
+                string types = null;
                 // one question at a time: the server has one slot, so questions that pile up while typing only wait behind
                 // each other and come too late. A question asked meanwhile runs when the current one is answered.
                 if (asking) { askAgain = (manual, alternative); return; }
                 asking = true;
                 Task.Run(() =>
                 {
+                    if (projectDir != null)
+                        try
+                        {
+                            index = PlcTypeIndex.For(projectDir);
+                            types = index.Context(decl, inDecl ? other : text, nearCaret, 4000, out var names);
+                            var key = projectDir + ":" + string.Join(",", names);
+                            if (key != lastTypes) { lastTypes = key; Write($"#{id} project types ({index.Types.Count} in {projectDir}): {(names.Count == 0 ? "none used here" : string.Join(", ", names))} - {types.Length} chars"); }
+                        }
+                        catch (Exception ex) { Write("project types: " + Inner(ex)); }
                     // another suggestion: sampled more freely, and asked again (up to 3 times) while it only repeats one already shown
                     for (int i = 0; ; i++)
                     {
                         var temp = alternative ? 0.7 + 0.15 * i : 0.1;
-                        var r = c.UsesApi ? Complete(c, before, after, other, temp) : Infill(serverUrl, serverKey, before, after, other, temp, nPredict);
+                        var r = c.UsesApi ? Complete(c, before, after, other, types, temp) : Infill(serverUrl, serverKey, before, after, other, types, temp, nPredict);
                         var t = Trim(r, linePrefix, restOfLine);
                         if (!alternative || i >= 2 || string.IsNullOrEmpty(t) || !known.Any(k => Same(k, t))) return r;
                     }
@@ -447,11 +464,30 @@ namespace TcAgentBridge
                         var checkedAnswer = Check(answer, other, linePrefix, out var why);
                         if (why != null) Write($"#{id} check: {why}");
                         if (string.IsNullOrEmpty(checkedAnswer)) return;
+                        // a member its type does not have (only project types are known; library types are not checked)
+                        var unknown = index?.UnknownMember(decl, linePrefix + checkedAnswer, linePrefix.Length);
+                        if (unknown != null) { Write($"#{id} check: {unknown} - suggestion dropped"); return; }
                         answer = checkedAnswer;
                         if (alternative && seen.Any(k => Same(k, answer))) { Write($"#{id} no other suggestion, the model repeats itself"); return; }
                         Show(s, hwnd, off, text, pt, answer, id, sw, alternative ? $"model, alternative {seen.Count + 1}" : "model");
                     })));
                 });
+            }
+
+            string lastTypes;
+
+            /// <summary>The folder of the PLC project (the one with the .plcproj) of the active editor, else the solution folder.</summary>
+            static string ProjectDir()
+            {
+                try
+                {
+                    ActiveDocView(out var doc);
+                    if (!string.IsNullOrEmpty(doc) && (File.Exists(doc) || Directory.Exists(Path.GetDirectoryName(doc) ?? "")))
+                        for (var d = Path.GetDirectoryName(doc); !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+                            if (Directory.EnumerateFiles(d, "*.plcproj").Any()) return d;
+                }
+                catch { }
+                try { var sln = TcUnitControl.SolutionPath(); return string.IsNullOrEmpty(sln) ? null : Path.GetDirectoryName(sln); } catch { return null; }
             }
 
             static bool Same(string a, string b) => Regex.Replace(a, @"\s+", " ").Trim() == Regex.Replace(b, @"\s+", " ").Trim();
@@ -491,10 +527,11 @@ namespace TcAgentBridge
             /// before, 40 after), the other part of the object (declaration or implementation) as extra context ahead of it -
             /// in the same order every time, so the server's prompt cache only works on what changed. The generation stops at
             /// nPredict tokens or 500 ms after a complete line.</summary>
-            string Infill(string serverUrl, string serverKey, string before, string after, string other, double temperature, int nPredict)
+            string Infill(string serverUrl, string serverKey, string before, string after, string other, string types, double temperature, int nPredict)
             {
                 var extra = new List<object>();
                 if (naming == "plain") extra.Add(new Dictionary<string, object> { ["filename"] = "naming.txt", ["text"] = "naming: plain names without type prefixes, e.g. Speed, MotorFB\n" });
+                if (!string.IsNullOrEmpty(types)) extra.Add(new Dictionary<string, object> { ["filename"] = "types.st", ["text"] = types });
                 if (!string.IsNullOrEmpty(other)) extra.Add(new Dictionary<string, object> { ["filename"] = "declaration.st", ["text"] = Tail(other, 3000) });
                 var body = new Dictionary<string, object>
                 {
@@ -536,9 +573,10 @@ namespace TcAgentBridge
             }
 
             /// <summary>Fill in the middle over an OpenAI-compatible /v1/completions endpoint (prompt + suffix).</summary>
-            string Complete(CompletionSettings c, string before, string after, string other, double temperature)
+            string Complete(CompletionSettings c, string before, string after, string other, string types, double temperature)
             {
                 var head = string.IsNullOrEmpty(other) ? "" : "(* other part of this object *)\n" + Tail(other, 2000) + "\n(* this part *)\n";
+                if (!string.IsNullOrEmpty(types)) head = "(* types of the project used here *)\n" + types + head;
                 if (naming == "plain") head = "(* naming: plain names without type prefixes, e.g. Speed, MotorFB *)\n" + head;
                 var body = new Dictionary<string, object>
                 {
