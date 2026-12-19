@@ -13,16 +13,10 @@
 // Settings: TcAgent settings > Inline completion (CompletionPage.cs, inline-completion.json, CompletionHost.cs): on/off,
 // built-in model server (llama-server, /infill) or an own OpenAI-compatible server (/v1/completions with prompt + suffix),
 // model, graphics card, typing pause or hotkey. Read again when the page saves.
-// Left for testing (TcAgent settings "env" or Windows environment; read when the IDE starts):
-//   TCAGENT_GHOST          off: no keyboard hook at all
-//   TCAGENT_GHOST_LAYOUT   auto (default: at the caret, a box right of the code when code is below) | column (always in one
-//                          column right of the whole code, an arrow at the caret)
+// Layout (at the caret / column) and look (syntax colours / green / grey) are on the page too.
 //   naming style (#594)    TcAgent.exe naming --json, else .tcagent\config.json "namingStyle" / TCAGENT_NAMING_STYLE:
 //                          with "plain" new names in the declaration part are suggested without type prefixes
-//   TCAGENT_GHOST_COLOR    green (default: green on a light green tint) | grey (like VS Code) | #RRGGBB text colour
-//   TCAGENT_GHOST_SYNTAX   off: one colour instead of the editor's syntax colours
-//   TCAGENT_GHOST_INSERT   force one insert way for testing: method | selectedtext | paste
-//   TCAGENT_GHOST_DX / _DY pixel correction of the window position, for the test only
+//   TCAGENT_GHOST          off: no keyboard hook at all (emergency switch, TcAgent settings "env" or Windows environment)
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -89,9 +83,9 @@ namespace TcAgentBridge
             readonly Queue<string> recentMouse = new Queue<string>();
             bool reportedPress;
             System.Windows.Forms.Keys key, mods;
-            readonly int dx, dy;
-            readonly string forceInsert;
-            readonly bool column;                        // TCAGENT_GHOST_LAYOUT=column
+            readonly int dx = 0, dy = 0;                 // pixel correction of the window position (was a test setting)
+            readonly string forceInsert = null;          // one insert way only (was a test setting): method | selectedtext | paste
+            bool column;                                 // Settings > Inline completion > Display: always in a column
             readonly string logFile, probeFile;
             readonly DispatcherTimer follow, pause;
             bool probed;
@@ -115,10 +109,6 @@ namespace TcAgentBridge
                 probeFile = Path.Combine(logs, "ghost-text-probe.txt");
 
                 CompletionHost.Log = m => Write(m);
-                dx = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DX"), out var x) ? x : 0;
-                dy = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DY"), out var y) ? y : 0;
-                forceInsert = ChatControl.TcSetting("TCAGENT_GHOST_INSERT")?.ToLowerInvariant();
-                column = string.Equals(ChatControl.TcSetting("TCAGENT_GHOST_LAYOUT"), "column", StringComparison.OrdinalIgnoreCase);
 
                 follow = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
                 follow.Tick += (s, e) => Guard("follow", Follow);
@@ -131,7 +121,7 @@ namespace TcAgentBridge
                 mouseProc = OnMouse;
                 mouseHook = SetWindowsHookEx(7 /* WH_MOUSE */, mouseProc, IntPtr.Zero, GetCurrentThreadId());
                 SettingsChanged();
-                Write($"==== started: bridge {BridgePackage.BridgeVersion}, layout {(column ? "column" : "auto")}, insert {forceInsert ?? "auto"}" +
+                Write($"==== started: bridge {BridgePackage.BridgeVersion}, layout {(column ? "column" : "auto")}" +
                       (hook == IntPtr.Zero ? $", HOOK FAILED ({hookError})" : "") + (mouseHook == IntPtr.Zero ? ", MOUSE HOOK FAILED" : ""));
                 pkg.Log("Ghost text test bed started (logs\\ghost-text.log)");
             }
@@ -252,7 +242,8 @@ namespace TcAgentBridge
                 cfg = CompletionSettings.Current;
                 try { (key, mods) = ParseKey(cfg.Hotkey); } catch { (key, mods) = (System.Windows.Forms.Keys.OemPeriod, System.Windows.Forms.Keys.Alt); }
                 pause.Interval = TimeSpan.FromMilliseconds(cfg.PauseMs);
-                if (win != null) win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0;
+                if (win != null) { win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0; win.Look = cfg.Look; }
+                column = cfg.Layout == "column";
                 if (win != null) { var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString(); win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k; }
                 Dismiss("settings changed");
                 lastWhy = null;
@@ -913,6 +904,7 @@ namespace TcAgentBridge
                     var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString();
                     win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k;
                     win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0;
+                    win.Look = cfg.Look;
                     // the mouse: a click on the suggestion or on its check mark takes it, the cross drops it, the arrows ask for another
                     win.Clicked += what => pkg.ui.BeginInvoke(new Action(() => Guard("click " + what, () =>
                     {
@@ -1321,6 +1313,8 @@ namespace TcAgentBridge
             internal string HotkeyText = "Alt+.";
             /// <summary>From how many lines the buttons show; 0 = never (Settings > Inline completion).</summary>
             internal int ButtonsFromLines = 3;
+            /// <summary>syntax | green | grey (Settings > Inline completion > Display).</summary>
+            internal string Look = "syntax";
             Border anotherButton;
             bool hideLater;
 
@@ -1380,8 +1374,8 @@ namespace TcAgentBridge
                 var family = new FontFamily(font.Name);
                 double size = fontPx * px;                                       // the editor's font in WPF units
                 // default: green text on a light green tint of the editor background (Thorsten, 2026-12-18), so a suggestion
-                // stands out from real code; TCAGENT_GHOST_COLOR=grey gives VS Code's grey, #RRGGBB any text colour
-                var spec = (ChatControl.TcSetting("TCAGENT_GHOST_COLOR") ?? "green").Trim();
+                // stands out from real code; the look "grey" gives VS Code's grey
+                var spec = Look == "grey" ? "grey" : "green";
                 Color Mix(System.Drawing.Color a, Color b, double t) => Color.FromRgb((byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
                 Color textColor; Color backColor;
                 bool isGrey = spec.Equals("grey", StringComparison.OrdinalIgnoreCase) || spec.Equals("gray", StringComparison.OrdinalIgnoreCase);
@@ -1402,7 +1396,7 @@ namespace TcAgentBridge
                 while (root.Children.Count > 1) root.Children.RemoveAt(1);
                 // the code in the editor's colours (keywords blue, literals, comments) on the green tint (Thorsten, 2026-12-18);
                 // TCAGENT_GHOST_SYNTAX=off or the grey look give plain one-colour text
-                bool syntax = !isGrey && !string.Equals(ChatControl.TcSetting("TCAGENT_GHOST_SYNTAX"), "off", StringComparison.OrdinalIgnoreCase);
+                bool syntax = !isGrey && Look != "green";
                 bool lightSyn = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
                 var cKey = new SolidColorBrush(lightSyn ? Color.FromRgb(0x00, 0x00, 0xFF) : Color.FromRgb(0x56, 0x9C, 0xD6));
                 var cLit = new SolidColorBrush(lightSyn ? Color.FromRgb(0x80, 0x80, 0x00) : Color.FromRgb(0xB5, 0xCE, 0xA8));
