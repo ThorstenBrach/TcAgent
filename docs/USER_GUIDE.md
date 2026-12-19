@@ -366,7 +366,10 @@ work without the extension. The extension runs **inside** the IDE process and ad
   above the input. **Click the element in the Solution Explorer** (a POU, method, GVL, DUT, folder, task, axis, I/O device or
   terminal …) and `@Name` goes into the input, the cursor back into the chat. Or type its name after the @ to search the
   TwinCAT tree; arrow keys choose, Enter or Tab insert, Esc closes. The first entry is the element selected in the Solution
-  Explorer right now (a click on the element that is already selected does not count as a new choice - take it with Enter).
+  Explorer right now; a click on it in the Solution Explorer takes it too.
+  In the input every `@Name` is a **pill**: click it to show the element in the Solution Explorer, Ctrl+click to open it,
+  right-click to copy its raw path or remove it; Backspace right after it removes the whole `@Name`. In your question in the
+  conversation the `@Name`s are pills too.
   Right-click elements in the Solution Explorer and choose **Mention in TcAgent Chat (@)** to put them into the input too.
   When you send, the agent gets every `@Name` that is still in the text with its tree path (`TIPC^…`), so it does not have
   to search for it - also when *Send editor context* is off. Two elements of the same name get their parent in front
