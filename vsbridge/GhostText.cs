@@ -1496,8 +1496,12 @@ namespace TcAgentBridge
                     // framed box right of that code, its top on the caret line - so the indentation of every line is visible
                     var peek = new StackPanel();
                     inComment = false;
-                    peek.Children.Add(Clickable(Row(new string(' ', col) + rows[0], 0)));
-                    for (int i = 1; i < rows.Length; i++) peek.Children.Add(Clickable(Row(rows[i], 0)));
+                    // without the indentation all its lines share: a single line starts at the box's edge, not at the caret's
+                    // column inside the box (Thorsten 2026-12-19: "warum so weit rechts")
+                    int shift = col;
+                    for (int i = 1; i < rows.Length; i++) if (rows[i].Trim().Length > 0) shift = Math.Min(shift, rows[i].Length - rows[i].TrimStart(' ').Length);
+                    peek.Children.Add(Clickable(Row(new string(' ', col - shift) + rows[0], 0)));
+                    for (int i = 1; i < rows.Length; i++) peek.Children.Add(Clickable(Row(rows[i].Length >= shift && rows[i].Substring(0, shift).Trim().Length == 0 ? rows[i].Substring(shift) : rows[i].TrimStart(' '), 0)));
                     // the buttons left of the box, at a place that does not depend on the suggestion's width
                     double barW = buttons ? lineH * px * 1.3 + 4 * px : 0;
                     var box = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(Math.Max(0, peekCols * charW * px - barW), 0, 0, 0) };
