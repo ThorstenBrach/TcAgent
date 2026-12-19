@@ -10,6 +10,7 @@
 //   language    "" = the answer language of the chat, "auto" = Whisper detects it, or a language ("de", "en")
 //   device      -1 = the Windows default microphone, otherwise the number of a recording device
 //   autoSend    true: the text is sent right after the dictation (default false: it waits in the input box)
+//   silenceStopSeconds  0 (default) = off; 1..60: the recording stops by itself after that many seconds without speech (#616)
 //   vocabulary  true (default): the names of the PLC objects of the open project go to the recognition as a hint
 //   apiUrl, apiModel, apiKeyVar   the external service: address, model name, the NAME of the environment variable with the key
 //
@@ -31,6 +32,8 @@ namespace TcAgentBridge
         public string Language = "";
         public int Device = -1;
         public bool AutoSend;
+        public int SilenceStopSeconds;
+        internal const int MaxSilenceStopSeconds = 60;
         public bool Vocabulary = true;
         public string ApiUrl = "", ApiModel = "whisper-1", ApiKeyVar = "";
 
@@ -51,6 +54,8 @@ namespace TcAgentBridge
             v.Language = S("language", "");
             v.Device = d.TryGetValue("device", out var dev) && int.TryParse(Convert.ToString(dev, CultureInfo.InvariantCulture), out var n) && n >= -1 ? n : -1;
             v.AutoSend = B("autoSend", false);
+            v.SilenceStopSeconds = d.TryGetValue("silenceStopSeconds", out var sil) && int.TryParse(Convert.ToString(sil, CultureInfo.InvariantCulture), out var ss)
+                ? Math.Max(0, Math.Min(MaxSilenceStopSeconds, ss)) : 0;
             v.Vocabulary = B("vocabulary", true);
             v.ApiUrl = S("apiUrl", "");
             v.ApiModel = S("apiModel", "whisper-1");
@@ -61,7 +66,7 @@ namespace TcAgentBridge
         public Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["language"] = Language, ["device"] = Device,
-            ["autoSend"] = AutoSend, ["vocabulary"] = Vocabulary, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
+            ["autoSend"] = AutoSend, ["silenceStopSeconds"] = SilenceStopSeconds, ["vocabulary"] = Vocabulary, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
         };
     }
 
@@ -215,6 +220,28 @@ namespace TcAgentBridge
             }
             var rms = Math.Sqrt(sum / n);
             return Math.Min(1.0, rms * 6);
+        }
+
+        /// <summary>Level (0..1, see Level) below which a piece of audio counts as silence (room noise, breathing).</summary>
+        internal const double SilenceLevel = 0.08;
+
+        /// <summary>The optional stop after silence (#616): fed with the loudest level of each timer tick. Stop: speech was heard
+        /// and then nothing for the configured seconds; Cancel: nothing was heard at all for that long (no audio to recognise).</summary>
+        internal sealed class SilenceWatch
+        {
+            internal enum Result { Go, Stop, Cancel }
+            readonly double seconds;
+            double quiet;
+            bool spoke;
+            internal SilenceWatch(int seconds) { this.seconds = seconds; }
+            internal Result Feed(double level, double elapsedSeconds)
+            {
+                if (seconds <= 0) return Result.Go;
+                if (level >= SilenceLevel) { spoke = true; quiet = 0; return Result.Go; }
+                quiet += elapsedSeconds;
+                if (quiet + 1e-6 < seconds) return Result.Go;          // the ticks add up with rounding
+                return spoke ? Result.Stop : Result.Cancel;
+            }
         }
 
         /// <summary>"0:07" - minutes and seconds of a recording.</summary>

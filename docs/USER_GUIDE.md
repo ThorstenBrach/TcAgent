@@ -197,7 +197,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   Environment > Keyboard*) opens the chat and starts or stops a dictation from anywhere in the IDE. While it records, the
   button is red and a red dot shows the time and the level of the microphone; after 2 minutes it stops by itself. The
   recognised text goes into the input box at the cursor - check it and press Enter; with *Send right after the dictation*
-  it is sent at once.
+  it is sent at once. Optional: *Stop the recording after N seconds without speech* ends the dictation by itself (if
+  nothing was said at all, the recording is dropped).
   **Off by default**: until you switch it on in **Settings > Voice input** (or right click on the microphone > *Voice
   input settings …*) the button is greyed, its tooltip says where to switch it on, and a click opens these settings. The recognition:
   - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the CPU. Neither the

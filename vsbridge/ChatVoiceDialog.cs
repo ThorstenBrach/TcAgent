@@ -108,7 +108,7 @@ namespace TcAgentBridge
             Action stop = null;                                    // stops a running install or download
             var builds = 0;                                        // Discard builds the page again: late answers of an old build are dropped
             string Signature(VoiceSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Language ?? "", c.Device,
-                                                                               c.AutoSend, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
+                                                                               c.AutoSend, c.SilenceStopSeconds, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
 
             void Build()
             {
@@ -411,7 +411,17 @@ namespace TcAgentBridge
 
                 var autoSend = new CheckBox { Content = T("voice.autosend"), IsChecked = v.AutoSend, Margin = new Thickness(0, 6, 0, 2) };
                 var vocab = new CheckBox { Content = T("voice.vocabulary"), IsChecked = v.Vocabulary, Margin = new Thickness(0, 2, 0, 2) };
-                body.Children.Add(autoSend); body.Children.Add(vocab);
+                // optional: stop the recording after some seconds without speech (#616)
+                var silenceOn = new CheckBox { Content = T("voice.silence.check"), IsChecked = v.SilenceStopSeconds > 0, VerticalAlignment = VerticalAlignment.Center };
+                var silenceSecs = new TextBox { Text = (v.SilenceStopSeconds > 0 ? v.SilenceStopSeconds : 3).ToString(CultureInfo.InvariantCulture), Width = 40, Margin = new Thickness(6, 0, 6, 0),
+                                                HorizontalContentAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                var silenceRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2), ToolTip = T("voice.silence.tip") };
+                silenceRow.Children.Add(silenceOn); silenceRow.Children.Add(silenceSecs);
+                silenceRow.Children.Add(new TextBlock { Text = T("voice.silence.seconds"), VerticalAlignment = VerticalAlignment.Center });
+                void SilenceEnabled() => silenceSecs.IsEnabled = silenceOn.IsChecked == true;
+                silenceOn.Checked += (s, e) => SilenceEnabled(); silenceOn.Unchecked += (s, e) => SilenceEnabled();
+                SilenceEnabled();
+                body.Children.Add(autoSend); body.Children.Add(silenceRow); body.Children.Add(vocab);
                 body.Children.Add(Hint(T("voice.keys")));
 
                 // the values of the dialog as settings (for OK and the test)
@@ -425,6 +435,8 @@ namespace TcAgentBridge
                     c.Language = langBox.SelectedItem is ComboBoxItem li ? (string)li.Tag : "";
                     c.Device = micBox.SelectedItem is ComboBoxItem di ? (int)di.Tag : -1;
                     c.AutoSend = autoSend.IsChecked == true;
+                    c.SilenceStopSeconds = silenceOn.IsChecked == true && int.TryParse(silenceSecs.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var sil)
+                        ? Math.Max(1, Math.Min(VoiceSettings.MaxSilenceStopSeconds, sil)) : 0;
                     c.Vocabulary = vocab.IsChecked == true;
                     c.ApiUrl = apiUrl.Text.Trim(); c.ApiModel = apiModel.Text.Trim(); c.ApiKeyVar = apiKey.Text.Trim();
                     return c;

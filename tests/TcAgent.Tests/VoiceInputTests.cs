@@ -79,6 +79,29 @@ public sealed class VoiceInputTests
     public void Clean_text_drops_whisper_markers(string raw, string expected) => Assert.Equal(expected, SpeechCore.CleanText(raw));
 
     [Fact]
+    public void Silence_stop_is_optional_and_needs_speech_first()
+    {
+        var off = new VoiceCore.SilenceWatch(0);
+        for (int i = 0; i < 100; i++) Assert.Equal(VoiceCore.SilenceWatch.Result.Go, off.Feed(0, 0.1));
+
+        var w = new VoiceCore.SilenceWatch(2);
+        Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.5, 0.1));          // speech
+        for (int i = 0; i < 19; i++) Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.01, 0.1));
+        Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.3, 0.1));          // speech again: the pause starts over
+        for (int i = 0; i < 19; i++) w.Feed(0, 0.1);
+        Assert.Equal(VoiceCore.SilenceWatch.Result.Stop, w.Feed(0, 0.1));
+
+        var quiet = new VoiceCore.SilenceWatch(1);                                // nothing said at all: cancel, nothing to recognise
+        for (int i = 0; i < 9; i++) quiet.Feed(0.02, 0.1);
+        Assert.Equal(VoiceCore.SilenceWatch.Result.Cancel, quiet.Feed(0.02, 0.1));
+
+        var back = VoiceSettings.From(new VoiceSettings { SilenceStopSeconds = 4 }.ToJson());
+        Assert.Equal(4, back.SilenceStopSeconds);
+        Assert.Equal(0, VoiceSettings.From(new Dictionary<string, object>()).SilenceStopSeconds);
+        Assert.Equal(VoiceSettings.MaxSilenceStopSeconds, VoiceSettings.From(new Dictionary<string, object> { ["silenceStopSeconds"] = 999 }).SilenceStopSeconds);
+    }
+
+    [Fact]
     public void Missing_model_falls_back_to_an_installed_one()
     {
         var dir = Path.Combine(Path.GetTempPath(), "tcagent-voice-" + Guid.NewGuid().ToString("N"));

@@ -48,7 +48,8 @@ namespace TcAgentBridge
         DateTime micDownAt;
         bool micIgnoreUp, transcribing;
         string fallbackNote;                 // the chosen model is missing: which one records instead (shown while listening)
-        double lastLevel;
+        double lastLevel, peakLevel;
+        VoiceCore.SilenceWatch silence;
         VoiceSettings voice;
 
         // the texts follow the language of the voice notices, like the sound settings (UiText.cs)
@@ -176,7 +177,12 @@ namespace TcAgentBridge
                 if (!Dictating) return;
                 recClock.Text = VoiceCore.Clock(recorder.Elapsed);
                 recLevel.Width = 44 * Math.Max(0.04, lastLevel);
-                if (recorder.Elapsed >= MaxDictation) StopDictation();
+                if (recorder.Elapsed >= MaxDictation) { StopDictation(); return; }
+                // optional: stop by itself after some seconds without speech (#616)
+                var peak = peakLevel; peakLevel = 0;
+                var r = silence?.Feed(peak, recTimer.Interval.TotalSeconds) ?? VoiceCore.SilenceWatch.Result.Go;
+                if (r == VoiceCore.SilenceWatch.Result.Stop) { micIgnoreUp = true; StopDictation(); }
+                else if (r == VoiceCore.SilenceWatch.Result.Cancel) { micIgnoreUp = true; CancelDictation(); status.Text = VT("voice.status.nothingheard", Voice.SilenceStopSeconds); }
             };
             // Esc cancels a dictation - before the input's own Esc (stop the answer / back to the editor)
             PreviewKeyDown += (s, e) =>
@@ -307,8 +313,10 @@ namespace TcAgentBridge
             try
             {
                 recorder = new MicRecorder();
-                recorder.Level += l => lastLevel = l;
+                recorder.Level += l => { lastLevel = l; if (l > peakLevel) peakLevel = l; };
                 recorder.Start(v.Device);
+                silence = new VoiceCore.SilenceWatch(v.SilenceStopSeconds);
+                peakLevel = 0;
             }
             catch (Exception ex)
             {
