@@ -977,6 +977,7 @@ namespace TcAgentBridge
                 var way = Insert(s, ins, before, expected);
                 var after = SafeGet(s, "Text") as string ?? "";
                 var caret = Caret(s, after);
+                ResetSelection(s, caret);
                 Write($"accepted {(word ? "word" : "all")} via {way} in {sw.ElapsedMilliseconds} ms: text {(after == expected ? "as expected" : after == before ? "UNCHANGED" : "DIFFERENT (auto-indent?) " + Diff(expected, after))}, " +
                       $"caret {caret} (expected {offset + ins.Length})");
 
@@ -987,6 +988,20 @@ namespace TcAgentBridge
                     var id = ++request;
                     if (CaretScreen(s, focusHwnd, out var pt)) Show(s, focusHwnd, caret, after, pt, rest, id, Stopwatch.StartNew(), "rest");
                 }
+            }
+
+            /// <summary>After an insert via SelectedText the editor keeps a selection state that its mouse handling does not
+            /// expect: the next click and move in the editor threw a NullReferenceException in SynEdControl.DoSingleDrag
+            /// (Thorsten, 2026-12-19, twice). So the selection is cleared and the caret set again, as a click would do.</summary>
+            void ResetSelection(System.Windows.Forms.Control s, int caret)
+            {
+                string Sel() { try { var a = SafeGet(s, "Selection") as Array; return $"{SafeGet(s, "SelectionCount")} [{(a == null ? "null" : string.Join(", ", a.Cast<object>().Select(x => x == null ? "null" : Short(Members(x, 1), 80))))}]"; } catch (Exception ex) { return Inner(ex); } }
+                var was = Sel();
+                try { AllMethods(s.GetType()).FirstOrDefault(m => m.Name == "SelectNone" && m.GetParameters().Length == 0)?.Invoke(s, null); }
+                catch (Exception ex) { Write("SelectNone: " + Inner(ex)); }
+                try { if (caret >= 0) s.GetType().GetProperty("CaretPosition", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(s, caret, null); }
+                catch (Exception ex) { Write("CaretPosition: " + Inner(ex)); }
+                Write($"selection after insert: {was} -> {Sel()}");
             }
 
             /// <summary>Inserts at the caret as one undo step. Tries the ways in order and stops at the first that changed the text.</summary>
