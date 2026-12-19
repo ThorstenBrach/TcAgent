@@ -228,9 +228,8 @@ namespace TcAgentBridge
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
-        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
         const byte VkLWin = 0x5B, VkH = 0x48;
-        const uint KeyUp = 0x0002, WmClose = 0x0010;
+        const uint KeyUp = 0x0002;
 
         bool winTyping, winNotFoundLogged;       // we pressed Win+H and its bar is open
         DateTime winStarted;
@@ -309,7 +308,7 @@ namespace TcAgentBridge
             }), DispatcherPriority.Input);
         }
 
-        /// <summary>Ends our state; with close the bar is closed through its close button (fallback: WM_CLOSE, then Win+H).</summary>
+        /// <summary>Ends our state; with close the bar is closed through its close button (fallback: Win+H).</summary>
         void EndWindowsVoiceTyping(bool close)
         {
             winWatch?.Stop(); winWatch = null;
@@ -340,32 +339,36 @@ namespace TcAgentBridge
 
         static string CloseVoiceBar(List<IntPtr> bar)
         {
-            foreach (var h in bar)
+            // the bar's buttons are not below its popup window (0.63.189: none found there, and WM_CLOSE only hid the popup
+            // window): search everything UI Automation shows of TextInputHost
+            var roots = new List<AutomationElement>();
+            foreach (var h in bar) try { roots.Add(AutomationElement.FromHandle(h)); } catch { }
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("TextInputHost"))
+                    using (p)
+                        foreach (AutomationElement e in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, p.Id)))
+                            roots.Add(e);
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
+            var seen = new List<string>();
+            foreach (var root in roots)
             {
                 try
                 {
-                    var root = AutomationElement.FromHandle(h);
-                    var buttons = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
-                    AutomationElement closeButton = null;
-                    var names = new List<string>();
-                    foreach (AutomationElement b in buttons)
+                    foreach (AutomationElement b in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
                     {
                         var id = b.Current.AutomationId ?? ""; var name = b.Current.Name ?? "";
-                        names.Add($"'{name}'/{id}");
-                        if (id.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || name == "Close" || name == "Schließen") closeButton = b;
+                        if (seen.Count < 40) seen.Add($"'{name}'/{id}");
+                        if (!(id.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || name == "Close" || name == "Schließen" || name == "Schliessen")) continue;
+                        if (b.Current.IsOffscreen) continue;
+                        if (b.TryGetCurrentPattern(InvokePattern.Pattern, out var pat)) { ((InvokePattern)pat).Invoke(); return $"its close button ('{name}'/{id})"; }
                     }
-                    if (closeButton != null && closeButton.TryGetCurrentPattern(InvokePattern.Pattern, out var p))
-                    {
-                        ((InvokePattern)p).Invoke();
-                        return "its close button";
-                    }
-                    BridgePackage.Instance?.LogLine("Voice input (Win+H): no close button among " + string.Join(", ", names));
                 }
                 catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
             }
-            foreach (var h in bar) PostMessage(h, WmClose, IntPtr.Zero, IntPtr.Zero);
-            System.Threading.Thread.Sleep(400);
-            return bar.Any(IsWindowVisible) ? "nothing" : "WM_CLOSE";
+            BridgePackage.Instance?.LogLine($"Voice input (Win+H): no close button in {roots.Count} element(s); buttons: " + string.Join(", ", seen));
+            return "nothing";
         }
 
         void FillMicMenu(ContextMenu menu)
