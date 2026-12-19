@@ -152,6 +152,7 @@ namespace TcAgentBridge
             DockPanel.SetDock(statusRow, Dock.Bottom);
             bottom.Children.Add(statusRow);
             DockPanel.SetDock(keys, Dock.Bottom); bottom.Children.Add(keys);
+            var changesBar = ChangesBar(); DockPanel.SetDock(changesBar, Dock.Top); bottom.Children.Add(changesBar);   // ChatChangesBar.cs (#434)
             bottom.Children.Add(frame);
 
             var root = new DockPanel();

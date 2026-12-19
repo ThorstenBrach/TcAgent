@@ -34,6 +34,11 @@ namespace TcAgentBridge
     {
         ChangeOverlay changeOverlay;
 
+        /// <summary>The open agent changes after each read: (objects, open blocks, solution). UI thread. The chat bar listens (ChatChangesBar.cs).</summary>
+        internal static event Action<int, int, string> ChangesUpdated;
+        internal static int ChangedObjects, OpenChanges;
+        internal static string ChangesSolution;
+
         /// <summary>Started once from InitializeAsync (UI thread, idle).</summary>
         void StartChangeOverlay()
         {
@@ -151,6 +156,8 @@ namespace TcAgentBridge
                                 try { pkg.ShowChanges(false); } catch (Exception ex) { pkg.Log("Changes window: " + ex.Message); }
                             shownCount = list.Count;
                             objects = list;
+                            ChangedObjects = list.Count; OpenChanges = list.Sum(o => Int(o, "open")); ChangesSolution = sln;
+                            try { ChangesUpdated?.Invoke(ChangedObjects, OpenChanges, sln); } catch (Exception ex) { pkg.Log("Changes bar: " + ex.Message); }
                         }
                         loading = false;
                     }));

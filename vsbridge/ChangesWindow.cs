@@ -232,6 +232,18 @@ namespace TcAgentBridge
             finally { busy = false; dirty = true; SetEnabled(true); }
         }
 
+        /// <summary>Accept all / Reject all without the window (chat bar). Returns (ok, text).</summary>
+        internal static async System.Threading.Tasks.Task<(bool Ok, string Text)> DecideAll(string solution, bool keep)
+        {
+            var args = keep ? $"changes keep --solution \"{solution}\"" : $"changes revert --attach {Process.GetCurrentProcess().Id}";
+            var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 900000));
+            var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
+            var text = (Str(r, "text") ?? output).Trim();
+            if (Str(r, "check") is string check) text += "\n" + FirstLine(check);
+            bool failed = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
+            return (!failed, text);
+        }
+
         void SetEnabled(bool on) { list.IsEnabled = on; acceptAll.IsEnabled = on; rejectAll.IsEnabled = on; }
 
         // ------------------------------------------------------------ view

@@ -114,6 +114,21 @@ public sealed class ChangeLogTests : IDisposable
     }
 
     [Fact]
+    public void A_rejected_block_the_agent_writes_again_is_open_again()
+    {
+        var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g9", Started = DateTime.Now });
+        var path = "P^FB";
+        var e = ChangeLog.Record(sln, g.Id, path, "st", St("d", Before), St("d", After), "tc_plc_write", DateTime.Now);
+        var units = ChangeLog.Units(e);
+        ChangeLog.SetState(sln, g.Id, path, units[0], ChangeLog.Reverted);
+        ChangeLog.SetState(sln, g.Id, path, units[1], ChangeLog.Kept);
+        // the agent writes the same text again (the user rejected it, the agent did it anyway or was asked to)
+        e = ChangeLog.Record(sln, g.Id, path, "st", St("d", Before), St("d", After), "tc_plc_write", DateTime.Now);
+        Assert.Equal(ChangeLog.Open, ChangeLog.StateOf(e, units[0]));
+        Assert.Equal(ChangeLog.Kept, ChangeLog.StateOf(e, units[1]));
+    }
+
+    [Fact]
     public void An_object_written_back_to_its_start_leaves_the_log()
     {
         ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g2", Started = DateTime.Now });

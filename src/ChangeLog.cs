@@ -274,6 +274,9 @@ public static class ChangeLog
         // states of blocks that no longer exist are dropped
         var units = Units(e).ToHashSet();
         foreach (var k in e.States.Keys.Where(k => !units.Contains(k)).ToList()) e.States.Remove(k);
+        // a block the user rejected that is still there after this write: the agent wrote it again (the revert had taken it out
+        // of the project) - open again. A conflict is over too: After is the text in the project now.
+        foreach (var k in e.States.Where(p => p.Value is Reverted or Conflict).Select(p => p.Key).ToList()) e.States.Remove(k);
         if (Same(e.Before, e.After) && e.Backup == null) { try { File.Delete(file); } catch { } return e; }
         WriteAtomic(file, JsonSerializer.Serialize(e, Json));
         return e;
