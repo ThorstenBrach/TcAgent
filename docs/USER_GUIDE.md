@@ -214,10 +214,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
     the folder again and switches voice input off. Nothing leaves the PC. If the chosen model is not on the PC (its
     download did not finish), the dictation uses an installed one and the status line says which.
   - **Windows voice typing (Win+H)** – opt-in, second in the list: a click on the microphone puts the cursor into the input
-    box and presses Win+H; Windows' voice typing shows its bar and writes live while the microphone is red. The next click,
-    Esc, the silence stop or Windows stopping to listen closes the bar again (TcAgent restarts the Windows input host for
-    that, so the emoji panel and clipboard history are gone for a moment and the next start takes a few seconds; the
-    silence stop counts from the moment the bar shows).
+    box and presses Win+H; Windows' voice typing shows its bar and writes live, the next click (or Win+H, Esc) ends it.
     **The audio goes over the internet to Microsoft** - the settings show a yellow warning. Microphone and language are
     Windows' own settings. A company or team `"api": false` forbids it like an external service.
   - **External service** – any server with the OpenAI-compatible `POST /v1/audio/transcriptions`: a local whisper.cpp
