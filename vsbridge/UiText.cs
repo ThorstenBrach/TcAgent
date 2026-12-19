@@ -207,6 +207,7 @@ namespace TcAgentBridge
             Add("voice.policy.noapi", "not allowed by your {0} (voice.json)", "von deiner Ebene {0} nicht erlaubt (voice.json)");
             Add("voice.status.noruntime", "The speech recognition is not installed yet - install it in the voice input settings.",
                                           "Die Spracherkennung ist noch nicht installiert - installiere sie in den Einstellungen der Spracheingabe.");
+            Add("voice.model.fallback", "\"{0}\" is not on this PC - the dictation uses \"{1}\".", "„{0}“ ist nicht auf diesem PC - das Diktat nutzt „{1}“.");
             Add("voice.model.installed", "on this PC", "auf diesem PC");
             Add("voice.model.nofile", "The file does not exist.", "Die Datei gibt es nicht.");
             Add("voice.model.downloading", "Downloading {0} MB …", "Lade {0} MB herunter …");

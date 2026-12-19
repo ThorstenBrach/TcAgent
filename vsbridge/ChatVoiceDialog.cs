@@ -262,7 +262,17 @@ namespace TcAgentBridge
                         var wasDirty = page.Dirty();
                         st = t.Result; models = st.Models;
                         voicePolicy = st.Policy;
+                        // the saved model is not on this PC (its download did not finish) but another one is: show the one the
+                        // dictation really uses, not "small" with an Install button as if nothing was installed (#616)
+                        string fallback = null;
+                        if (!wasDirty && !models.Any(m => m.Installed && string.Equals(m.Name, select, StringComparison.OrdinalIgnoreCase))
+                            && VoiceCore.UsableModel(select, out var fb) != null && fb != null && models.Any(m => m.Installed && string.Equals(m.Name, fb, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            fallback = fb;
+                            select = fb;
+                        }
                         FillModels(select); ApplyPolicy(); UpdateModelRow();
+                        if (fallback != null) downloadText.Text = T("voice.model.fallback", v.Model, fallback);
                         if (!wasDirty && current != null) saved = current();              // what the company/team decided is no change of the user
                         page.Changed?.Invoke();
                     }, TaskScheduler.FromCurrentSynchronizationContext());
