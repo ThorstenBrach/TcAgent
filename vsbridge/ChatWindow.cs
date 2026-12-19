@@ -867,6 +867,8 @@ namespace TcAgentBridge
                        : external != null ? (contextBox.IsChecked == true ? externalCtx : null)
                                           : (contextBox.IsChecked == true && !contextOff ? EditorContext() : null);
             contextOff = false;
+            // the @Names in the question and their tree paths: always, also without editor context (ChatMentions.cs, #619)
+            if (!compact && regen == null && MentionPrompt(text) is string refs) ctx = (ctx != null ? ctx + "\n\n" : "") + refs;
             var att = regen != null ? new List<Attachment>(regen.Att) : external == null && !compact ? TakeAttachments() : new List<Attachment>();
             var turn = new ChatTurn { Id = ChatTurnActions.NewTurnId(), Text = text, Ctx = ctx, Att = att, Backend = ShortName(be.Name) };
             if (compact) SystemLine("⇣ Compacting the conversation …");

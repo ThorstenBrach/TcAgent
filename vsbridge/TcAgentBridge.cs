@@ -788,6 +788,7 @@ namespace TcAgentBridge
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdDictate)));
                 AddStMenuCommands(mcs);   // Export ST ... / Import ST ... in the context menu of the project tree (StMenu.cs)
                 AddCopyPathCommands(mcs); // Copy Path > Readable / Raw (^) next to them (CopyPathMenu.cs, #595)
+                AddMentionCommand(mcs);   // Mention in TcAgent Chat, next to Copy Path (ChatMentions.cs, #619)
                 AddLogMenuCommands(mcs);  // Tools > TcAgent logs (LogMenu.cs)
                 Log("Menu commands registered");
             }

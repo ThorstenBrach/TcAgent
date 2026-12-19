@@ -203,6 +203,13 @@
           <ButtonText>Relative to terminal ({0}^{0})</ButtonText>
         </Strings>
       </Button>
+      <!-- Mention in TcAgent Chat (ChatMentions.cs, #619): the selected nodes as @Name in the chat input, next to Copy Path -->
+      <Button guid="guidTcAgentCmdSet" id="cmdidMention" priority="0x0131" type="Button">
+        <Parent guid="guidTwinCatPlcCmdSet" id="IDG_TC_PlcOpenXML" />
+        <Strings>
+          <ButtonText>Mention in TcAgent Chat (@)</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
   <CommandPlacements>
@@ -311,6 +318,9 @@
     <CommandPlacement guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
       <Parent guid="guidTwinCatXaeCmdSet" id="ctxPtpSlave" />
     </CommandPlacement>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="cmdidMention" priority="0x0101">
+      <Parent guid="guidTcAgentCmdSet" id="grpCopyPathTree" />
+    </CommandPlacement>
   </CommandPlacements>
   <!-- Tools > Dictate into the TcAgent Chat: Ctrl+Shift+Alt+M everywhere in the IDE (rebind: Tools > Options > Environment > Keyboard) -->
   <KeyBindings>
@@ -344,6 +354,7 @@
       <IDSymbol name="grpCopyPathTree" value="0x011C" />
       <IDSymbol name="cmdidCopyPathRelative" value="0x011D" />
       <IDSymbol name="cmdidDictate" value="0x011E" />
+      <IDSymbol name="cmdidMention" value="0x011F" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">
