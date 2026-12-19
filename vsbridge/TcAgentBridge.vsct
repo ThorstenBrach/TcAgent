@@ -337,6 +337,7 @@
       <IDSymbol name="cmdidConditionWindow" value="0x0107" />
       <IDSymbol name="cmdidStExport" value="0x0108" />
       <IDSymbol name="cmdidStImport" value="0x0109" />
+      <IDSymbol name="cmdidChanges" value="0x0130" />
       <IDSymbol name="menuLogs" value="0x0110" />
       <IDSymbol name="grpLogs" value="0x0111" />
       <IDSymbol name="cmdidLogToday" value="0x0112" />
@@ -352,7 +353,6 @@
       <IDSymbol name="grpCopyPathTree" value="0x011C" />
       <IDSymbol name="cmdidCopyPathRelative" value="0x011D" />
       <IDSymbol name="cmdidDictate" value="0x011E" />
-      <IDSymbol name="cmdidChanges" value="0x0130" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">
