@@ -185,17 +185,31 @@ namespace TcAgentBridge
             Add("voice.model", "Model", "Modell");
             Add("voice.model.own", "Own model file (ggml) …", "Eigene Modelldatei (ggml) …");
             Add("voice.model.browse", "Browse …", "Durchsuchen …");
-            Add("voice.model.download", "Download", "Herunterladen");
+            Add("voice.install", "Install", "Installieren");
+            Add("voice.install.size", "Not on this PC yet ({0} MB, one-time download).", "Noch nicht auf diesem PC ({0} MB, einmaliger Download).");
+            Add("voice.install.from", "Install from folder …", "Aus Ordner installieren …");
+            Add("voice.runtime.installed", "Speech recognition (whisper.cpp) is installed.", "Spracherkennung (whisper.cpp) ist installiert.");
+            Add("voice.runtime.missing", "Speech recognition (whisper.cpp, {0} MB download) is installed when you switch voice input on - it does not come with TcAgent.",
+                                         "Die Spracherkennung (whisper.cpp, {0} MB Download) wird beim Einschalten installiert - sie ist nicht in TcAgent enthalten.");
+            Add("voice.runtime.installing", "Installing the speech recognition ({0} MB) …", "Installiere die Spracherkennung ({0} MB) …");
+            Add("voice.remove", "Remove speech recognition and models", "Spracherkennung und Modelle entfernen");
+            Add("voice.remove.ask", "Remove the speech recognition and all downloaded models ({0} MB) from this PC?\n\nVoice input is switched off; switching it on installs them again.",
+                                    "Spracherkennung und alle heruntergeladenen Modelle ({0} MB) von diesem PC entfernen?\n\nDie Spracheingabe wird ausgeschaltet; beim Einschalten wird alles wieder installiert.");
+            Add("voice.removed", "Removed.", "Entfernt.");
+            Add("voice.policy.off", "Switched off by your {0} (voice.json).", "Von deiner Ebene {0} ausgeschaltet (voice.json).");
+            Add("voice.policy.on", "Switched on by your {0} (voice.json).", "Von deiner Ebene {0} eingeschaltet (voice.json).");
+            Add("voice.policy.noapi", "not allowed by your {0} (voice.json)", "von deiner Ebene {0} nicht erlaubt (voice.json)");
+            Add("voice.status.noruntime", "The speech recognition is not installed yet - install it in the voice input settings.",
+                                          "Die Spracherkennung ist noch nicht installiert - installiere sie in den Einstellungen der Spracheingabe.");
             Add("voice.model.installed", "on this PC", "auf diesem PC");
-            Add("voice.model.notthere", "Not on this PC yet ({0} MB, one-time download).", "Noch nicht auf diesem PC ({0} MB, einmaliger Download).");
             Add("voice.model.nofile", "The file does not exist.", "Die Datei gibt es nicht.");
             Add("voice.model.downloading", "Downloading {0} MB …", "Lade {0} MB herunter …");
-            Add("voice.model.ready", "Downloaded and checked.", "Heruntergeladen und geprüft.");
-            Add("voice.model.failed", "Download failed: {0}", "Download fehlgeschlagen: {0}");
-            Add("voice.model.cancelled", "Download cancelled.", "Download abgebrochen.");
-            Add("voice.model.hint", "The model is downloaded once from the model repository of whisper.cpp and checked. On a PC without internet: copy a ggml file (e.g. from a company share) and choose it as own model file.",
-                                    "Das Modell wird einmal aus dem Modell-Repository von whisper.cpp geladen und geprüft. Auf einem PC ohne Internet: eine ggml-Datei kopieren (z. B. von einem Firmenlaufwerk) und als eigene Modelldatei wählen.");
-            Add("voice.model.folder", "Open the model folder", "Modellordner öffnen");
+            Add("voice.model.ready", "Installed and checked.", "Installiert und geprüft.");
+            Add("voice.model.failed", "Failed: {0}", "Fehlgeschlagen: {0}");
+            Add("voice.model.cancelled", "Cancelled.", "Abgebrochen.");
+            Add("voice.model.hint", "Speech recognition (nuget.org) and model (whisper.cpp model repository) are downloaded once, through the TcAgent proxy, and checked. Without internet: \"Install from folder\" takes the same files from a folder or company share.",
+                                    "Spracherkennung (nuget.org) und Modell (Modell-Repository von whisper.cpp) werden einmal über den TcAgent-Proxy geladen und geprüft. Ohne Internet: \"Aus Ordner installieren\" nimmt dieselben Dateien aus einem Ordner oder Firmenlaufwerk.");
+            Add("voice.model.folder", "Open the folder", "Ordner öffnen");
             Add("voice.api.url", "Address", "Adresse");
             Add("voice.api.model", "Model name", "Modellname");
             Add("voice.api.keyvar", "Key variable", "Schlüssel-Variable");

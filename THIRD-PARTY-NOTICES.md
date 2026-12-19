@@ -9,7 +9,7 @@ the following third-party components. Their license texts follow below.
 | Beckhoff.TwinCAT.Ads (`TwinCAT.Ads`, `TwinCAT.Ads.Abstractions`, `TwinCAT.Ads.Server`, `TwinCAT.Ads.ConfigurationProviders`) | ADS communication with the runtime | MIT – Beckhoff Automation GmbH & Co. KG |
 | System.Reactive | used by the ADS communication | MIT – .NET Foundation and Contributors |
 | PdfPig (`UglyToad.PdfPig.*`) | reading PDF documents for `tc_docs` | Apache License 2.0 |
-| Whisper.net (`Whisper.net.dll`) and its CPU runtimes with whisper.cpp / ggml (`runtimes\win-x64\*.dll`, `runtimes\noavx\win-x64\*.dll`) | speech to text for the voice input of the TcAgent Chat (`TcAgent.exe stt`); the Whisper models are not included - the user downloads one (MIT, OpenAI) or brings an own file | MIT – Sandro Hanea; MIT – The ggml authors (whisper.cpp) |
+| Whisper.net (`Whisper.net.dll`, inside `TcAgent.exe`) | speech to text for the voice input of the TcAgent Chat (`TcAgent.exe stt`); its native whisper.cpp libraries and the Whisper models are not included - see below | MIT – Sandro Hanea |
 | Adobe Glyph List, Zapf Dingbats Glyph List (embedded in PdfPig) | mapping PDF glyph names to characters | BSD-3-Clause – Adobe Systems Incorporated |
 | Adobe Core 14 AFM files (embedded in PdfPig) | metrics of the 14 standard PDF fonts | Adobe AFM license (below) |
 | TcUnit (`thirdparty\TcUnit\<version>\TcUnit.library`, unchanged) | PLC unit test framework, installed into the TwinCAT library repository only when missing or older (`tc_library action=ensure_tcunit`, `tcunit ensure`) | MIT – Jakob Sagatowski and contributors |
@@ -22,6 +22,9 @@ the following third-party components. Their license texts follow below.
 * **EnvDTE / Visual Studio automation assemblies** – loaded at runtime from the user's own Visual Studio installation.
 * **TwinCAT Automation Interface interop** – generated on the user's machine from the local TwinCAT installation.
 * Packages used only to compile the Visual Studio extension (Visual Studio SDK, VSSDK build tools) are not redistributed.
+* **whisper.cpp / ggml native libraries** (`whisper.dll`, `ggml*-whisper.dll` of the NuGet packages `Whisper.net.Runtime`
+  and `Whisper.net.Runtime.NoAvx` 1.8.1, MIT – The ggml authors, Sandro Hanea) – not shipped. Switching voice input on
+  installs them into `%LOCALAPPDATA%\TcAgent\voice` from nuget.org or an offline folder, checked against a fixed SHA-256.
 * **Whisper models** – not shipped. The voice input settings download a ggml model of whisper.cpp's model repository
   (the Whisper weights of OpenAI, MIT License) on request, or use a file the user chooses.
 * **ElevenLabs** – the text-to-speech and sound-effects services were used only to generate the voice files and the
@@ -421,8 +424,9 @@ SOFTWARE.
 
 ## Whisper.net
 
-Source: https://github.com/sandrohanea/whisper.net (NuGet `Whisper.net`, `Whisper.net.Runtime`, `Whisper.net.Runtime.NoAvx`
-1.8.1) - the .NET binding and the prebuilt native libraries of whisper.cpp, used unchanged.
+Source: https://github.com/sandrohanea/whisper.net (NuGet `Whisper.net` 1.8.1) - the .NET binding of whisper.cpp, used
+unchanged. Its runtime packages with the prebuilt native libraries (`Whisper.net.Runtime`, `Whisper.net.Runtime.NoAvx`) are
+installed on demand only, not shipped.
 
 MIT License
 
@@ -451,7 +455,7 @@ SOFTWARE.
 ## whisper.cpp and ggml
 
 Source: https://github.com/ggml-org/whisper.cpp - built into the native libraries of the Whisper.net runtimes
-(`whisper.dll`, `ggml*-whisper.dll`). The model files offered for download come from its model repository; the Whisper
+(`whisper.dll`, `ggml*-whisper.dll`), which TcAgent installs on demand (not shipped). The model files offered for download come from its model repository; the Whisper
 weights are published by OpenAI under the MIT License.
 
 MIT License

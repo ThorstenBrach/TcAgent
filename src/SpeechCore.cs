@@ -37,9 +37,100 @@ public static class SpeechCore
     public static WhisperModel FindModel(string name) =>
         Models.FirstOrDefault(m => m.Name.Equals(name ?? "", StringComparison.OrdinalIgnoreCase) || m.File.Equals(name ?? "", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>%LOCALAPPDATA%\TcAgent\models\whisper - the downloaded models.</summary>
-    public static string ModelFolder =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "models", "whisper");
+    /// <summary>%LOCALAPPDATA%\TcAgent\voice - everything voice input installs (runtime and models); "stt remove" deletes it.</summary>
+    public static string VoiceRoot =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "voice");
+
+    /// <summary>%LOCALAPPDATA%\TcAgent\voice\models - the downloaded models.</summary>
+    public static string ModelFolder => Path.Combine(VoiceRoot, "models");
+
+    // ------------------------------------------------------------------ the Whisper runtime (installed when switched on)
+    // The native whisper.cpp libraries are not in the VSIX: switching voice input on installs them from the NuGet packages of
+    // Whisper.net (the same version as Whisper.net.dll in TcAgent.exe) - downloaded from nuget.org or taken from an offline
+    // folder, checked against the SHA-256 below. Only the four win-x64 libraries of each package are unpacked.
+
+    /// <summary>A NuGet package with native libraries: Sub is where its win-x64 files go below the runtime folder.</summary>
+    public sealed record RuntimePackage(string Id, string Sha256, string Sub)
+    {
+        public string FileName => $"{Id.ToLowerInvariant()}.{RuntimeVersion}.nupkg";
+        /// <summary>The folder of its libraries below the runtime folder (the layout Whisper.net's loader searches).</summary>
+        public string Folder(string runtimeFolder) => Path.Combine(new[] { runtimeFolder }.Concat(Sub.Split('/')).ToArray());
+        public string Url => $"https://api.nuget.org/v3-flatcontainer/{Id.ToLowerInvariant()}/{RuntimeVersion}/{FileName}";
+    }
+
+    /// <summary>The version of Whisper.net (TcAgent.csproj) - the runtime must match it.</summary>
+    public const string RuntimeVersion = "1.8.1";
+
+    public static readonly RuntimePackage[] RuntimePackages =
+    {
+        new("Whisper.net.Runtime", "ce839edb02f5ef8967623634b659f8defefa559c6e92c67a1b308f5af0a33821", "runtimes/win-x64"),
+        // for CPUs without AVX2/FMA
+        new("Whisper.net.Runtime.NoAvx", "17f15160ddd0ea0ff5642957cca6d6d527877c0c78a9c32f23d6fb685a91cebd", "runtimes/noavx/win-x64"),
+    };
+
+    public static readonly string[] RuntimeLibraries = { "whisper.dll", "ggml-whisper.dll", "ggml-base-whisper.dll", "ggml-cpu-whisper.dll" };
+
+    /// <summary>What "stt install" downloads (both packages, MB); unpacked only about 3 MB stay.</summary>
+    public const int RuntimeDownloadMb = 15;
+
+    /// <summary>%LOCALAPPDATA%\TcAgent\voice\runtime\&lt;version&gt;.</summary>
+    public static string RuntimeFolder(string root = null) => Path.Combine(root ?? VoiceRoot, "runtime", RuntimeVersion);
+
+    /// <summary>Where a file of a package goes below the runtime folder (relative), null for every file that is not needed.</summary>
+    public static string RuntimeTarget(RuntimePackage p, string entry)
+    {
+        var e = (entry ?? "").Replace('\\', '/');
+        const string prefix = "build/win-x64/";
+        if (!e.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var name = e.Substring(prefix.Length);
+        var lib = RuntimeLibraries.FirstOrDefault(l => l.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return lib == null ? null : Path.Combine(p.Sub.Split('/').Append(lib).ToArray());
+    }
+
+    /// <summary>All libraries of all packages are in the runtime folder.</summary>
+    public static bool RuntimeInstalled(string runtimeFolder) =>
+        RuntimePackages.All(p => RuntimeLibraries.All(l => File.Exists(Path.Combine(p.Folder(runtimeFolder), l))));
+
+    /// <summary>The SHA-256 of a file, lowercase hex.</summary>
+    public static string Sha256Of(string file)
+    {
+        using var f = File.OpenRead(file);
+        return Convert.ToHexString(SHA256.HashData(f)).ToLowerInvariant();
+    }
+
+    // ------------------------------------------------------------------ what the company or team decides (voice.json)
+    // <level>\voice.json on the company (TCAGENT_COMPANY) and team (TCAGENT_TEAM) levels, like updates.json - a value set here
+    // locks the setting of the user; the first level that sets it wins (company before team):
+    //   { "enabled": false }                    voice input off for everyone (the chat shows no microphone)
+    //   { "api": false }                        no external transcription service - the audio stays on the PC
+    //   { "source": "\\\\server\\share\\tcagent-voice" }  install the runtime and the models from this folder (offline), not from the internet
+
+    /// <summary>The decisions of the company and team levels; By* names the level that set a value.</summary>
+    public sealed class VoicePolicy
+    {
+        public bool? Enabled, Api;
+        public string Source, EnabledBy, ApiBy, SourceBy;
+    }
+
+    /// <summary>Reads the voice.json texts of the levels in order (label, json; a broken file counts as not there).</summary>
+    public static VoicePolicy Policy(IEnumerable<(string Label, string Json)> levels)
+    {
+        var p = new VoicePolicy();
+        foreach (var (label, json) in levels)
+        {
+            if (string.IsNullOrWhiteSpace(json)) continue;
+            System.Text.Json.Nodes.JsonObject o;
+            try { o = System.Text.Json.Nodes.JsonNode.Parse(json) as System.Text.Json.Nodes.JsonObject; }
+            catch (System.Text.Json.JsonException) { continue; }
+            if (o == null) continue;
+            bool? Bool(string k) => o[k] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+            if (p.Enabled == null && Bool("enabled") is { } en) { p.Enabled = en; p.EnabledBy = label; }
+            if (p.Api == null && Bool("api") is { } ap) { p.Api = ap; p.ApiBy = label; }
+            if (p.Source == null && o["source"] is System.Text.Json.Nodes.JsonValue sv && sv.TryGetValue<string>(out var src) && !string.IsNullOrWhiteSpace(src))
+            { p.Source = src.Trim(); p.SourceBy = label; }
+        }
+        return p;
+    }
 
     /// <summary>The model file to use: a path as it is, a catalog name in the model folder. Null if there is none.</summary>
     public static string ModelPath(string modelSetting, string folder = null)

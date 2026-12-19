@@ -8,7 +8,8 @@
 //                     Tools > Options > Environment > Keyboard): opens the chat and starts / stops the dictation
 //   right click       Voice input settings … (ChatVoiceDialog.cs)
 // The recognised text goes into the input box at the cursor, never straight to the agent - unless "send automatically"
-// is on. Off by default: until it is switched on, the button only opens the settings. While recording: red button, a red dot
+// is on. Off by default: until it is switched on, the button only opens the settings (which install the speech recognition
+// when switching on); a voice.json of the company or team with "enabled": false hides the button. While recording: red button, a red dot
 // with the time and a level meter next to it; after 2 minutes the dictation stops by itself.
 // The audio stays in memory; it goes to TcAgent.exe stt (VoiceRecorder.cs) and is cleared after the transcription.
 // Windows dictation (Win+H) types into the input box as well - the tooltip says so.
@@ -54,6 +55,59 @@ namespace TcAgentBridge
         static SttClient Stt => stt ?? (stt = new SttClient(m => BridgePackage.Instance?.LogLine(m)));
 
         internal bool Dictating => recorder != null && recorder.Running;
+
+        /// <summary>What the company or team decided in voice.json (TcAgent.exe stt status), null until it was read.</summary>
+        internal sealed class VoicePolicy
+        {
+            public bool? Enabled, Api;
+            public string EnabledBy, ApiBy, Source, SourceBy;
+        }
+        static VoicePolicy voicePolicy;
+
+        /// <summary>On: the company/team value if it set one (locked), else the switch of the user.</summary>
+        bool VoiceOn => voicePolicy?.Enabled ?? Voice.Enabled;
+
+        /// <summary>Runs TcAgent.exe with the arguments and returns its last JSON line (null when there is no TcAgent.exe).</summary>
+        internal static Dictionary<string, object> SttJson(string arguments, int timeoutMs = 15000)
+        {
+            var exe = TcUnitControl.TcAgentExe();
+            if (exe == null) return null;
+            var psi = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+            ChatProxy.Apply(psi);
+            using (var p = Process.Start(psi))
+            {
+                var lines = p.StandardOutput.ReadToEnd().Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("{")).ToList();
+                p.WaitForExit(timeoutMs);
+                return lines.Count == 0 ? null : new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<Dictionary<string, object>>(lines.Last());
+            }
+        }
+
+        internal static VoicePolicy PolicyOf(Dictionary<string, object> status)
+        {
+            var p = new VoicePolicy();
+            if (status != null && status.TryGetValue("policy", out var o) && o is Dictionary<string, object> d)
+            {
+                p.Enabled = d.TryGetValue("enabled", out var e) && e is bool be ? be : (bool?)null;
+                p.Api = d.TryGetValue("api", out var a) && a is bool ba ? ba : (bool?)null;
+                p.EnabledBy = d.TryGetValue("enabledBy", out var eb) ? eb as string : null;
+                p.ApiBy = d.TryGetValue("apiBy", out var ab) ? ab as string : null;
+                p.Source = d.TryGetValue("source", out var so) ? so as string : null;
+                p.SourceBy = d.TryGetValue("sourceBy", out var sb) ? sb as string : null;
+            }
+            return p;
+        }
+
+        /// <summary>Reads voice.json of the company/team (through TcAgent.exe) and shows or hides the microphone.</summary>
+        void RefreshVoiceStatus()
+        {
+            Task.Run(() => { try { return SttJson("stt status"); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input: status - " + ex.Message); return null; } })
+                .ContinueWith(t =>
+                {
+                    if (t.Result == null) return;
+                    voicePolicy = PolicyOf(t.Result);
+                    UpdateMicButton();
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
 
         /// <summary>The voice settings of chat-backends.json "voiceInput" (read again each time: the dialog or a hand edit).</summary>
         VoiceSettings Voice
@@ -130,12 +184,20 @@ namespace TcAgentBridge
             };
             Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); stt?.Dispose(); } catch { } };
             UpdateMicButton();
+            RefreshVoiceStatus();
+        }
+
+        /// <summary>Ends the transcription process (it holds the Whisper libraries - before they are removed).</summary>
+        static void StopStt()
+        {
+            try { stt?.Dispose(); } catch { }
+            stt = null;
         }
 
         string MicTip()
         {
             var v = Voice;
-            if (!v.Enabled) return VT("voice.button.off");
+            if (!VoiceOn) return VT("voice.button.off");
             if (Dictating) return VT("voice.button.recording");
             return VT("voice.button.tip", v.UsesApi ? VT("voice.engine.api.short") : VT("voice.engine.whisper.short"));
         }
@@ -146,7 +208,9 @@ namespace TcAgentBridge
             if (on) micButton.Foreground = ErrorBrush;
             else micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             ((TextBlock)micButton.Content).Text = transcribing ? "\uE916" : "\uE720";      // Stopwatch while the text is recognised
-            micButton.Opacity = Voice.Enabled || on ? 1 : 0.6;
+            micButton.Opacity = VoiceOn || on ? 1 : 0.6;
+            // switched off by the company or team: no microphone at all
+            micButton.Visibility = voicePolicy?.Enabled == false && !on ? Visibility.Collapsed : Visibility.Visible;
             recPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
 
@@ -176,11 +240,14 @@ namespace TcAgentBridge
         void StartDictation()
         {
             var v = Voice;
-            if (!v.Enabled) { ShowVoiceSettings(); return; }
+            if (voicePolicy?.Enabled == false) { status.Text = VT("voice.policy.off", voicePolicy.EnabledBy); return; }
+            if (!VoiceOn) { ShowVoiceSettings(); return; }
+            if (v.UsesApi && voicePolicy?.Api == false) { status.Text = VT("voice.policy.noapi", voicePolicy.ApiBy); ShowVoiceSettings(); return; }
             if (v.UsesApi && string.IsNullOrWhiteSpace(v.ApiUrl)) { status.Text = VT("voice.status.noapi"); ShowVoiceSettings(); return; }
             string model = null;
             if (!v.UsesApi)
             {
+                if (!VoiceCore.RuntimeInstalled()) { status.Text = VT("voice.status.noruntime"); ShowVoiceSettings(); return; }
                 model = VoiceCore.ModelPath(v.Model);
                 if (model == null || !File.Exists(model)) { status.Text = VT("voice.status.nomodel"); ShowVoiceSettings(); return; }
             }

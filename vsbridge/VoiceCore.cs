@@ -70,9 +70,24 @@ namespace TcAgentBridge
         /// <summary>16 kHz mono 16-bit PCM - what TcAgent.exe stt takes (SpeechCore.SampleRate).</summary>
         internal const int SampleRate = 16000;
 
-        /// <summary>%LOCALAPPDATA%\TcAgent\models\whisper - where TcAgent.exe stt download puts the models (SpeechCore.ModelFolder).</summary>
-        internal static string ModelFolder =>
-            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "models", "whisper");
+        /// <summary>%LOCALAPPDATA%\TcAgent\voice - runtime and models of voice input (SpeechCore.VoiceRoot).</summary>
+        internal static string VoiceRoot =>
+            System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "voice");
+
+        /// <summary>%LOCALAPPDATA%\TcAgent\voice\models - where TcAgent.exe stt download puts the models (SpeechCore.ModelFolder).</summary>
+        internal static string ModelFolder => System.IO.Path.Combine(VoiceRoot, "models");
+
+        /// <summary>A Whisper runtime installed by TcAgent.exe stt install (any version; TcAgent.exe checks its own one).</summary>
+        internal static bool RuntimeInstalled(string root = null)
+        {
+            try
+            {
+                var rt = System.IO.Path.Combine(root ?? VoiceRoot, "runtime");
+                return System.IO.Directory.Exists(rt) && System.IO.Directory.EnumerateDirectories(rt)
+                    .Any(d => System.IO.File.Exists(System.IO.Path.Combine(d, "runtimes", "win-x64", "whisper.dll")));
+            }
+            catch (Exception) { return false; }
+        }
 
         /// <summary>The model file of a setting: a path as it is, a model name of the download list as ggml-&lt;name&gt;.bin in the
         /// model folder (the same rule as SpeechCore.ModelPath - a unit test keeps them equal).</summary>

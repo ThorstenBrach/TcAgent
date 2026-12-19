@@ -186,4 +186,89 @@ public sealed class VoiceInputTests
 
     [Fact]
     public void Clock_shows_minutes_and_seconds() => Assert.Equal("1:07", VoiceCore.Clock(TimeSpan.FromSeconds(67)));
+
+    // ------------------------------------------------------------------ runtime installed on demand, company/team decisions
+    static string Repo([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
+    [Fact]
+    public void Runtime_packages_match_the_managed_Whisper_net_and_are_not_shipped()
+    {
+        var csproj = File.ReadAllText(Path.Combine(Repo(), "TcAgent.csproj"));
+        Assert.Contains($"<PackageReference Include=\"Whisper.net\" Version=\"{SpeechCore.RuntimeVersion}\" />", csproj);
+        Assert.DoesNotContain("Whisper.net.Runtime", csproj.Split('\n').Where(l => l.Contains("<PackageReference")).Aggregate("", (a, b) => a + b));
+        foreach (var p in SpeechCore.RuntimePackages)
+        {
+            Assert.Matches("^[0-9a-f]{64}$", p.Sha256);
+            Assert.Equal($"https://api.nuget.org/v3-flatcontainer/{p.Id.ToLowerInvariant()}/{SpeechCore.RuntimeVersion}/{p.Id.ToLowerInvariant()}.{SpeechCore.RuntimeVersion}.nupkg", p.Url);
+        }
+    }
+
+    [Fact]
+    public void Only_the_win_x64_libraries_are_unpacked()
+    {
+        var rt = SpeechCore.RuntimePackages[0];
+        var noavx = SpeechCore.RuntimePackages[1];
+        Assert.Equal(Path.Combine("runtimes", "win-x64", "whisper.dll"), SpeechCore.RuntimeTarget(rt, "build/win-x64/whisper.dll"));
+        Assert.Equal(Path.Combine("runtimes", "noavx", "win-x64", "ggml-cpu-whisper.dll"), SpeechCore.RuntimeTarget(noavx, "build/win-x64/ggml-cpu-whisper.dll"));
+        Assert.Equal(Path.Combine("runtimes", "win-x64", "ggml-base-whisper.dll"), SpeechCore.RuntimeTarget(rt, "build\\win-x64\\ggml-base-whisper.dll"));
+        Assert.Null(SpeechCore.RuntimeTarget(rt, "build/win-x86/whisper.dll"));
+        Assert.Null(SpeechCore.RuntimeTarget(rt, "build/linux-x64/libwhisper.so"));
+        Assert.Null(SpeechCore.RuntimeTarget(rt, "build/win-x64/other.dll"));
+        Assert.Null(SpeechCore.RuntimeTarget(rt, "build/win-x64/../../evil.dll"));
+        Assert.Null(SpeechCore.RuntimeTarget(rt, null));
+    }
+
+    [Fact]
+    public void Runtime_counts_as_installed_only_when_every_library_is_there()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tcagent-voice-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var folder = SpeechCore.RuntimeFolder(root);
+            Assert.False(SpeechCore.RuntimeInstalled(folder));
+            Assert.False(VoiceCore.RuntimeInstalled(root));
+            foreach (var p in SpeechCore.RuntimePackages)
+                foreach (var l in SpeechCore.RuntimeLibraries)
+                {
+                    Directory.CreateDirectory(p.Folder(folder));
+                    File.WriteAllText(Path.Combine(p.Folder(folder), l), "x");
+                }
+            Assert.True(SpeechCore.RuntimeInstalled(folder));
+            Assert.True(VoiceCore.RuntimeInstalled(root));
+            File.Delete(Path.Combine(SpeechCore.RuntimePackages[1].Folder(folder), "ggml-whisper.dll"));
+            Assert.False(SpeechCore.RuntimeInstalled(folder));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Models_and_runtime_live_under_one_voice_folder()
+    {
+        Assert.Equal(SpeechCore.VoiceRoot, VoiceCore.VoiceRoot);
+        Assert.Equal(SpeechCore.ModelFolder, VoiceCore.ModelFolder);
+        Assert.StartsWith(SpeechCore.VoiceRoot, SpeechCore.ModelFolder);
+        Assert.StartsWith(SpeechCore.VoiceRoot, SpeechCore.RuntimeFolder());
+    }
+
+    [Fact]
+    public void Company_decides_before_team_and_a_broken_file_counts_as_not_there()
+    {
+        var none = SpeechCore.Policy(new (string, string)[0]);
+        Assert.Null(none.Enabled); Assert.Null(none.Api); Assert.Null(none.Source);
+
+        var p = SpeechCore.Policy(new[]
+        {
+            ("company", "{ \"api\": false }"),
+            ("team", "{ \"enabled\": true, \"api\": true, \"source\": \"\\\\\\\\srv\\\\voice\" }"),
+            ("team", "{ \"enabled\": false }"),
+        });
+        Assert.True(p.Enabled); Assert.Equal("team", p.EnabledBy);
+        Assert.False(p.Api); Assert.Equal("company", p.ApiBy);
+        Assert.Equal(@"\\srv\voice", p.Source); Assert.Equal("team", p.SourceBy);
+
+        var broken = SpeechCore.Policy(new[] { ("company", "{ not json"), ("team", "{ \"enabled\": \"no\" }"), ("team", "[1]") });
+        Assert.Null(broken.Enabled);
+        Assert.Equal("company", SpeechCore.Policy(new[] { ("company", "{ \"enabled\": false }") }).EnabledBy);
+    }
 }

@@ -198,13 +198,16 @@ work without the extension. The extension runs **inside** the IDE process and ad
   button is red and a red dot shows the time and the level of the microphone; after 2 minutes it stops by itself. The
   recognised text goes into the input box at the cursor - check it and press Enter; with *Send right after the dictation*
   it is sent at once.
-  **Off by default**: until you switch it on (right click on the microphone > *Voice input settings …*, or *Settings >
-  Voice input*) the button only opens these settings. The recognition:
-  - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the CPU. The model is
-    not part of the package: the settings download it once (`base` 142 MB fast · `small` 466 MB recommended ·
-    `large-v3-turbo-q5_0` 547 MB best with technical terms, needs a strong CPU) into `%LOCALAPPDATA%\TcAgent\models\whisper`
-    and check it; a PC without internet takes an own ggml file (*Own model file*, e.g. from a company share). Nothing
-    leaves the PC.
+  **Off by default**: until you switch it on in **Settings > Voice input** (or right click on the microphone > *Voice
+  input settings …*) the button only opens these settings. The recognition:
+  - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the CPU. Neither the
+    speech recognition (whisper.cpp, 15 MB download, about 3 MB installed) nor a model is part of the TcAgent package:
+    switching voice input on installs both once (*Install*; models `base` 142 MB fast · `small` 466 MB recommended ·
+    `large-v3-turbo-q5_0` 547 MB best with technical terms, needs a strong CPU) into `%LOCALAPPDATA%\TcAgent\voice` - from
+    nuget.org and whisper.cpp's model repository, through the TcAgent proxy, each file checked against a fixed checksum.
+    *Install from folder …* takes the same files from a folder or company share (PC without internet; see
+    [OFFLINE.md](OFFLINE.md)); an own ggml file works as *Own model file*. *Remove speech recognition and models* deletes
+    the folder again and switches voice input off. Nothing leaves the PC.
   - **External service** – any server with the OpenAI-compatible `POST /v1/audio/transcriptions`: a local whisper.cpp
     `whisper-server` (`--inference-path /v1/audio/transcriptions`), Speaches, LocalAI, or a cloud service. Address,
     model name and the **name** of an environment variable that holds the key (TcAgent never stores the key). An address
@@ -217,6 +220,10 @@ work without the extension. The extension runs **inside** the IDE process and ad
   recognition - no file is written. If Windows blocks the microphone for desktop apps (*Settings > Privacy >
   Microphone*), the chat says so and opens that page. Windows dictation (**Win+H**) types into the input box too, without
   any setup. Settings: `"voiceInput"` in `chat-backends.json`.
+  **Company or team** (`voice.json` on their level, like `updates.json`; a value set there locks the setting, the
+  company before the team): `{ "enabled": false }` switches voice input off for everyone (no microphone in the chat),
+  `{ "api": false }` allows only the built-in Whisper (the audio never leaves the PC), `{ "source": "\\\\server\\share\\tcagent-voice" }`
+  installs from that folder instead of the internet.
 - **Sounds** – when the agent waits for you, the chat plays a short chime and a spoken notice: *"The agent has a
   question."* (a question card, `tc_ask_user`, a manual step / OIL dialog) or *"The agent needs your confirmation."* (a
   permission card, a gate card such as activate or PLC start/stop, a refactoring proposal). After an agent turn of more

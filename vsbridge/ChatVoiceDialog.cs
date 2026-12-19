@@ -1,8 +1,12 @@
 // TcAgent Chat - the dialog "Voice input" (TcAgent-internal#573): right click on the microphone button, ... > Voice input,
 // TcAgent settings > Voice input. Writes chat-backends.json "voiceInput" (VoiceCore.cs) on OK.
-//   on/off         voice input is off by default; nothing is recorded until it is switched on
+//   on/off         voice input is off by default; nothing is recorded until it is switched on. Switching it on with the
+//                  built-in Whisper installs the speech recognition (TcAgent.exe stt install: the whisper.cpp runtime, not in
+//                  the VSIX) and the chosen model; "Install from folder" takes both from an offline folder; "Remove" deletes
+//                  runtime and models (%LOCALAPPDATA%\TcAgent\voice). voice.json of the company/team can lock the switch,
+//                  forbid the external service or name the offline folder (SpeechCore.cs)
 //   engine         built-in Whisper (offline, on this PC) or an external service with the OpenAI-compatible API
-//   Whisper        the model: a download from the list (TcAgent.exe stt models / download, SHA-1 checked) or an own ggml file
+//   Whisper        the model: a download from the list (TcAgent.exe stt download, SHA-1 checked) or an own ggml file
 //   service        address, model name, the NAME of an environment variable with the key (the key is never stored);
 //                  an address that is not on this PC shows that the audio leaves the PC
 //   language       like the answer language / automatic / German / English
@@ -36,32 +40,41 @@ namespace TcAgentBridge
             public string Name, File, En, De; public int SizeMb; public bool Installed, Recommended;
         }
 
-        /// <summary>The download list of TcAgent.exe stt models (empty when TcAgent.exe is not there).</summary>
-        static List<ModelItem> LoadModels()
+        sealed class VoiceStatus
         {
-            var list = new List<ModelItem>();
+            public List<ModelItem> Models = new List<ModelItem>();
+            public bool RuntimeInstalled, Read;
+            public int RuntimeMb = 15, UsedMb;
+            public VoicePolicy Policy = new VoicePolicy();
+        }
+
+        /// <summary>TcAgent.exe stt status: runtime, models, company/team decisions (empty when TcAgent.exe is not there).</summary>
+        static VoiceStatus LoadStatus()
+        {
+            var st = new VoiceStatus();
             try
             {
-                var exe = TcUnitControl.TcAgentExe();
-                if (exe == null) return list;
-                var psi = new ProcessStartInfo(exe, "stt models") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
-                using (var p = Process.Start(psi))
+                var js = SttJson("stt status");
+                if (js == null) return st;
+                st.Read = true;
+                st.Policy = PolicyOf(js);
+                if (js.TryGetValue("runtime", out var r) && r is Dictionary<string, object> rt)
                 {
-                    var o = p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(10000);
-                    var js = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(o);
-                    if (js != null && js.TryGetValue("models", out var ms) && ms is System.Collections.ArrayList arr)
-                        foreach (var m in arr.OfType<Dictionary<string, object>>())
-                            list.Add(new ModelItem
-                            {
-                                Name = m["name"] as string, File = m["file"] as string, En = m["en"] as string, De = m["de"] as string,
-                                SizeMb = Convert.ToInt32(m["sizeMb"], CultureInfo.InvariantCulture), Installed = m["installed"] is bool b && b,
-                                Recommended = m["default"] is bool d && d
-                            });
+                    st.RuntimeInstalled = rt.TryGetValue("installed", out var i) && i is bool bi && bi;
+                    if (rt.TryGetValue("sizeMb", out var mb)) st.RuntimeMb = Convert.ToInt32(mb, CultureInfo.InvariantCulture);
                 }
+                if (js.TryGetValue("usedMb", out var u)) st.UsedMb = Convert.ToInt32(u, CultureInfo.InvariantCulture);
+                if (js.TryGetValue("models", out var ms) && ms is System.Collections.ArrayList arr)
+                    foreach (var m in arr.OfType<Dictionary<string, object>>())
+                        st.Models.Add(new ModelItem
+                        {
+                            Name = m["name"] as string, File = m["file"] as string, En = m["en"] as string, De = m["de"] as string,
+                            SizeMb = Convert.ToInt32(m["sizeMb"], CultureInfo.InvariantCulture), Installed = m["installed"] is bool b && b,
+                            Recommended = m["default"] is bool d && d
+                        });
             }
-            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input: model list - " + ex.Message); }
-            return list;
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input: status - " + ex.Message); }
+            return st;
         }
 
         internal void ShowVoiceSettings()
@@ -91,6 +104,9 @@ namespace TcAgentBridge
             // ------------------------------------------------------------ on/off and privacy
             var enabled = new CheckBox { Content = T("voice.enabled"), IsChecked = v.Enabled, FontWeight = FontWeights.SemiBold };
             body.Children.Add(enabled);
+            var lockedHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0), Visibility = Visibility.Collapsed };
+            lockedHint.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            body.Children.Add(lockedHint);
             body.Children.Add(Hint(T("voice.privacy")));
 
             // ------------------------------------------------------------ engine
@@ -106,15 +122,27 @@ namespace TcAgentBridge
             var browse = new Button { Content = T("voice.model.browse"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0) };
             var ownRow = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
             DockPanel.SetDock(browse, Dock.Right); ownRow.Children.Add(browse); ownRow.Children.Add(ownFile);
-            var download = new Button { Content = T("voice.model.download"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left };
+            var download = new Button { Content = T("voice.install"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left };
             var progress = new ProgressBar { Height = 6, Width = 220, Minimum = 0, Maximum = 100, Margin = new Thickness(10, 0, 0, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
             var downloadText = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
             var dlRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
             dlRow.Children.Add(download); dlRow.Children.Add(progress); dlRow.Children.Add(downloadText);
-            var folderLink = new TextBlock { Margin = new Thickness(0, 4, 0, 0) };
-            var fl = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(T("voice.model.folder")));
-            fl.Click += (s, e) => { try { Directory.CreateDirectory(VoiceCore.ModelFolder); Process.Start("explorer.exe", "\"" + VoiceCore.ModelFolder + "\""); } catch { } };
-            folderLink.Inlines.Add(fl);
+            var folderLink = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            System.Windows.Documents.Hyperlink Link(string text, Action click)
+            {
+                var h = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(text));
+                h.Click += (s, e) => click();
+                return h;
+            }
+            var fromLink = Link(T("voice.install.from"), () => { });
+            var removeLink = Link(T("voice.remove"), () => { });
+            folderLink.Inlines.Add(Link(T("voice.model.folder"), () => { try { Directory.CreateDirectory(VoiceCore.VoiceRoot); Process.Start("explorer.exe", "\"" + VoiceCore.VoiceRoot + "\""); } catch { } }));
+            folderLink.Inlines.Add(new System.Windows.Documents.Run("   ·   "));
+            folderLink.Inlines.Add(fromLink);
+            folderLink.Inlines.Add(new System.Windows.Documents.Run("   ·   "));
+            folderLink.Inlines.Add(removeLink);
+            var runtimeText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
+            whisperPanel.Children.Add(runtimeText);
             whisperPanel.Children.Add(Labeled(T("voice.model"), modelBox));
             whisperPanel.Children.Add(ownRow);
             whisperPanel.Children.Add(dlRow);
@@ -139,8 +167,9 @@ namespace TcAgentBridge
             apiUrl.TextChanged += (s, e) => UpdateLeaves();
             UpdateLeaves();
 
-            // models: from TcAgent.exe, filled when they are read
-            List<ModelItem> models = new List<ModelItem>();
+            // runtime, models and the decisions of company/team: from TcAgent.exe, filled when they are read
+            var st = new VoiceStatus();
+            List<ModelItem> models = st.Models;
             const string OwnTag = "*own";
             void FillModels(string select)
             {
@@ -157,14 +186,26 @@ namespace TcAgentBridge
                 if (!known) ownFile.Text = select;
             }
             ModelItem Chosen() => models.FirstOrDefault(m => modelBox.SelectedItem is ComboBoxItem i && string.Equals(i.Tag as string, m.Name, StringComparison.OrdinalIgnoreCase));
+            Process running = null;
+            bool Busy() => running != null;
             void UpdateModelRow()
             {
                 var own = modelBox.SelectedItem is ComboBoxItem i && (string)i.Tag == OwnTag;
                 ownRow.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
                 var m = Chosen();
-                download.Visibility = m != null && !m.Installed ? Visibility.Visible : Visibility.Collapsed;
-                if (m != null && !m.Installed && progress.Visibility != Visibility.Visible) downloadText.Text = T("voice.model.notthere", m.SizeMb);
-                else if (progress.Visibility != Visibility.Visible) downloadText.Text = own && ownFile.Text.Trim().Length > 0 && !File.Exists(ownFile.Text.Trim()) ? T("voice.model.nofile") : "";
+                var needRuntime = st.Read && !st.RuntimeInstalled;
+                var needModel = m != null && !m.Installed;
+                runtimeText.Text = !st.Read ? "" : st.RuntimeInstalled ? T("voice.runtime.installed") : T("voice.runtime.missing", st.RuntimeMb);
+                download.Visibility = needRuntime || needModel || Busy() ? Visibility.Visible : Visibility.Collapsed;
+                if (!Busy())
+                {
+                    download.Content = T("voice.install");
+                    var mb = (needRuntime ? st.RuntimeMb : 0) + (needModel ? m.SizeMb : 0);
+                    if (needRuntime || needModel) downloadText.Text = T("voice.install.size", mb);
+                    else downloadText.Text = own && ownFile.Text.Trim().Length > 0 && !File.Exists(ownFile.Text.Trim()) ? T("voice.model.nofile") : "";
+                }
+                removeLink.IsEnabled = !Busy() && (st.RuntimeInstalled || models.Any(x => x.Installed));
+                fromLink.IsEnabled = !Busy() && st.Policy.Enabled != false;
             }
             modelBox.SelectionChanged += (s, e) => UpdateModelRow();
             ownFile.TextChanged += (s, e) => UpdateModelRow();
@@ -173,27 +214,50 @@ namespace TcAgentBridge
                 var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "Whisper ggml (*.bin)|*.bin|*.*|*.*", Title = T("voice.model.own") };
                 if (dlg.ShowDialog(w) == true) ownFile.Text = dlg.FileName;
             };
-            FillModels(v.Model);
-            Task.Run(() => LoadModels()).ContinueWith(t => { models = t.Result; FillModels(v.Model); UpdateModelRow(); }, TaskScheduler.FromCurrentSynchronizationContext());
-
-            Process downloading = null;
-            download.Click += async (s, e) =>
+            void ApplyPolicy()
             {
-                var m = Chosen();
-                if (m == null) return;
-                if (downloading != null) { try { downloading.Kill(); } catch { } return; }
+                var p = st.Policy;
+                if (p.Enabled != null)
+                {
+                    enabled.IsChecked = p.Enabled; enabled.IsEnabled = false;
+                    lockedHint.Text = T(p.Enabled == true ? "voice.policy.on" : "voice.policy.off", p.EnabledBy);
+                    lockedHint.Visibility = Visibility.Visible;
+                }
+                if (p.Api == false)
+                {
+                    rbApi.IsEnabled = false;
+                    rbApi.Content = T("voice.engine.api") + " – " + T("voice.policy.noapi", p.ApiBy);
+                    if (rbApi.IsChecked == true) rbWhisper.IsChecked = true;
+                }
+            }
+            void Reload(string select)
+            {
+                Task.Run(() => LoadStatus()).ContinueWith(t =>
+                {
+                    st = t.Result; models = st.Models;
+                    voicePolicy = st.Policy;
+                    FillModels(select); ApplyPolicy(); UpdateModelRow();
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+            }
+            FillModels(v.Model);
+            Reload(v.Model);
+
+            // one step of TcAgent.exe stt (install, download) with its progress lines; returns the error or null
+            async Task<string> RunStep(string arguments, string label)
+            {
                 var exe = TcUnitControl.TcAgentExe();
-                if (exe == null) { downloadText.Text = T("voice.status.noexe"); return; }
-                var psi = new ProcessStartInfo(exe, "stt download " + m.Name) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
+                if (exe == null) return T("voice.status.noexe");
+                var psi = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, StandardOutputEncoding = System.Text.Encoding.UTF8 };
                 ChatProxy.Apply(psi);
-                download.Content = T("common.cancel");
                 progress.Value = 0; progress.Visibility = Visibility.Visible;
-                downloadText.Text = T("voice.model.downloading", m.SizeMb);
-                string error = null, done = null;
+                downloadText.Text = label;
+                string error = null; var ok = false;
                 try
                 {
-                    downloading = Process.Start(psi);
-                    var p = downloading;
+                    running = Process.Start(psi);
+                    var p = running;
+                    UpdateModelRow();
+                    download.Content = T("common.cancel");
                     await Task.Run(() =>
                     {
                         string line;
@@ -204,20 +268,70 @@ namespace TcAgentBridge
                             if (js == null) continue;
                             if (js.TryGetValue("progress", out var pr)) { var val = Convert.ToDouble(pr, CultureInfo.InvariantCulture); w.Dispatcher.BeginInvoke(new Action(() => progress.Value = val)); }
                             if (js.TryGetValue("error", out var er)) error = Convert.ToString(er);
-                            if (js.TryGetValue("file", out var fi)) done = Convert.ToString(fi);
+                            if (js.ContainsKey("file") || js.ContainsKey("installed")) ok = true;
                         }
                         p.WaitForExit();
                     });
                 }
                 catch (Exception ex) { error = ex.Message; }
-                downloading = null;
-                download.Content = T("voice.model.download");
+                running = null;
                 progress.Visibility = Visibility.Collapsed;
-                if (done != null) { m.Installed = true; FillModels(m.Name); downloadText.Text = T("voice.model.ready"); }
-                else downloadText.Text = error != null ? T("voice.model.failed", error) : T("voice.model.cancelled");
+                return ok ? null : error ?? T("voice.model.cancelled");
+            }
+
+            // switching on installs what the built-in Whisper needs: the runtime, then the chosen model
+            var cancelled = false;
+            async Task Install(string from)
+            {
+                if (Busy()) return;
+                cancelled = false;
+                var src = from != null ? " --from \"" + from + "\"" : "";
+                string error = null;
+                if (!st.RuntimeInstalled)
+                {
+                    error = await RunStep("stt install" + src, T("voice.runtime.installing", st.RuntimeMb));
+                    if (error == null) st.RuntimeInstalled = true;
+                }
+                var m = Chosen();
+                if (error == null && !cancelled && m != null && !m.Installed)
+                {
+                    error = await RunStep("stt download " + m.Name + src, T("voice.model.downloading", m.SizeMb));
+                    if (error == null) { m.Installed = true; FillModels(m.Name); }
+                }
                 UpdateModelRow();
+                downloadText.Text = error == null ? T("voice.model.ready") : T("voice.model.failed", error);
+            }
+            download.Click += async (s, e) =>
+            {
+                if (Busy()) { cancelled = true; try { running.Kill(); } catch { } return; }
+                await Install(null);
             };
-            w.Closed += (s, e) => { try { downloading?.Kill(); } catch { } };
+            fromLink.Click += async (s, e) =>
+            {
+                if (Busy()) return;
+                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = T("voice.install.from") })
+                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) await Install(dlg.SelectedPath);
+            };
+            removeLink.Click += async (s, e) =>
+            {
+                if (Busy()) return;
+                if (MessageBox.Show(w, T("voice.remove.ask", st.UsedMb), T("voice.title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                StopStt();                                  // the transcription process holds the libraries
+                var js = await Task.Run(() => { try { return SttJson("stt remove", 60000); } catch (Exception ex) { return new Dictionary<string, object> { ["error"] = ex.Message }; } });
+                downloadText.Text = js != null && js.TryGetValue("error", out var er) ? T("voice.model.failed", er) : T("voice.removed");
+                if (voicePolicy?.Enabled == null)
+                {
+                    enabled.IsChecked = false;
+                    var off = Voice.Clone(); off.Enabled = false; SaveVoice(off);      // also when the dialog is cancelled
+                    UpdateMicButton();
+                }
+                Reload(v.Model);
+            };
+            enabled.Checked += async (s, e) =>
+            {
+                if (rbWhisper.IsChecked == true && st.Read && (!st.RuntimeInstalled || (Chosen() != null && !Chosen().Installed))) await Install(null);
+            };
+            w.Closed += (s, e) => { try { running?.Kill(); } catch { } };
 
             void UpdateEngine()
             {
@@ -286,6 +400,7 @@ namespace TcAgentBridge
             {
                 if (testing || Dictating) return;
                 var c = Current();
+                if (!c.UsesApi && !VoiceCore.RuntimeInstalled()) { testResult.Text = T("voice.status.noruntime"); return; }
                 if (!c.UsesApi && !File.Exists(VoiceCore.ModelPath(c.Model) ?? "")) { testResult.Text = T("voice.status.nomodel"); return; }
                 if (c.UsesApi && c.ApiUrl.Length == 0) { testResult.Text = T("voice.status.noapi"); return; }
                 testing = true; testButton.IsEnabled = false;

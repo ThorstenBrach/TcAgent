@@ -57,18 +57,6 @@
         "resolved": "1.8.1",
         "contentHash": "NOcPlajorIQ5bIaf21PESirTvhCSb/T4qbUZreoU31jOu2W6kGJRgy+1f/M7PK/atcWXLF5FsXIj2lHi5sym1w=="
       },
-      "Whisper.net.Runtime": {
-        "type": "Direct",
-        "requested": "[1.8.1, )",
-        "resolved": "1.8.1",
-        "contentHash": "DW2JhlBbt0W5W+cIP8Uevt5+7XnjPIsG9b5FyAdeB9taNk9w1WFw9W7TYSNaqgyEbEHHPNOXA6hl+yrmBwOfsQ=="
-      },
-      "Whisper.net.Runtime.NoAvx": {
-        "type": "Direct",
-        "requested": "[1.8.1, )",
-        "resolved": "1.8.1",
-        "contentHash": "KADZ74RhKi+LlaoNiHgbuTwpdfqFMgpymPn6cfB1C2PZAqCaEc1ICwLsC5R1Dg/8ff/Bmd46GmexnsaulFjcvw=="
-      },
       "Beckhoff.TwinCAT.Ads.Abstractions": {
         "type": "Transitive",
         "resolved": "7.0.453",

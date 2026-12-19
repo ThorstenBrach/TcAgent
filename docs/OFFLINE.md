@@ -127,8 +127,19 @@ in TcAgent needs the internet. The AI client in front of it – here OpenCode wi
 ## Voice input without internet
 
 The voice input of the chat (*Settings > Voice input*, see the user guide) works offline with the built-in Whisper: the
-recognition runs on the CPU in `TcAgent.exe stt`. Only the model has to come onto the PC once - either the download in
-the settings (from whisper.cpp's model repository, checked against its SHA-1), or on a PC without internet a ggml file
-copied there (e.g. `ggml-small.bin` from a company share) and chosen as *Own model file*. The audio is kept in memory only
+recognition runs on the CPU in `TcAgent.exe stt`. The speech recognition and a model have to come onto the PC once -
+neither is in the TcAgent package. With internet, switching voice input on downloads them (nuget.org, whisper.cpp's model
+repository). Without internet, put these files into a folder or company share and choose *Install from folder …* (or set
+`"source"` in the `voice.json` of the company or team level, then *Install* takes them from there):
+
+| File | From | Check |
+|---|---|---|
+| `whisper.net.runtime.1.8.1.nupkg` | https://api.nuget.org/v3-flatcontainer/whisper.net.runtime/1.8.1/whisper.net.runtime.1.8.1.nupkg | SHA-256 `ce839edb02f5ef8967623634b659f8defefa559c6e92c67a1b308f5af0a33821` |
+| `whisper.net.runtime.noavx.1.8.1.nupkg` | https://api.nuget.org/v3-flatcontainer/whisper.net.runtime.noavx/1.8.1/whisper.net.runtime.noavx.1.8.1.nupkg | SHA-256 `17f15160ddd0ea0ff5642957cca6d6d527877c0c78a9c32f23d6fb685a91cebd` |
+| `ggml-small.bin` (or `ggml-base.bin`, `ggml-large-v3-turbo-q5_0.bin`) | https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin | SHA-1 of whisper.cpp's model list |
+
+TcAgent checks every file and refuses one that does not match. From the command line: `TcAgent.exe stt install --from
+<folder>` and `TcAgent.exe stt download small --from <folder>`; `TcAgent.exe stt remove` deletes everything again. A ggml
+file can also be chosen directly as *Own model file*. The audio is kept in memory only
 and never leaves the PC. An external transcription service (OpenAI-compatible `/v1/audio/transcriptions`) can be a
 server in the local network as well, e.g. whisper.cpp's `whisper-server` on a PC with a GPU.

@@ -1,13 +1,23 @@
 // Voice input of the TcAgent Chat (TcAgent-internal#573): speech to text in TcAgent.exe, so the native Whisper libraries are
 // never loaded into the IDE (devenv.exe / the XAE Shell) and the IDE stays responsive while a model works.
+// Voice input is off by default and switched on in the TcAgent settings (Settings > Voice input). The native whisper.cpp
+// libraries do not come with TcAgent: switching on installs them (stt install), "Remove" deletes them with the models.
 //
+//   TcAgent.exe stt status                what is installed, what the company/team decided (voice.json), the models (JSON)
+//   TcAgent.exe stt install [--from DIR]  installs the Whisper runtime into %LOCALAPPDATA%\TcAgent\voice\runtime\<version>:
+//                                         the NuGet packages of Whisper.net from nuget.org, or from DIR / the "source" of
+//                                         voice.json (offline); SHA-256 checked; progress as JSON lines
+//   TcAgent.exe stt download <name> [--from DIR]
+//                                         a model into %LOCALAPPDATA%\TcAgent\voice\models (from huggingface.co or from DIR /
+//                                         "source"), its SHA-1 checked against whisper.cpp's list, renamed from .part at the end
+//   TcAgent.exe stt remove                deletes %LOCALAPPDATA%\TcAgent\voice (runtime and models)
 //   TcAgent.exe stt serve                 the chat starts it on the first dictation and keeps it while it is open: one JSON
 //                                         line per request on stdin, one JSON line per answer on stdout. The model stays
 //                                         loaded; after 10 minutes without a request the process ends (and frees the memory).
-//   TcAgent.exe stt models [--folder F]   the models offered for download and which of them are there (JSON)
-//   TcAgent.exe stt download <name> [--folder F]
-//                                         downloads a model into %LOCALAPPDATA%\TcAgent\models\whisper (progress as JSON lines),
-//                                         checks its SHA-1 against whisper.cpp's list, then renames it from .part
+//   TcAgent.exe stt models                the models (JSON, also in status)
+// The downloads go through the proxy of the environment (the chat gives it TCAGENT_PROXY as HTTPS_PROXY, #569).
+// <level>\voice.json of the company and team levels (SpeechCore.Policy): "enabled": false refuses install, download and serve;
+// "api": false refuses the external service; "source" is the offline folder.
 //
 // Requests of "stt serve" (one line each):
 //   {"id":1,"op":"load","model":"<path>"}                                              load the model ahead (while the person talks)
@@ -22,6 +32,7 @@
 //
 // SPDX-License-Identifier: MIT
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -39,30 +50,81 @@ public static class SpeechToText
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var sub = args.Length > 1 ? args[1].ToLowerInvariant() : "help";
-        string folder = null;
-        for (int i = 2; i < args.Length - 1; i++) if (args[i] == "--folder") folder = args[i + 1];
+        string folder = null, from = null;
+        var rest = new List<string>();
+        for (int i = 2; i < args.Length; i++)
+        {
+            if (args[i] == "--folder" && i + 1 < args.Length) folder = args[++i];
+            else if (args[i] == "--from" && i + 1 < args.Length) from = args[++i];
+            else if (!args[i].StartsWith("--")) rest.Add(args[i]);
+        }
         try
         {
             switch (sub)
             {
                 case "serve": return Serve().GetAwaiter().GetResult();
+                case "status": Console.WriteLine(StatusJson(folder).ToJsonString()); return 0;
                 case "models": Console.WriteLine(ModelsJson(folder).ToJsonString()); return 0;
-                case "download":
-                    var name = args.Skip(2).FirstOrDefault(a => !a.StartsWith("--") && a != folder);
-                    return Download(name, folder).GetAwaiter().GetResult();
+                case "install": return Install(from).GetAwaiter().GetResult();
+                case "download": return Download(rest.FirstOrDefault(), folder, from).GetAwaiter().GetResult();
+                case "remove": return Remove();
                 default:
-                    Console.Error.WriteLine("usage: TcAgent.exe stt serve | models [--folder F] | download <base|small|large-v3-turbo-q5_0> [--folder F]");
+                    Console.Error.WriteLine("usage: TcAgent.exe stt status | install [--from DIR] | download <base|small|large-v3-turbo-q5_0> [--from DIR] | remove | serve | models");
                     return 2;
             }
         }
         catch (Exception e)
         {
-            Console.WriteLine(new JsonObject { ["error"] = e.Message }.ToJsonString());
+            Console.WriteLine(new JsonObject { ["error"] = Message(e) }.ToJsonString());
             return 1;
         }
     }
 
-    // ------------------------------------------------------------------ models
+    // ------------------------------------------------------------------ company / team (voice.json)
+    public static SpeechCore.VoicePolicy Policy()
+    {
+        var levels = new List<(string, string)>();
+        void Add(string label, string root)
+        {
+            var f = root == null ? null : Path.Combine(root, "voice.json");
+            try { if (f != null && File.Exists(f)) levels.Add((label, File.ReadAllText(f))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+        Add("company", KnowledgeLayers.CompanyRoot);
+        foreach (var t in KnowledgeLayers.TeamRoots) Add("team", t);
+        return SpeechCore.Policy(levels);
+    }
+
+    static void RefuseWhenOff(SpeechCore.VoicePolicy p)
+    {
+        if (p.Enabled == false) throw new InvalidOperationException($"voice input is switched off by the {p.EnabledBy} (voice.json)");
+    }
+
+    // ------------------------------------------------------------------ status, models
+    public static JsonObject StatusJson(string folder)
+    {
+        var p = Policy();
+        var rt = SpeechCore.RuntimeFolder();
+        var models = ModelsJson(folder);
+        return new JsonObject
+        {
+            ["policy"] = new JsonObject
+            {
+                ["enabled"] = p.Enabled, ["enabledBy"] = p.EnabledBy, ["api"] = p.Api, ["apiBy"] = p.ApiBy, ["source"] = p.Source, ["sourceBy"] = p.SourceBy
+            },
+            ["runtime"] = new JsonObject
+            {
+                ["installed"] = SpeechCore.RuntimeInstalled(rt), ["version"] = SpeechCore.RuntimeVersion, ["folder"] = rt,
+                ["sizeMb"] = SpeechCore.RuntimeDownloadMb
+            },
+            ["root"] = SpeechCore.VoiceRoot,
+            ["usedMb"] = Directory.Exists(SpeechCore.VoiceRoot)
+                ? Math.Round(new DirectoryInfo(SpeechCore.VoiceRoot).EnumerateFiles("*", SearchOption.AllDirectories).Sum(f => f.Length) / 1048576.0) : 0,
+            ["folder"] = models["folder"]?.DeepClone(),
+            ["models"] = models["models"]?.DeepClone(),
+        };
+    }
+
     public static JsonObject ModelsJson(string folder)
     {
         folder ??= SpeechCore.ModelFolder;
@@ -79,46 +141,147 @@ public static class SpeechToText
         return new JsonObject { ["folder"] = folder, ["models"] = arr };
     }
 
-    static async Task<int> Download(string name, string folder)
+    // ------------------------------------------------------------------ install / download / remove
+    static HttpClient Downloader()
+    {
+        var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("TcAgent/" + Program.ServerVersion);
+        return http;
+    }
+
+    /// <summary>The offline folder: --from, else "source" of voice.json; null = internet.</summary>
+    static string SourceFolder(string from, SpeechCore.VoicePolicy p)
+    {
+        var dir = from ?? p.Source;
+        if (dir == null) return null;
+        dir = Environment.ExpandEnvironmentVariables(dir.Trim().Trim('"'));
+        if (!Directory.Exists(dir)) throw new DirectoryNotFoundException($"the folder {dir} ({(from != null ? "--from" : "source of the " + p.SourceBy + " voice.json")}) is not reachable");
+        return dir;
+    }
+
+    /// <summary>Copies the file from the offline folder or downloads it, with progress lines and the hash of what arrived.</summary>
+    static async Task<string> Fetch(string sourceDir, string fileName, string url, string target, HashAlgorithmName algo, long expected, string step)
+    {
+        using var hash = IncrementalHash.CreateHash(algo);
+        long done = 0, lastReport = -1, total = expected;
+        Stream src;
+        HttpClient http = null;
+        HttpResponseMessage rs = null;
+        if (sourceDir != null)
+        {
+            var f = Path.Combine(sourceDir, fileName);
+            if (!File.Exists(f)) throw new FileNotFoundException($"{fileName} is not in the folder {sourceDir}", f);
+            src = File.OpenRead(f);
+            total = new FileInfo(f).Length;
+        }
+        else
+        {
+            http = Downloader();
+            rs = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            rs.EnsureSuccessStatusCode();
+            total = rs.Content.Headers.ContentLength ?? expected;
+            src = await rs.Content.ReadAsStreamAsync();
+        }
+        try
+        {
+            await using (src)
+            await using (var dst = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            {
+                var buf = new byte[1 << 16];
+                int n;
+                while ((n = await src.ReadAsync(buf)) > 0)
+                {
+                    await dst.WriteAsync(buf.AsMemory(0, n));
+                    hash.AppendData(buf, 0, n);
+                    done += n;
+                    var pct = total > 0 ? done * 100 / total : 0;
+                    if (pct != lastReport)
+                    {
+                        lastReport = pct;
+                        Console.WriteLine(new JsonObject { ["step"] = step, ["progress"] = Math.Min(100, pct), ["bytes"] = done, ["total"] = total }.ToJsonString());
+                    }
+                }
+            }
+        }
+        catch { try { File.Delete(target); } catch { } throw; }
+        finally { rs?.Dispose(); http?.Dispose(); }
+        return Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    static async Task<int> Install(string from)
+    {
+        var p = Policy();
+        RefuseWhenOff(p);
+        var source = SourceFolder(from, p);
+        var target = SpeechCore.RuntimeFolder();
+        var temp = target + ".part";
+        if (Directory.Exists(temp)) Directory.Delete(temp, true);
+        Directory.CreateDirectory(temp);
+        try
+        {
+            foreach (var pkg in SpeechCore.RuntimePackages)
+            {
+                var nupkg = Path.Combine(temp, pkg.FileName);
+                var sha = await Fetch(source, pkg.FileName, pkg.Url, nupkg, HashAlgorithmName.SHA256, 0, "runtime");
+                if (sha != pkg.Sha256)
+                    throw new InvalidDataException($"{pkg.FileName} is not the expected package (SHA-256 {sha}, expected {pkg.Sha256}) - nothing was installed");
+                using (var zip = ZipFile.OpenRead(nupkg))
+                    foreach (var e in zip.Entries)
+                        if (SpeechCore.RuntimeTarget(pkg, e.FullName) is { } rel)
+                        {
+                            var dst = Path.Combine(temp, rel);
+                            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+                            e.ExtractToFile(dst, true);
+                        }
+                File.Delete(nupkg);
+            }
+            if (!SpeechCore.RuntimeInstalled(temp)) throw new InvalidDataException("the packages do not contain the expected win-x64 libraries");
+            if (Directory.Exists(target)) Directory.Delete(target, true);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            Directory.Move(temp, target);
+        }
+        catch
+        {
+            try { Directory.Delete(temp, true); } catch { }
+            throw;
+        }
+        Console.WriteLine(new JsonObject { ["installed"] = target, ["version"] = SpeechCore.RuntimeVersion, ["from"] = source ?? "nuget.org" }.ToJsonString());
+        return 0;
+    }
+
+    static async Task<int> Download(string name, string folder, string from)
     {
         var m = SpeechCore.FindModel(name) ?? throw new ArgumentException($"unknown model '{name}' - one of: {string.Join(", ", SpeechCore.Models.Select(x => x.Name))}");
+        var p = Policy();
+        RefuseWhenOff(p);
+        var source = SourceFolder(from, p);
         folder ??= SpeechCore.ModelFolder;
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, m.File);
         var part = target + ".part";
-        using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("TcAgent/" + Program.ServerVersion);
-        using var rs = await http.GetAsync(SpeechCore.ModelUrl(m), HttpCompletionOption.ResponseHeadersRead);
-        rs.EnsureSuccessStatusCode();
-        var total = rs.Content.Headers.ContentLength ?? m.SizeMb * 1024L * 1024L;
-        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-        long done = 0, lastReport = -1;
-        await using (var src = await rs.Content.ReadAsStreamAsync())
-        await using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
-        {
-            var buf = new byte[1 << 16];
-            int n;
-            while ((n = await src.ReadAsync(buf)) > 0)
-            {
-                await dst.WriteAsync(buf.AsMemory(0, n));
-                sha.AppendData(buf, 0, n);
-                done += n;
-                var pct = total > 0 ? done * 100 / total : 0;
-                if (pct != lastReport)
-                {
-                    lastReport = pct;
-                    Console.WriteLine(new JsonObject { ["progress"] = Math.Min(100, pct), ["bytes"] = done, ["total"] = total }.ToJsonString());
-                }
-            }
-        }
-        var hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
+        var hash = await Fetch(source, m.File, SpeechCore.ModelUrl(m), part, HashAlgorithmName.SHA1, m.SizeMb * 1024L * 1024L, "model");
         if (hash != m.Sha1)
         {
             File.Delete(part);
-            throw new InvalidDataException($"the download of {m.File} is damaged (SHA-1 {hash}, expected {m.Sha1}) - it was deleted, try again");
+            throw new InvalidDataException($"{m.File} is damaged or not the expected model (SHA-1 {hash}, expected {m.Sha1}) - it was deleted");
         }
         File.Move(part, target, overwrite: true);
         Console.WriteLine(new JsonObject { ["file"] = target, ["sha1"] = hash }.ToJsonString());
+        return 0;
+    }
+
+    static int Remove()
+    {
+        var root = SpeechCore.VoiceRoot;
+        if (Directory.Exists(root))
+        {
+            try { Directory.Delete(root, true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException($"{root} could not be deleted completely ({e.Message}) - is voice input still working? Close the TcAgent Chat and try again", e);
+            }
+        }
+        Console.WriteLine(new JsonObject { ["removed"] = root }.ToJsonString());
         return 0;
     }
 
@@ -159,6 +322,7 @@ public static class SpeechToText
     {
         var op = rq["op"]?.ToString();
         var sw = Stopwatch.StartNew();
+        if (op != "ping") RefuseWhenOff(Policy());            // read for every request: a changed voice.json counts at once
         switch (op)
         {
             case "ping": return new JsonObject { ["ok"] = true, ["version"] = Program.ServerVersion };
@@ -166,10 +330,13 @@ public static class SpeechToText
                 Factory(rq["model"]?.ToString());
                 return new JsonObject { ["ok"] = true, ["ms"] = sw.ElapsedMilliseconds };
             case "transcribe":
+                var engineApi = (rq["engine"]?.ToString() ?? "whisper") == "api";
+                if (engineApi && Policy() is { Api: false } pol)
+                    throw new InvalidOperationException($"external transcription services are switched off by the {pol.ApiBy} (voice.json) - use the built-in Whisper");
                 var pcm = Convert.FromBase64String(rq["pcm"]?.ToString() ?? "");
                 var language = SpeechCore.Language(rq["language"]?.ToString());
                 var prompt = rq["prompt"]?.ToString();
-                var text = (rq["engine"]?.ToString() ?? "whisper") == "api"
+                var text = engineApi
                     ? await ViaApi(pcm, rq["url"]?.ToString(), rq["apiModel"]?.ToString(), rq["keyVar"]?.ToString(), language, prompt)
                     : await ViaWhisper(pcm, rq["model"]?.ToString(), language, prompt);
                 Array.Clear(pcm);
@@ -186,8 +353,12 @@ public static class SpeechToText
         if (factory != null && string.Equals(factoryPath, path, StringComparison.OrdinalIgnoreCase)) return factory;
         factory?.Dispose();
         factory = null;
-        // only the CPU runtimes ship (runtimes\win-x64, runtimes\noavx\win-x64 for CPUs without AVX2 next to TcAgent.exe):
-        // no search for CUDA or Vulkan libraries
+        // the runtime installed by "stt install" (runtimes\win-x64, runtimes\noavx\win-x64 for CPUs without AVX2): the loader
+        // searches below the folder of LibraryPath first; only the CPU libraries - no search for CUDA or Vulkan
+        var rt = SpeechCore.RuntimeFolder();
+        if (!SpeechCore.RuntimeInstalled(rt))
+            throw new InvalidOperationException("the speech recognition (Whisper runtime) is not installed - Settings > Voice input > Install");
+        RuntimeOptions.LibraryPath = Path.Combine(rt, "whisper.dll");
         RuntimeOptions.RuntimeLibraryOrder = new List<RuntimeLibrary> { RuntimeLibrary.Cpu, RuntimeLibrary.CpuNoAvx };
         factory = WhisperFactory.FromPath(path);
         factoryPath = path;

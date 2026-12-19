@@ -54,11 +54,11 @@ $looseContent = foreach ($dir in 'knowledge', 'thirdparty', 'plc\library') {
     Get-ChildItem "$here\$dir" -Recurse -File | Where-Object { $_.FullName -notmatch '\\knowledge\\\.git$' } |
         ForEach-Object { $_.FullName.Substring($here.Length + 1) }
 }
-# the native Whisper libraries of the voice input (internal#573): loose under runtimes\ - Whisper.net loads them from there
-$looseContent = @($looseContent) + @(foreach ($rt in 'runtimes\win-x64', 'runtimes\noavx\win-x64') {
-    foreach ($dll in 'whisper.dll', 'ggml-whisper.dll', 'ggml-base-whisper.dll', 'ggml-cpu-whisper.dll') { "$rt\$dll" } })
 $missingLoose = @($looseContent | Where-Object { -not (Test-Path (Join-Path "$stage\tcagent" $_)) })
 if ($missingLoose) { throw "Not next to TcAgent.exe after the publish (packed into the single file? ExcludeFromSingleFile in TcAgent.csproj): $($missingLoose -join ', ')" }
+# the native Whisper libraries of the voice input (internal#573) are installed on demand (TcAgent.exe stt install), never shipped
+$whisperNative = @(Get-ChildItem "$stage\tcagent" -Recurse -File -Filter '*whisper*.dll' | Where-Object { $_.Name -ne 'Whisper.net.dll' })
+if ($whisperNative) { throw "Native Whisper libraries in the package (they are downloaded when voice input is switched on): $($whisperNative.Name -join ', ')" }
 # checks a finished package (VSIX or ZIP): the files TcAgent needs at runtime as entries of their own beside tcagent/TcAgent.exe
 function Assert-PackageContent([string]$archive, [string[]]$files) {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)

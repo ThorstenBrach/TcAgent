@@ -1022,9 +1022,11 @@ public static partial class Cli
       with an order in .tcagent\advisor - it changes nothing (TCAGENT_MODE=ask). --dry-run prints the prompt only.
   TcAgent.exe reload
       Every running TcAgent server on this PC reads settings.json, targets and mode, modules.json and plugins again.
-  TcAgent.exe stt models|download <base|small|large-v3-turbo-q5_0> [--folder <dir>]|serve
-      Voice input of the TcAgent Chat: the Whisper models (download to %LOCALAPPDATA%\TcAgent\models\whisper with SHA-1
-      check) and the transcription process the chat starts (JSON lines on stdin/stdout; audio only in memory).
+  TcAgent.exe stt status|install [--from <dir>]|download <base|small|large-v3-turbo-q5_0> [--from <dir>]|remove|serve
+      Voice input of the TcAgent Chat: installs the speech recognition (whisper.cpp, not shipped) and the models into
+      %LOCALAPPDATA%\TcAgent\voice - from nuget.org / whisper.cpp's model repository or an offline folder, checksums checked -,
+      removes them, and runs the transcription process the chat starts (JSON lines on stdin/stdout; audio only in memory).
+      voice.json of the company/team level: "enabled", "api", "source".
   TcAgent.exe advise list|stats|rate --solution <sln> [--open] [--json] [--id AD-... --rating right|partly|wrong|n/a]
       The advice of the project, the hit rate per kind of task, a rating.
       rate, acted, done and delete take several ids at once: --id AD-1,AD-2.
