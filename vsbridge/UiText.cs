@@ -159,6 +159,8 @@ namespace TcAgentBridge
                 "Diktieren mit der Windows-Spracheingabe (Win+H)\nKlick: Start / Stopp (Cursor ins Eingabefeld)\nRechtsklick: Einstellungen");
             Add("voice.status.windows", "🎙 Windows voice typing is listening … click the microphone again (or Esc) to close it. The audio goes to Microsoft.",
                 "🎙 Windows-Spracheingabe hört zu … nochmal aufs Mikro klicken (oder Esc) schließt sie. Das Audio geht an Microsoft.");
+            Add("voice.status.windows.starting", "🎙 Windows voice typing is starting … speak after its sound.",
+                "🎙 Windows-Spracheingabe startet … nach dem Ton sprechen.");
             Add("voice.status.windows.done", "Windows voice typing closed - check the text and send.", "Windows-Spracheingabe geschlossen - Text prüfen und senden.");
             Add("voice.engine.api.short", "external service", "externer Dienst");
             Add("voice.status.listening", "🎙 Listening … click the microphone again (or release it) to stop, Esc cancels.",

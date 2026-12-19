@@ -218,7 +218,8 @@ namespace TcAgentBridge
         // its bar shows where Windows puts it (it cannot be hidden, moved or embedded - Windows refused all three on the test
         // PC). Our microphone is red with the time while the bar is open. The next click (or Esc, the dictation command,
         // 2 minutes, Windows stopping to listen, the silence stop) closes the bar by ending TextInputHost.exe - the bar has no
-        // other way to be closed from outside - and starts it again right away so the next Win+H is quick. The background interface for programs (WinRT SpeechRecognizer)
+        // other way to be closed from outside; Windows starts it again (the next Win+H may take ~3 s).
+        // The background interface for programs (WinRT SpeechRecognizer)
         // recognised no word on the test PC - Win+H uses Windows 11's newer recognition that programs cannot call.
         // The audio goes to Microsoft - the settings say so; a company/team "api": false forbids it like an external service.
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -286,7 +287,7 @@ namespace TcAgentBridge
                 recClock.Text = "0:00"; recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
                 recTimer.Start();
                 UpdateMicButton();
-                status.Text = VT("voice.status.windows");
+                status.Text = VT("voice.status.windows.starting");
                 winWatch?.Stop();
                 winWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
                 winWatch.Tick += (s, e) =>
@@ -297,7 +298,14 @@ namespace TcAgentBridge
                     {
                         winBar = open.Where(h => !before.Contains(h)).ToList();
                         if (winBar.Count == 0) winBar = open;               // the bar was open already (pressed by hand)
-                        if (winBar.Count > 0) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar open ({winBar.Count} window(s)) after {(DateTime.UtcNow - winStarted).TotalMilliseconds:0} ms");
+                        if (winBar.Count > 0)
+                        {
+                            BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar open ({winBar.Count} window(s)) after {(DateTime.UtcNow - winStarted).TotalMilliseconds:0} ms");
+                            // Windows listens from here (after a restart of TextInputHost ~3 s after the click): the silence
+                            // time counts from now, not from the click (0.63.194 closed the bar as soon as it showed)
+                            winLastText = input.Text; winLastChange = DateTime.UtcNow;
+                            status.Text = VT("voice.status.windows");
+                        }
                         // not found: stay red until the next click (that presses Win+H again), only log it once
                         else if (DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
                         else if ((DateTime.UtcNow - winStarted).TotalSeconds > 3 && !winNotFoundLogged) { winNotFoundLogged = true; BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar found"); }
@@ -358,46 +366,10 @@ namespace TcAgentBridge
                 using (p)
                     try { p.Kill(); p.WaitForExit(2000); killed++; }
                     catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): ending TextInputHost failed: " + ex.Message); }
-            if (killed == 0) return "nothing";
-            // Windows starts it again only at the next Win+H, which then took long until the "speak now" sound (Thorsten):
-            // start it again right away in the background
-            WarmTextInputHost();
-            return $"ending TextInputHost ({killed})";
+            // Windows starts it again by itself, sometimes only at the next Win+H (bar then ~3.3 s after the click instead of
+            // 0.2 s); starting it ourselves is not possible (application activation of its InputApp: E_INVALIDARG, 0.63.194)
+            return killed > 0 ? $"ending TextInputHost ({killed})" : "nothing";
         }
-
-        const string InputAppId = "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!InputApp";
-
-        static void WarmTextInputHost()
-        {
-            var watch = Stopwatch.StartNew();
-            System.Threading.Thread.Sleep(300);
-            try
-            {
-                var mgr = (IApplicationActivationManager)new ApplicationActivationManager();
-                var hr = mgr.ActivateApplication(InputAppId, null, 0x20000000 /* AO_NOSPLASHSCREEN */, out var pid);
-                BridgePackage.Instance?.LogLine($"Voice input (Win+H): TextInputHost started again (hr 0x{hr:X8}, pid {pid})");
-            }
-            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): starting TextInputHost failed: " + ex.Message); }
-            for (var i = 0; i < 20; i++)
-            {
-                var ps = Process.GetProcessesByName("TextInputHost");
-                foreach (var p in ps) p.Dispose();
-                if (ps.Length > 0) { BridgePackage.Instance?.LogLine($"Voice input (Win+H): TextInputHost running again after {watch.ElapsedMilliseconds} ms"); return; }
-                System.Threading.Thread.Sleep(250);
-            }
-            BridgePackage.Instance?.LogLine("Voice input (Win+H): TextInputHost not running yet - Windows starts it at the next Win+H");
-        }
-
-        [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-        interface IApplicationActivationManager
-        {
-            [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, [MarshalAs(UnmanagedType.LPWStr)] string arguments, int options, out uint processId);
-            [PreserveSig] int ActivateForFile(string appUserModelId, IntPtr itemArray, string verb, out uint processId);
-            [PreserveSig] int ActivateForProtocol(string appUserModelId, IntPtr itemArray, out uint processId);
-        }
-
-        [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
-        class ApplicationActivationManager { }
 
         void FillMicMenu(ContextMenu menu)
         {
