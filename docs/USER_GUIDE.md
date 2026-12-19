@@ -203,7 +203,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   input settings …*) the button is greyed, its tooltip says where to switch it on, and a click opens these settings. The recognition:
   - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the graphics card
     (Vulkan: NVIDIA, AMD, Intel, no CUDA needed; *Use the graphics card*, on by default) or else on the CPU; the status line
-    shows where (GPU / CPU) and how long. Neither the speech recognition (whisper.cpp, 28 MB download, about 24 MB installed) nor a model is part of the TcAgent package:
+    shows where (GPU / CPU) and how long. *Keep the model in memory for N minutes* (default 10; 0 = free it right after
+    each dictation): until the first dictation nothing runs; after it the model stays loaded (RAM, and video memory on
+    the graphics card - about 1 GB for large-v3-turbo - but no computing load) so the next one starts at once. Neither the speech recognition (whisper.cpp, 28 MB download, about 24 MB installed) nor a model is part of the TcAgent package:
     switching voice input on installs both once (*Install*; models `base` 142 MB fast · `small` 466 MB recommended ·
     `large-v3-turbo-q5_0` 547 MB best with technical terms, needs a strong CPU) into `%LOCALAPPDATA%\TcAgent\voice` - from
     nuget.org and whisper.cpp's model repository, through the TcAgent proxy, each file checked against a fixed checksum.

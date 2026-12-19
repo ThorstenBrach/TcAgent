@@ -329,7 +329,7 @@ namespace TcAgentBridge
             UpdateMicButton();
             status.Text = VT("voice.status.listening") + (fallbackNote != null ? " " + fallbackNote : "");
             // the model loads while the person talks
-            if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model, ["gpu"] = v.Gpu }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
+            if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model, ["gpu"] = v.Gpu, ["keepMinutes"] = v.KeepLoadedMinutes }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
         }
 
         void CancelDictation()
@@ -392,7 +392,7 @@ namespace TcAgentBridge
             };
             if (v.Vocabulary && !string.IsNullOrEmpty(prompt)) rq["prompt"] = prompt;
             if (v.UsesApi) { rq["url"] = v.ApiUrl; rq["apiModel"] = v.ApiModel; rq["keyVar"] = v.ApiKeyVar; }
-            else { rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model); rq["gpu"] = v.Gpu; }
+            else { rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model); rq["gpu"] = v.Gpu; rq["keepMinutes"] = v.KeepLoadedMinutes; }
             var answer = await Stt.Send(rq, TimeSpan.FromMinutes(3));
             b64 = null;
             if (answer.TryGetValue("error", out var err) && err != null) throw new InvalidOperationException(Convert.ToString(err));

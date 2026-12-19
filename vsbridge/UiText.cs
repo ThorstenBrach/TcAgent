@@ -200,6 +200,10 @@ namespace TcAgentBridge
             Add("voice.gpu", "Use the graphics card (much faster; falls back to the CPU by itself)", "Grafikkarte nutzen (deutlich schneller; fällt von selbst auf die CPU zurück)");
             Add("voice.gpu.tip", "whisper.cpp with Vulkan: works with the drivers of NVIDIA, AMD and Intel, no CUDA needed. Without a Vulkan graphics card the CPU runs. The status line shows where it ran (GPU / CPU).",
                                  "whisper.cpp mit Vulkan: läuft mit den Treibern von NVIDIA, AMD und Intel, kein CUDA nötig. Ohne Vulkan-Grafikkarte rechnet die CPU. Die Statuszeile zeigt, wo es lief (GPU / CPU).");
+            Add("voice.keep", "Keep the model in memory for", "Modell im Speicher halten für");
+            Add("voice.keep.minutes", "minutes after a dictation (0 = free it at once)", "Minuten nach einem Diktat (0 = sofort freigeben)");
+            Add("voice.keep.tip", "While it is loaded the next dictation starts at once; it holds RAM and, on the graphics card, video memory (large-v3-turbo about 1 GB) - but no computing load. 0: freed right after each dictation, the next one loads it again (1 to 3 s). Up to 240 minutes; default 10.",
+                                  "Solange es geladen ist, startet das nächste Diktat sofort; es belegt RAM und auf der Grafikkarte Grafikspeicher (large-v3-turbo etwa 1 GB) - aber keine Rechenlast. 0: nach jedem Diktat sofort freigegeben, das nächste lädt es neu (1 bis 3 s). Bis 240 Minuten; Standard 10.");
             Add("voice.runtime.installing", "Installing the speech recognition ({0} MB) …", "Installiere die Spracherkennung ({0} MB) …");
             Add("voice.remove.ask", "Remove the speech recognition and all downloaded models ({0} MB) from this PC?\n\nVoice input is switched off; switching it on installs them again.",
                                     "Spracherkennung und alle heruntergeladenen Modelle ({0} MB) von diesem PC entfernen?\n\nDie Spracheingabe wird ausgeschaltet; beim Einschalten wird alles wieder installiert.");

@@ -103,6 +103,12 @@ public static class SpeechCore
     public static bool GpuInstalled(string runtimeFolder) =>
         RuntimePackages.Where(p => p.Gpu).All(p => p.Libraries.All(l => File.Exists(Path.Combine(p.Folder(runtimeFolder), l))));
 
+    /// <summary>"keepMinutes" of a request: 0..240 (longer is cut), null when it is not a number.</summary>
+    public static int? KeepMinutes(string value) =>
+        int.TryParse(value, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var m) && m >= 0 ? Math.Min(m, MaxKeepMinutes) : null;
+
+    public const int MaxKeepMinutes = 240;
+
     /// <summary>Threads for the CPU: about one per physical core (Whisper gains nothing from hyper-threads), 2 to 16.</summary>
     public static int WhisperThreads(int logicalProcessors) => Math.Clamp(logicalProcessors / 2, 2, 16);
 

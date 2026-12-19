@@ -293,24 +293,34 @@ public static class SpeechToText
     {
         var stdin = new StreamReader(Console.OpenStandardInput(), new System.Text.UTF8Encoding(false), false, 1 << 20);
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true };
+        var idle = IdleExit;
         while (true)
         {
             var read = stdin.ReadLineAsync();
-            if (await Task.WhenAny(read, Task.Delay(IdleExit)) != read) break;       // idle: free the model
+            if (await Task.WhenAny(read, Task.Delay(idle)) != read) break;           // idle: free the model (RAM, VRAM)
             var line = await read;
             if (line == null) break;                                                // the chat closed
             if (line.Trim().Length == 0) continue;
             JsonObject answer;
             JsonNode id = null;
+            var endAfter = false;
             try
             {
                 var rq = JsonNode.Parse(line)?.AsObject() ?? throw new ArgumentException("no request");
                 id = rq["id"]?.DeepClone();
+                // "keepMinutes": how long the model stays loaded after the last request (the setting of the chat, #616);
+                // 0 = free everything right after a transcription (the next dictation loads it again)
+                if (SpeechCore.KeepMinutes(rq["keepMinutes"]?.ToString()) is { } keep)
+                {
+                    idle = keep == 0 ? IdleExit : TimeSpan.FromMinutes(keep);
+                    endAfter = keep == 0 && rq["op"]?.ToString() == "transcribe";
+                }
                 answer = await Handle(rq);
             }
             catch (Exception e) { answer = new JsonObject { ["error"] = Message(e) }; }
             answer["id"] = id;
             await stdout.WriteLineAsync(answer.ToJsonString());
+            if (endAfter) break;
         }
         factory?.Dispose();
         return 0;

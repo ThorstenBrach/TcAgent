@@ -268,6 +268,16 @@ public sealed class VoiceInputTests
         Assert.Equal(14, SpeechCore.WhisperThreads(28));
         Assert.Equal(2, SpeechCore.WhisperThreads(2));
         Assert.Equal(16, SpeechCore.WhisperThreads(64));
+        // how long the model stays loaded (#616): the chat's setting and the request field agree
+        Assert.Equal(10, new VoiceSettings().KeepLoadedMinutes);
+        Assert.Equal(0, VoiceSettings.From(new VoiceSettings { KeepLoadedMinutes = 0 }.ToJson()).KeepLoadedMinutes);
+        Assert.Equal(VoiceSettings.MaxKeepLoadedMinutes, VoiceSettings.From(new Dictionary<string, object> { ["keepLoadedMinutes"] = 9999 }).KeepLoadedMinutes);
+        Assert.Equal(VoiceSettings.DefaultKeepLoadedMinutes, VoiceSettings.From(new Dictionary<string, object> { ["keepLoadedMinutes"] = -3 }).KeepLoadedMinutes);
+        Assert.Equal(0, SpeechCore.KeepMinutes("0"));
+        Assert.Equal(SpeechCore.MaxKeepMinutes, SpeechCore.KeepMinutes("100000"));
+        Assert.Null(SpeechCore.KeepMinutes("x"));
+        Assert.Null(SpeechCore.KeepMinutes(null));
+        Assert.Equal(SpeechCore.MaxKeepMinutes, VoiceSettings.MaxKeepLoadedMinutes);
     }
 
     [Fact]
