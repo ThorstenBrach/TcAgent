@@ -108,7 +108,8 @@ Copy-Item "$here\LICENSE" "$pkg\bridge-vs17\LICENSE.txt"; Copy-Item "$here\docs\
 Copy-Item "$here\vsbridge\TcAgentBridge.imagemanifest" "$pkg\bridge-vs17"
 Copy-Item "$here\vsbridge\sounds" "$pkg\bridge-vs17\sounds" -Recurse     # the sound pack of the chat notices (ChatSounds.cs)
 # VS 2017 base (32-bit shell): built against the shell of this PC, if one is installed here
-& "$here\vsbridge\install-xaeshell.ps1" -BuildOnly *>&1 | Out-Null
+# the compiler output goes to build-vsix.log (a failed build of it is reported there, not only on the screen)
+& "$here\vsbridge\install-xaeshell.ps1" -BuildOnly *>&1 | Tee-Object -FilePath "$here\build-vsix.log" -Append | Out-Null
 $shellBuild = Join-Path $here 'vsbridge\bin-xaeshell'
 $shellBase = ([regex]::Match((Get-Content "$shellBuild\extension.vsixmanifest" -Raw -ErrorAction SilentlyContinue), 'Version="\[(\d+)\.')).Groups[1].Value
 if ((Test-Path "$shellBuild\TcAgentBridge.dll") -and $shellBase -and $shellBase -ne '17' -and (Get-Item "$shellBuild\TcAgentBridge.dll").LastWriteTime -ge $buildStart) {
