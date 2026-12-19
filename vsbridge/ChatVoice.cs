@@ -225,6 +225,13 @@ namespace TcAgentBridge
         delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out BarRect r);
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out BarPoint p);
+        [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
+        [StructLayout(LayoutKind.Sequential)] struct BarRect { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct BarPoint { public int X, Y; }
+        const uint MouseLeftDown = 0x0002, MouseLeftUp = 0x0004;
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
@@ -308,8 +315,8 @@ namespace TcAgentBridge
             }), DispatcherPriority.Input);
         }
 
-        /// <summary>Ends our state; with close the bar is closed through its close button (fallback: ending TextInputHost.exe,
-        /// then Win+H).</summary>
+        /// <summary>Ends our state; with close the bar is closed through its close button (fallbacks: a click on its X,
+        /// ending TextInputHost.exe, Win+H).</summary>
         void EndWindowsVoiceTyping(bool close)
         {
             winWatch?.Stop(); winWatch = null;
@@ -334,7 +341,7 @@ namespace TcAgentBridge
             {
                 var how = CloseVoiceBar(bar);
                 BridgePackage.Instance?.LogLine("Voice input (Win+H): bar closed by " + how);
-                if (how == "nothing") Dispatcher.BeginInvoke(new Action(() => { FocusInputAt(input.CaretIndex); try { PressWinH(); } catch { } }));
+                Dispatcher.BeginInvoke(new Action(() => { FocusInputAt(input.CaretIndex); if (how == "nothing") try { PressWinH(); } catch { } }));
             });
         }
 
@@ -369,6 +376,20 @@ namespace TcAgentBridge
                 catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
             }
             BridgePackage.Instance?.LogLine($"Voice input (Win+H): no close button in {roots.Count} element(s); buttons: " + string.Join(", ", seen));
+            // next: a click on the X - top right of the bar (Thorsten's screenshot: about 81 % across, 22 % down)
+            foreach (var h in bar.Where(IsWindowVisible))
+            {
+                if (!GetWindowRect(h, out var r) || r.Right - r.Left < 40) continue;
+                int x = r.Left + (int)((r.Right - r.Left) * 0.81), y = r.Top + (int)((r.Bottom - r.Top) * 0.22);
+                GetCursorPos(out var back);
+                SetCursorPos(x, y);
+                mouse_event(MouseLeftDown, 0, 0, 0, UIntPtr.Zero);
+                mouse_event(MouseLeftUp, 0, 0, 0, UIntPtr.Zero);
+                SetCursorPos(back.X, back.Y);
+                System.Threading.Thread.Sleep(500);
+                if (!bar.Any(IsWindowVisible)) return $"a click on its X at {x},{y}";
+                BridgePackage.Instance?.LogLine($"Voice input (Win+H): click at {x},{y} did not close the bar");
+            }
             // last way (Thorsten): end TextInputHost.exe - a process of this user, Windows starts it again by itself; the emoji
             // panel, touch keyboard and clipboard history are gone for a moment
             var killed = 0;
