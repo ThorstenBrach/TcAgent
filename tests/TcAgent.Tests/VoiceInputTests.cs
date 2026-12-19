@@ -164,7 +164,7 @@ public sealed class VoiceInputTests
         Assert.True(back.Enabled); Assert.True(back.UsesApi); Assert.Equal(2, back.Device); Assert.True(back.AutoSend);
         Assert.Equal("http://127.0.0.1:8080", back.ApiUrl); Assert.Equal("MY_KEY", back.ApiKeyVar); Assert.Equal("de", back.Language);
         // a hand-written odd value falls back to the default
-        Assert.Equal("whisper", VoiceSettings.From(new Dictionary<string, object> { ["engine"] = "windows" }).Engine);
+        Assert.Equal("whisper", VoiceSettings.From(new Dictionary<string, object> { ["engine"] = "dragon" }).Engine);
     }
 
     [Theory]
@@ -270,6 +270,10 @@ public sealed class VoiceInputTests
         Assert.Equal(16, SpeechCore.WhisperThreads(64));
         // how long the model stays loaded (#616): the chat's setting and the request field agree
         Assert.Equal(10, new VoiceSettings().KeepLoadedMinutes);
+        // the engines: whisper (default), api, windows (opt-in, #616); anything else is whisper
+        Assert.True(VoiceSettings.From(new Dictionary<string, object> { ["engine"] = "Windows" }).UsesWindows);
+        Assert.True(VoiceSettings.From(new VoiceSettings { Engine = "windows" }.ToJson()).UsesWindows);
+        Assert.Equal("whisper", VoiceSettings.From(new Dictionary<string, object> { ["engine"] = "cloud" }).Engine);
         Assert.Equal(0, VoiceSettings.From(new VoiceSettings { KeepLoadedMinutes = 0 }.ToJson()).KeepLoadedMinutes);
         Assert.Equal(VoiceSettings.MaxKeepLoadedMinutes, VoiceSettings.From(new Dictionary<string, object> { ["keepLoadedMinutes"] = 9999 }).KeepLoadedMinutes);
         Assert.Equal(VoiceSettings.DefaultKeepLoadedMinutes, VoiceSettings.From(new Dictionary<string, object> { ["keepLoadedMinutes"] = -3 }).KeepLoadedMinutes);

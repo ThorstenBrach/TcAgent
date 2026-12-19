@@ -213,6 +213,10 @@ work without the extension. The extension runs **inside** the IDE process and ad
     [OFFLINE.md](OFFLINE.md)); an own ggml file works as *Own model file*. **Uninstall …** (next to *Install*) deletes
     the folder again and switches voice input off. Nothing leaves the PC. If the chosen model is not on the PC (its
     download did not finish), the dictation uses an installed one and the status line says which.
+  - **Windows voice typing (Win+H)** – opt-in: a click on the microphone puts the cursor into the input box and starts
+    Windows' own voice typing (its bar shows, the text appears live; Win+H or Esc ends it). **The audio goes over the
+    internet to Microsoft** - the settings say so in red. Language and microphone are Windows' own settings. A company or
+    team `"api": false` forbids it like an external service.
   - **External service** – any server with the OpenAI-compatible `POST /v1/audio/transcriptions`: a local whisper.cpp
     `whisper-server` (`--inference-path /v1/audio/transcriptions`), Speaches, LocalAI, or a cloud service. Address,
     model name and the **name** of an environment variable that holds the key (TcAgent never stores the key). An address

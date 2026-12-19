@@ -6,6 +6,7 @@
 // chat-backends.json "voiceInput":
 //   enabled     false (default): the microphone button only offers the settings - nothing is recorded
 //   engine      "whisper" (built-in, offline, default) | "api" (an OpenAI-compatible /v1/audio/transcriptions service)
+//               | "windows" (Windows voice typing, Win+H: the audio goes to Microsoft over the internet - opt-in, #616)
 //   model       a model name of the download list (base, small, large-v3-turbo-q5_0) or the path of an own ggml file
 //   language    "" = the answer language of the chat, "auto" = Whisper detects it, or a language ("de", "en")
 //   device      -1 = the Windows default microphone, otherwise the number of a recording device
@@ -44,6 +45,7 @@ namespace TcAgentBridge
         public string ApiUrl = "", ApiModel = "whisper-1", ApiKeyVar = "";
 
         public bool UsesApi => Engine == "api";
+        public bool UsesWindows => Engine == "windows";
 
         public VoiceSettings Clone() => (VoiceSettings)MemberwiseClone();
 
@@ -54,7 +56,8 @@ namespace TcAgentBridge
             string S(string k, string def) => d.TryGetValue(k, out var x) && x is string s ? s.Trim() : def;
             bool B(string k, bool def) => d.TryGetValue(k, out var x) && x is bool b ? b : def;
             v.Enabled = B("enabled", false);
-            v.Engine = S("engine", "whisper").ToLowerInvariant() == "api" ? "api" : "whisper";
+            var engine = S("engine", "whisper").ToLowerInvariant();
+            v.Engine = engine == "api" || engine == "windows" ? engine : "whisper";
             v.Model = S("model", "small");
             if (v.Model.Length == 0) v.Model = "small";
             v.Language = S("language", "");

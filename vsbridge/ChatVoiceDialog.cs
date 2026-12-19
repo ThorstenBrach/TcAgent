@@ -6,7 +6,8 @@
 //                  the VSIX) and the chosen model; "Install from folder" takes both from an offline folder; "Remove" deletes
 //                  runtime and models (%LOCALAPPDATA%\TcAgent\voice). voice.json of the company/team can lock the switch,
 //                  forbid the external service or name the offline folder (SpeechCore.cs)
-//   engine         built-in Whisper (offline, on this PC) or an external service with the OpenAI-compatible API
+//   engine         built-in Whisper (offline, on this PC), an external service with the OpenAI-compatible API, or Windows voice
+//                  typing (Win+H; the audio goes to Microsoft, #616)
 //   Whisper        the model: a download from the list (TcAgent.exe stt download, SHA-1 checked) or an own ggml file
 //   service        address, model name, the NAME of an environment variable with the key (the key is never stored);
 //                  an address that is not on this PC shows that the audio leaves the PC
@@ -142,7 +143,8 @@ namespace TcAgentBridge
 
                 // ------------------------------------------------------------ engine
                 Heading(T("voice.engine.heading"));
-                var rbWhisper = new RadioButton { Content = T("voice.engine.whisper"), GroupName = "engine", IsChecked = !v.UsesApi, Margin = new Thickness(0, 2, 0, 2) };
+                var rbWhisper = new RadioButton { Content = T("voice.engine.whisper"), GroupName = "engine", IsChecked = !v.UsesApi && !v.UsesWindows, Margin = new Thickness(0, 2, 0, 2) };
+                var rbWin = new RadioButton { Content = T("voice.engine.windows"), GroupName = "engine", IsChecked = v.UsesWindows, Margin = new Thickness(0, 2, 0, 2) };
                 var rbApi = new RadioButton { Content = T("voice.engine.api"), GroupName = "engine", IsChecked = v.UsesApi, Margin = new Thickness(0, 2, 0, 2) };
                 body.Children.Add(rbWhisper);
 
@@ -205,6 +207,12 @@ namespace TcAgentBridge
                 apiPanel.Children.Add(leaves);
                 apiPanel.Children.Add(Hint(T("voice.api.hint")));
                 body.Children.Add(apiPanel);
+                // Windows voice typing (Win+H): no settings of its own, only the plain words where the audio goes
+                body.Children.Add(rbWin);
+                var winPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
+                winPanel.Children.Add(new TextBlock { Text = T("voice.windows.leaves"), Foreground = ErrorBrush, TextWrapping = TextWrapping.Wrap });
+                winPanel.Children.Add(Hint(T("voice.windows.hint")));
+                body.Children.Add(winPanel);
                 void UpdateLeaves() => leaves.Visibility = VoiceCore.IsLocal(apiUrl.Text) ? Visibility.Collapsed : Visibility.Visible;
                 apiUrl.TextChanged += (s, e) => UpdateLeaves();
                 UpdateLeaves();
@@ -273,7 +281,9 @@ namespace TcAgentBridge
                     {
                         rbApi.IsEnabled = false;
                         rbApi.Content = T("voice.engine.api") + " – " + T("voice.policy.noapi", p.ApiBy);
-                        if (rbApi.IsChecked == true) rbWhisper.IsChecked = true;
+                        rbWin.IsEnabled = false;
+                        rbWin.Content = T("voice.engine.windows") + " – " + T("voice.policy.noapi", p.ApiBy);
+                        if (rbApi.IsChecked == true || rbWin.IsChecked == true) rbWhisper.IsChecked = true;
                     }
                 }
                 void Reload(string select)
@@ -398,10 +408,12 @@ namespace TcAgentBridge
                 {
                     whisperPanel.IsEnabled = rbWhisper.IsChecked == true;
                     apiPanel.IsEnabled = rbApi.IsChecked == true;
+                    winPanel.IsEnabled = rbWin.IsChecked == true;
                     whisperPanel.Opacity = whisperPanel.IsEnabled ? 1 : 0.5;
                     apiPanel.Opacity = apiPanel.IsEnabled ? 1 : 0.5;
+                    winPanel.Opacity = winPanel.IsEnabled ? 1 : 0.5;
                 }
-                rbWhisper.Checked += (s, e) => UpdateEngine(); rbApi.Checked += (s, e) => UpdateEngine();
+                rbWhisper.Checked += (s, e) => UpdateEngine(); rbApi.Checked += (s, e) => UpdateEngine(); rbWin.Checked += (s, e) => UpdateEngine();
                 UpdateEngine();
 
                 // ------------------------------------------------------------ language, microphone, options
@@ -444,7 +456,7 @@ namespace TcAgentBridge
                 {
                     var c = v.Clone();
                     c.Enabled = enabled.IsChecked == true;
-                    c.Engine = rbApi.IsChecked == true ? "api" : "whisper";
+                    c.Engine = rbApi.IsChecked == true ? "api" : rbWin.IsChecked == true ? "windows" : "whisper";
                     var own = modelBox.SelectedItem is ComboBoxItem mi && (string)mi.Tag == OwnTag;
                     c.Model = own ? (ownFile.Text.Trim().Length > 0 ? ownFile.Text.Trim() : c.Model) : (Chosen()?.Name ?? c.Model);
                     c.Language = langBox.SelectedItem is ComboBoxItem li ? (string)li.Tag : "";
@@ -476,6 +488,7 @@ namespace TcAgentBridge
                 {
                     if (testing || Dictating) return;
                     var c = Current();
+                    if (c.UsesWindows) { testResult.Text = T("voice.test.windows"); return; }
                     if (!c.UsesApi && !VoiceCore.RuntimeInstalled()) { testResult.Text = T("voice.status.noruntime"); return; }
                     if (!c.UsesApi && VoiceCore.UsableModel(c.Model, out _) == null) { testResult.Text = T("voice.status.nomodel"); return; }
                     if (c.UsesApi && c.ApiUrl.Length == 0) { testResult.Text = T("voice.status.noapi"); return; }

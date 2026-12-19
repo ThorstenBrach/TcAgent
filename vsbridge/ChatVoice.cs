@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -210,10 +211,38 @@ namespace TcAgentBridge
             return b;
         }
 
+        // ------------------------------------------------------------------ Windows voice typing (engine "windows", #616)
+        // The microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing writes into it live
+        // (its bar shows; Win+H, Esc or a click on its microphone ends it). The audio goes to Microsoft - the settings say so,
+        // and a company/team "api": false forbids it like an external service.
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        const byte VkLWin = 0x5B, VkH = 0x48;
+        const uint KeyUp = 0x0002;
+
+        void WindowsVoiceTyping()
+        {
+            if (voicePolicy?.Api == false) { status.Text = VT("voice.policy.noapi", voicePolicy.ApiBy); return; }
+            var caret = input.CaretIndex;
+            FocusInputAt(caret);
+            // after the focus has arrived (the click on the button is still being handled)
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                try
+                {
+                    keybd_event(VkLWin, 0, 0, UIntPtr.Zero);
+                    keybd_event(VkH, 0, 0, UIntPtr.Zero);
+                    keybd_event(VkH, 0, KeyUp, UIntPtr.Zero);
+                    keybd_event(VkLWin, 0, KeyUp, UIntPtr.Zero);
+                    status.Text = VT("voice.status.windows");
+                }
+                catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); }
+            }), DispatcherPriority.Input);
+        }
+
         void FillMicMenu(ContextMenu menu)
         {
             menu.Items.Clear();
-            if (VoiceOn)
+            if (VoiceOn && !Voice.UsesWindows)          // Windows voice typing takes its own microphone
             {
                 var v = Voice;
                 menu.Items.Add(new MenuItem { Header = VT("voice.mic"), IsEnabled = false });
@@ -255,6 +284,7 @@ namespace TcAgentBridge
             if (voicePolicy?.Enabled == false) return VT("voice.button.locked", voicePolicy.EnabledBy);
             if (!VoiceOn) return VT("voice.button.off");
             if (Dictating) return VT("voice.button.recording");
+            if (v.UsesWindows) return VT("voice.button.tip.windows");
             return VT("voice.button.tip", v.UsesApi ? VT("voice.engine.api.short") : VT("voice.engine.whisper.short"));
         }
 
@@ -272,6 +302,7 @@ namespace TcAgentBridge
         void MicDown()
         {
             if (transcribing) return;
+            if (VoiceOn && !Dictating && Voice.UsesWindows) { micIgnoreUp = true; WindowsVoiceTyping(); return; }   // no recording of ours
             if (Dictating) { micIgnoreUp = true; StopDictation(); return; }
             micIgnoreUp = false;
             micDownAt = DateTime.UtcNow;
@@ -289,6 +320,7 @@ namespace TcAgentBridge
         internal void ToggleDictation()
         {
             if (transcribing) return;
+            if (VoiceOn && !Dictating && Voice.UsesWindows) { WindowsVoiceTyping(); return; }
             if (Dictating) StopDictation(); else StartDictation();
         }
 
@@ -298,6 +330,7 @@ namespace TcAgentBridge
             if (voicePolicy?.Enabled == false) { status.Text = VT("voice.policy.off", voicePolicy.EnabledBy); return; }
             if (!VoiceOn) { ShowVoiceSettings(); return; }
             if (v.UsesApi && voicePolicy?.Api == false) { status.Text = VT("voice.policy.noapi", voicePolicy.ApiBy); ShowVoiceSettings(); return; }
+            if (v.UsesWindows) { WindowsVoiceTyping(); return; }
             if (v.UsesApi && string.IsNullOrWhiteSpace(v.ApiUrl)) { status.Text = VT("voice.status.noapi"); ShowVoiceSettings(); return; }
             string model = null;
             if (!v.UsesApi)
