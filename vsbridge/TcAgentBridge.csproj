@@ -59,8 +59,6 @@
     <Reference Include="System.Windows.Forms" />
     <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.0.32112.339" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.VSSDK.BuildTools" Version="17.0.5232" PrivateAssets="all" />
-    <!-- WinRT metadata for the Windows speech recognition (WindowsDictation.cs, #616): references only, nothing is shipped -->
-    <PackageReference Include="Microsoft.Windows.SDK.Contracts" Version="10.0.19041.1" PrivateAssets="all" />
   </ItemGroup>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
   <!-- VS SDK targets (create the .vsix): from the Microsoft.VSSDK.BuildTools package, else from a VS SDK installation -->

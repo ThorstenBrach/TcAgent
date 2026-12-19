@@ -157,14 +157,6 @@ elseif (-not $Uninstall) {
                    'System.Drawing', 'System.Core', 'System', 'System.IO.Compression', 'System.IO.Compression.FileSystem') {
         if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
     }
-    # Windows speech recognition (WindowsDictation.cs, #616): the WinRT metadata every Windows 10/11 has (the VSIX build takes the same from the NuGet package Microsoft.Windows.SDK.Contracts)
-    $winmd = @("$env:WINDIR\Sysnative\WinMetadata", "$env:WINDIR\System32\WinMetadata") | Where-Object { Test-Path $_ } | Select-Object -First 1
-    if (-not $winmd) { throw "Windows metadata not found ($env:WINDIR\System32\WinMetadata) - needed for the Windows speech recognition" }
-    Get-ChildItem $winmd -Filter *.winmd | ForEach-Object { $refs.Add($_.FullName) }
-    foreach ($n in 'System.Runtime', 'System.Runtime.InteropServices.WindowsRuntime') {   # the latter: WinRT events
-        if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
-        elseif (Test-Path "$fw\Facades\$n.dll") { $refs.Add("$fw\Facades\$n.dll") }
-    }
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     # menu commands (View > Other Windows > TcAgent Chat / TcUnit Tests): TcAgentBridge.vsct -> .cto with VSCT.exe of the
     # VS SDK build tools (NuGet cache, restored by build-vsix.ps1), as resource Menus.ctmenu in VSPackage.resources like the VS SDK build

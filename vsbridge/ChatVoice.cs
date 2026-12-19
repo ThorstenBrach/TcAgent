@@ -13,7 +13,7 @@
 // tooltip says where to switch it on. While recording: red button, a red dot
 // with the time and a level meter next to it; after 2 minutes the dictation stops by itself.
 // The audio stays in memory; it goes to TcAgent.exe stt (VoiceRecorder.cs) and is cleared after the transcription.
-// Engine "windows": the Windows speech recognition without the Win+H bar (WindowsDictation.cs), same button and keys.
+// Engine "windows": a click on the microphone presses Win+H (Windows' own voice typing writes into the input box).
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -41,7 +42,6 @@ namespace TcAgentBridge
         readonly StackPanel recPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed, Margin = new Thickness(4, 0, 4, 0) };
         readonly TextBlock recClock = new TextBlock { VerticalAlignment = VerticalAlignment.Center, FontSize = 11, Margin = new Thickness(3, 0, 6, 0) };
         readonly Border recLevel = new Border { Height = 6, Width = 0, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-        Border recMeter;
         readonly DispatcherTimer recTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
 
         MicRecorder recorder;
@@ -58,7 +58,7 @@ namespace TcAgentBridge
 
         static SttClient Stt => stt ?? (stt = new SttClient(m => BridgePackage.Instance?.LogLine(m)));
 
-        internal bool Dictating => recorder != null && recorder.Running || winDict != null;
+        internal bool Dictating => recorder != null && recorder.Running;
 
         /// <summary>What the company or team decided in voice.json (TcAgent.exe stt status), null until it was read.</summary>
         internal sealed class VoicePolicy
@@ -165,7 +165,7 @@ namespace TcAgentBridge
             var dot = new TextBlock { Text = "●", Foreground = ErrorBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             recClock.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             recLevel.Background = LevelBrush(44);
-            var meter = recMeter = new Border { Width = 44, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, Child = recLevel };
+            var meter = new Border { Width = 44, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, Child = recLevel };
             meter.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             recPanel.Children.Add(dot); recPanel.Children.Add(recClock); recPanel.Children.Add(meter);
             recPanel.ToolTip = "";
@@ -176,13 +176,6 @@ namespace TcAgentBridge
             recTimer.Tick += (s, e) =>
             {
                 if (!Dictating) return;
-                if (winDict != null)
-                {
-                    var el = DateTime.UtcNow - winStarted;
-                    recClock.Text = VoiceCore.Clock(el);
-                    if (el >= MaxDictation) StopDictation();
-                    return;
-                }
                 recClock.Text = VoiceCore.Clock(recorder.Elapsed);
                 recLevel.Width = 44 * Math.Max(0.04, lastLevel);
                 if (recorder.Elapsed >= MaxDictation) { StopDictation(); return; }
@@ -197,7 +190,7 @@ namespace TcAgentBridge
             {
                 if (e.Key == Key.Escape && Dictating) { e.Handled = true; CancelDictation(); }
             };
-            Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); winDict?.Dispose(); stt?.Dispose(); } catch { } };
+            Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); stt?.Dispose(); } catch { } };
             UpdateMicButton();
             RefreshVoiceStatus();
         }
@@ -218,113 +211,34 @@ namespace TcAgentBridge
             return b;
         }
 
-        // ------------------------------------------------------------------ Windows speech recognition (engine "windows", #616)
-        // Like Win+H, but without its bar (WindowsDictation.cs): our microphone starts and stops it like a Whisper dictation
-        // (click, hold, Esc, silence stop), the words appear in the input box while the person talks - the phrase being
-        // spoken as a provisional text that is replaced when Windows has finished it. The audio goes to Microsoft (the settings
-        // say so); a company/team "api": false forbids it like an external service.
-        WindowsDictation winDict;
-        DateTime winStarted;
-        int winAnchor, winLen;               // where the phrase being spoken starts in the input box, and its provisional length
-        bool winCancelled, winGotText;
+        // ------------------------------------------------------------------ Windows voice typing (engine "windows", #616)
+        // The microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing writes into it live
+        // (its bar shows; the next click on our microphone presses Win+H again and ends it, as do Win+H, Esc or its own
+        // microphone). The background variant (WinRT SpeechRecognizer) recognised nothing on the test PC: programs only get the
+        // older Windows recognition, Win+H uses Windows 11's newer one (Thorsten 2026-12-19 tested two microphones). The audio goes to Microsoft - the settings say so,
+        // and a company/team "api": false forbids it like an external service.
+        [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        const byte VkLWin = 0x5B, VkH = 0x48;
+        const uint KeyUp = 0x0002;
 
-        async void StartWindowsDictation(VoiceSettings v)
+        void WindowsVoiceTyping()
         {
             if (voicePolicy?.Api == false) { status.Text = VT("voice.policy.noapi", voicePolicy.ApiBy); return; }
-            if (MicRecorder.BlockedByPrivacy()) { MicPrivacyHint(); return; }
-            // the dictation replaces a selection and goes in at the cursor
-            var start = Math.Min(input.SelectionStart, input.Text.Length);
-            if (input.SelectionLength > 0) input.Text = input.Text.Remove(start, Math.Min(input.SelectionLength, input.Text.Length - start));
-            winAnchor = start; winLen = 0; winCancelled = false; winGotText = false;
-            FocusInputAt(start);
-            var d = new WindowsDictation();
-            winDict = d;
-            d.Hypothesis += t => Dispatcher.BeginInvoke(new Action(() => { if (winDict == d) WinText(t, false); }));
-            d.Final += t => Dispatcher.BeginInvoke(new Action(() => { if (winDict == d) WinText(t, true); }));
-            d.Log += m => BridgePackage.Instance?.LogLine("Voice input (Windows): " + m);
-            d.Ended += err => Dispatcher.BeginInvoke(new Action(() => WinEnded(d, err)));
-            winStarted = DateTime.UtcNow;
-            lastLevel = 0; recLevel.Width = 0; recClock.Text = "0:00";
-            recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
-            recTimer.Start();
-            UpdateMicButton();
-            try
+            var caret = input.CaretIndex;
+            FocusInputAt(caret);
+            // after the focus has arrived (the click on the button is still being handled)
+            Dispatcher.BeginInvoke(new Action(() =>
             {
-                var lang = VoiceCore.ResolveLanguage(v.Language, Instance?.answerLanguage, WindowsLanguageTag);
-                await d.Start(lang, v.SilenceStopSeconds, MaxDictation.TotalMinutes);
-                if (winDict == d) status.Text = VT("voice.status.windows", d.LanguageTag ?? lang ?? "");
-                BridgePackage.Instance?.LogLine($"Voice input: Windows speech recognition started ({d.LanguageTag})");
-            }
-            catch (Exception ex)
-            {
-                if (winDict == d) { winDict = null; recTimer.Stop(); UpdateMicButton(); }
-                d.Dispose();
-                if (ex.HResult == WindowsDictation.PrivacyNotAccepted)
+                try
                 {
-                    status.Text = VT("voice.windows.privacy");
-                    try { Process.Start(new ProcessStartInfo("ms-settings:privacy-speech") { UseShellExecute = true }); } catch { }
+                    keybd_event(VkLWin, 0, 0, UIntPtr.Zero);
+                    keybd_event(VkH, 0, 0, UIntPtr.Zero);
+                    keybd_event(VkH, 0, KeyUp, UIntPtr.Zero);
+                    keybd_event(VkLWin, 0, KeyUp, UIntPtr.Zero);
+                    status.Text = VT("voice.status.windows");
                 }
-                else status.Text = VT("voice.status.failed", ex.Message);
-                BridgePackage.Instance?.LogLine("Voice input (Windows): " + ex);
-            }
-        }
-
-        /// <summary>The phrase being spoken (provisional) or finished goes into the input box at the anchor.</summary>
-        void WinText(string text, bool final)
-        {
-            var t = input.Text;
-            var at = Math.Min(winAnchor, t.Length);
-            var len = Math.Min(winLen, t.Length - at);
-            var piece = string.IsNullOrWhiteSpace(text) ? "" : (at > 0 && !char.IsWhiteSpace(t[at - 1]) ? " " : "") + text.Trim();
-            input.Text = t.Remove(at, len).Insert(at, piece);
-            input.CaretIndex = at + piece.Length;
-            if (final) { winAnchor = at + piece.Length; winLen = 0; if (piece.Length > 0) winGotText = true; }
-            else { winAnchor = at; winLen = piece.Length; }
-        }
-
-        void WinEnded(WindowsDictation d, string error)
-        {
-            if (winDict != d) { d.Dispose(); return; }
-            winDict = null;
-            recTimer.Stop();
-            if (winLen > 0) WinText("", true);                // a provisional phrase that was never finished
-            d.Dispose();
-            UpdateMicButton();
-            if (winCancelled) return;
-            if (error != null) { status.Text = VT("voice.status.failed", error); BridgePackage.Instance?.LogLine("Voice input (Windows): ended with " + error); return; }
-            if (!winGotText) { status.Text = VT("voice.status.nothing"); return; }
-            FocusInputAt(input.CaretIndex);
-            status.Text = VT("voice.status.windows.done");
-            if (Voice.AutoSend && !busy && input.Text.Trim().Length > 0) Send();
-        }
-
-        async void StopWindowsDictation()
-        {
-            var d = winDict;
-            if (d == null) return;
-            recTimer.Stop();
-            status.Text = VT("voice.status.recognising");
-            await d.Stop();                                   // the last phrase still arrives, then WinEnded
-            await Task.Delay(3000);
-            if (winDict == d) WinEnded(d, null);               // Windows did not report the end: finish anyway
-        }
-
-        async void CancelWindowsDictation()
-        {
-            var d = winDict;
-            if (d == null) return;
-            winCancelled = true;
-            winDict = null;
-            recTimer.Stop();
-            // the words of this dictation go again
-            var t = input.Text;
-            var at = Math.Min(winAnchor, t.Length);
-            input.Text = t.Remove(at, Math.Min(winLen, t.Length - at));
-            winLen = 0;
-            UpdateMicButton();
-            status.Text = VT("voice.status.cancelled");
-            await d.Cancel();
-            d.Dispose();
+                catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); }
+            }), DispatcherPriority.Input);
         }
 
         void FillMicMenu(ContextMenu menu)
@@ -390,6 +304,7 @@ namespace TcAgentBridge
         void MicDown()
         {
             if (transcribing) return;
+            if (VoiceOn && !Dictating && Voice.UsesWindows) { micIgnoreUp = true; StartDictation(); return; }   // Win+H, no recording of ours
             if (Dictating) { micIgnoreUp = true; StopDictation(); return; }
             micIgnoreUp = false;
             micDownAt = DateTime.UtcNow;
@@ -416,7 +331,7 @@ namespace TcAgentBridge
             if (voicePolicy?.Enabled == false) { status.Text = VT("voice.policy.off", voicePolicy.EnabledBy); return; }
             if (!VoiceOn) { ShowVoiceSettings(); return; }
             if (v.UsesApi && voicePolicy?.Api == false) { status.Text = VT("voice.policy.noapi", voicePolicy.ApiBy); ShowVoiceSettings(); return; }
-            if (v.UsesWindows) { StartWindowsDictation(v); return; }
+            if (v.UsesWindows) { WindowsVoiceTyping(); return; }
             if (v.UsesApi && string.IsNullOrWhiteSpace(v.ApiUrl)) { status.Text = VT("voice.status.noapi"); ShowVoiceSettings(); return; }
             string model = null;
             if (!v.UsesApi)
@@ -429,7 +344,6 @@ namespace TcAgentBridge
                 fallbackNote = fallback == null ? null : VT("voice.status.fallback", v.Model, fallback);
             }
             if (MicRecorder.BlockedByPrivacy()) { MicPrivacyHint(); return; }
-            recMeter.Visibility = Visibility.Visible;
             try
             {
                 recorder = new MicRecorder();
@@ -454,7 +368,6 @@ namespace TcAgentBridge
 
         void CancelDictation()
         {
-            if (winDict != null) { CancelWindowsDictation(); return; }
             recTimer.Stop();
             try { recorder?.Cancel(); } catch { }
             recorder?.Dispose(); recorder = null;
@@ -464,7 +377,6 @@ namespace TcAgentBridge
 
         async void StopDictation()
         {
-            if (winDict != null) { StopWindowsDictation(); return; }
             recTimer.Stop();
             byte[] pcm;
             try { pcm = recorder?.Stop(); } catch (Exception ex) { pcm = null; status.Text = VT("voice.status.micfailed", ex.Message); }

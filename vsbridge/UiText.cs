@@ -155,13 +155,10 @@ namespace TcAgentBridge
             Add("voice.recording.tip", "Recording: the time and the level of the microphone. The audio stays in memory and is deleted after the recognition.",
                                        "Aufnahme: die Zeit und der Pegel des Mikrofons. Das Audio bleibt im Speicher und wird nach der Erkennung gelöscht.");
             Add("voice.engine.whisper.short", "Whisper on this PC", "Whisper auf diesem PC");
-            Add("voice.button.tip.windows", "Dictate with the Windows speech recognition (online)\nClick: start / stop\nHold: talk while held\nEsc: cancel · Ctrl+Shift+Alt+M\nRight click: settings",
-                "Diktieren mit der Windows-Spracherkennung (online)\nKlick: Start / Stopp\nHalten: sprechen, solange gehalten\nEsc: abbrechen · Strg+Umschalt+Alt+M\nRechtsklick: Einstellungen");
-            Add("voice.status.windows", "🎙 Listening (Windows, {0}) … the text comes along; click the microphone again (or release it) to stop, Esc cancels. The audio goes to Microsoft.",
-                "🎙 Ich höre zu (Windows, {0}) … der Text kommt mit; nochmal aufs Mikro klicken (oder loslassen) beendet, Esc bricht ab. Das Audio geht an Microsoft.");
-            Add("voice.status.windows.done", "Dictation in the input box (Windows) - check it and send.", "Diktat im Eingabefeld (Windows) - prüfen und senden.");
-            Add("voice.windows.privacy", "Windows speech recognition is off: switch on \"Online speech recognition\" in Windows Settings > Privacy > Speech (opened now), then click the microphone again.",
-                "Die Windows-Spracherkennung ist aus: in den Windows-Einstellungen > Datenschutz > Spracherkennung \"Online-Spracherkennung\" einschalten (eben geöffnet), dann nochmal aufs Mikro klicken.");
+            Add("voice.button.tip.windows", "Dictate with Windows voice typing (Win+H)\nClick: start / stop (the cursor goes into the input box)\nRight click: settings",
+                "Diktieren mit der Windows-Spracheingabe (Win+H)\nKlick: Start / Stopp (Cursor ins Eingabefeld)\nRechtsklick: Einstellungen");
+            Add("voice.status.windows", "Windows voice typing is on - speak; a click on the microphone (or Win+H, Esc) ends it. The audio goes to Microsoft.",
+                "Windows-Spracheingabe läuft - sprich; ein Klick aufs Mikro (oder Win+H, Esc) beendet sie. Das Audio geht an Microsoft.");
             Add("voice.engine.api.short", "external service", "externer Dienst");
             Add("voice.status.listening", "🎙 Listening … click the microphone again (or release it) to stop, Esc cancels.",
                                           "🎙 Ich höre zu … Mikrofon nochmal klicken (oder loslassen) zum Stoppen, Esc bricht ab.");
@@ -192,14 +189,14 @@ namespace TcAgentBridge
                                  "Standardmäßig aus. Das Audio liegt nur im Speicher und wird nach der Erkennung gelöscht - nie gespeichert. Mit dem eingebauten Whisper verlässt nichts diesen PC.");
             Add("voice.engine.heading", "Recognition", "Erkennung");
             Add("voice.engine.whisper", "Built-in Whisper - offline, on this PC (recommended)", "Eingebautes Whisper - offline, auf diesem PC (empfohlen)");
-            Add("voice.engine.windows", "Windows speech recognition - online, Microsoft",
-                "Windows-Spracherkennung - online, Microsoft");
+            Add("voice.engine.windows", "Windows voice typing (Win+H) - online, Microsoft",
+                "Windows-Spracheingabe (Win+H) - online, Microsoft");
             Add("voice.windows.leaves", "The audio of each dictation goes over the internet to Microsoft (Windows speech services) - not for confidential projects.",
                                         "Das Audio jedes Diktats geht über das Internet an Microsoft (Windows-Sprachdienste) - nicht für vertrauliche Projekte.");
-            Add("voice.windows.hint", "Like Win+H, but without its bar: the chat's microphone starts and stops it, the text appears in the input box while you talk, the silence stop below applies. Windows uses its default microphone; language as below if Windows has it. Needs \"Online speech recognition\" on (Windows Settings > Privacy > Speech).",
-                "Wie Win+H, aber ohne dessen Leiste: das Mikro im Chat startet und beendet sie, der Text erscheint beim Sprechen im Eingabefeld, der Stopp nach Stille unten gilt. Windows nimmt sein Standard-Mikrofon; die Sprache wie unten, wenn Windows sie hat. Braucht \"Online-Spracherkennung\" an (Windows-Einstellungen > Datenschutz > Spracherkennung).");
-            Add("voice.test.windows", "Windows speech recognition is tested in the chat: click the microphone and speak.",
-                "Die Windows-Spracherkennung testest du im Chat: aufs Mikro klicken und sprechen.");
+            Add("voice.windows.hint", "A click on the microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing shows its bar and writes live; the next click ends it. Microphone, language and the options below do not apply - Windows uses its own settings (Settings > Time & language > Speech).",
+                "Ein Klick aufs Mikro setzt den Cursor ins Eingabefeld und drückt Win+H: die Windows-Spracheingabe zeigt ihre Leiste und schreibt live; der nächste Klick beendet sie. Mikrofon, Sprache und die Optionen unten gelten hier nicht - Windows nutzt seine eigenen Einstellungen (Einstellungen > Zeit und Sprache > Spracherkennung).");
+            Add("voice.test.windows", "Windows voice typing has no test here - click the microphone in the chat.",
+                "Die Windows-Spracheingabe hat hier keinen Test - klick im Chat aufs Mikro.");
             Add("voice.engine.api", "External service with the OpenAI-compatible API (/v1/audio/transcriptions)", "Externer Dienst mit der OpenAI-kompatiblen API (/v1/audio/transcriptions)");
             Add("voice.model", "Model", "Modell");
             Add("voice.model.own", "Own model file (ggml) …", "Eigene Modelldatei (ggml) …");

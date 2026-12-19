@@ -213,7 +213,7 @@ namespace TcAgentBridge
                 whisperPanel.Children.Add(folderLink);
                 body.Children.Add(whisperPanel);
 
-                // Windows speech recognition: second place (Thorsten), no settings of its own, only the plain words where the audio goes
+                // Windows voice typing (Win+H): second place (Thorsten), no settings of its own, only the plain words where the audio goes
                 body.Children.Add(rbWin);
                 var winPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
                 winPanel.Children.Add(Warning(new TextBlock { Text = T("voice.windows.leaves") }));
