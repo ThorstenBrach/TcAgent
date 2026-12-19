@@ -162,7 +162,7 @@ namespace TcAgentBridge
 
             var dot = new TextBlock { Text = "●", Foreground = ErrorBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             recClock.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            recLevel.Background = ErrorBrush;
+            recLevel.Background = LevelBrush(44);
             var meter = new Border { Width = 44, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, Child = recLevel };
             meter.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             recPanel.Children.Add(dot); recPanel.Children.Add(recClock); recPanel.Children.Add(meter);
@@ -186,6 +186,22 @@ namespace TcAgentBridge
             Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); stt?.Dispose(); } catch { } };
             UpdateMicButton();
             RefreshVoiceStatus();
+        }
+
+        /// <summary>The colours of a level meter as audio programs have them: green, from 60 % yellow, from 85 % red. Tied to
+        /// the full width of the meter (not the bar), so a loud level shows all three colours (#616).</summary>
+        internal static Brush LevelBrush(double meterWidth)
+        {
+            var green = Color.FromRgb(0x3C, 0xB3, 0x4A); var yellow = Color.FromRgb(0xF2, 0xC2, 0x1B); var red = Color.FromRgb(0xE0, 0x3A, 0x2F);
+            var b = new LinearGradientBrush { MappingMode = BrushMappingMode.Absolute, StartPoint = new Point(0, 0), EndPoint = new Point(meterWidth, 0) };
+            b.GradientStops.Add(new GradientStop(green, 0));
+            b.GradientStops.Add(new GradientStop(green, 0.55));
+            b.GradientStops.Add(new GradientStop(yellow, 0.65));
+            b.GradientStops.Add(new GradientStop(yellow, 0.8));
+            b.GradientStops.Add(new GradientStop(red, 0.9));
+            b.GradientStops.Add(new GradientStop(red, 1));
+            b.Freeze();
+            return b;
         }
 
         void FillMicMenu(ContextMenu menu)

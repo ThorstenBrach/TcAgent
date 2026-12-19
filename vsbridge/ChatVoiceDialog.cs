@@ -433,7 +433,7 @@ namespace TcAgentBridge
                 // ------------------------------------------------------------ test
                 Heading(T("voice.test.heading"));
                 var testButton = new Button { Content = T("voice.test.button"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left };
-                var testLevel = new Border { Height = 8, Width = 0, CornerRadius = new CornerRadius(4), Background = ErrorBrush, HorizontalAlignment = HorizontalAlignment.Left };
+                var testLevel = new Border { Height = 8, Width = 0, CornerRadius = new CornerRadius(4), Background = LevelBrush(160), HorizontalAlignment = HorizontalAlignment.Left };
                 var testMeter = new Border { Width = 160, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Child = testLevel };
                 testMeter.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
                 var testRow = new StackPanel { Orientation = Orientation.Horizontal };
