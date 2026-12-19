@@ -224,6 +224,7 @@ namespace TcAgentBridge
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc proc, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
@@ -231,7 +232,7 @@ namespace TcAgentBridge
         const byte VkLWin = 0x5B, VkH = 0x48;
         const uint KeyUp = 0x0002, WmClose = 0x0010;
 
-        bool winTyping;                          // we pressed Win+H and its bar is open
+        bool winTyping, winNotFoundLogged;       // we pressed Win+H and its bar is open
         DateTime winStarted;
         List<IntPtr> winBar = new List<IntPtr>();
         DispatcherTimer winWatch;
@@ -251,12 +252,19 @@ namespace TcAgentBridge
             var host = new HashSet<uint>(Process.GetProcessesByName("TextInputHost").Select(p => { try { return (uint)p.Id; } finally { p.Dispose(); } }));
             var list = new List<IntPtr>();
             if (host.Count == 0) return list;
+            bool IsBar(IntPtr h)
+            {
+                if (!IsWindowVisible(h)) return false;
+                var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
+                return c.ToString() == "Xaml_WindowedPopupClass";
+            }
             EnumWindows((h, l) =>
             {
                 GetWindowThreadProcessId(h, out var pid);
-                if (!host.Contains(pid) || !IsWindowVisible(h)) return true;
-                var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
-                if (c.ToString() == "Xaml_WindowedPopupClass") list.Add(h);
+                if (!host.Contains(pid)) return true;
+                if (IsBar(h)) list.Add(h);
+                // also below the host's windows: an earlier test version (0.63.187) could leave the bar as a child window
+                else EnumChildWindows(h, (c, l2) => { if (IsBar(c) && !list.Contains(c)) list.Add(c); return true; }, IntPtr.Zero);
                 return true;
             }, IntPtr.Zero);
             return list;
@@ -273,7 +281,7 @@ namespace TcAgentBridge
             {
                 try { PressWinH(); }
                 catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); return; }
-                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>();
+                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>(); winNotFoundLogged = false;
                 recClock.Text = "0:00"; recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
                 recTimer.Start();
                 UpdateMicButton();
@@ -289,7 +297,9 @@ namespace TcAgentBridge
                         winBar = open.Where(h => !before.Contains(h)).ToList();
                         if (winBar.Count == 0) winBar = open;               // the bar was open already (pressed by hand)
                         if (winBar.Count > 0) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar open ({winBar.Count} window(s))");
-                        else if ((DateTime.UtcNow - winStarted).TotalSeconds > 3) { BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar appeared"); EndWindowsVoiceTyping(false); }
+                        // not found: stay red until the next click (that presses Win+H again), only log it once
+                        else if (DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
+                        else if ((DateTime.UtcNow - winStarted).TotalSeconds > 3 && !winNotFoundLogged) { winNotFoundLogged = true; BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar found"); }
                         return;
                     }
                     if (!winBar.Any(IsWindowVisible)) { BridgePackage.Instance?.LogLine("Voice input (Win+H): the bar was closed"); EndWindowsVoiceTyping(false); }
@@ -311,7 +321,14 @@ namespace TcAgentBridge
             status.Text = VT("voice.status.windows.done");
             if (!close) return;
             if (bar.Count == 0) bar = VoiceBarWindows();
-            if (bar.Count == 0) return;
+            if (bar.Count == 0)
+            {
+                // the bar was not found: Win+H again at least stops the listening
+                BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar to close - Win+H again");
+                FocusInputAt(input.CaretIndex);
+                Dispatcher.BeginInvoke(new Action(() => { try { PressWinH(); } catch { } }), DispatcherPriority.Input);
+                return;
+            }
             // UI Automation across processes: off the UI thread (a busy TextInputHost must not hang Visual Studio)
             Task.Run(() =>
             {
