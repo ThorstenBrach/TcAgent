@@ -308,7 +308,8 @@ namespace TcAgentBridge
             }), DispatcherPriority.Input);
         }
 
-        /// <summary>Ends our state; with close the bar is closed through its close button (fallback: Win+H).</summary>
+        /// <summary>Ends our state; with close the bar is closed through its close button (fallback: ending TextInputHost.exe,
+        /// then Win+H).</summary>
         void EndWindowsVoiceTyping(bool close)
         {
             winWatch?.Stop(); winWatch = null;
@@ -368,7 +369,14 @@ namespace TcAgentBridge
                 catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
             }
             BridgePackage.Instance?.LogLine($"Voice input (Win+H): no close button in {roots.Count} element(s); buttons: " + string.Join(", ", seen));
-            return "nothing";
+            // last way (Thorsten): end TextInputHost.exe - a process of this user, Windows starts it again by itself; the emoji
+            // panel, touch keyboard and clipboard history are gone for a moment
+            var killed = 0;
+            foreach (var p in Process.GetProcessesByName("TextInputHost"))
+                using (p)
+                    try { p.Kill(); p.WaitForExit(2000); killed++; }
+                    catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): ending TextInputHost failed: " + ex.Message); }
+            return killed > 0 ? $"ending TextInputHost ({killed})" : "nothing";
         }
 
         void FillMicMenu(ContextMenu menu)
