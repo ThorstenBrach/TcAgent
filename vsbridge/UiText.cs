@@ -157,14 +157,8 @@ namespace TcAgentBridge
             Add("voice.engine.whisper.short", "Whisper on this PC", "Whisper auf diesem PC");
             Add("voice.button.tip.windows", "Dictate with Windows voice typing (Win+H)\nClick: start / stop (the cursor goes into the input box)\nRight click: settings",
                 "Diktieren mit der Windows-Spracheingabe (Win+H)\nKlick: Start / Stopp (Cursor ins Eingabefeld)\nRechtsklick: Einstellungen");
-            Add("voice.status.windows", "🎙 Windows voice typing is listening … click the microphone again (or Esc) to stop. The audio goes to Microsoft.",
-                "🎙 Windows-Spracheingabe hört zu … nochmal aufs Mikro klicken (oder Esc) beendet. Das Audio geht an Microsoft.");
-            Add("voice.status.windows.done", "Windows voice typing ended - check the text and send.", "Windows-Spracheingabe beendet - Text prüfen und senden.");
-            Add("voice.windows.bar", "Windows' bar", "Windows-Leiste");
-            Add("voice.windows.bar.hidden", "hidden (the microphone turns red)", "versteckt (das Mikro wird rot)");
-            Add("voice.windows.bar.near", "at the input box", "am Eingabefeld");
-            Add("voice.windows.bar.embedded", "in the chat window (experiment)", "im Chat-Fenster (Experiment)");
-            Add("voice.windows.bar.normal", "as Windows shows it", "wie Windows sie zeigt");
+            Add("voice.status.windows", "Windows voice typing is on - speak; a click on the microphone (or Win+H, Esc) ends it. The audio goes to Microsoft.",
+                "Windows-Spracheingabe läuft - sprich; ein Klick aufs Mikro (oder Win+H, Esc) beendet sie. Das Audio geht an Microsoft.");
             Add("voice.engine.api.short", "external service", "externer Dienst");
             Add("voice.status.listening", "🎙 Listening … click the microphone again (or release it) to stop, Esc cancels.",
                                           "🎙 Ich höre zu … Mikrofon nochmal klicken (oder loslassen) zum Stoppen, Esc bricht ab.");
@@ -199,8 +193,8 @@ namespace TcAgentBridge
                 "Windows-Spracheingabe (Win+H) - online, Microsoft");
             Add("voice.windows.leaves", "The audio of each dictation goes over the internet to Microsoft (Windows speech services) - not for confidential projects.",
                                         "Das Audio jedes Diktats geht über das Internet an Microsoft (Windows-Sprachdienste) - nicht für vertrauliche Projekte.");
-            Add("voice.windows.hint", "A click on the microphone puts the cursor into the input box and starts Windows' voice typing (Win+H) without showing its bar: the text appears live, the microphone is red while it listens, the next click ends it. Microphone, language and the options below do not apply - Windows uses its own settings (Settings > Time & language > Speech).",
-                "Ein Klick aufs Mikro setzt den Cursor ins Eingabefeld und startet die Windows-Spracheingabe (Win+H) ohne ihre Leiste: der Text erscheint live, das Mikro ist rot, solange sie zuhört, der nächste Klick beendet sie. Mikrofon, Sprache und die Optionen unten gelten hier nicht - Windows nutzt seine eigenen Einstellungen (Einstellungen > Zeit und Sprache > Spracherkennung).");
+            Add("voice.windows.hint", "A click on the microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing shows its bar and writes live; the next click ends it. Microphone, language and the options below do not apply - Windows uses its own settings (Settings > Time & language > Speech).",
+                "Ein Klick aufs Mikro setzt den Cursor ins Eingabefeld und drückt Win+H: die Windows-Spracheingabe zeigt ihre Leiste und schreibt live; der nächste Klick beendet sie. Mikrofon, Sprache und die Optionen unten gelten hier nicht - Windows nutzt seine eigenen Einstellungen (Einstellungen > Zeit und Sprache > Spracherkennung).");
             Add("voice.test.windows", "Windows voice typing has no test here - click the microphone in the chat.",
                 "Die Windows-Spracheingabe hat hier keinen Test - klick im Chat aufs Mikro.");
             Add("voice.engine.api", "External service with the OpenAI-compatible API (/v1/audio/transcriptions)", "Externer Dienst mit der OpenAI-kompatiblen API (/v1/audio/transcriptions)");

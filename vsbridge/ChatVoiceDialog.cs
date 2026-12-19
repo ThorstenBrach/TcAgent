@@ -129,7 +129,7 @@ namespace TcAgentBridge
             Action stop = null;                                    // stops a running install or download
             var builds = 0;                                        // Discard builds the page again: late answers of an old build are dropped
             string Signature(VoiceSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Language ?? "", c.Device,
-                                                                               c.AutoSend, c.SilenceStopSeconds, c.Gpu, c.KeepLoadedMinutes, c.Vocabulary, c.WinBar, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
+                                                                               c.AutoSend, c.SilenceStopSeconds, c.Gpu, c.KeepLoadedMinutes, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
 
             void Build()
             {
@@ -217,10 +217,6 @@ namespace TcAgentBridge
                 body.Children.Add(rbWin);
                 var winPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
                 winPanel.Children.Add(Warning(new TextBlock { Text = T("voice.windows.leaves") }));
-                var barBox = new ComboBox { MinWidth = 260 };
-                foreach (var b in VoiceSettings.WinBars)
-                    barBox.Items.Add(new ComboBoxItem { Content = T("voice.windows.bar." + b), Tag = b, IsSelected = b == v.WinBar });
-                winPanel.Children.Add(Labeled(T("voice.windows.bar"), barBox));
                 winPanel.Children.Add(Hint(T("voice.windows.hint")));
                 body.Children.Add(winPanel);
 
@@ -494,7 +490,6 @@ namespace TcAgentBridge
                     c.SilenceStopSeconds = silenceOn.IsChecked == true && int.TryParse(silenceSecs.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var sil)
                         ? Math.Max(1, Math.Min(VoiceSettings.MaxSilenceStopSeconds, sil)) : 0;
                     c.Vocabulary = vocab.IsChecked == true;
-                    c.WinBar = barBox.SelectedItem is ComboBoxItem bi ? (string)bi.Tag : c.WinBar;
                     c.ApiUrl = apiUrl.Text.Trim(); c.ApiModel = apiModel.Text.Trim(); c.ApiKeyVar = apiKey.Text.Trim();
                     return c;
                 }
