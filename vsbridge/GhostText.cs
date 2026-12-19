@@ -291,6 +291,8 @@ namespace TcAgentBridge
 
             // suggestions already shown for this text and caret, so "another suggestion" does not show the same again
             readonly List<string> seen = new List<string>();
+            bool asking;                                  // a question to the model is on its way
+            (bool, bool)? askAgain;                       // asked meanwhile (manual, alternative)
             int lastPeek; string peekFor;                // where the last box stood, for the same text and caret
             string seenFor;
 
@@ -344,6 +346,10 @@ namespace TcAgentBridge
                 int nPredict = linePrefix.Trim().Length == 0 && restOfLine.Trim().Length == 0 ? 128 : 64;
                 var other = OtherPart(s);
                 var known = seen.ToList();
+                // one question at a time: the server has one slot, so questions that pile up while typing only wait behind
+                // each other and come too late. A question asked meanwhile runs when the current one is answered.
+                if (asking) { askAgain = (manual, alternative); return; }
+                asking = true;
                 Task.Run(() =>
                 {
                     // another suggestion: sampled more freely, and asked again (up to 3 times) while it only repeats one already shown
@@ -358,10 +364,17 @@ namespace TcAgentBridge
                 {
                     pkg.ui.BeginInvoke(new Action(() => Guard("answer", () =>
                     {
+                        asking = false;
+                        if (askAgain is (bool m2, bool a2))
+                        {
+                            // typed on while waiting: this answer is stale, ask for the newest state instead
+                            askAgain = null;
+                            if (id != request || !t.IsFaulted && (SafeGet(s, "Text") as string) != text) { Write($"#{id} answer after {sw.ElapsedMilliseconds} ms dropped, asking again for the newest text"); Request(m2, a2); return; }
+                        }
                         if (Visible) win.Busy(false);
                         if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
                         var answer = Trim(t.Result, linePrefix, restOfLine);
-                        if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms"); return; }
+                        if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms (model gave {Short((t.Result ?? "").Replace("\r", "").Replace("\n", "⏎"), 80)})"); return; }
                         answer = Style(answer, linePrefix);
                         answer = Naming(answer, linePrefix, InDeclaration(text), out var renamed);
                         if (renamed != null) Write($"#{id} naming {naming}: {renamed}");

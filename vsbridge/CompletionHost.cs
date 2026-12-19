@@ -222,6 +222,11 @@ namespace TcAgentBridge
                         using (var rs = (HttpWebResponse)rq.GetResponse())
                             if (rs.StatusCode == HttpStatusCode.OK)
                             {
+                                // warm up: the first answer on the graphics card builds its shaders (seconds); without this the
+                                // first questions of the user wait behind it and time out
+                                var warm = Stopwatch.StartNew();
+                                try { WarmUp(url, key); Log($"model server warmed up in {warm.ElapsedMilliseconds} ms"); }
+                                catch (Exception ex) { Log($"model server warm-up failed after {warm.ElapsedMilliseconds} ms: {ex.Message}"); }
                                 lock (gate) if (server == p) ready = true;
                                 string devices; lock (tail) devices = string.Join(" | ", tail.Where(l => l.IndexOf("Vulkan", StringComparison.OrdinalIgnoreCase) >= 0 || l.IndexOf("offload", StringComparison.OrdinalIgnoreCase) >= 0).Take(4));
                                 Log($"model server ready after {sw.ElapsedMilliseconds} ms" + (devices.Length > 0 ? ": " + devices : ""));
@@ -234,6 +239,16 @@ namespace TcAgentBridge
                 Log("model server did not get ready within 120 s");
             });
             if (idleTimer == null) idleTimer = new Timer(_ => Idle(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+        }
+
+        static void WarmUp(string url, string key)
+        {
+            var rq = (HttpWebRequest)WebRequest.Create(url + "/infill");
+            rq.Method = "POST"; rq.ContentType = "application/json"; rq.Timeout = 120000; rq.ReadWriteTimeout = 120000; rq.Proxy = null;
+            rq.Headers["Authorization"] = "Bearer " + key;
+            var body = Encoding.UTF8.GetBytes("{\"input_prefix\":\"PROGRAM Main\\nVAR\\n  counter : INT;\\nEND_VAR\\ncounter := \",\"input_suffix\":\"\\n\",\"n_predict\":4,\"cache_prompt\":false}");
+            using (var st = rq.GetRequestStream()) st.Write(body, 0, body.Length);
+            using (var rs = rq.GetResponse()) { }
         }
 
         static void Idle()
