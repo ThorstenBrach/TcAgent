@@ -185,6 +185,47 @@ namespace TcAgentBridge
                 return CallNextHookEx(mouseHook, code, wParam, lParam);
             }
 
+            readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> guarded = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
+            bool reportedDrag;
+
+            /// <summary>Wraps the mouse-move handlers of the editor's text area: a NullReferenceException there (SynEdControl.
+            /// DoSingleDrag, after a suggestion was taken with a click and the next click drags in the editor - Thorsten,
+            /// 2026-12-19, four times) is caught and logged instead of the .NET error dialog. The move is then only not used
+            /// for extending the selection.</summary>
+            void GuardMouseMove(System.Windows.Forms.Control s)
+            {
+                try
+                {
+                    var area = SafeGet(s, "TextArea") as System.Windows.Forms.Control;
+                    if (area == null || guarded.TryGetValue(area, out _)) return;
+                    guarded.Add(area, true);
+                    var key = typeof(System.Windows.Forms.Control).GetField("EventMouseMove", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+                    var events = typeof(System.ComponentModel.Component).GetProperty("Events", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(area) as System.ComponentModel.EventHandlerList;
+                    if (key == null || events == null) { Write("mouse-move guard: no event list"); return; }
+                    var all = events[key] as System.Windows.Forms.MouseEventHandler;
+                    if (all == null) { Write("mouse-move guard: no handler"); return; }
+                    foreach (System.Windows.Forms.MouseEventHandler h in all.GetInvocationList())
+                    {
+                        events.RemoveHandler(key, h);
+                        var inner = h;
+                        events.AddHandler(key, new System.Windows.Forms.MouseEventHandler((snd, e) =>
+                        {
+                            try { inner(snd, e); }
+                            catch (NullReferenceException ex)
+                            {
+                                if (reportedDrag) return;
+                                reportedDrag = true;
+                                string F(string n) { try { var f = s.GetType().GetField(n, BindingFlags.NonPublic | BindingFlags.Instance); var v = f?.GetValue(s); return n + "=" + (v == null ? "null" : Short(v.ToString(), 40)); } catch { return n + "=?"; } }
+                                Write($"mouse-move guard: {inner.Method.Name} threw {ex.GetType().Name} at {Short(ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim(), 120)} - caught; " +
+                                      $"button {e.Button}, {F("_holdPosition")}, {F("_nClickCount")}, {F("_bDragged")}, {F("_nDragStart")}, {F("_nCaret")}, selection {SafeGet(s, "SelectionCount")}, recent: {string.Join(" | ", recentMouse)}");
+                            }
+                        }));
+                    }
+                    Write($"mouse-move guard on the editor ({all.GetInvocationList().Length} handler(s): {string.Join(", ", all.GetInvocationList().Select(d => d.Method.Name))})");
+                }
+                catch (Exception ex) { Write("mouse-move guard: " + Inner(ex)); }
+            }
+
             void Remember(string what)
             {
                 recentMouse.Enqueue(what);
@@ -370,6 +411,7 @@ namespace TcAgentBridge
                 if (s == null) { if (manual) Write("hotkey: the focus is not in an ST editor (" + FocusName(hwnd) + ")"); return; }
                 if (SafeGet(s, "ReadOnly") is bool ro && ro) { Write("read-only editor, no suggestion"); return; }
                 if (!probed) { probed = true; Probe(s); }
+                GuardMouseMove(s);
                 RefreshRules();
 
                 var text = SafeGet(s, "Text") as string ?? "";
