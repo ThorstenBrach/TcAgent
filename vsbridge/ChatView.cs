@@ -221,7 +221,7 @@ namespace TcAgentBridge
             return new Viewbox { Width = size, Height = size, Child = c };
         }
 
-        /// <summary>The last line of the chat: the status and at its right end the Knowledge window and the settings, one click away.</summary>
+        /// <summary>The last line of the chat: the status and at its right end the keyboard shortcuts, the Knowledge window and the settings, one click away.</summary>
         static FrameworkElement StatusRow(TextBlock status)
         {
             var row = new DockPanel { Margin = new Thickness(0, 0, 4, 2) };
@@ -237,6 +237,7 @@ namespace TcAgentBridge
             }
             Add("\uE713", "Settings", "Settings: every setting of TcAgent and the target systems the agent may write to", () => BridgePackage.Instance?.ShowSettings());
             Add("\uE8F1", "Knowledge", "Knowledge: the rules, skills, workflows and lessons the agent gets, the ratings and the feedback", () => BridgePackage.Instance?.ShowKnowledge(true));
+            Add("\uE765", "Keyboard shortcuts", "Keyboard shortcuts: every TcAgent function with its key", () => BridgePackage.Instance?.ShowShortcuts());   // ShortcutsWindow.cs, #618
             status.Margin = new Thickness(8, 2, 8, 2);
             status.VerticalAlignment = VerticalAlignment.Center;
             status.TextTrimming = TextTrimming.CharacterEllipsis;
