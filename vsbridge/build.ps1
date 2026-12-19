@@ -42,13 +42,15 @@ foreach ($n in 'Microsoft.VisualStudio.Shell.15.0', 'Microsoft.VisualStudio.Shel
     if ($index.ContainsKey($n)) { $refs.Add($index[$n]) } else { Write-Host "  (not found: $n)" -ForegroundColor Yellow }
 }
 
-# Windows speech recognition (WindowsDictation.cs): the WinRT metadata of the NuGet package Microsoft.Windows.SDK.Contracts
-# (restored by build-vsix.ps1) and the framework's WinRT bridge
-$contracts = Get-ChildItem "$env:USERPROFILE\.nuget\packages\microsoft.windows.sdk.contracts" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
-if ($contracts) {
-    Get-ChildItem (Join-Path $contracts.FullName 'ref\netstandard2.0') -Filter *.winmd | ForEach-Object { $refs.Add($_.FullName) }
-    foreach ($f in "$fw\System.Runtime.WindowsRuntime.dll", "$fw\System.Runtime.InteropServices.WindowsRuntime.dll", "$fw\System.Runtime.dll") { if (Test-Path $f) { $refs.Add($f) } }
-} else { Write-Host "Microsoft.Windows.SDK.Contracts not in the NuGet cache - run build-vsix.ps1 once" -ForegroundColor Yellow }
+# Windows speech recognition (WindowsDictation.cs, #616): the WinRT metadata every Windows 10/11 has, and the framework's
+# WinRT bridge (the VSIX build takes the same from the NuGet package Microsoft.Windows.SDK.Contracts)
+$winmd = @("$env:WINDIR\Sysnative\WinMetadata", "$env:WINDIR\System32\WinMetadata") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($winmd) { Get-ChildItem $winmd -Filter *.winmd | ForEach-Object { $refs.Add($_.FullName) } }
+else { Write-Host "Windows metadata not found ($env:WINDIR\System32\WinMetadata)" -ForegroundColor Yellow }
+foreach ($n in 'System.Runtime', 'System.Runtime.WindowsRuntime', 'System.Runtime.InteropServices.WindowsRuntime') {
+    if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
+    elseif (Test-Path "$fw\Facades\$n.dll") { $refs.Add("$fw\Facades\$n.dll") }
+}
 
 $out = Join-Path $here 'bin'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
