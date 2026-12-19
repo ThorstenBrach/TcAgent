@@ -47,6 +47,7 @@ namespace TcAgentBridge
         static SttClient stt;
         DateTime micDownAt;
         bool micIgnoreUp, transcribing;
+        string fallbackNote;                 // the chosen model is missing: which one records instead (shown while listening)
         double lastLevel;
         VoiceSettings voice;
 
@@ -153,11 +154,10 @@ namespace TcAgentBridge
                 if (!Dictating) micButton.ReleaseMouseCapture();   // stopped, or the settings opened instead
             };
             micButton.PreviewMouseLeftButtonUp += (s, e) => { e.Handled = true; micButton.ReleaseMouseCapture(); MicUp(); };
+            // right click: while voice input is on, the microphones to pick from (the choice is the setting "device", the same as
+            // in the settings, #616); always the way to the settings
             var menu = new ContextMenu();
-            var settings = new MenuItem();
-            settings.Click += (s, e) => ShowVoiceSettings();
-            menu.Items.Add(settings);
-            menu.Opened += (s, e) => settings.Header = VT("voice.menu.settings");
+            menu.Opened += (s, e) => FillMicMenu(menu);
             micButton.ContextMenu = menu;
 
             var dot = new TextBlock { Text = "●", Foreground = ErrorBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
@@ -168,8 +168,8 @@ namespace TcAgentBridge
             recPanel.Children.Add(dot); recPanel.Children.Add(recClock); recPanel.Children.Add(meter);
             recPanel.ToolTip = "";
             recPanel.ToolTipOpening += (s, e) => recPanel.ToolTip = VT("voice.recording.tip");
+            row.Children.Add(recPanel);              // the red dot, time and level left of the microphone
             row.Children.Add(micButton);
-            row.Children.Add(recPanel);
 
             recTimer.Tick += (s, e) =>
             {
@@ -186,6 +186,38 @@ namespace TcAgentBridge
             Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); stt?.Dispose(); } catch { } };
             UpdateMicButton();
             RefreshVoiceStatus();
+        }
+
+        void FillMicMenu(ContextMenu menu)
+        {
+            menu.Items.Clear();
+            if (VoiceOn)
+            {
+                var v = Voice;
+                menu.Items.Add(new MenuItem { Header = VT("voice.mic"), IsEnabled = false });
+                var devices = new List<(int Id, string Name)> { (-1, VT("voice.mic.default")) };
+                devices.AddRange(MicRecorder.Devices());
+                // a device that is gone (unplugged): the setting stays, the recording takes the Windows default
+                if (v.Device >= 0 && !devices.Any(d => d.Id == v.Device)) devices.Add((v.Device, VT("voice.mic.gone", v.Device)));
+                foreach (var (id, name) in devices)
+                {
+                    var item = new MenuItem { Header = name, IsCheckable = true, IsChecked = id == v.Device, IsEnabled = !Dictating };
+                    var pick = id;
+                    item.Click += (s, e) =>
+                    {
+                        var c = Voice.Clone();
+                        if (c.Device == pick) return;
+                        c.Device = pick;
+                        var err = SaveVoice(c);
+                        status.Text = err != null ? VT("voice.status.savefailed", err) : VT("voice.status.mic", name);
+                    };
+                    menu.Items.Add(item);
+                }
+                menu.Items.Add(new Separator());
+            }
+            var settings = new MenuItem { Header = VT("voice.menu.settings") };
+            settings.Click += (s, e) => ShowVoiceSettings();
+            menu.Items.Add(settings);
         }
 
         /// <summary>Ends the transcription process (it holds the Whisper libraries - before they are removed).</summary>
@@ -249,8 +281,11 @@ namespace TcAgentBridge
             if (!v.UsesApi)
             {
                 if (!VoiceCore.RuntimeInstalled()) { status.Text = VT("voice.status.noruntime"); ShowVoiceSettings(); return; }
-                model = VoiceCore.ModelPath(v.Model);
-                if (model == null || !File.Exists(model)) { status.Text = VT("voice.status.nomodel"); ShowVoiceSettings(); return; }
+                // the chosen model, or one that is installed when its download did not finish (a .part file only)
+                model = VoiceCore.UsableModel(v.Model, out var fallback);
+                if (model == null) { status.Text = VT("voice.status.nomodel"); ShowVoiceSettings(); return; }
+                if (fallback != null) BridgePackage.Instance?.LogLine($"Voice input: model '{v.Model}' is not installed - using '{fallback}'");
+                fallbackNote = fallback == null ? null : VT("voice.status.fallback", v.Model, fallback);
             }
             if (MicRecorder.BlockedByPrivacy()) { MicPrivacyHint(); return; }
             try
@@ -268,7 +303,7 @@ namespace TcAgentBridge
             lastLevel = 0; recClock.Text = "0:00";
             recTimer.Start();
             UpdateMicButton();
-            status.Text = VT("voice.status.listening");
+            status.Text = VT("voice.status.listening") + (fallbackNote != null ? " " + fallbackNote : "");
             // the model loads while the person talks
             if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
         }
@@ -333,7 +368,7 @@ namespace TcAgentBridge
             };
             if (v.Vocabulary && !string.IsNullOrEmpty(prompt)) rq["prompt"] = prompt;
             if (v.UsesApi) { rq["url"] = v.ApiUrl; rq["apiModel"] = v.ApiModel; rq["keyVar"] = v.ApiKeyVar; }
-            else rq["model"] = VoiceCore.ModelPath(v.Model);
+            else rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model);
             var answer = await Stt.Send(rq, TimeSpan.FromMinutes(3));
             b64 = null;
             if (answer.TryGetValue("error", out var err) && err != null) throw new InvalidOperationException(Convert.ToString(err));

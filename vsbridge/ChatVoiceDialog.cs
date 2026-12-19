@@ -148,8 +148,11 @@ namespace TcAgentBridge
                 var download = new Button { Content = T("voice.install"), Padding = new Thickness(10, 2, 10, 2), HorizontalAlignment = HorizontalAlignment.Left };
                 var progress = new ProgressBar { Height = 6, Width = 220, Minimum = 0, Maximum = 100, Margin = new Thickness(10, 0, 0, 0), Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
                 var downloadText = new TextBlock { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.8, TextWrapping = TextWrapping.Wrap };
+                // Uninstall: next to Install, as visible as it (#616: removing must be as easy as installing)
+                var uninstall = new Button { Content = T("voice.uninstall"), Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = T("voice.uninstall.tip") };
                 var dlRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-                dlRow.Children.Add(download); dlRow.Children.Add(progress); dlRow.Children.Add(downloadText);
+                dlRow.Children.Add(download); dlRow.Children.Add(uninstall); dlRow.Children.Add(progress); dlRow.Children.Add(downloadText);
+                download.Margin = new Thickness(0, 0, 8, 0);
                 var folderLink = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
                 System.Windows.Documents.Hyperlink Link(string text, Action click)
                 {
@@ -158,12 +161,9 @@ namespace TcAgentBridge
                     return h;
                 }
                 var fromLink = Link(T("voice.install.from"), () => { });
-                var removeLink = Link(T("voice.remove"), () => { });
                 folderLink.Inlines.Add(Link(T("voice.model.folder"), () => { try { Directory.CreateDirectory(VoiceCore.VoiceRoot); Process.Start("explorer.exe", "\"" + VoiceCore.VoiceRoot + "\""); } catch { } }));
                 folderLink.Inlines.Add(new System.Windows.Documents.Run("   ·   "));
                 folderLink.Inlines.Add(fromLink);
-                folderLink.Inlines.Add(new System.Windows.Documents.Run("   ·   "));
-                folderLink.Inlines.Add(removeLink);
                 var runtimeText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
                 whisperPanel.Children.Add(runtimeText);
                 whisperPanel.Children.Add(Labeled(T("voice.model"), modelBox));
@@ -227,7 +227,8 @@ namespace TcAgentBridge
                         if (needRuntime || needModel) downloadText.Text = T("voice.install.size", mb);
                         else downloadText.Text = own && ownFile.Text.Trim().Length > 0 && !File.Exists(ownFile.Text.Trim()) ? T("voice.model.nofile") : "";
                     }
-                    removeLink.IsEnabled = !Busy() && (st.RuntimeInstalled || models.Any(x => x.Installed));
+                    var anyInstalled = st.RuntimeInstalled || models.Any(x => x.Installed);
+                    uninstall.Visibility = anyInstalled && !Busy() ? Visibility.Visible : Visibility.Collapsed;
                     fromLink.IsEnabled = !Busy() && st.Policy.Enabled != false;
                 }
                 modelBox.SelectionChanged += (s, e) => UpdateModelRow();
@@ -339,7 +340,7 @@ namespace TcAgentBridge
                     using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = T("voice.install.from") })
                         if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) await Install(dlg.SelectedPath);
                 };
-                removeLink.Click += async (s, e) =>
+                uninstall.Click += async (s, e) =>
                 {
                     if (Busy()) return;
                     if (MessageBox.Show(owner, T("voice.remove.ask", st.UsedMb), T("voice.title"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
@@ -429,7 +430,7 @@ namespace TcAgentBridge
                     if (testing || Dictating) return;
                     var c = Current();
                     if (!c.UsesApi && !VoiceCore.RuntimeInstalled()) { testResult.Text = T("voice.status.noruntime"); return; }
-                    if (!c.UsesApi && !File.Exists(VoiceCore.ModelPath(c.Model) ?? "")) { testResult.Text = T("voice.status.nomodel"); return; }
+                    if (!c.UsesApi && VoiceCore.UsableModel(c.Model, out _) == null) { testResult.Text = T("voice.status.nomodel"); return; }
                     if (c.UsesApi && c.ApiUrl.Length == 0) { testResult.Text = T("voice.status.noapi"); return; }
                     testing = true; testButton.IsEnabled = false;
                     double level = 0;
@@ -439,7 +440,7 @@ namespace TcAgentBridge
                     {
                         rec.Level += l => level = l;
                         rec.Start(c.Device);
-                        if (!c.UsesApi) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = VoiceCore.ModelPath(c.Model) }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
+                        if (!c.UsesApi) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = VoiceCore.UsableModel(c.Model, out _) }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
                         timer.Tick += (o, a) => { testLevel.Width = 160 * Math.Max(0.03, level); testResult.Text = T("voice.test.speak", Math.Max(0, 5 - (int)rec.Elapsed.TotalSeconds)); };
                         timer.Start();
                         await Task.Delay(5000);

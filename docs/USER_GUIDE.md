@@ -191,7 +191,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   <img src="img/chat/answer-language.png" width="264" alt="The choices of Answer language">
 - **Voice input** – dictate a question instead of typing it (at the machine, with gloves, laptop on a cart). The
-  microphone button left in the row under the input: **click** starts, the next click stops; **hold** it while you talk
+  microphone button right next to Send, in the row under the input: **click** starts, the next click stops; **hold** it while you talk
   (push-to-talk, release stops); **Esc** cancels and drops the audio. **Ctrl+Shift+Alt+M** (command
   `Tools.TcAgentDictation`, also *Tools > Dictate into the TcAgent Chat*; change the key under *Tools > Options >
   Environment > Keyboard*) opens the chat and starts or stops a dictation from anywhere in the IDE. While it records, the
@@ -206,15 +206,17 @@ work without the extension. The extension runs **inside** the IDE process and ad
     `large-v3-turbo-q5_0` 547 MB best with technical terms, needs a strong CPU) into `%LOCALAPPDATA%\TcAgent\voice` - from
     nuget.org and whisper.cpp's model repository, through the TcAgent proxy, each file checked against a fixed checksum.
     *Install from folder …* takes the same files from a folder or company share (PC without internet; see
-    [OFFLINE.md](OFFLINE.md)); an own ggml file works as *Own model file*. *Remove speech recognition and models* deletes
-    the folder again and switches voice input off. Nothing leaves the PC.
+    [OFFLINE.md](OFFLINE.md)); an own ggml file works as *Own model file*. **Uninstall …** (next to *Install*) deletes
+    the folder again and switches voice input off. Nothing leaves the PC. If the chosen model is not on the PC (its
+    download did not finish), the dictation uses an installed one and the status line says which.
   - **External service** – any server with the OpenAI-compatible `POST /v1/audio/transcriptions`: a local whisper.cpp
     `whisper-server` (`--inference-path /v1/audio/transcriptions`), Speaches, LocalAI, or a cloud service. Address,
     model name and the **name** of an environment variable that holds the key (TcAgent never stores the key). An address
     that is not on this PC is marked: the audio of each dictation then leaves the PC. The proxy settings apply.
 
   The language follows the answer language (or *Detect automatically*, German, English); the microphone is the Windows
-  default or one you choose. The names of the open project's POUs, DUTs and GVLs and common PLC terms (TON, R_TRIG,
+  default or one you choose - also with a right click on the microphone while voice input is on (the list of
+  microphones, the same setting as in the settings, and *Voice input settings …*). The names of the open project's POUs, DUTs and GVLs and common PLC terms (TON, R_TRIG,
   TcUnit, EtherCAT …) go to the recognition as a hint, so it writes them as you named them. **Test** records 5 seconds
   and shows the text and how long the recognition took. The audio exists only in memory and is cleared after the
   recognition - no file is written. If Windows blocks the microphone for desktop apps (*Settings > Privacy >

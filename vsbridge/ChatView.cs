@@ -121,11 +121,11 @@ namespace TcAgentBridge
 
             // input in a rounded frame: chips (editor context, attachments), the text with a placeholder, the buttons; the keys below
             // the row wraps when the window is narrow; Send stays at the right end (FlowRow, ChatLayout.cs)
-            var row = new FlowRow { Margin = new Thickness(4, 2, 4, 4), RightFrom = 4 };
+            var row = new FlowRow { Margin = new Thickness(4, 2, 4, 4), RightFrom = 2 };
             row.Children.Add(promptsButton); row.Children.Add(attach);
-            AddMicButton(row);             // the microphone and the recording state, left with Prompts and Attach (ChatVoice.cs, #573)
             row.Children.Add(tokenButton); row.Children.Add(profileBox); // context fill, token profile preview (ChatTokens.cs)
             row.Children.Add(modelBox); row.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
+            AddMicButton(row);             // the recording state and the microphone, right before Send (ChatVoice.cs, #573, #616)
             row.Children.Add(stop); row.Children.Add(send);
             chips.Children.Add(contextChip);
             BuildContextChip();

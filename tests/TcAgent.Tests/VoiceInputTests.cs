@@ -79,6 +79,28 @@ public sealed class VoiceInputTests
     public void Clean_text_drops_whisper_markers(string raw, string expected) => Assert.Equal(expected, SpeechCore.CleanText(raw));
 
     [Fact]
+    public void Missing_model_falls_back_to_an_installed_one()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "tcagent-voice-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            Assert.Null(VoiceCore.UsableModel("small", out var none, dir));
+            Assert.Null(none);
+            // a download that stopped leaves only a .part file: it does not count
+            File.WriteAllText(Path.Combine(dir, "ggml-small.bin.part"), "x");
+            File.WriteAllText(Path.Combine(dir, "ggml-base.bin"), "x");
+            File.WriteAllText(Path.Combine(dir, "ggml-large-v3-turbo-q5_0.bin"), "x");
+            Assert.Equal(Path.Combine(dir, "ggml-large-v3-turbo-q5_0.bin"), VoiceCore.UsableModel("small", out var fb, dir));
+            Assert.Equal("large-v3-turbo-q5_0", fb);
+            // the chosen one is there: no fallback
+            Assert.Equal(Path.Combine(dir, "ggml-base.bin"), VoiceCore.UsableModel("base", out var none2, dir));
+            Assert.Null(none2);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
     public void Model_catalog_is_complete_and_the_chat_finds_the_same_files()
     {
         Assert.Contains(SpeechCore.Models, m => m.Name == SpeechCore.DefaultModel);

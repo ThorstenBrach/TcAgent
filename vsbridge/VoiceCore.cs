@@ -101,6 +101,30 @@ namespace TcAgentBridge
             return System.IO.Path.Combine(folder ?? ModelFolder, "ggml-" + s + ".bin");
         }
 
+        /// <summary>The model to record with: the chosen one when its file is there, else a model that is installed (a download
+        /// that was stopped leaves only a .part file) - the best one first. Null when no model is on this PC.
+        /// fallback: the name of the model used instead of the chosen one (null when the chosen one is used).</summary>
+        internal static string UsableModel(string setting, out string fallback, string folder = null)
+        {
+            fallback = null;
+            var chosen = ModelPath(setting, folder);
+            if (chosen != null && System.IO.File.Exists(chosen)) return chosen;
+            try
+            {
+                var dir = folder ?? ModelFolder;
+                if (!System.IO.Directory.Exists(dir)) return null;
+                var files = System.IO.Directory.GetFiles(dir, "ggml-*.bin");
+                if (files.Length == 0) return null;
+                string Name(string f) => System.IO.Path.GetFileNameWithoutExtension(f).Substring("ggml-".Length);
+                var order = new[] { "large-v3-turbo-q5_0", "small", "base" };
+                var best = files.OrderBy(f => { var i = Array.IndexOf(order, Name(f).ToLowerInvariant()); return i < 0 ? order.Length : i; })
+                                .ThenByDescending(f => new System.IO.FileInfo(f).Length).First();
+                fallback = Name(best);
+                return best;
+            }
+            catch (Exception) { return null; }
+        }
+
         /// <summary>Words of the trade the recognition should know even without a project (Whisper takes them as context).</summary>
         internal const string BaseTerms = "TwinCAT, PLC, MAIN, POU, FB, FC, DUT, GVL, ST, SFC, TON, TOF, TP, R_TRIG, F_TRIG, CTU, TcUnit, EtherCAT, ADS, NC, HMI";
 

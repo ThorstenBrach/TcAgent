@@ -168,6 +168,8 @@ namespace TcAgentBridge
             Add("voice.status.micfailed", "Microphone: {0}", "Mikrofon: {0}");
             Add("voice.status.nomodel", "No Whisper model on this PC yet - download one in the voice input settings.",
                                         "Noch kein Whisper-Modell auf diesem PC - lade eins in den Einstellungen der Spracheingabe herunter.");
+            Add("voice.status.fallback", "(The model \"{0}\" is not on this PC - \"{1}\" is used instead.)",
+                                         "(Das Modell „{0}“ ist nicht auf diesem PC - stattdessen wird „{1}“ verwendet.)");
             Add("voice.status.noapi", "No address of the transcription service - enter it in the voice input settings.",
                                       "Keine Adresse des Transkriptionsdienstes - trag sie in den Einstellungen der Spracheingabe ein.");
             Add("voice.status.noexe", "TcAgent.exe was not found - set up TcAgent first (⋯ > Set up clients).",
@@ -194,9 +196,11 @@ namespace TcAgentBridge
             Add("voice.runtime.missing", "Speech recognition (whisper.cpp, {0} MB download) is installed when you switch voice input on - it does not come with TcAgent.",
                                          "Die Spracherkennung (whisper.cpp, {0} MB Download) wird beim Einschalten installiert - sie ist nicht in TcAgent enthalten.");
             Add("voice.runtime.installing", "Installing the speech recognition ({0} MB) …", "Installiere die Spracherkennung ({0} MB) …");
-            Add("voice.remove", "Remove speech recognition and models", "Spracherkennung und Modelle entfernen");
             Add("voice.remove.ask", "Remove the speech recognition and all downloaded models ({0} MB) from this PC?\n\nVoice input is switched off; switching it on installs them again.",
                                     "Spracherkennung und alle heruntergeladenen Modelle ({0} MB) von diesem PC entfernen?\n\nDie Spracheingabe wird ausgeschaltet; beim Einschalten wird alles wieder installiert.");
+            Add("voice.uninstall", "Uninstall …", "Deinstallieren …");
+            Add("voice.uninstall.tip", "Removes the speech recognition (whisper.cpp) and all downloaded models from this PC and switches voice input off",
+                                       "Entfernt die Spracherkennung (whisper.cpp) und alle heruntergeladenen Modelle von diesem PC und schaltet die Spracheingabe aus");
             Add("voice.removed", "Removed.", "Entfernt.");
             Add("voice.policy.off", "Switched off by your {0} (voice.json).", "Von deiner Ebene {0} ausgeschaltet (voice.json).");
             Add("voice.policy.on", "Switched on by your {0} (voice.json).", "Von deiner Ebene {0} eingeschaltet (voice.json).");
@@ -224,6 +228,8 @@ namespace TcAgentBridge
             Add("voice.language.auto", "Detect automatically", "Automatisch erkennen");
             Add("voice.mic", "Microphone", "Mikrofon");
             Add("voice.mic.default", "Windows default", "Windows-Standard");
+            Add("voice.mic.gone", "Device {0} (not connected)", "Gerät {0} (nicht angeschlossen)");
+            Add("voice.status.mic", "Microphone for voice input: {0}", "Mikrofon für die Spracheingabe: {0}");
             Add("voice.autosend", "Send right after the dictation (otherwise the text waits in the input box)", "Direkt nach dem Diktat senden (sonst wartet der Text im Eingabefeld)");
             Add("voice.vocabulary", "Help the recognition with the names of the open project (POUs, DUTs, GVLs) and PLC terms", "Die Erkennung mit den Namen des offenen Projekts (POUs, DUTs, GVLs) und SPS-Begriffen unterstützen");
             Add("voice.keys", "Microphone button: click to start and stop, or hold while you talk; Esc cancels. Keyboard: Ctrl+Shift+Alt+M (command Tools.TcAgentDictation - change it under Tools > Options > Environment > Keyboard).",
