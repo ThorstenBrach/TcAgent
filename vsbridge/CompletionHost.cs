@@ -52,8 +52,6 @@ namespace TcAgentBridge
         public bool ProjectTypes = true;
         /// <summary>caret: at the caret, a box right of the code only when code is below | column: always in one column right of the code.</summary>
         public string Layout = "caret";
-        /// <summary>syntax: the editor's syntax colours on a green tint | green: one green colour | grey: grey like VS Code.</summary>
-        public string Look = "syntax";
         internal const string DefaultModel = "1.5b";
         internal const int MaxKeepLoadedMinutes = 240;
 
@@ -111,7 +109,6 @@ namespace TcAgentBridge
             v.ButtonsFromLines = I("buttonsFromLines", 3, 1, 20);
             v.ProjectTypes = B("projectTypes", true);
             v.Layout = S("layout", "caret").ToLowerInvariant() == "column" ? "column" : "caret";
-            var look = S("look", "syntax").ToLowerInvariant(); v.Look = look == "green" || look == "grey" ? look : "syntax";
             return v;
         }
 
@@ -119,7 +116,7 @@ namespace TcAgentBridge
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["gpu"] = Gpu, ["keepLoadedMinutes"] = KeepLoadedMinutes,
             ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar, ["trigger"] = Trigger, ["pauseMs"] = PauseMs, ["hotkey"] = Hotkey,
-            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines, ["projectTypes"] = ProjectTypes, ["layout"] = Layout, ["look"] = Look,
+            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines, ["projectTypes"] = ProjectTypes, ["layout"] = Layout,
         };
 
         /// <summary>Writes the settings; null when saved, else the reason.</summary>

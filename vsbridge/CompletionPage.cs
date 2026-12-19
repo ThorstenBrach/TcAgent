@@ -32,7 +32,7 @@ namespace TcAgentBridge
             Action stop = null;
             var builds = 0;
             string Signature(CompletionSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Gpu, c.KeepLoadedMinutes,
-                                                                                    c.ApiUrl, c.ApiModel, c.ApiKeyVar, c.Trigger, c.PauseMs, c.Hotkey, c.Buttons, c.ButtonsFromLines, c.ProjectTypes, c.Layout, c.Look);
+                                                                                    c.ApiUrl, c.ApiModel, c.ApiKeyVar, c.Trigger, c.PauseMs, c.Hotkey, c.Buttons, c.ButtonsFromLines, c.ProjectTypes, c.Layout);
 
             void Build()
             {
@@ -140,18 +140,8 @@ namespace TcAgentBridge
                 // ------------------------------------------------------------ display
                 Heading(T("Display", "Anzeige"));
                 var rbCaret = new RadioButton { Content = T("At the cursor - longer blocks in a box right of the code when code is below", "Am Cursor - längere Blöcke in einem Kasten rechts neben dem Code, wenn darunter Code steht"), GroupName = "clayout", IsChecked = v.Layout != "column", Margin = new Thickness(0, 2, 0, 2) };
-                var rbColumn = new RadioButton { Content = T("Always in a column right of the code, like a second table column", "Immer in einer Spalte rechts neben dem Code, wie eine zweite Tabellenspalte"), GroupName = "clayout", IsChecked = v.Layout == "column", Margin = new Thickness(0, 2, 0, 6) };
+                var rbColumn = new RadioButton { Content = T("Always in a column right of the code, like a second table column", "Immer in einer Spalte rechts neben dem Code, wie eine zweite Tabellenspalte"), GroupName = "clayout", IsChecked = v.Layout == "column", Margin = new Thickness(0, 2, 0, 2) };
                 body.Children.Add(rbCaret); body.Children.Add(rbColumn);
-                var lookBox = new ComboBox { Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
-                foreach (var (tag, en, de) in new[] { ("syntax", "Green background, the editor's syntax colours", "Grüner Hintergrund, Syntaxfarben des Editors"),
-                                                       ("green", "Green, one colour", "Grün, einfarbig"),
-                                                       ("grey", "Grey, like VS Code", "Grau, wie in VS Code") })
-                {
-                    var item = new ComboBoxItem { Content = T(en, de), Tag = tag };
-                    lookBox.Items.Add(item);
-                    if (tag == v.Look) lookBox.SelectedItem = item;
-                }
-                body.Children.Add(Labeled(T("Look", "Aussehen"), lookBox));
                 var buttonsOn = new CheckBox { Content = T("Buttons beside longer suggestions (accept, another, dismiss)", "Buttons neben längeren Vorschlägen (übernehmen, anderer, verwerfen)"), IsChecked = v.Buttons, Margin = new Thickness(0, 2, 0, 2) };
                 var fromBox = new TextBox { Text = v.ButtonsFromLines.ToString(CultureInfo.InvariantCulture), Width = 40, Margin = new Thickness(6, 0, 6, 0), HorizontalContentAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 var fromRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 0, 2) };
@@ -364,7 +354,6 @@ namespace TcAgentBridge
                     c.Buttons = buttonsOn.IsChecked == true;
                     c.ProjectTypes = typesOn.IsChecked == true;
                     c.Layout = rbColumn.IsChecked == true ? "column" : "caret";
-                    c.Look = (lookBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "syntax";
                     c.ButtonsFromLines = int.TryParse(fromBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var fl) ? Math.Max(1, Math.Min(20, fl)) : v.ButtonsFromLines;
                     return c;
                 }

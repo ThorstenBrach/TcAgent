@@ -13,7 +13,7 @@
 // Settings: TcAgent settings > Inline completion (CompletionPage.cs, inline-completion.json, CompletionHost.cs): on/off,
 // built-in model server (llama-server, /infill) or an own OpenAI-compatible server (/v1/completions with prompt + suffix),
 // model, graphics card, typing pause or hotkey. Read again when the page saves.
-// Layout (at the caret / column) and look (syntax colours / green / grey) are on the page too.
+// The layout (at the caret / column) is on the page too; the look is fixed (green tint, the editor's syntax colours).
 //   naming style (#594)    TcAgent.exe naming --json, else .tcagent\config.json "namingStyle" / TCAGENT_NAMING_STYLE:
 //                          with "plain" new names in the declaration part are suggested without type prefixes
 //   TCAGENT_GHOST          off: no keyboard hook at all (emergency switch, TcAgent settings "env" or Windows environment)
@@ -242,7 +242,7 @@ namespace TcAgentBridge
                 cfg = CompletionSettings.Current;
                 try { (key, mods) = ParseKey(cfg.Hotkey); } catch { (key, mods) = (System.Windows.Forms.Keys.OemPeriod, System.Windows.Forms.Keys.Alt); }
                 pause.Interval = TimeSpan.FromMilliseconds(cfg.PauseMs);
-                if (win != null) { win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0; win.Look = cfg.Look; }
+                if (win != null) win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0;
                 column = cfg.Layout == "column";
                 if (win != null) { var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString(); win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k; }
                 Dismiss("settings changed");
@@ -904,7 +904,6 @@ namespace TcAgentBridge
                     var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString();
                     win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k;
                     win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0;
-                    win.Look = cfg.Look;
                     // the mouse: a click on the suggestion or on its check mark takes it, the cross drops it, the arrows ask for another
                     win.Clicked += what => pkg.ui.BeginInvoke(new Action(() => Guard("click " + what, () =>
                     {
@@ -1313,8 +1312,8 @@ namespace TcAgentBridge
             internal string HotkeyText = "Alt+.";
             /// <summary>From how many lines the buttons show; 0 = never (Settings > Inline completion).</summary>
             internal int ButtonsFromLines = 3;
-            /// <summary>syntax | green | grey (Settings > Inline completion > Display).</summary>
-            internal string Look = "syntax";
+            /// <summary>syntax (fixed: green tint with the editor's syntax colours; Thorsten 2026-12-19: no colour choice) | green | grey.</summary>
+            const string Look = "syntax";
             Border anotherButton;
             bool hideLater;
 
