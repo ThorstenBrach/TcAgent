@@ -217,21 +217,14 @@ namespace TcAgentBridge
         // The microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing writes into it live;
         // its bar shows where Windows puts it (it cannot be hidden, moved or embedded - Windows refused all three on the test
         // PC). Our microphone is red with the time while the bar is open. The next click (or Esc, the dictation command,
-        // 2 minutes) closes the bar through its own close button (UI Automation), so it does not stay open after the
-        // dictation; closing it in the bar ends our state too. The background interface for programs (WinRT SpeechRecognizer)
+        // 2 minutes, Windows stopping to listen, the silence stop) closes the bar by ending TextInputHost.exe - the bar has no
+        // other way to be closed from outside - and starts it again right away so the next Win+H is quick. The background interface for programs (WinRT SpeechRecognizer)
         // recognised no word on the test PC - Win+H uses Windows 11's newer recognition that programs cannot call.
         // The audio goes to Microsoft - the settings say so; a company/team "api": false forbids it like an external service.
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
         [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc proc, IntPtr lParam);
-        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out BarRect r);
-        [DllImport("user32.dll")] static extern bool GetCursorPos(out BarPoint p);
-        [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
-        [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
-        [StructLayout(LayoutKind.Sequential)] struct BarRect { public int Left, Top, Right, Bottom; }
-        [StructLayout(LayoutKind.Sequential)] struct BarPoint { public int X, Y; }
-        const uint MouseLeftDown = 0x0002, MouseLeftUp = 0x0004;
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
@@ -240,6 +233,7 @@ namespace TcAgentBridge
 
         bool winTyping, winNotFoundLogged;       // we pressed Win+H and its bar is open
         int winMissing;                          // watch ticks in a row without a visible bar popup
+        string winLastText; DateTime winLastChange;   // for the stop after N s without speech
         DateTime winStarted;
         List<IntPtr> winBar = new List<IntPtr>();
         DispatcherTimer winWatch;
@@ -288,7 +282,7 @@ namespace TcAgentBridge
             {
                 try { PressWinH(); }
                 catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); return; }
-                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>(); winNotFoundLogged = false; winMissing = 0;
+                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>(); winNotFoundLogged = false; winMissing = 0; winLastText = input.Text; winLastChange = DateTime.UtcNow;
                 recClock.Text = "0:00"; recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
                 recTimer.Start();
                 UpdateMicButton();
@@ -303,7 +297,7 @@ namespace TcAgentBridge
                     {
                         winBar = open.Where(h => !before.Contains(h)).ToList();
                         if (winBar.Count == 0) winBar = open;               // the bar was open already (pressed by hand)
-                        if (winBar.Count > 0) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar open ({winBar.Count} window(s))");
+                        if (winBar.Count > 0) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar open ({winBar.Count} window(s)) after {(DateTime.UtcNow - winStarted).TotalMilliseconds:0} ms");
                         // not found: stay red until the next click (that presses Win+H again), only log it once
                         else if (DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
                         else if ((DateTime.UtcNow - winStarted).TotalSeconds > 3 && !winNotFoundLogged) { winNotFoundLogged = true; BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar found"); }
@@ -316,10 +310,16 @@ namespace TcAgentBridge
                         if (!open.SequenceEqual(winBar)) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar now {open.Count} window(s)");
                         winBar = open; winMissing = 0;
                     }
-                    // no popup any more: the bar may live on inside TextInputHost's full-screen window (0.63.191) - stay red
-                    // until the next click, which closes it whatever shows it
-                    else if (++winMissing == 5) BridgePackage.Instance?.LogLine("Voice input (Win+H): bar popup gone - waiting for the next click");
-                    else if (DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
+                    // its popup goes when Windows stops listening (0.63.191: ~5 s after the last words) - close the rest of the bar
+                    else if (++winMissing == 5) { BridgePackage.Instance?.LogLine("Voice input (Win+H): Windows stopped listening - closing the bar"); EndWindowsVoiceTyping(true); return; }
+                    // our own "stop after N s without speech": no new text in the input box for that long
+                    if (winTyping && Voice.SilenceStopSeconds > 0)
+                    {
+                        if (input.Text != winLastText) { winLastText = input.Text; winLastChange = DateTime.UtcNow; }
+                        else if ((DateTime.UtcNow - winLastChange).TotalSeconds >= Voice.SilenceStopSeconds + 1)
+                        { BridgePackage.Instance?.LogLine($"Voice input (Win+H): no new text for {Voice.SilenceStopSeconds} s - closing the bar"); EndWindowsVoiceTyping(true); return; }
+                    }
+                    if (winTyping && DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
                 };
                 winWatch.Start();
             }), DispatcherPriority.Input);
@@ -339,9 +339,7 @@ namespace TcAgentBridge
             if (!close) return;
             var nowOpen = VoiceBarWindows();
             if (nowOpen.Count > 0) bar = nowOpen;
-            // no bar popup to see: the bar lives inside TextInputHost's own window - UI Automation, else ending TextInputHost
-            if (bar.Count == 0) BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar popup visible - closing through TextInputHost");
-            // UI Automation across processes: off the UI thread (a busy TextInputHost must not hang Visual Studio)
+            // off the UI thread: ending and starting TextInputHost takes a moment
             Task.Run(() =>
             {
                 var how = CloseVoiceBar(bar);
@@ -352,59 +350,54 @@ namespace TcAgentBridge
 
         static string CloseVoiceBar(List<IntPtr> bar)
         {
-            // the bar's buttons are not below its popup window (0.63.189: none found there, and WM_CLOSE only hid the popup
-            // window): search everything UI Automation shows of TextInputHost
-            var roots = new List<AutomationElement>();
-            foreach (var h in bar) try { roots.Add(AutomationElement.FromHandle(h)); } catch { }
-            try
-            {
-                foreach (var p in Process.GetProcessesByName("TextInputHost"))
-                    using (p)
-                        foreach (AutomationElement e in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, p.Id)))
-                            roots.Add(e);
-            }
-            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
-            var seen = new List<string>();
-            foreach (var root in roots)
-            {
-                try
-                {
-                    foreach (AutomationElement b in root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button)))
-                    {
-                        var id = b.Current.AutomationId ?? ""; var name = b.Current.Name ?? "";
-                        if (seen.Count < 40) seen.Add($"'{name}'/{id}");
-                        if (!(id.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || name == "Close" || name == "Schließen" || name == "Schliessen")) continue;
-                        if (b.Current.IsOffscreen) continue;
-                        if (b.TryGetCurrentPattern(InvokePattern.Pattern, out var pat)) { ((InvokePattern)pat).Invoke(); return $"its close button ('{name}'/{id})"; }
-                    }
-                }
-                catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
-            }
-            BridgePackage.Instance?.LogLine($"Voice input (Win+H): no close button in {roots.Count} element(s); buttons: " + string.Join(", ", seen));
-            // next: a click on the X - top right of the bar (Thorsten's screenshot: about 81 % across, 22 % down)
-            var rects = new List<BarRect>();
-            foreach (var h in bar.Where(IsWindowVisible)) if (GetWindowRect(h, out var hr) && hr.Right - hr.Left >= 40) rects.Add(hr);
-            foreach (var r in rects)
-            {
-                int x = r.Left + (int)((r.Right - r.Left) * 0.81), y = r.Top + (int)((r.Bottom - r.Top) * 0.22);
-                GetCursorPos(out var back);
-                SetCursorPos(x, y);
-                mouse_event(MouseLeftDown, 0, 0, 0, UIntPtr.Zero);
-                mouse_event(MouseLeftUp, 0, 0, 0, UIntPtr.Zero);
-                SetCursorPos(back.X, back.Y);
-                System.Threading.Thread.Sleep(500);
-                if (!bar.Any(IsWindowVisible)) return $"a click on its X at {x},{y}";
-                BridgePackage.Instance?.LogLine($"Voice input (Win+H): click at {x},{y} did not close the bar");
-            }
-            // last way (Thorsten): end TextInputHost.exe - a process of this user, Windows starts it again by itself; the emoji
-            // panel, touch keyboard and clipboard history are gone for a moment
+            // the bar has no close button for UI Automation and ignores clicks on its X and WM_CLOSE (0.63.189-0.63.193 logs):
+            // end TextInputHost.exe (Thorsten) - a process of this user; the emoji panel, touch keyboard and clipboard history
+            // are gone for a moment
             var killed = 0;
             foreach (var p in Process.GetProcessesByName("TextInputHost"))
                 using (p)
                     try { p.Kill(); p.WaitForExit(2000); killed++; }
                     catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): ending TextInputHost failed: " + ex.Message); }
-            return killed > 0 ? $"ending TextInputHost ({killed})" : "nothing";
+            if (killed == 0) return "nothing";
+            // Windows starts it again only at the next Win+H, which then took long until the "speak now" sound (Thorsten):
+            // start it again right away in the background
+            WarmTextInputHost();
+            return $"ending TextInputHost ({killed})";
         }
+
+        const string InputAppId = "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!InputApp";
+
+        static void WarmTextInputHost()
+        {
+            var watch = Stopwatch.StartNew();
+            System.Threading.Thread.Sleep(300);
+            try
+            {
+                var mgr = (IApplicationActivationManager)new ApplicationActivationManager();
+                var hr = mgr.ActivateApplication(InputAppId, null, 0x20000000 /* AO_NOSPLASHSCREEN */, out var pid);
+                BridgePackage.Instance?.LogLine($"Voice input (Win+H): TextInputHost started again (hr 0x{hr:X8}, pid {pid})");
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): starting TextInputHost failed: " + ex.Message); }
+            for (var i = 0; i < 20; i++)
+            {
+                var ps = Process.GetProcessesByName("TextInputHost");
+                foreach (var p in ps) p.Dispose();
+                if (ps.Length > 0) { BridgePackage.Instance?.LogLine($"Voice input (Win+H): TextInputHost running again after {watch.ElapsedMilliseconds} ms"); return; }
+                System.Threading.Thread.Sleep(250);
+            }
+            BridgePackage.Instance?.LogLine("Voice input (Win+H): TextInputHost not running yet - Windows starts it at the next Win+H");
+        }
+
+        [ComImport, Guid("2e941141-7f97-4756-ba1d-9decde894a3d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface IApplicationActivationManager
+        {
+            [PreserveSig] int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)] string appUserModelId, [MarshalAs(UnmanagedType.LPWStr)] string arguments, int options, out uint processId);
+            [PreserveSig] int ActivateForFile(string appUserModelId, IntPtr itemArray, string verb, out uint processId);
+            [PreserveSig] int ActivateForProtocol(string appUserModelId, IntPtr itemArray, out uint processId);
+        }
+
+        [ComImport, Guid("45BA127D-10A8-46EA-8AB7-56EA9078943C")]
+        class ApplicationActivationManager { }
 
         void FillMicMenu(ContextMenu menu)
         {
