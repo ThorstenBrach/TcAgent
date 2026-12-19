@@ -669,8 +669,10 @@ namespace TcAgentBridge
                 int depth = 0, sq = 0;
                 foreach (var ch in StripStringsAndComments(r)) { if (ch == '(') depth++; else if (ch == ')') depth--; else if (ch == '[') sq++; else if (ch == ']') sq--; }
                 // a suggestion may close a bracket the caret line opened, never open one it does not close
-                int open = 0; foreach (var ch in StripStringsAndComments(linePrefix)) { if (ch == '(') open++; else if (ch == ')') open--; }
-                if (depth > 0 || depth < -Math.Max(0, open) || sq != 0)
+                int open = 0, openSq = 0;
+                foreach (var ch in StripStringsAndComments(linePrefix)) { if (ch == '(') open++; else if (ch == ')') open--; else if (ch == '[') openSq++; else if (ch == ']') openSq--; }
+                // square brackets: the same - "Values[" typed, "8] := 0;" suggested is fine
+                if (depth > 0 || depth < -Math.Max(0, open) || sq > 0 || sq < -Math.Max(0, openSq))
                 {
                     why = (why == null ? "" : why + "; ") + $"brackets do not close (round {depth:+0;-0;0}, square {sq:+0;-0;0}) - suggestion dropped";
                     return null;
