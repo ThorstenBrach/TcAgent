@@ -88,6 +88,7 @@
     <Compile Include="..\..\src\LicenseFiles.cs" Link="src\LicenseFiles.cs" />
     <Compile Include="..\..\src\TcUnitOutput.cs" Link="src\TcUnitOutput.cs" />
     <Compile Include="..\..\src\SpeechCore.cs" Link="src\SpeechCore.cs" />
+    <Compile Include="..\..\src\CompletionCore.cs" Link="src\CompletionCore.cs" />
     <!-- the sound pack of the chat notices: pure logic of the VS extension, no WPF -->
     <Compile Include="..\..\vsbridge\SoundPack.cs" Link="vsbridge\SoundPack.cs" />
     <Compile Include="..\..\vsbridge\PendingCards.cs" Link="vsbridge\PendingCards.cs" />

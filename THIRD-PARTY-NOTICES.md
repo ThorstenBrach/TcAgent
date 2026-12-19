@@ -27,6 +27,12 @@ the following third-party components. Their license texts follow below.
   installs them into `%LOCALAPPDATA%\TcAgent\voice` from nuget.org or an offline folder, checked against a fixed SHA-256.
 * **Whisper models** – not shipped. The voice input settings download a ggml model of whisper.cpp's model repository
   (the Whisper weights of OpenAI, MIT License) on request, or use a file the user chooses.
+* **llama.cpp / ggml** (`llama-server.exe` and its libraries of the release build `b13518`, `win-vulkan-x64`, MIT – The
+  ggml authors) – not shipped. Switching inline completion on installs them into `%LOCALAPPDATA%\TcAgent\completion` from
+  github.com or an offline folder, checked against a fixed SHA-256.
+* **Code models for inline completion** – not shipped. The inline completion settings download a Qwen2.5-Coder base model
+  in GGUF (Apache-2.0 – Alibaba Cloud / Qwen team; GGUF builds of ggml-org) from huggingface.co on request, checked against
+  a fixed SHA-256, or use a file the user chooses.
 * **ElevenLabs** – the text-to-speech and sound-effects services were used only to generate the voice files and the
   typing sound; no TTS or sound-effects engine, model or service access ships with TcAgent.
 

@@ -31,7 +31,7 @@ public static partial class Cli
     public const int Ok = 0, Failed = 1, Usage = 2, Infra = 3;
 
     public static bool IsCommand(string[] args) =>
-        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" or "stt" || args.Length > 0 && args[0] == "tcpkg-elevated";
+        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" or "stt" or "complete" || args.Length > 0 && args[0] == "tcpkg-elevated";
 
     sealed class Options
     {
@@ -61,6 +61,7 @@ public static partial class Cli
         // works on the feedback files only - no solution, no IDE
         if (args[0].Equals("feedback", StringComparison.OrdinalIgnoreCase)) return Feedback.RunCli(args);
         if (args[0].Equals("stt", StringComparison.OrdinalIgnoreCase)) return SpeechToText.RunCli(args);   // SpeechToText.cs - voice input of the chat, no IDE
+        if (args[0].Equals("complete", StringComparison.OrdinalIgnoreCase)) return CodeCompletion.RunCli(args);   // CodeCompletion.cs - inline completion server, no IDE
         // modules.json and the plugin folders only (Modules.cs, Plugins.cs)
         if (args[0].Equals("modules", StringComparison.OrdinalIgnoreCase)) return Modules.RunCli(args);
         if (args[0].Equals("plugins", StringComparison.OrdinalIgnoreCase)) return Plugins.RunCli(args);
@@ -1027,6 +1028,10 @@ public static partial class Cli
       %LOCALAPPDATA%\TcAgent\voice - from nuget.org / whisper.cpp's model repository or an offline folder, checksums checked -,
       removes them, and runs the transcription process the chat starts (JSON lines on stdin/stdout; audio only in memory).
       voice.json of the company/team level: enabled, api, source.
+  TcAgent.exe complete status|install [--from <dir>]|download <0.5b|1.5b|3b|7b> [--from <dir>]|remove
+      Inline completion in the ST editor: installs llama.cpp's llama-server (not shipped) and a code model into
+      %LOCALAPPDATA%\TcAgent\completion - from github.com / huggingface.co or an offline folder, checksums checked -, and
+      removes them. The editor starts the server itself. completion.json of the company/team level: enabled, api, source.
   TcAgent.exe advise list|stats|rate --solution <sln> [--open] [--json] [--id AD-... --rating right|partly|wrong|n/a]
       The advice of the project, the hit rate per kind of task, a rating.
       rate, acted, done and delete take several ids at once: --id AD-1,AD-2.

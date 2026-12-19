@@ -160,7 +160,7 @@ public static class SpeechToText
     }
 
     /// <summary>Copies the file from the offline folder or downloads it, with progress lines and the hash of what arrived.</summary>
-    static async Task<string> Fetch(string sourceDir, string fileName, string url, string target, HashAlgorithmName algo, long expected, string step)
+    internal static async Task<string> Fetch(string sourceDir, string fileName, string url, string target, HashAlgorithmName algo, long expected, string step)
     {
         using var hash = IncrementalHash.CreateHash(algo);
         long done = 0, lastReport = -1, total = expected;
@@ -327,7 +327,7 @@ public static class SpeechToText
         return 0;
     }
 
-    static string Message(Exception e) => e is AggregateException a && a.InnerException != null ? Message(a.InnerException) : e.Message;
+    internal static string Message(Exception e) => e is AggregateException a && a.InnerException != null ? Message(a.InnerException) : e.Message;
 
     static async Task<JsonObject> Handle(JsonObject rq)
     {

@@ -10,20 +10,19 @@
 //   - how fast a real model answers (fill-in-the-middle over an OpenAI-compatible /v1/completions endpoint),
 //   - what the editor offers natively (ghost-text-probe.txt: members of SynEdControl, TextArea, *InlineTextBox* types).
 //
-// Settings (TcAgent settings "env" or Windows environment; read when the IDE starts):
-//   TCAGENT_GHOST          auto (default: suggest after a typing pause, the hotkey works too) | hotkey (only the hotkey) | off
-//   TCAGENT_GHOST_KEY      hotkey, default Alt+. (Alt+OemPeriod; Ctrl+Alt+Space is taken by the Claude Desktop quick entry)
-//   TCAGENT_GHOST_PAUSE_MS typing pause for auto, default 450
-//   TCAGENT_GHOST_URL      OpenAI-compatible server (default: TCAGENT_LOCAL_LLM_URL); without one a fixed test text is shown
-//   TCAGENT_GHOST_MODEL    model id (default: TCAGENT_LOCAL_LLM_MODEL)
+// Settings: TcAgent settings > Inline completion (CompletionPage.cs, inline-completion.json, CompletionHost.cs): on/off,
+// built-in model server (llama-server, /infill) or an own OpenAI-compatible server (/v1/completions with prompt + suffix),
+// model, graphics card, typing pause or hotkey. Read again when the page saves.
+// Left for testing (TcAgent settings "env" or Windows environment; read when the IDE starts):
+//   TCAGENT_GHOST          off: no keyboard hook at all
 //   TCAGENT_GHOST_LAYOUT   auto (default: at the caret, a box right of the code when code is below) | column (always in one
 //                          column right of the whole code, an arrow at the caret)
 //   naming style (#594)    TcAgent.exe naming --json, else .tcagent\config.json "namingStyle" / TCAGENT_NAMING_STYLE:
 //                          with "plain" new names in the declaration part are suggested without type prefixes
 //   TCAGENT_GHOST_COLOR    green (default: green on a light green tint) | grey (like VS Code) | #RRGGBB text colour
+//   TCAGENT_GHOST_SYNTAX   off: one colour instead of the editor's syntax colours
 //   TCAGENT_GHOST_INSERT   force one insert way for testing: method | selectedtext | paste
 //   TCAGENT_GHOST_DX / _DY pixel correction of the window position, for the test only
-// The key of a server that needs one stays in a Windows environment variable named by TCAGENT_LOCAL_LLM_KEY_VAR.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -53,9 +52,9 @@ namespace TcAgentBridge
         /// <summary>Started once from InitializeAsync (UI thread, idle).</summary>
         void StartGhostText()
         {
-            var mode = (ChatControl.TcSetting("TCAGENT_GHOST") ?? "auto").Trim().ToLowerInvariant();
-            if (mode == "off" || mode == "0" || mode == "false") { Log("Ghost text: off"); return; }
-            try { ghostText = new GhostText(this, mode == "auto"); }
+            var mode = (ChatControl.TcSetting("TCAGENT_GHOST") ?? "").Trim().ToLowerInvariant();
+            if (mode == "off" || mode == "0" || mode == "false") { Log("Ghost text: off (TCAGENT_GHOST)"); return; }
+            try { ghostText = new GhostText(this); }
             catch (Exception ex) { Log("Ghost text: " + Inner(ex)); }
         }
 
@@ -77,12 +76,12 @@ namespace TcAgentBridge
             const int VK_TAB = 0x09, VK_ESCAPE = 0x1B, VK_RIGHT = 0x27;
 
             readonly BridgePackage pkg;
-            readonly bool auto;
+            CompletionSettings cfg;                      // TcAgent settings > Inline completion
             readonly KeyProc keyProc;                    // the field keeps the delegate alive
             readonly IntPtr hook;
-            readonly System.Windows.Forms.Keys key, mods;
-            readonly int pauseMs, dx, dy;
-            readonly string url, model, keyVar, forceInsert;
+            System.Windows.Forms.Keys key, mods;
+            readonly int dx, dy;
+            readonly string forceInsert;
             readonly bool column;                        // TCAGENT_GHOST_LAYOUT=column
             readonly string logFile, probeFile;
             readonly DispatcherTimer follow, pause;
@@ -98,34 +97,31 @@ namespace TcAgentBridge
             bool swallowTabUp, swallowEscUp, swallowRightUp;
             int request;                                 // number of the newest request; older answers are dropped
 
-            public GhostText(BridgePackage p, bool auto)
+            public GhostText(BridgePackage p)
             {
-                pkg = p; this.auto = auto;
+                pkg = p;
                 var logs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "logs");
                 Directory.CreateDirectory(logs);
                 logFile = Path.Combine(logs, "ghost-text.log");
                 probeFile = Path.Combine(logs, "ghost-text-probe.txt");
 
-                (key, mods) = ParseKey(ChatControl.TcSetting("TCAGENT_GHOST_KEY") ?? "Alt+OemPeriod");
-                pauseMs = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_PAUSE_MS"), out var pm) && pm >= 100 ? pm : 450;
+                CompletionHost.Log = m => Write(m);
                 dx = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DX"), out var x) ? x : 0;
                 dy = int.TryParse(ChatControl.TcSetting("TCAGENT_GHOST_DY"), out var y) ? y : 0;
-                url = ChatControl.TcSetting("TCAGENT_GHOST_URL") ?? ChatControl.TcSetting("TCAGENT_LOCAL_LLM_URL");
-                model = ChatControl.TcSetting("TCAGENT_GHOST_MODEL") ?? ChatControl.TcSetting("TCAGENT_LOCAL_LLM_MODEL");
-                keyVar = ChatControl.TcSetting("TCAGENT_LOCAL_LLM_KEY_VAR");
                 forceInsert = ChatControl.TcSetting("TCAGENT_GHOST_INSERT")?.ToLowerInvariant();
                 column = string.Equals(ChatControl.TcSetting("TCAGENT_GHOST_LAYOUT"), "column", StringComparison.OrdinalIgnoreCase);
 
                 follow = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
                 follow.Tick += (s, e) => Guard("follow", Follow);
-                pause = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(pauseMs) };
+                pause = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(300) };
                 pause.Tick += (s, e) => { pause.Stop(); Guard("auto", () => Request(false)); };
 
                 keyProc = OnKey;
                 hook = SetWindowsHookEx(2 /* WH_KEYBOARD */, keyProc, IntPtr.Zero, GetCurrentThreadId());
-                Write($"==== started: bridge {BridgePackage.BridgeVersion}, mode {(auto ? "auto" : "hotkey")}, key {mods}+{key}, pause {pauseMs} ms, " +
-                      $"layout {(column ? "column" : "auto")}, source {(url == null ? "fixed test text" : url + " / " + (model ?? "(no model)"))}, insert {forceInsert ?? "auto"}" +
-                      (hook == IntPtr.Zero ? $", HOOK FAILED ({Marshal.GetLastWin32Error()})" : ""));
+                var hookError = hook == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                SettingsChanged();
+                Write($"==== started: bridge {BridgePackage.BridgeVersion}, layout {(column ? "column" : "auto")}, insert {forceInsert ?? "auto"}" +
+                      (hook == IntPtr.Zero ? $", HOOK FAILED ({hookError})" : ""));
                 pkg.Log("Ghost text test bed started (logs\\ghost-text.log)");
             }
 
@@ -143,6 +139,20 @@ namespace TcAgentBridge
                 return (k, m);
             }
 
+            /// <summary>Reads Settings > Inline completion again (at the start and when the page saves).</summary>
+            internal void SettingsChanged()
+            {
+                cfg = CompletionSettings.Current;
+                try { (key, mods) = ParseKey(cfg.Hotkey); } catch { (key, mods) = (System.Windows.Forms.Keys.OemPeriod, System.Windows.Forms.Keys.Alt); }
+                pause.Interval = TimeSpan.FromMilliseconds(cfg.PauseMs);
+                if (win != null) { var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString(); win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k; }
+                Dismiss("settings changed");
+                lastWhy = null;
+                Write($"settings: {(cfg.Enabled ? "on" : "OFF")}, {(cfg.UsesApi ? "own server " + cfg.ApiUrl + " / " + (cfg.ApiModel.Length == 0 ? "(no model)" : cfg.ApiModel) : "built-in, model " + cfg.Model + (cfg.Gpu ? ", graphics card" : ", CPU") + $", keep {cfg.KeepLoadedMinutes} min")}, " +
+                      $"{(cfg.Trigger == "hotkey" ? "hotkey only" : $"pause {cfg.PauseMs} ms")}, key {mods}+{key}");
+            }
+            string lastWhy;
+
             void Write(string line) => AppendShared(logFile, $"{DateTime.Now:HH:mm:ss.fff} [{LogPid}] {line}{Environment.NewLine}");
 
             void Guard(string what, Action a)
@@ -159,7 +169,7 @@ namespace TcAgentBridge
             {
                 try
                 {
-                    if (code != 0) return CallNextHookEx(hook, code, wParam, lParam);
+                    if (code != 0 || cfg == null || !cfg.Enabled) return CallNextHookEx(hook, code, wParam, lParam);
                     int vk = (int)wParam.ToInt64();
                     long lp = lParam.ToInt64();
                     bool down = (lp & 0x80000000L) == 0, repeat = (lp & 0x40000000L) != 0;
@@ -206,7 +216,7 @@ namespace TcAgentBridge
                     }
 
                     // auto: every key that changes text in an editor restarts the pause
-                    if (auto && !IsModifier(vk) && (m & (System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Alt)) == 0 && vk != VK_ESCAPE)
+                    if (cfg.Trigger != "hotkey" && !IsModifier(vk) && (m & (System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.Alt)) == 0 && vk != VK_ESCAPE)
                         pkg.ui.BeginInvoke(new Action(() => { pause.Stop(); request++; pause.Start(); }));
                 }
                 catch { }
@@ -286,6 +296,7 @@ namespace TcAgentBridge
 
             void Request(bool manual, bool alternative = false)
             {
+                if (cfg == null || !cfg.Enabled) return;
                 var s = FocusedSyn(out var hwnd);
                 if (s == null) { if (manual) Write("hotkey: the focus is not in an ST editor (" + FocusName(hwnd) + ")"); return; }
                 if (SafeGet(s, "ReadOnly") is bool ro && ro) { Write("read-only editor, no suggestion"); return; }
@@ -311,11 +322,26 @@ namespace TcAgentBridge
                 var lineEnd = after.IndexOf('\r'); if (lineEnd < 0) lineEnd = after.IndexOf('\n'); if (lineEnd < 0) lineEnd = after.Length;
                 var restOfLine = after.Substring(0, lineEnd);
 
-                if (url == null)
+                var c = cfg;
+                if (c.UsesApi && c.ApiUrl.Length == 0)
                 {
                     Show(s, hwnd, off, text, pt, Dummy(linePrefix, restOfLine, text.Contains("\r\n") ? "\r\n" : "\n"), id, sw, "test text");
                     return;
                 }
+                string serverUrl = null, serverKey = null;
+                if (!c.UsesApi)
+                {
+                    (serverUrl, serverKey) = CompletionHost.Ready(c, out var why);
+                    if (serverUrl == null)
+                    {
+                        if (why != lastWhy) Write("no suggestion: " + why);
+                        lastWhy = why;
+                        return;
+                    }
+                    lastWhy = null;
+                }
+                // in the middle of a line one line is enough; on an empty line a block
+                int nPredict = linePrefix.Trim().Length == 0 && restOfLine.Trim().Length == 0 ? 128 : 64;
                 var other = OtherPart(s);
                 var known = seen.ToList();
                 Task.Run(() =>
@@ -323,7 +349,8 @@ namespace TcAgentBridge
                     // another suggestion: sampled more freely, and asked again (up to 3 times) while it only repeats one already shown
                     for (int i = 0; ; i++)
                     {
-                        var r = Complete(before, after, other, alternative ? 0.7 + 0.15 * i : 0.2);
+                        var temp = alternative ? 0.7 + 0.15 * i : 0.1;
+                        var r = c.UsesApi ? Complete(c, before, after, other, temp) : Infill(serverUrl, serverKey, before, after, other, temp, nPredict);
                         var t = Trim(r, linePrefix, restOfLine);
                         if (!alternative || i >= 2 || string.IsNullOrEmpty(t) || !known.Any(k => Same(k, t))) return r;
                     }
@@ -381,27 +408,76 @@ namespace TcAgentBridge
                 return "nCounter := nCounter + 1;";
             }
 
+            /// <summary>Fill in the middle over llama-server's /infill: the code before and after the caret (about 100 lines
+            /// before, 40 after), the other part of the object (declaration or implementation) as extra context ahead of it -
+            /// in the same order every time, so the server's prompt cache only works on what changed. The generation stops at
+            /// nPredict tokens or 500 ms after a complete line.</summary>
+            string Infill(string serverUrl, string serverKey, string before, string after, string other, double temperature, int nPredict)
+            {
+                var extra = new List<object>();
+                if (naming == "plain") extra.Add(new Dictionary<string, object> { ["filename"] = "naming.txt", ["text"] = "naming: plain names without type prefixes, e.g. Speed, MotorFB\n" });
+                if (!string.IsNullOrEmpty(other)) extra.Add(new Dictionary<string, object> { ["filename"] = "declaration.st", ["text"] = Tail(other, 3000) });
+                var body = new Dictionary<string, object>
+                {
+                    ["input_prefix"] = TailLines(before, 100, 6000),
+                    ["input_suffix"] = HeadLines(after, 40, 2000),
+                    ["input_extra"] = extra,
+                    ["n_predict"] = nPredict, ["temperature"] = temperature, ["top_k"] = 40, ["top_p"] = 0.95,
+                    ["t_max_predict_ms"] = 500, ["cache_prompt"] = true, ["stream"] = false,
+                    ["samplers"] = new[] { "top_k", "top_p", "infill" },
+                };
+                var rq = (HttpWebRequest)WebRequest.Create(serverUrl + "/infill");
+                rq.Method = "POST"; rq.ContentType = "application/json"; rq.Timeout = 8000; rq.ReadWriteTimeout = 8000; rq.Proxy = null;
+                rq.Headers["Authorization"] = "Bearer " + serverKey;
+                var bytes = new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(body));
+                using (var st = rq.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
+                using (var rs = (HttpWebResponse)rq.GetResponse())
+                using (var rd = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
+                {
+                    var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(rd.ReadToEnd()) as Dictionary<string, object>;
+                    if (js != null && js.TryGetValue("content", out var content)) return content as string;
+                    throw new Exception("answer without content");
+                }
+            }
+
+            static string TailLines(string s, int lines, int maxChars)
+            {
+                int i = s.Length;
+                for (int n = 0; n < lines && i > 0; n++) { i = s.LastIndexOf('\n', i - 1); if (i < 0) { i = 0; break; } }
+                var r = s.Substring(i > 0 ? i + 1 : 0);
+                return r.Length > maxChars ? r.Substring(r.Length - maxChars) : r;
+            }
+
+            static string HeadLines(string s, int lines, int maxChars)
+            {
+                int i = -1;
+                for (int n = 0; n < lines; n++) { i = s.IndexOf('\n', i + 1); if (i < 0) { i = s.Length; break; } }
+                var r = s.Substring(0, Math.Min(s.Length, i < 0 ? s.Length : i));
+                return r.Length > maxChars ? r.Substring(0, maxChars) : r;
+            }
+
             /// <summary>Fill in the middle over an OpenAI-compatible /v1/completions endpoint (prompt + suffix).</summary>
-            string Complete(string before, string after, string other, double temperature)
+            string Complete(CompletionSettings c, string before, string after, string other, double temperature)
             {
                 var head = string.IsNullOrEmpty(other) ? "" : "(* other part of this object *)\n" + Tail(other, 2000) + "\n(* this part *)\n";
                 if (naming == "plain") head = "(* naming: plain names without type prefixes, e.g. Speed, MotorFB *)\n" + head;
                 var body = new Dictionary<string, object>
                 {
-                    ["model"] = model ?? "",
+                    ["model"] = c.ApiModel ?? "",
                     ["prompt"] = head + Tail(before, 4000),
                     ["suffix"] = after.Length > 1500 ? after.Substring(0, 1500) : after,
                     ["max_tokens"] = 96,
                     ["temperature"] = temperature,
                     ["stream"] = false,
                 };
-                var u = url.TrimEnd('/');
+                var u = c.ApiUrl.TrimEnd('/');
+                if (!Regex.IsMatch(u, "^https?://", RegexOptions.IgnoreCase)) u = "http://" + u;
                 if (new Uri(u).AbsolutePath.Trim('/').Length == 0) u += "/v1";
                 u += "/completions";
                 var rq = (HttpWebRequest)WebRequest.Create(u);
                 rq.Method = "POST"; rq.ContentType = "application/json"; rq.Timeout = 8000; rq.ReadWriteTimeout = 8000;
                 if (rq.RequestUri.IsLoopback) rq.Proxy = null;
-                var key = keyVar == null ? null : Environment.GetEnvironmentVariable(keyVar);
+                var key = c.ApiKeyVar.Length == 0 ? null : Environment.GetEnvironmentVariable(c.ApiKeyVar);
                 if (!string.IsNullOrEmpty(key)) rq.Headers["Authorization"] = "Bearer " + key;
                 var bytes = new UTF8Encoding(false).GetBytes(new JavaScriptSerializer().Serialize(body));
                 using (var st = rq.GetRequestStream()) st.Write(bytes, 0, bytes.Length);
@@ -409,7 +485,7 @@ namespace TcAgentBridge
                 using (var rd = new StreamReader(rs.GetResponseStream(), Encoding.UTF8))
                 {
                     var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(rd.ReadToEnd()) as Dictionary<string, object>;
-                    if (js != null && js.TryGetValue("choices", out var c) && c is object[] ch && ch.Length > 0 && ch[0] is Dictionary<string, object> first)
+                    if (js != null && js.TryGetValue("choices", out var choices) && choices is object[] ch && ch.Length > 0 && ch[0] is Dictionary<string, object> first)
                         return first.TryGetValue("text", out var t) ? t as string : null;
                     throw new Exception("answer without choices[0].text");
                 }

@@ -121,10 +121,12 @@ namespace TcAgentBridge
         /// <summary>Settings > Sounds and Settings > Voice input: pages of the settings window built by the TcAgent Chat
         /// (ChatSoundsDialog.cs, ChatVoiceDialog.cs; #616). They live in the chat (chat-backends.json, its sound player and
         /// recorder): the chat window is created first if it was not open yet, without taking the focus.</summary>
-        static bool IsChatPage(string id) => id == "sounds" || id == "voice";
+        static bool IsChatPage(string id) => id == "sounds" || id == "voice" || id == "completion";
 
         SettingsPage ChatSettingsPage(string id, Window owner)
         {
+            // inline completion lives in the editor, not in the chat (CompletionPage.cs, #611)
+            if (id == "completion") return CompletionSettingsPage(owner);
             if (ChatControl.Instance == null) ShowChat(false);
             if (ChatControl.Instance == null) throw new Exception("the TcAgent Chat could not be opened");
             return id == "sounds" ? ChatControl.Instance.SoundSettingsPage(owner, true, null, null) : ChatControl.Instance.VoiceSettingsPage(owner, true, null);
@@ -467,9 +469,10 @@ namespace TcAgentBridge
                 "advanced" => T("for finding problems - normally not needed", "zur Fehlersuche - normalerweise nicht nötig"),
                 "sounds" => T("notices of the TcAgent Chat, the answer language and the voice", "Hinweise des TcAgent Chats, die Antwortsprache und die Stimme"),
                 "voice" => T("dictation into the input box of the TcAgent Chat", "Diktat ins Eingabefeld des TcAgent Chats"),
+                "completion" => T("AI suggestions while typing in the ST editor", "KI-Vorschläge beim Tippen im ST-Editor"),
                 _ => null
             };
-            string ChatPageTitle(string id) => id == "sounds" ? T("Sounds", "Sounds") : T("Voice input", "Spracheingabe");
+            string ChatPageTitle(string id) => id == "sounds" ? T("Sounds", "Sounds") : id == "completion" ? T("Inline completion", "Inline-Ergänzung") : T("Voice input", "Spracheingabe");
 
             // ---- show a page (or the search result)
             void Show()
@@ -938,7 +941,7 @@ namespace TcAgentBridge
                     dp.Children.Add(new TextBlock { Text = fmtGerman ? SStr(p, "de") : SStr(p, "en") });
                     pages.Items.Add(new ListBoxItem { Content = dp, Tag = id, HorizontalContentAlignment = HorizontalAlignment.Stretch });
                 }
-                foreach (var id in new[] { "sounds", "voice" })
+                foreach (var id in new[] { "sounds", "voice", "completion" })
                     pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = ChatPageTitle(id), Margin = new Thickness(6, 3, 6, 3) }, Tag = id, ToolTip = PageText(id) });
                 // the formatter keeps its own window (many rules with a live preview)
                 pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Formatter ›", "Formatierer ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "formatter", ToolTip = T("Opens the formatter settings", "Öffnet die Formatierer-Einstellungen") });
