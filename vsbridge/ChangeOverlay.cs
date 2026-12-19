@@ -298,13 +298,13 @@ namespace TcAgentBridge
                             bar2.Children.Add(new TextBlock
                             {
                                 Text = "⚠", Foreground = Brushes.DarkOrange, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
-                                ToolTip = T("Changed after the agent - Undo is refused so your edit is not lost. Keep marks it reviewed.",
-                                            "Nach dem Agent geändert - Rückgängig wird verweigert, damit deine Änderung nicht verloren geht. Behalten markiert ihn als geprüft."),
+                                ToolTip = T("Changed after the agent - Reject is refused so your edit is not lost. Accept marks it reviewed.",
+                                            "Nach dem Agent geändert - Ablehnen wird verweigert, damit deine Änderung nicht verloren geht. Übernehmen markiert ihn als geprüft."),
                             });
-                        bar2.Children.Add(Btn("✓ " + T("Keep", "Behalten"), T("Keep this change (marks it reviewed - the code stays)", "Änderung behalten (als geprüft markieren - der Code bleibt)"),
+                        bar2.Children.Add(Btn("✓ " + T("Accept", "Übernehmen"), T("Accept this change (the code stays; marked as reviewed)", "Änderung übernehmen (der Code bleibt; als geprüft markiert)"),
                                               () => owner.Decide(entryRef(b), id, keep: true)));
                         if (!conflict)
-                            bar2.Children.Add(Btn("↶ " + T("Undo", "Rückgängig"), T("Take this block back out of the project; tc_check runs afterwards", "Diesen Block wieder aus dem Projekt nehmen; danach läuft tc_check"),
+                            bar2.Children.Add(Btn("✕ " + T("Reject", "Ablehnen"), T("Reject this change: the old code comes back; tc_check runs afterwards", "Änderung ablehnen: der alte Code kommt zurück; danach läuft tc_check"),
                                                   () => owner.Decide(entryRef(b), id, keep: false)));
                         bar2.IsEnabled = !owner.busy;
                         bar2.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

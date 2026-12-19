@@ -207,7 +207,7 @@ public sealed partial class ToolRegistry
                           "after the agent: conflict); undo puts a reverted block back. Revert, keep and undo are the USER's decisions in the review " +
                           "window - an agent calls them only when the user asks for exactly that.",
             Schema(P("action", "string", "list (default), diff, keep, revert, undo, checkpoints"),
-                   P("path", "string", "diff/keep/revert/undo: tree path of the changed object"),
+                   P("path", "string", "diff/keep/revert/undo: tree path of the changed object; keep/revert/undo without path = ALL open objects (of group, if given)"),
                    P("block", "string", "keep/revert/undo: the block id from list/diff, or 'object' / 'all' (default all)"),
                    P("group", "string", "the agent session (id from list); default: the newest group that changed the object"),
                    P("history", "boolean", "list: also reviewed objects (kept/reverted) of the last days"),
@@ -255,39 +255,69 @@ public sealed partial class ToolRegistry
                 return sb.ToString();
             }
             case "keep":
-            {
-                var (g, e) = FindEntry(sol, a);
-                var units = SelectedUnits(e, Str(a, "block"));
-                foreach (var u in units) ChangeLog.SetState(sol, g.Group.Id, e.Path, u, ChangeLog.Kept);
-                return $"Kept (reviewed): {e.Path} - {units.Count} block(s).";
-            }
             case "revert":
             case "undo":
             {
-                var (g, e) = FindEntry(sol, a);
-                var units = SelectedUnits(e, Str(a, "block"));
-                var undo = action == "undo";
-                var done = new List<string>(); var conflicts = new List<string>();
-                foreach (var u in units)
-                {
-                    var state = ChangeLog.StateOf(e, u);
-                    if (undo ? state != ChangeLog.Reverted : state == ChangeLog.Reverted) continue;
-                    var ok = tc.Sta.Run(() => u == "object" ? RevertObject(e, undo) : RevertBlock(e, u, undo));
-                    if (ok) { ChangeLog.SetState(sol, g.Group.Id, e.Path, u, undo ? ChangeLog.Open : ChangeLog.Reverted); done.Add(u); }
-                    else { ChangeLog.SetState(sol, g.Group.Id, e.Path, u, ChangeLog.Conflict); conflicts.Add(u); }
-                }
-                if (done.Count > 0)
-                    ChangeLog.AddEvent(sol, g.Group.Id, undo
-                        ? $"The user applied your change of {e.Path} again ({done.Count} block(s))."
-                        : $"The user REVERTED {(units.Count == 1 && units[0] == "object" ? "your whole change" : done.Count + " block(s) of your change")} of {e.Path}{BlockLines(e, done)}.");
-                tc.InvalidatePlcIndex();
+                // no path = every object with open changes (of one group with group=..., else of all groups): "Keep all" / "Revert all"
+                var targets = string.IsNullOrEmpty(Str(a, "path"))
+                    ? ChangeLog.List(sol, prune: false).Where(g => Str(a, "group") == null || g.Group.Id == Str(a, "group"))
+                                .SelectMany(g => g.Entries.Where(e => action == "undo"
+                                                     ? ChangeLog.Units(e).Any(u => ChangeLog.StateOf(e, u) == ChangeLog.Reverted)
+                                                     : ChangeLog.OpenCount(e) > 0).Select(e => (G: g, E: e))).ToList()
+                    : new List<(ChangeLog.GroupView G, ChangeLog.Entry E)> { FindEntry(sol, a) };
+                if (targets.Count == 0) return "Nothing to do: no open agent changes.";
                 var res = new StringBuilder();
-                if (done.Count > 0) res.Append($"{(undo ? "Applied again" : "Reverted")}: {e.Path} - {done.Count} block(s). Check with tc_check. ");
-                if (conflicts.Count > 0) res.Append($"NOT {(undo ? "applied" : "reverted")} (conflict - the lines were changed after the agent): {string.Join(", ", conflicts)}. Compare the current text first.");
+                int okObjects = 0, failed = 0;
+                foreach (var (g, e) in targets)
+                {
+                    try
+                    {
+                        var line = Decide(sol, g, e, action, targets.Count == 1 ? Str(a, "block") : "all");
+                        if (line != null) { res.AppendLine(line); okObjects++; }
+                    }
+                    catch (Exception ex) { failed++; res.AppendLine($"FAILED {e.Path}: {ex.Message}"); }
+                }
+                if (action != "keep") tc.InvalidatePlcIndex();
+                if (targets.Count > 1) res.Insert(0, $"{action} all: {targets.Count} object(s){(failed > 0 ? $", {failed} failed (the others are done; not atomic)" : "")}.\n");
+                if (action != "keep" && okObjects > 0) res.AppendLine("Check with tc_check.");
+                if (failed > 0 && targets.Count == 1) throw new Exception(res.ToString().Trim());
                 return res.Length == 0 ? "Nothing to do." : res.ToString().Trim();
             }
             default: throw new Exception("action: list, diff, keep, revert, undo or checkpoints");
         }
+    }
+
+    /// <summary>keep/revert/undo of one object's blocks; returns a result line, null when nothing changed.</summary>
+    string Decide(string sol, ChangeLog.GroupView g, ChangeLog.Entry e, string action, string block)
+    {
+        var units = SelectedUnits(e, block);
+        if (action == "keep")
+        {
+            var open = units.Where(u => ChangeLog.StateOf(e, u) is var s && s != ChangeLog.Reverted && s != ChangeLog.Kept).ToList();
+            if (string.IsNullOrEmpty(block) || block == "all") units = open;
+            foreach (var u in units) ChangeLog.SetState(sol, g.Group.Id, e.Path, u, ChangeLog.Kept);
+            return units.Count == 0 ? null : $"Kept (reviewed): {e.Path} - {units.Count} block(s).";
+        }
+        var undo = action == "undo";
+        var done = new List<string>(); var conflicts = new List<string>();
+        foreach (var u in units)
+        {
+            var state = ChangeLog.StateOf(e, u);
+            if (undo ? state != ChangeLog.Reverted : state == ChangeLog.Reverted) continue;
+            var ok = tc.Sta.Run(() => u == "object" ? RevertObject(e, undo) : RevertBlock(e, u, undo));
+            if (ok) { ChangeLog.SetState(sol, g.Group.Id, e.Path, u, undo ? ChangeLog.Open : ChangeLog.Reverted); done.Add(u); }
+            else { ChangeLog.SetState(sol, g.Group.Id, e.Path, u, ChangeLog.Conflict); conflicts.Add(u); }
+        }
+        if (done.Count > 0)
+        {
+            ChangeLog.AddEvent(sol, g.Group.Id, undo
+                ? $"The user applied your change of {e.Path} again ({done.Count} block(s))."
+                : $"The user REVERTED {(units.Count == 1 && units[0] == "object" ? "your whole change" : done.Count + " block(s) of your change")} of {e.Path}{BlockLines(e, done)}.");
+        }
+        var res = new StringBuilder();
+        if (done.Count > 0) res.Append($"{(undo ? "Applied again" : "Reverted")}: {e.Path} - {done.Count} block(s). ");
+        if (conflicts.Count > 0) res.Append($"NOT {(undo ? "applied" : "reverted")} {e.Path} (conflict - the lines were changed after the agent): {string.Join(", ", conflicts)}. Compare the current text first.");
+        return res.Length == 0 ? null : res.ToString().Trim();
     }
 
     static string BlockLines(ChangeLog.Entry e, List<string> ids)
@@ -410,8 +440,20 @@ public sealed partial class ToolRegistry
             ["new"] = new JsonArray(b.New.Select(l => (JsonNode)JsonValue.Create(l)).ToArray()),
             ["before"] = Context(e.After?.GetValueOrDefault(b.Part), b.NewStart - 1, -1),
             ["after"] = Context(e.After?.GetValueOrDefault(b.Part), b.NewStart + b.New.Count, 1),
+            ["ctxBefore"] = ContextLines(e.After?.GetValueOrDefault(b.Part), b.NewStart - 3, b.NewStart),
+            ["ctxAfter"] = ContextLines(e.After?.GetValueOrDefault(b.Part), b.NewStart + b.New.Count, b.NewStart + b.New.Count + 3),
         }).ToArray()),
     };
+
+    /// <summary>Context lines [from, to) of the agent's version around a block (diff view of the window).</summary>
+    static JsonArray ContextLines(string text, int from, int to)
+    {
+        var res = new JsonArray();
+        if (text == null) return res;
+        var l = text.Replace("\r\n", "\n").Split('\n');
+        for (int i = Math.Max(0, from); i < Math.Min(l.Length, to); i++) res.Add(JsonValue.Create(l[i]));
+        return res;
+    }
 
     /// <summary>One context line next to a block (for the window), or null.</summary>
     static string Context(string text, int index, int dir)

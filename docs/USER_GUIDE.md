@@ -1540,6 +1540,22 @@ call `apply` again for the same changes.
 
 ---
 
+## Reviewing agent changes
+
+When an agent changes code, you decide what stays - like agent edits in VS Code:
+
+- **In the ST editor**: the lines the agent changed are green, removed lines have a red mark (the old text is in its
+  tooltip). Each block has **✓ Accept** (the code stays) and **✕ Reject** (the old lines come back, then `tc_check` runs).
+- **View > Other Windows > TcAgent Changes**: every open change as a diff block - old lines red with `-`, new lines green
+  with `+`, three context lines around - grouped by agent session. Accept / Reject per change, per object, or
+  **Accept all** / **Reject all**. A rejected change can be applied again; a click on the object name opens it.
+
+Lines you edited after the agent are orange: Reject is refused for them so your edit is never overwritten. New objects
+are deleted again on Reject (with a backup), deleted objects come back from their backup, SFC chains and configuration go
+back as a whole. Reject all works object by object; TwinCAT has no transactions, so if one object fails the others are
+still done - before the first change of each agent session TcAgent exports the whole PLC project as a checkpoint
+(`.tcagent\changes\checkpoints`). The agent learns what you rejected with its next tool result.
+
 ## Tests with TcUnit
 
 **Good for:** writing TcUnit tests and reading their results.

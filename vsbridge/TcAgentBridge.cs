@@ -791,6 +791,7 @@ namespace TcAgentBridge
                 AddStMenuCommands(mcs);   // Export ST ... / Import ST ... in the context menu of the project tree (StMenu.cs)
                 AddCopyPathCommands(mcs); // Copy Path > Readable / Raw (^) next to them (CopyPathMenu.cs, #595)
                 AddLogMenuCommands(mcs);  // Tools > TcAgent logs (LogMenu.cs)
+                AddChangesCommand(mcs);   // View > Other Windows > TcAgent Changes (ChangesWindow.cs)
                 Log("Menu commands registered");
             }
             catch (Exception ex) { Log("Menu: " + Inner(ex)); }

@@ -2,8 +2,8 @@
 //
 //   changes list  --solution <sln|dir> [--history]                              files only, JSON
 //   changes diff  --solution <sln|dir> --path <tree path> [--group <id>]        files only, JSON
-//   changes keep  --solution <sln|dir> --path <p> [--block <id|object|all>] [--group <id>]   files only
-//   changes revert|undo --attach <IDE pid> --path <p> [--block ...] [--group <id>]
+//   changes keep  --solution <sln|dir> [--path <p>] [--block <id|object|all>] [--group <id>]   files only; no path = keep all
+//   changes revert|undo --attach <IDE pid> [--path <p>] [--block ...] [--group <id>]   no path = all open objects
 //                                                    through the IDE (tc_changes), then tc_check; JSON {ok, text, check}
 //
 // SPDX-License-Identifier: MIT
@@ -29,6 +29,17 @@ public static class CliChanges
                 case "list":
                     Console.WriteLine(ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history")).ToJsonString());
                     return 0;
+                case "keep" when Opt("path") == null:
+                {
+                    // "Keep all": every open block of every object (of --group, if given)
+                    int n = 0;
+                    foreach (var g in ChangeLog.List(Need(dir), prune: false).Where(x => Opt("group") == null || x.Group.Id == Opt("group")))
+                        foreach (var e in g.Entries)
+                            foreach (var u in ChangeLog.Units(e).Where(u => ChangeLog.StateOf(e, u) is var st && st != ChangeLog.Kept && st != ChangeLog.Reverted))
+                            { ChangeLog.SetState(dir, g.Group.Id, e.Path, u, ChangeLog.Kept); n++; }
+                    Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept all: {n} block(s)" }.ToJsonString());
+                    return 0;
+                }
                 case "diff":
                 case "keep":
                 {

@@ -551,7 +551,7 @@ The review of the agents' project changes, the data of the window **TcAgent Chan
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `action` | string | no | `list` (default), `diff`, `keep`, `revert`, `undo`, `checkpoints` |
-| `path` | string | diff/keep/revert/undo | tree path of the changed object |
+| `path` | string | diff | tree path of the changed object; `keep`/`revert`/`undo` without `path` act on ALL open objects (of `group`, if given): Accept all / Reject all. Reject all goes object by object and is not atomic - failures are listed per object, the checkpoint stays as safety net |
 | `block` | string | no | block id from `list`/`diff`, `object` or `all` (default) |
 | `group` | string | no | the agent session (id from `list`); default: the newest one that changed the object |
 | `history` | boolean | no | `list`: also reviewed objects of the last 7 days |
