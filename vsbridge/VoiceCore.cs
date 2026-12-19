@@ -42,6 +42,10 @@ namespace TcAgentBridge
         internal const int DefaultKeepLoadedMinutes = 10, MaxKeepLoadedMinutes = 240;
         internal const int MaxSilenceStopSeconds = 60;
         public bool Vocabulary = true;
+        /// <summary>Engine "windows": what happens to Windows' voice typing bar - hidden (default), near (moved to the input box),
+        /// embedded (experiment: made a child of the chat window), normal (left alone).</summary>
+        public string WinBar = "hidden";
+        internal static readonly string[] WinBars = { "hidden", "near", "embedded", "normal" };
         public string ApiUrl = "", ApiModel = "whisper-1", ApiKeyVar = "";
 
         public bool UsesApi => Engine == "api";
@@ -69,6 +73,8 @@ namespace TcAgentBridge
             v.SilenceStopSeconds = d.TryGetValue("silenceStopSeconds", out var sil) && int.TryParse(Convert.ToString(sil, CultureInfo.InvariantCulture), out var ss)
                 ? Math.Max(0, Math.Min(MaxSilenceStopSeconds, ss)) : 0;
             v.Vocabulary = B("vocabulary", true);
+            var bar = S("winBar", "hidden").ToLowerInvariant();
+            v.WinBar = Array.IndexOf(WinBars, bar) >= 0 ? bar : "hidden";
             v.ApiUrl = S("apiUrl", "");
             v.ApiModel = S("apiModel", "whisper-1");
             v.ApiKeyVar = S("apiKeyVar", "");
@@ -78,7 +84,7 @@ namespace TcAgentBridge
         public Dictionary<string, object> ToJson() => new Dictionary<string, object>
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["language"] = Language, ["device"] = Device,
-            ["autoSend"] = AutoSend, ["silenceStopSeconds"] = SilenceStopSeconds, ["gpu"] = Gpu, ["keepLoadedMinutes"] = KeepLoadedMinutes, ["vocabulary"] = Vocabulary, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
+            ["autoSend"] = AutoSend, ["silenceStopSeconds"] = SilenceStopSeconds, ["gpu"] = Gpu, ["keepLoadedMinutes"] = KeepLoadedMinutes, ["vocabulary"] = Vocabulary, ["winBar"] = WinBar, ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar
         };
     }
 

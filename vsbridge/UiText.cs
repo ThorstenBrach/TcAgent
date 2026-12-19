@@ -160,6 +160,11 @@ namespace TcAgentBridge
             Add("voice.status.windows", "🎙 Windows voice typing is listening … click the microphone again (or Esc) to stop. The audio goes to Microsoft.",
                 "🎙 Windows-Spracheingabe hört zu … nochmal aufs Mikro klicken (oder Esc) beendet. Das Audio geht an Microsoft.");
             Add("voice.status.windows.done", "Windows voice typing ended - check the text and send.", "Windows-Spracheingabe beendet - Text prüfen und senden.");
+            Add("voice.windows.bar", "Windows' bar", "Windows-Leiste");
+            Add("voice.windows.bar.hidden", "hidden (the microphone turns red)", "versteckt (das Mikro wird rot)");
+            Add("voice.windows.bar.near", "at the input box", "am Eingabefeld");
+            Add("voice.windows.bar.embedded", "in the chat window (experiment)", "im Chat-Fenster (Experiment)");
+            Add("voice.windows.bar.normal", "as Windows shows it", "wie Windows sie zeigt");
             Add("voice.engine.api.short", "external service", "externer Dienst");
             Add("voice.status.listening", "🎙 Listening … click the microphone again (or release it) to stop, Esc cancels.",
                                           "🎙 Ich höre zu … Mikrofon nochmal klicken (oder loslassen) zum Stoppen, Esc bricht ab.");

@@ -232,14 +232,23 @@ namespace TcAgentBridge
         [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr hwnd, int index, int value);
         [DllImport("user32.dll", SetLastError = true)] static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
         [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out WinRect r);
+        [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetParent(IntPtr child, IntPtr parent);
+        [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+        [DllImport("user32.dll", SetLastError = true)] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref WinPoint p);
         [StructLayout(LayoutKind.Sequential)] struct WinRect { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct WinPoint { public int X, Y; }
+        const int GwlStyle = -16, WsChild = 0x40000000, WsPopup = unchecked((int)0x80000000);
+        const uint SwpNoSize = 0x1, SwpNoZOrder = 0x4, SwpNoActivate = 0x10;
         const byte VkLWin = 0x5B, VkH = 0x48;
         const uint KeyUp = 0x0002, LwaAlpha = 0x2;
         const int GwlExStyle = -20, WsExLayered = 0x80000, WsExTransparent = 0x20;
 
         bool winTyping;                                       // Win+H was pressed by us and its bar is (hidden) on screen
         DateTime winStarted;
-        readonly Dictionary<IntPtr, int> winHidden = new Dictionary<IntPtr, int>();   // hidden window -> its original style
+        // the windows of the bar we changed -> their original extended style, style and parent
+        readonly Dictionary<IntPtr, (int ExStyle, int Style, IntPtr Parent, string Mode)> winHidden = new Dictionary<IntPtr, (int, int, IntPtr, string)>();
+        string winBarMode = "hidden";
         DispatcherTimer winWatch;
         Border recMeter;
 
@@ -286,7 +295,7 @@ namespace TcAgentBridge
             {
                 try { PressWinH(); }
                 catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); return; }
-                winTyping = true; winStarted = DateTime.UtcNow;
+                winTyping = true; winStarted = DateTime.UtcNow; winBarMode = Voice.WinBar;
                 recClock.Text = "0:00"; recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
                 recTimer.Start();
                 UpdateMicButton();
@@ -298,7 +307,8 @@ namespace TcAgentBridge
                 winWatch.Tick += (s, e) =>
                 {
                     var now = InputHostWindows();
-                    foreach (var h in now.Where(h => !before.Contains(h) && !winHidden.ContainsKey(h))) Hide(h);
+                    foreach (var h in now.Where(h => !before.Contains(h) && !winHidden.ContainsKey(h))) TakeBar(h);
+                    if (winBarMode == "near") foreach (var h in winHidden.Keys.ToList()) PlaceBar(h, false);   // Windows may move it back
                     if (winHidden.Count == 0)
                     {
                         if ((DateTime.UtcNow - seen).TotalSeconds > 3)
@@ -316,17 +326,53 @@ namespace TcAgentBridge
             }), DispatcherPriority.Input);
         }
 
-        void Hide(IntPtr h)
+        /// <summary>A window of the bar that appeared after our Win+H: hidden, moved to the input box, made a child of the chat
+        /// window (experiment) or left alone, as the setting "winBar" says. bridge.log says what Windows allowed.</summary>
+        void TakeBar(IntPtr h)
         {
             try
             {
-                var style = GetWindowLong(h, GwlExStyle);
-                winHidden[h] = style;
-                SetWindowLong(h, GwlExStyle, style | WsExLayered | WsExTransparent);
-                var ok = SetLayeredWindowAttributes(h, 0, 0, LwaAlpha);
-                BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar hidden{(ok ? "" : " (alpha refused, error " + Marshal.GetLastWin32Error() + ")")}: {Describe(h)}");
+                var ex = GetWindowLong(h, GwlExStyle);
+                var st = GetWindowLong(h, GwlStyle);
+                winHidden[h] = (ex, st, GetParent(h), winBarMode);
+                BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar window ({winBarMode}): {Describe(h)}");
+                switch (winBarMode)
+                {
+                    case "hidden":
+                        SetWindowLong(h, GwlExStyle, ex | WsExLayered | WsExTransparent);
+                        if (!SetLayeredWindowAttributes(h, 0, 0, LwaAlpha)) BridgePackage.Instance?.LogLine("Voice input (Win+H): alpha refused, error " + Marshal.GetLastWin32Error());
+                        break;
+                    case "near":
+                        PlaceBar(h, true);
+                        break;
+                    case "embedded":
+                        var parent = (PresentationSource.FromVisual(input) as System.Windows.Interop.HwndSource)?.Handle ?? IntPtr.Zero;
+                        if (parent == IntPtr.Zero) { BridgePackage.Instance?.LogLine("Voice input (Win+H): no window handle of the chat"); break; }
+                        SetWindowLong(h, GwlStyle, (st & ~WsPopup) | WsChild);
+                        var old = SetParent(h, parent);
+                        var err = old == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                        BridgePackage.Instance?.LogLine(err == 0 ? "Voice input (Win+H): embedded into the chat window" : "Voice input (Win+H): embedding refused, error " + err);
+                        if (err != 0) { SetWindowLong(h, GwlStyle, st); PlaceBar(h, true); }
+                        else PlaceBar(h, true, parent);
+                        break;
+                }
             }
-            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): hiding failed: " + ex.Message); }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): " + winBarMode + " failed: " + ex.Message); }
+        }
+
+        /// <summary>Puts the bar just above the right end of the input box (next to the microphone).</summary>
+        void PlaceBar(IntPtr h, bool log, IntPtr parent = default)
+        {
+            if (!input.IsVisible) return;
+            GetWindowRect(h, out var r);
+            int w = r.Right - r.Left, hgt = r.Bottom - r.Top;
+            var topLeft = input.PointToScreen(new Point(0, 0));
+            var bottomRight = input.PointToScreen(new Point(input.ActualWidth, input.ActualHeight));
+            var p = new WinPoint { X = (int)bottomRight.X - w - 8, Y = (int)topLeft.Y - hgt - 4 };
+            if (parent == IntPtr.Zero && Math.Abs(r.Left - p.X) < 3 && Math.Abs(r.Top - p.Y) < 3) return;
+            if (parent != IntPtr.Zero) ScreenToClient(parent, ref p);
+            var ok = SetWindowPos(h, IntPtr.Zero, p.X, p.Y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            if (log) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar moved to {p.X},{p.Y}" + (ok ? "" : ", refused, error " + Marshal.GetLastWin32Error()));
         }
 
         /// <summary>Ends our Win+H dictation: optionally presses Win+H to close the bar, then gives its windows their style back.</summary>
@@ -351,11 +397,16 @@ namespace TcAgentBridge
             restore.Tick += (s, e) =>
             {
                 restore.Stop();
-                foreach (var (h, style) in hidden.Select(p => (p.Key, p.Value)))
+                foreach (var p in hidden)
                     try
                     {
-                        if ((style & WsExLayered) != 0) SetLayeredWindowAttributes(h, 0, 255, LwaAlpha);
-                        SetWindowLong(h, GwlExStyle, style);
+                        var (ex, st, parent, mode) = p.Value;
+                        if (mode == "embedded") { SetParent(p.Key, parent); SetWindowLong(p.Key, GwlStyle, st); }
+                        if (mode == "hidden")
+                        {
+                            if ((ex & WsExLayered) != 0) SetLayeredWindowAttributes(p.Key, 0, 255, LwaAlpha);
+                            SetWindowLong(p.Key, GwlExStyle, ex);
+                        }
                     }
                     catch { }
             };
