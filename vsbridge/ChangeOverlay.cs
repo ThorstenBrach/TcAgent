@@ -389,7 +389,14 @@ namespace TcAgentBridge
                     WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
                     ShowInTaskbar = false; ShowActivated = false; Topmost = false; ResizeMode = ResizeMode.NoResize;
                     Content = Canvas;
-                    var main = IntPtr.Zero; try { main = (Package.GetGlobalService(typeof(EnvDTE.DTE)) as EnvDTE.DTE)?.MainWindow?.HWnd ?? IntPtr.Zero; } catch { }
+                    var main = IntPtr.Zero;
+                    try
+                    {
+                        // HWnd is an IntPtr in the VS 2022 interop and an int in the XAE Shell's (VS 2017) EnvDTE
+                        object h = (Package.GetGlobalService(typeof(EnvDTE.DTE)) as EnvDTE.DTE)?.MainWindow?.HWnd;
+                        main = h is IntPtr p ? p : h != null ? new IntPtr(Convert.ToInt64(h)) : IntPtr.Zero;
+                    }
+                    catch { }
                     var helper = new WindowInteropHelper(this) { Owner = main };
                     hwnd = helper.EnsureHandle();
                     var ex = GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
