@@ -69,7 +69,7 @@ namespace TcAgentBridge
             void HideAll() { foreach (var l in layers) l.Hide(); }
 
             string lastTrace;
-            int lastCount = -1;
+            int lastCount = -1, shownCount = -1;
             /// <summary>Logs a state of the overlay once when it changes (bridge.log) - to see why nothing is shown.</summary>
             void Trace(string state) { if (state != lastTrace) { lastTrace = state; pkg.Log("Change overlay: " + state); } }
 
@@ -79,7 +79,7 @@ namespace TcAgentBridge
                 {
                     nextSolutionCheck = DateTime.Now.AddSeconds(2);
                     var s = TcUnitControl.SolutionPath();
-                    if (!string.Equals(s, sln, StringComparison.OrdinalIgnoreCase)) { sln = s; dirty = true; objects = new List<Dictionary<string, object>>(); }
+                    if (!string.Equals(s, sln, StringComparison.OrdinalIgnoreCase)) { sln = s; dirty = true; shownCount = -1; objects = new List<Dictionary<string, object>>(); }
                     Watch();
                 }
                 if (dirty && !loading && !string.IsNullOrEmpty(sln)) Load();
@@ -141,7 +141,19 @@ namespace TcAgentBridge
                     }
                     catch (Exception ex) { pkg.Log("Change overlay: list " + ex.Message); }
                     if (list != null && list.Count != lastCount) { lastCount = list.Count; pkg.Log($"Change overlay: {list.Count} changed object(s) in {solution}"); }
-                    pkg.ui?.BeginInvoke(new Action(() => { if (list != null && solution == sln) objects = list; loading = false; }));
+                    pkg.ui?.BeginInvoke(new Action(() =>
+                    {
+                        if (list != null && solution == sln)
+                        {
+                            // the overview: the window TcAgent Changes opens by itself (without taking the focus) when an agent
+                            // changed one more object than before - not for the changes that were already open at the start
+                            if (shownCount >= 0 && list.Count > shownCount && Environment.GetEnvironmentVariable("TCAGENT_CHANGES_WINDOW") != "0")
+                                try { pkg.ShowChanges(false); } catch (Exception ex) { pkg.Log("Changes window: " + ex.Message); }
+                            shownCount = list.Count;
+                            objects = list;
+                        }
+                        loading = false;
+                    }));
                 });
             }
 
