@@ -129,7 +129,7 @@ namespace TcAgentBridge
             Action stop = null;                                    // stops a running install or download
             var builds = 0;                                        // Discard builds the page again: late answers of an old build are dropped
             string Signature(VoiceSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Language ?? "", c.Device,
-                                                                               c.AutoSend, c.SilenceStopSeconds, c.Gpu, c.KeepLoadedMinutes, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
+                                                                               c.AutoSend, c.SilenceStopSeconds, c.Gpu, c.Live, c.KeepLoadedMinutes, c.Vocabulary, c.ApiUrl, c.ApiModel, c.ApiKeyVar);
 
             void Build()
             {
@@ -199,6 +199,8 @@ namespace TcAgentBridge
                 whisperPanel.Children.Add(runtimeText);
                 whisperPanel.Children.Add(Labeled(T("voice.model"), modelBox));
                 whisperPanel.Children.Add(gpuOn);
+                var liveOn = new CheckBox { Content = T("voice.live"), IsChecked = v.Live, Margin = new Thickness(0, 2, 0, 2), ToolTip = T("voice.live.tip") };
+                whisperPanel.Children.Add(liveOn);
                 // how long the model stays in memory after a dictation (#616): fast next dictation vs. free RAM / graphics memory
                 var keepBox = new TextBox { Text = v.KeepLoadedMinutes.ToString(CultureInfo.InvariantCulture), Width = 44, Margin = new Thickness(6, 0, 6, 0),
                                             HorizontalContentAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
@@ -485,6 +487,7 @@ namespace TcAgentBridge
                     c.Device = micBox.SelectedItem is ComboBoxItem di ? (int)di.Tag : -1;
                     c.AutoSend = autoSend.IsChecked == true;
                     c.Gpu = gpuOn.IsChecked == true;
+                    c.Live = liveOn.IsChecked == true;
                     c.KeepLoadedMinutes = int.TryParse(keepBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var keep)
                         ? Math.Min(VoiceSettings.MaxKeepLoadedMinutes, keep) : v.KeepLoadedMinutes;
                     c.SilenceStopSeconds = silenceOn.IsChecked == true && int.TryParse(silenceSecs.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var sil)

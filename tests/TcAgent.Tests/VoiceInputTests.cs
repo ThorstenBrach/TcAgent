@@ -159,6 +159,8 @@ public sealed class VoiceInputTests
         Assert.Equal(-1, d.Device);
         Assert.True(d.Vocabulary);
         Assert.False(d.AutoSend);
+        Assert.True(d.Live);
+        Assert.False(VoiceSettings.From(new VoiceSettings { Live = false }.ToJson()).Live);
         var v = new VoiceSettings { Enabled = true, Engine = "api", ApiUrl = "http://127.0.0.1:8080", ApiKeyVar = "MY_KEY", Device = 2, AutoSend = true, Language = "de" };
         var back = VoiceSettings.From(v.ToJson());
         Assert.True(back.Enabled); Assert.True(back.UsesApi); Assert.Equal(2, back.Device); Assert.True(back.AutoSend);

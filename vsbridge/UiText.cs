@@ -209,6 +209,9 @@ namespace TcAgentBridge
                                          "Die Spracherkennung (whisper.cpp, {0} MB Download) wird beim Einschalten installiert - sie ist nicht in TcAgent enthalten.");
             Add("voice.runtime.nogpu", "Speech recognition is installed, but not yet its graphics card part (13 MB) - Install adds it.",
                                        "Die Spracherkennung ist installiert, aber noch nicht ihr Grafikkarten-Teil (13 MB) - Installieren ergänzt ihn.");
+            Add("voice.live", "Show the text already while speaking (final text at the stop)", "Text schon beim Sprechen zeigen (endgültiger Text beim Stopp)");
+            Add("voice.live.tip", "Every ~1.5 s Whisper recognises what was said so far and shows it in the input box;\nat the stop the whole recording is recognised once more and replaces it.\nCosts graphics card / CPU time while recording.",
+                "Alle ~1,5 s erkennt Whisper das bisher Gesagte und zeigt es im Eingabefeld;\nbeim Stopp wird die ganze Aufnahme noch einmal erkannt und ersetzt es.\nKostet während der Aufnahme Grafikkarten-/CPU-Zeit.");
             Add("voice.gpu", "Use the graphics card (much faster; falls back to the CPU by itself)", "Grafikkarte nutzen (deutlich schneller; fällt von selbst auf die CPU zurück)");
             Add("voice.gpu.tip", "whisper.cpp with Vulkan: works with the drivers of NVIDIA, AMD and Intel, no CUDA needed. Without a Vulkan graphics card the CPU runs. The status line shows where it ran (GPU / CPU).",
                                  "whisper.cpp mit Vulkan: läuft mit den Treibern von NVIDIA, AMD und Intel, kein CUDA nötig. Ohne Vulkan-Grafikkarte rechnet die CPU. Die Statuszeile zeigt, wo es lief (GPU / CPU).");

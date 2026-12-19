@@ -155,6 +155,9 @@ namespace TcAgentBridge
             lock (audio) { var a = audio.ToArray(); Clear(); return a; }
         }
 
+        /// <summary>A copy of the audio so far, while recording goes on (live recognition, #616). Clear it after use.</summary>
+        internal byte[] Snapshot() { lock (audio) return audio.ToArray(); }
+
         /// <summary>Stops and drops the audio.</summary>
         internal void Cancel() { Close(); lock (audio) Clear(); }
 

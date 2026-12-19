@@ -51,6 +51,9 @@ namespace TcAgentBridge
         string fallbackNote;                 // the chosen model is missing: which one records instead (shown while listening)
         double lastLevel, peakLevel;
         VoiceCore.SilenceWatch silence;
+        // live recognition (#616): the input box as it was at the start, a pass at a time, late answers dropped
+        bool liveOn, liveBusy; int liveGen, liveSelStart, liveSelLen; string liveBase; DateTime liveAt;
+        static readonly TimeSpan LiveEvery = TimeSpan.FromSeconds(1.5);
         VoiceSettings voice;
 
         // the texts follow the language of the voice notices, like the sound settings (UiText.cs)
@@ -179,6 +182,7 @@ namespace TcAgentBridge
                 recClock.Text = VoiceCore.Clock(recorder.Elapsed);
                 recLevel.Width = 44 * Math.Max(0.04, lastLevel);
                 if (recorder.Elapsed >= MaxDictation) { StopDictation(); return; }
+                if (liveOn && !liveBusy && DateTime.UtcNow - liveAt >= LiveEvery && recorder.Elapsed.TotalSeconds >= 1) LivePass();
                 // optional: stop by itself after some seconds without speech (#616)
                 var peak = peakLevel; peakLevel = 0;
                 var r = silence?.Feed(peak, recTimer.Interval.TotalSeconds) ?? VoiceCore.SilenceWatch.Result.Go;
@@ -351,6 +355,9 @@ namespace TcAgentBridge
                 recorder.Start(v.Device);
                 silence = new VoiceCore.SilenceWatch(v.SilenceStopSeconds);
                 peakLevel = 0;
+                // live: the text shows while speaking; the input box is read-only meanwhile (the final pass replaces the text)
+                liveOn = model != null && v.Live; liveBusy = false; liveGen++; liveAt = DateTime.UtcNow;
+                if (liveOn) { liveBase = input.Text; liveSelStart = input.SelectionStart; liveSelLen = input.SelectionLength; input.IsReadOnly = true; }
             }
             catch (Exception ex)
             {
@@ -366,9 +373,39 @@ namespace TcAgentBridge
             if (model != null) _ = Stt.Send(new Dictionary<string, object> { ["op"] = "load", ["model"] = model, ["gpu"] = v.Gpu, ["keepMinutes"] = v.KeepLoadedMinutes }, TimeSpan.FromMinutes(2)).ContinueWith(t => { var _ = t.Exception; });
         }
 
+        /// <summary>One live pass: the audio so far -> provisional text in the input box.</summary>
+        async void LivePass()
+        {
+            liveBusy = true;
+            var gen = liveGen;
+            try
+            {
+                var pcm = recorder?.Snapshot();
+                if (pcm == null || pcm.Length < VoiceCore.SampleRate) return;
+                var (text, _, _) = await Transcribe(Voice, pcm, ProjectPrompt(), live: true);
+                if (gen != liveGen || !liveOn || text.Length == 0) return;
+                var (newText, caret) = VoiceCore.Insert(liveBase, liveSelStart, liveSelLen, text);
+                input.Text = newText;
+                input.CaretIndex = caret;
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (live): " + ex.Message); }
+            finally { if (gen == liveGen) { liveBusy = false; liveAt = DateTime.UtcNow; } }
+        }
+
+        /// <summary>Ends the live display: back to the text of the start (restore) or leave what shows; the input box is editable again.</summary>
+        void EndLive(bool restore)
+        {
+            liveGen++;
+            if (!liveOn) return;
+            liveOn = false; liveBusy = false;
+            input.IsReadOnly = false;
+            if (restore) { input.Text = liveBase; input.Select(liveSelStart, liveSelLen); }
+        }
+
         void CancelDictation()
         {
             recTimer.Stop();
+            EndLive(true);
             try { recorder?.Cancel(); } catch { }
             recorder?.Dispose(); recorder = null;
             UpdateMicButton();
@@ -378,13 +415,16 @@ namespace TcAgentBridge
         async void StopDictation()
         {
             recTimer.Stop();
+            var wasLive = liveOn;
+            liveGen++;                                     // a live pass still running is dropped
             byte[] pcm;
             try { pcm = recorder?.Stop(); } catch (Exception ex) { pcm = null; status.Text = VT("voice.status.micfailed", ex.Message); }
             recorder?.Dispose(); recorder = null;
             UpdateMicButton();
-            if (pcm == null) return;
+            if (pcm == null) { EndLive(true); return; }
             if (pcm.Length < VoiceCore.SampleRate / 2)       // under 0.25 s: a click, not a dictation
             {
+                EndLive(true);
                 Array.Clear(pcm, 0, pcm.Length);
                 status.Text = VT("voice.status.tooshort");
                 return;
@@ -394,6 +434,8 @@ namespace TcAgentBridge
             try
             {
                 var (text, ms, where) = await Transcribe(Voice, pcm, ProjectPrompt());
+                // live: the final text replaces the provisional one (from the text as it was at the start)
+                if (wasLive) EndLive(true);
                 if (text.Length == 0) { status.Text = VT("voice.status.nothing"); return; }
                 var (newText, caret) = VoiceCore.Insert(input.Text, input.SelectionStart, input.SelectionLength, text);
                 input.Text = newText;
@@ -403,7 +445,7 @@ namespace TcAgentBridge
                 if (Voice.AutoSend && !busy && input.Text.Trim().Length > 0) Send();
             }
             catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); BridgePackage.Instance?.LogLine("Voice input: " + ex); }
-            finally { transcribing = false; UpdateMicButton(); }
+            finally { EndLive(false); transcribing = false; UpdateMicButton(); }
         }
 
         void FocusInputAt(int caret)
@@ -414,7 +456,7 @@ namespace TcAgentBridge
         }
 
         /// <summary>Audio -> text with the given settings (also the test of the settings dialog). The audio is cleared afterwards.</summary>
-        internal static async Task<(string Text, long Ms, string Where)> Transcribe(VoiceSettings v, byte[] pcm, string prompt, string answerLanguageSetting = null)
+        internal static async Task<(string Text, long Ms, string Where)> Transcribe(VoiceSettings v, byte[] pcm, string prompt, string answerLanguageSetting = null, bool live = false)
         {
             var sw = Stopwatch.StartNew();
             VoiceCore.Normalize(pcm);                    // quiet headsets: raised before the recognition (#616)
@@ -427,13 +469,13 @@ namespace TcAgentBridge
             };
             if (v.Vocabulary && !string.IsNullOrEmpty(prompt)) rq["prompt"] = prompt;
             if (v.UsesApi) { rq["url"] = v.ApiUrl; rq["apiModel"] = v.ApiModel; rq["keyVar"] = v.ApiKeyVar; }
-            else { rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model); rq["gpu"] = v.Gpu; rq["keepMinutes"] = v.KeepLoadedMinutes; }
+            else { rq["model"] = VoiceCore.UsableModel(v.Model, out _) ?? VoiceCore.ModelPath(v.Model); rq["gpu"] = v.Gpu; rq["keepMinutes"] = live ? Math.Max(1, v.KeepLoadedMinutes) : v.KeepLoadedMinutes; }
             var answer = await Stt.Send(rq, TimeSpan.FromMinutes(3));
             b64 = null;
             if (answer.TryGetValue("error", out var err) && err != null) throw new InvalidOperationException(Convert.ToString(err));
             var text = answer.TryGetValue("text", out var t) ? Convert.ToString(t) ?? "" : "";
             var where = VoiceCore.RuntimeLabel(answer.TryGetValue("runtime", out var r) ? Convert.ToString(r) : null, VT("voice.engine.api.short"));
-            BridgePackage.Instance?.LogLine($"Voice input: {sw.ElapsedMilliseconds} ms, {(answer.TryGetValue("seconds", out var secs) ? secs : "?")} s audio, {(r ?? "?")}");
+            if (!live) BridgePackage.Instance?.LogLine($"Voice input: {sw.ElapsedMilliseconds} ms, {(answer.TryGetValue("seconds", out var secs) ? secs : "?")} s audio, {(r ?? "?")}");
             return (text.Trim(), sw.ElapsedMilliseconds, where);
         }
 
