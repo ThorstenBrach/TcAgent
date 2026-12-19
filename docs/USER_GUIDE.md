@@ -126,7 +126,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   *Chat history* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
-  afterwards "✓ Done in 14 s · 6 tool calls"; the two symbols at its right end open the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
+  afterwards "✓ Done in 14 s · 6 tool calls"; the three symbols at its right end open the **Keyboard shortcuts**, the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
   New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Actions* for the active editor (Format ST code, Condition at the cursor, Inline-Scope at the cursor,
   Rewrite condition), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics, **Logs**,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
@@ -428,6 +428,13 @@ work without the extension. The extension runs **inside** the IDE process and ad
   variable (or **Ctrl+Alt+T**) shows its value over time; see [Inline-Logic-View](#inline-logic-view-conditions-as-a-logic-diagram).
   Without the hotkeys: **Tools > Condition at the cursor (TcAgent)**, **Tools > Inline-Scope at the cursor (TcAgent)** and
   **Tools > Rewrite condition (TcAgent) ...**.
+- **Keyboard shortcuts** – the keyboard symbol (⌨) at the right end of the chat's status line opens a list of every TcAgent
+  function with its key: code editor, whole IDE, chat input, prepared prompts, popups and cards, paths in the chat and the
+  TcAgent windows. It shows the keys in effect now (`askHotkey`, `formatHotkey`, `conditionHotkey`, `scopeHotkey`,
+  `scopeClick` from `chat-backends.json`, marked *off* when switched off, and the key Visual Studio has bound to
+  `Tools.TcAgentDictation`); the tooltip of a line says where its key is changed. Search with Ctrl+F, double-click or ▶ runs
+  a function that has a command (the ones at the cursor go back to the code editor first), **Copy as text** puts the whole
+  list into the clipboard, Esc closes.
 - **Actions in the chat** – **⋯ > Actions** in the TcAgent Chat has the same entries as the Tools menu: **Format ST code**,
   **Condition at the cursor**, **Inline-Scope at the cursor** and **Rewrite condition …**. They work on the cursor of the
   editor that was active last.
