@@ -28,7 +28,7 @@ public sealed partial class ToolRegistry
     {
         public string Solution, Tool;
         public readonly List<(string Path, string Kind, Dictionary<string, string> Before)> Items = new();
-        public string Backup;
+        public List<string> Backups;   // tc_delete: the backups of the confirmation step, in the order of Items
     }
 
     /// <summary>Called after the checks and confirmations, right before the handler. Null when the call changes nothing tracked.</summary>
@@ -42,14 +42,14 @@ public sealed partial class ToolRegistry
             {
                 case "tc_plc_write": if (Str(args, "path") is { Length: > 0 } p) targets.Add((p, "st")); break;
                 case "tc_plc_create": if (Str(args, "parentPath") is { Length: > 0 } pp && Str(args, "name") is { Length: > 0 } n) targets.Add((pp + "^" + n, "new")); break;
-                case "tc_delete": if (Str(args, "parentPath") is { Length: > 0 } dp && Str(args, "name") is { Length: > 0 } dn) targets.Add((dp + "^" + dn, "any")); break;
+                case "tc_delete": targets.AddRange(DeleteTargets.Parse(args).Select(t => (t.Parent + "^" + t.Child, "any"))); break;
                 case "tc_sfc": if (Str(args, "path") is { Length: > 0 } sp) targets.Add((sp, "sfc")); break;
                 case "tc_xml_set": if (Str(args, "path") is { Length: > 0 } xp) targets.Add((xp, "xml")); break;
                 default: return null;
             }
             var sol = SolutionDir(5000) ?? lastSolutionDir;
             if (sol == null) return null;
-            var c = new ChangeCapture { Solution = sol, Tool = name, Backup = name == "tc_delete" ? deleteBackup : null };
+            var c = new ChangeCapture { Solution = sol, Tool = name, Backups = name == "tc_delete" ? deleteBackups : null };
             foreach (var (path, kind) in targets)
             {
                 if (kind == "new") { c.Items.Add((path, "st", null)); continue; }
@@ -71,6 +71,7 @@ public sealed partial class ToolRegistry
             int n = 0;
             foreach (var (path, kind, before) in c.Items)
             {
+                if (c.Tool == "tc_delete" && tc.Sta.Run(() => ItemExists(path))) { n++; continue; }   // not deleted (several objects: one failed)
                 Dictionary<string, string> after = null;
                 string k = kind;
                 if (c.Tool != "tc_delete")
@@ -80,7 +81,8 @@ public sealed partial class ToolRegistry
                     after = r.State;
                 }
                 string summary = k == "xml" && before != null && after != null ? XmlSummary(before["xml"], after["xml"]) : null;
-                ChangeLog.Record(c.Solution, changeGroup.Id, path, k, before, after, c.Tool, DateTime.Now, c.Backup, summary);
+                ChangeLog.Record(c.Solution, changeGroup.Id, path, k, before, after, c.Tool, DateTime.Now,
+                                 c.Backups != null && n < c.Backups.Count ? c.Backups[n] : null, summary);
                 n++;
             }
             return "";
