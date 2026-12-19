@@ -380,7 +380,7 @@ namespace TcAgentBridge
             {
                 if (start > at) tb.Inlines.Add(new Run(text.Substring(at, start - at)));
                 var raw = m.Raw;
-                var b = SegmentButton("@" + m.Name, true);
+                var b = BubblePill("@" + m.Name);
                 b.ToolTip = TreePaths.Readable(raw) + "\nClick: show in the Solution Explorer · Ctrl+click: open in the editor";
                 b.Click += (o, e) => Reveal(raw, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
                 var cm = new ContextMenu();
@@ -400,6 +400,27 @@ namespace TcAgentBridge
             copy.Items.Add(ci);
             tb.ContextMenu = copy;
             return tb;
+        }
+
+        // a pill on the blue question bubble: the window background (white / dark) with the link colour, so it stands out
+        // from the bubble in the light and the dark theme; underlined under the mouse and with the keyboard focus
+        static Button BubblePill(string text)
+        {
+            var t = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, FontSize = 12 };
+            var b = new Button
+            {
+                Content = t, Template = PillTemplate(), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(1, 1, 1, 1),
+                BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Focusable = true, VerticalAlignment = VerticalAlignment.Center
+            };
+            b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            b.SetResourceReference(ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
+            void Line(bool on) => t.TextDecorations = on ? TextDecorations.Underline : null;
+            b.MouseEnter += (s, e) => Line(true);
+            b.MouseLeave += (s, e) => Line(b.IsKeyboardFocused);
+            b.GotKeyboardFocus += (s, e) => Line(true);
+            b.LostKeyboardFocus += (s, e) => Line(b.IsMouseOver);
+            AutomationName(b, text);
+            return b;
         }
 
         /// <summary>The @Names in the text and their raw paths, for the agent; null if there are none.</summary>
