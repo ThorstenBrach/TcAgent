@@ -9,6 +9,7 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
+using Windows.Foundation;
 using Windows.Globalization;
 using Windows.Media.SpeechRecognition;
 
@@ -54,7 +55,7 @@ namespace TcAgentBridge
             recognizer = lang != null ? new SpeechRecognizer(lang) : new SpeechRecognizer();
             LanguageTag = recognizer.CurrentLanguage?.LanguageTag;
             recognizer.Constraints.Add(new SpeechRecognitionTopicConstraint(SpeechRecognitionScenario.Dictation, "dictation"));
-            var compiled = await recognizer.CompileConstraintsAsync();
+            var compiled = await Wait(recognizer.CompileConstraintsAsync());
             if (compiled.Status != SpeechRecognitionResultStatus.Success)
                 throw new InvalidOperationException("Windows speech recognition: " + compiled.Status);
             var session = recognizer.ContinuousRecognitionSession;
@@ -74,14 +75,14 @@ namespace TcAgentBridge
                          || e.Status == SpeechRecognitionResultStatus.UserCanceled;
                 Ended?.Invoke(ok ? null : e.Status.ToString());
             };
-            await session.StartAsync();
+            await Wait(session.StartAsync());
         }
 
         /// <summary>Stops listening; the phrase being spoken still arrives as Final, then Ended.</summary>
         public async Task Stop()
         {
             if (recognizer == null) return;
-            try { await recognizer.ContinuousRecognitionSession.StopAsync(); } catch { }
+            try { await Wait(recognizer.ContinuousRecognitionSession.StopAsync()); } catch { }
         }
 
         /// <summary>Stops at once; nothing more arrives.</summary>
@@ -89,7 +90,33 @@ namespace TcAgentBridge
         {
             stopping = true;
             if (recognizer == null) return;
-            try { await recognizer.ContinuousRecognitionSession.CancelAsync(); } catch { }
+            try { await Wait(recognizer.ContinuousRecognitionSession.CancelAsync()); } catch { }
+        }
+
+        // WinRT operations as tasks without System.Runtime.WindowsRuntime: its await helpers need the single Windows.winmd of
+        // the Windows SDK, which the XAE Shell build on a PC without the SDK does not have (it uses System32\WinMetadata)
+        static Task Wait(IAsyncAction a)
+        {
+            var t = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            a.Completed = (op, st) =>
+            {
+                if (st == AsyncStatus.Completed) t.TrySetResult(true);
+                else if (st == AsyncStatus.Error) t.TrySetException(op.ErrorCode ?? new InvalidOperationException("WinRT error"));
+                else t.TrySetCanceled();
+            };
+            return t.Task;
+        }
+
+        static Task<T> Wait<T>(IAsyncOperation<T> a)
+        {
+            var t = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            a.Completed = (op, st) =>
+            {
+                if (st == AsyncStatus.Completed) { try { t.TrySetResult(op.GetResults()); } catch (Exception e) { t.TrySetException(e); } }
+                else if (st == AsyncStatus.Error) t.TrySetException(op.ErrorCode ?? new InvalidOperationException("WinRT error"));
+                else t.TrySetCanceled();
+            };
+            return t.Task;
         }
 
         public void Dispose()

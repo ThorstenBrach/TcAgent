@@ -157,12 +157,11 @@ elseif (-not $Uninstall) {
                    'System.Drawing', 'System.Core', 'System', 'System.IO.Compression', 'System.IO.Compression.FileSystem') {
         if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
     }
-    # Windows speech recognition (WindowsDictation.cs, #616): the WinRT metadata every Windows 10/11 has, and the framework's
-    # WinRT bridge (the VSIX build takes the same from the NuGet package Microsoft.Windows.SDK.Contracts)
+    # Windows speech recognition (WindowsDictation.cs, #616): the WinRT metadata every Windows 10/11 has (the VSIX build takes the same from the NuGet package Microsoft.Windows.SDK.Contracts)
     $winmd = @("$env:WINDIR\Sysnative\WinMetadata", "$env:WINDIR\System32\WinMetadata") | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $winmd) { throw "Windows metadata not found ($env:WINDIR\System32\WinMetadata) - needed for the Windows speech recognition" }
     Get-ChildItem $winmd -Filter *.winmd | ForEach-Object { $refs.Add($_.FullName) }
-    foreach ($n in 'System.Runtime', 'System.Runtime.WindowsRuntime', 'System.Runtime.InteropServices.WindowsRuntime') {
+    foreach ($n in 'System.Runtime') {
         if ($index.ContainsKey($n)) { $refs.Add($index[$n]) }
         elseif (Test-Path "$fw\Facades\$n.dll") { $refs.Add("$fw\Facades\$n.dll") }
     }
