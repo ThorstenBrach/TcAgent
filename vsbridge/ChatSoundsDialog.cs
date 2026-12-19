@@ -1,5 +1,5 @@
-// TcAgent Chat - the dialog "Sound settings" (... > Sounds > Sound settings ..., right click on the speaker icon, TcAgent
-// settings > Sounds):
+// TcAgent Chat - the sound settings: a dialog (... > Sounds > Sound settings ..., right click on the speaker icon) and a
+// page of the TcAgent settings window (Settings > Sounds, without OK/Cancel: the window saves it, #616; SettingsPage.cs):
 //   language        "Sprache / Language": the answer language of the chat (Windows / language of the question / an
 //                   installed language) - changes the dialog live (texts, lines, previews); OK writes chat-backends.json
 //                   "answerLanguage", the same setting as ... > Answer language, so the agent answers in it too
@@ -45,22 +45,53 @@ namespace TcAgentBridge
         internal void ShowSoundSettings()
         {
             var w = Dialog(UiText.Get("sounds.title", ChatSounds.Language), 780, 760);
+            var page = SoundSettingsPage(w, false, () => w.Close(), t => w.Title = t);
+            w.Content = page.View;
+            w.Closed += (s, e) => page.Closed();
+            w.ShowDialog();
+        }
 
-            // the state of the dialog: kept when the language switch builds it again
-            var langSetting = answerLanguage;                      // null = Windows, "request" = language of the question, else a tag
-            var stMode = ChatSounds.Mode;
-            var stPause = ChatSounds.CooldownSeconds.ToString(CultureInfo.InvariantCulture);
-            var stHoverPause = ChatSounds.HoverPauseSeconds.ToString(CultureInfo.InvariantCulture);
-            var stCharacter = ChatSounds.Character;
-            var stCustom = ChatSounds.Custom;
-            var stWork = ChatSounds.WorkSound;
-            var (everyValue, everyMinutes) = SoundPack.WorkIntervalDisplay(ChatSounds.WorkIntervalSeconds);
-            var stEvery = everyValue.ToString(CultureInfo.InvariantCulture);  // the number as typed and its unit (#581)
-            var stEveryMinutes = everyMinutes;
-            var stFlash = ChatSounds.Flash;
+        /// <summary>The sound settings as a page: in its own dialog (embedded false: OK and Cancel, close is called after OK)
+        /// or in the TcAgent settings window (embedded true: no OK/Cancel, the window calls Save/Discard, #616).</summary>
+        internal SettingsPage SoundSettingsPage(Window owner, bool embedded, Action close, Action<string> title)
+        {
+            var page = new SettingsPage();
+            var host = page.View;
+
+            // the state of the page: kept when the language switch builds it again
+            string langSetting = null;                             // null = Windows, "request" = language of the question, else a tag
+            var stMode = SoundMode.Off;
+            string stPause = null, stHoverPause = null, stCharacter = null, stEvery = null;
+            Dictionary<string, string> stCustom = null;
+            bool stWork = false, stEveryMinutes = false, stFlash = false;
+            void LoadState()                                       // the saved values
+            {
+                langSetting = answerLanguage;
+                stMode = ChatSounds.Mode;
+                stPause = ChatSounds.CooldownSeconds.ToString(CultureInfo.InvariantCulture);
+                stHoverPause = ChatSounds.HoverPauseSeconds.ToString(CultureInfo.InvariantCulture);
+                stCharacter = ChatSounds.Character;
+                stCustom = ChatSounds.Custom;
+                stWork = ChatSounds.WorkSound;
+                var (everyValue, everyMinutes) = SoundPack.WorkIntervalDisplay(ChatSounds.WorkIntervalSeconds);
+                stEvery = everyValue.ToString(CultureInfo.InvariantCulture);  // the number as typed and its unit (#581)
+                stEveryMinutes = everyMinutes;
+                stFlash = ChatSounds.Flash;
+            }
+            LoadState();
             var sequence = false;                                  // "Play all" runs
             Button playAllNow = null;
             Action capture = null;                                 // reads the controls of the current build into the state
+            Func<string> saveNow = null;                           // null: saved; else why not (the page shows it)
+            var invalid = false;                                   // the last save stopped at a value that is not valid
+            string Signature()                                     // the state as one text, to see a change
+            {
+                capture?.Invoke();
+                var custom = string.Join(",", (stCustom ?? new Dictionary<string, string>()).OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => kv.Key + "=" + kv.Value));
+                return string.Join("\u0001", (langSetting ?? "").ToLowerInvariant(), stMode, (stPause ?? "").Trim(), (stHoverPause ?? "").Trim(), stCharacter, custom,
+                                   stWork, (stEvery ?? "").Trim(), stEveryMinutes, stFlash);
+            }
+            string baseline = null;
 
             void PlayAllEnded()
             {
@@ -73,7 +104,7 @@ namespace TcAgentBridge
                 var pack = ChatSounds.CurrentPack;
                 var lang = ChatSounds.LanguageFor(langSetting);    // the voice language - and the language of the texts
                 string T(string key, params object[] args) => UiText.Get(key, lang, args);
-                w.Title = T("sounds.title");
+                title?.Invoke(T("sounds.title"));
                 var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
 
                 TextBlock Heading(string text, double top = 14)
@@ -328,29 +359,28 @@ namespace TcAgentBridge
                     if (ChatSounds.PlaySequence(seq, CustomNow(), PlayAllEnded, lang)) { sequence = true; playAll.Content = T("sounds.stop"); info.Text = ""; }
                     else Played(false);
                 };
-                var ok = CardButton(T("common.ok"), true);
-                ok.IsDefault = true; ok.MinWidth = 76;
-                ok.Click += (s, e) =>
+                saveNow = () =>
                 {
                     if (!int.TryParse(pause.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var secs) || secs < 0 || secs > SoundPack.MaxCooldownSeconds)
                     {
                         info.Text = T("sounds.pause.invalid", SoundPack.MaxCooldownSeconds);
                         pause.Focus(); pause.SelectAll();
-                        return;
+                        invalid = true; return info.Text;
                     }
                     if (!int.TryParse(hoverPause.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hoverSecs) || hoverSecs > SoundPack.MaxHoverPauseSeconds)
                     {
                         info.Text = T("sounds.pause.invalid", SoundPack.MaxHoverPauseSeconds);
                         hoverPause.Focus(); hoverPause.SelectAll();
-                        return;
+                        invalid = true; return info.Text;
                     }
+                    invalid = false;
                     capture();
                     var everySecs = SoundPack.WorkIntervalInput(stEvery, stEveryMinutes);
                     if (everySecs == null)
                     {
                         info.Text = T("sounds.work.invalid", SoundPack.MaxWorkIntervalSeconds / 60);
                         workEvery.Focus(); workEvery.SelectAll();
-                        return;
+                        invalid = true; return info.Text;
                     }
                     // the general answer language first (also the voice): the same setting as ... > Answer language
                     if (!string.Equals(langSetting ?? "", answerLanguage ?? "", StringComparison.OrdinalIgnoreCase)) SetAnswerLanguage(langSetting);
@@ -370,30 +400,57 @@ namespace TcAgentBridge
                     UpdateSoundButton();
                     this.status.Text = err != null ? ST("sounds.status.save.failed", err)
                                      : ST("sounds.status.saved", SoundModeText(stMode), ChatSounds.CharacterLabel, secs);
-                    w.Close();
+                    baseline = Signature();
+                    if (err != null) return this.status.Text;
+                    info.Text = "";
+                    return null;
                 };
-                var cancel = CardButton(T("common.cancel"));
-                cancel.IsCancel = true; cancel.Margin = new Thickness(0); cancel.MinWidth = 76;
-                cancel.Click += (s, e) => w.Close();
 
-                var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(14, 6, 14, 12) };
+                var bar = new DockPanel { LastChildFill = embedded, Margin = embedded ? new Thickness(0, 8, 0, 0) : new Thickness(14, 6, 14, 12) };
                 playAll.MinWidth = 0; DockPanel.SetDock(playAll, Dock.Left); bar.Children.Add(playAll);
                 var suggest = CardButton(T("sounds.suggest"));
                 suggest.ToolTip = T("sounds.suggest.tip");
-                suggest.Click += (s, e) => SuggestSound(w, lang);
+                suggest.Click += (s, e) => SuggestSound(owner, lang);
                 suggest.MinWidth = 0; DockPanel.SetDock(suggest, Dock.Left); bar.Children.Add(suggest);
-                DockPanel.SetDock(cancel, Dock.Right); bar.Children.Add(cancel);
-                DockPanel.SetDock(ok, Dock.Right); bar.Children.Add(ok);
+                if (embedded)
+                {
+                    // the settings window has Save and Discard; the messages of the page (a value not valid) stay in sight here
+                    body.Children.Remove(info);
+                    info.VerticalAlignment = VerticalAlignment.Center; info.Margin = new Thickness(10, 0, 0, 0);
+                    bar.Children.Add(info);
+                }
+                else
+                {
+                    var ok = CardButton(T("common.ok"), true);
+                    ok.IsDefault = true; ok.MinWidth = 76;
+                    ok.Click += (s, e) => { saveNow(); if (!invalid) close?.Invoke(); };   // a save that failed closes too, the chat status says why
+                    var cancel = CardButton(T("common.cancel"));
+                    cancel.IsCancel = true; cancel.Margin = new Thickness(0); cancel.MinWidth = 76;
+                    cancel.Click += (s, e) => close?.Invoke();
+                    DockPanel.SetDock(cancel, Dock.Right); bar.Children.Add(cancel);
+                    DockPanel.SetDock(ok, Dock.Right); bar.Children.Add(ok);
+                }
                 var root = new DockPanel();
                 DockPanel.SetDock(bar, Dock.Bottom);
                 root.Children.Add(bar);
                 root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
-                w.Content = root;
+                host.Content = root;
             }
 
-            w.Closed += (s, e) => { if (ChatSounds.IsPlaying) ChatSounds.StopPlaying(); };
             Build();
-            w.ShowDialog();
+            baseline = Signature();
+            page.Dirty = () => Signature() != baseline;
+            page.Save = () => saveNow();
+            page.Discard = () =>
+            {
+                if (ChatSounds.IsPlaying) ChatSounds.StopPlaying();
+                capture = null;
+                LoadState();
+                Build();
+                baseline = Signature();
+            };
+            page.Closed = () => { if (ChatSounds.IsPlaying) ChatSounds.StopPlaying(); };
+            return page;
         }
 
         // a wish for a sound as a new issue on GitHub (GitHubIssue.cs) - the user checks the text in the browser and sends it;

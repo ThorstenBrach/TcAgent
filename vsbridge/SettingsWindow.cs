@@ -118,22 +118,16 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ the window
-        /// <summary>Settings > Sounds: the sound settings of the TcAgent Chat (ChatSoundsDialog.cs). They live in the chat
-        /// (chat-backends.json, its sound player): the chat window is created first if it was not open yet, without taking the focus.</summary>
-        internal void ShowSoundSettingsFromSettings()
-        {
-            if (ChatControl.Instance == null) ShowChat(false);
-            if (ChatControl.Instance == null) throw new Exception("the TcAgent Chat could not be opened");
-            ChatControl.Instance.ShowSoundSettings();
-        }
+        /// <summary>Settings > Sounds and Settings > Voice input: pages of the settings window built by the TcAgent Chat
+        /// (ChatSoundsDialog.cs, ChatVoiceDialog.cs; #616). They live in the chat (chat-backends.json, its sound player and
+        /// recorder): the chat window is created first if it was not open yet, without taking the focus.</summary>
+        static bool IsChatPage(string id) => id == "sounds" || id == "voice";
 
-        /// <summary>Settings > Voice input: the voice input settings of the TcAgent Chat (ChatVoiceDialog.cs, chat-backends.json
-        /// "voiceInput"); the chat window is created first if needed, like the sound settings.</summary>
-        internal void ShowVoiceSettingsFromSettings()
+        SettingsPage ChatSettingsPage(string id, Window owner)
         {
             if (ChatControl.Instance == null) ShowChat(false);
             if (ChatControl.Instance == null) throw new Exception("the TcAgent Chat could not be opened");
-            ChatControl.Instance.ShowVoiceSettings();
+            return id == "sounds" ? ChatControl.Instance.SoundSettingsPage(owner, true, null, null) : ChatControl.Instance.VoiceSettingsPage(owner, true, null);
         }
 
         internal void ShowSettings(string page = null)
@@ -206,10 +200,14 @@ namespace TcAgentBridge
             Dictionary<string, object> schema = null, targets = null;
             string current = page ?? "general";
             bool busy = false;
+            var chatPages = new Dictionary<string, SettingsPage>();     // Sounds, Voice input: built once, kept while the window is open
+            List<string> DirtyChatPages() => chatPages.Where(kv => kv.Value.Dirty()).Select(kv => kv.Key).ToList();
+            void DropChatPages() { foreach (var p in chatPages.Values) p.Closed(); chatPages.Clear(); }
+            bool AnyChanged() => rows.Any(r => r.Changed) || DirtyChatPages().Count > 0;
 
             void Changed()
             {
-                var n = rows.Count(r => r.Changed);
+                var n = rows.Count(r => r.Changed) + DirtyChatPages().Count;
                 save.IsEnabled = undo.IsEnabled = n > 0 && !busy;
                 foreach (var r in rows) ShowState(r);
                 if (n > 0) statusLeft.Text = fmtGerman ? $"{n} Einstellung{(n == 1 ? "" : "en")} geändert - nicht gespeichert" : $"{n} setting{(n == 1 ? "" : "s")} changed - not saved";
@@ -465,8 +463,11 @@ namespace TcAgentBridge
                 "localmodel" => T("the model server of the chat backend 'Local model' (OpenCode)", "der Modellserver des Chat-Backends „Local model“ (OpenCode)"),
                 "proxy" => T("how the AI clients the TcAgent Chat starts reach the internet", "wie die KI-Clients, die der TcAgent Chat startet, ins Internet kommen"),
                 "advanced" => T("for finding problems - normally not needed", "zur Fehlersuche - normalerweise nicht nötig"),
+                "sounds" => T("notices of the TcAgent Chat, the answer language and the voice", "Hinweise des TcAgent Chats, die Antwortsprache und die Stimme"),
+                "voice" => T("dictation into the input box of the TcAgent Chat", "Diktat ins Eingabefeld des TcAgent Chats"),
                 _ => null
             };
+            string ChatPageTitle(string id) => id == "sounds" ? T("Sounds", "Sounds") : T("Voice input", "Spracheingabe");
 
             // ---- show a page (or the search result)
             void Show()
@@ -486,6 +487,30 @@ namespace TcAgentBridge
                     return;
                 }
                 if (current == "targets") { content.Content = TargetsPage(); return; }
+                if (IsChatPage(current))
+                {
+                    // the page of the chat, under the heading like the other pages; it scrolls by itself (#616)
+                    var head = Heading(ChatPageTitle(current), PageText(current));
+                    DockPanel.SetDock(head, Dock.Top); panel.Children.Add(head);
+                    try
+                    {
+                        if (!chatPages.TryGetValue(current, out var cp))
+                        {
+                            cp = ChatSettingsPage(current, w);
+                            cp.Changed = Changed;
+                            chatPages[current] = cp;
+                        }
+                        if (cp.View.Parent is Panel old) old.Children.Remove(cp.View);
+                        panel.Children.Add(cp.View);
+                    }
+                    catch (Exception ex)
+                    {
+                        Log(ChatPageTitle(current) + ": " + Inner(ex));
+                        panel.Children.Add(new TextBlock { Text = T("This page could not be shown: ", "Diese Seite konnte nicht angezeigt werden: ") + Inner(ex), TextWrapping = TextWrapping.Wrap, Foreground = SetRed });
+                    }
+                    content.Content = panel;
+                    return;
+                }
                 var mine = rows.Where(r => SStr(r.Def, "page") == current).ToList();
                 var top = Heading(PageTitle(current), PageText(current));
                 DockPanel.SetDock(top, Dock.Top); panel.Children.Add(top);
@@ -911,13 +936,14 @@ namespace TcAgentBridge
                     dp.Children.Add(new TextBlock { Text = fmtGerman ? SStr(p, "de") : SStr(p, "en") });
                     pages.Items.Add(new ListBoxItem { Content = dp, Tag = id, HorizontalContentAlignment = HorizontalAlignment.Stretch });
                 }
+                foreach (var id in new[] { "sounds", "voice" })
+                    pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = ChatPageTitle(id), Margin = new Thickness(6, 3, 6, 3) }, Tag = id, ToolTip = PageText(id) });
+                // the formatter keeps its own window (many rules with a live preview)
                 pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Formatter ›", "Formatierer ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "formatter", ToolTip = T("Opens the formatter settings", "Öffnet die Formatierer-Einstellungen") });
-                pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Sounds ›", "Sounds ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "sounds", ToolTip = T("Opens the sound settings of the TcAgent Chat", "Öffnet die Sound-Einstellungen des TcAgent Chats") });
-                pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Voice input ›", "Spracheingabe ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "voice", ToolTip = T("Opens the voice input settings of the TcAgent Chat (dictation into the input box)", "Öffnet die Einstellungen der Spracheingabe des TcAgent Chats (Diktat ins Eingabefeld)") });
                 current = keep;
                 pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current) ?? pages.Items[0];
                 var outside = rows.Count(r => SStr(r.Def, "from") == "outside");
-                if (current != "targets")
+                if (current != "targets" && !IsChatPage(current))
                     statusRight.Text = fmtGerman ? $"{rows.Count} Einstellungen · {outside} von außen gesetzt" : $"{rows.Count} settings · {outside} set from outside";
                 Show();
             }
@@ -932,22 +958,11 @@ namespace TcAgentBridge
                     try { ShowFormatSettings(); } catch (Exception ex) { Log("Formatter settings: " + Inner(ex)); }
                     return;
                 }
-                if (id == "sounds")
-                {
-                    pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
-                    try { ShowSoundSettingsFromSettings(); } catch (Exception ex) { Log("Sound settings: " + Inner(ex)); }
-                    return;
-                }
-                if (id == "voice")
-                {
-                    pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current);
-                    try { ShowVoiceSettingsFromSettings(); } catch (Exception ex) { Log("Voice input settings: " + Inner(ex)); }
-                    return;
-                }
                 if (id == current && content.Content != null) return;
                 current = id;
                 if (search.Text.Length > 0) search.Text = "";
-                if (current != "targets") statusRight.Text = fmtGerman ? $"{rows.Count} Einstellungen · {rows.Count(r => SStr(r.Def, "from") == "outside")} von außen gesetzt" : $"{rows.Count} settings · {rows.Count(r => SStr(r.Def, "from") == "outside")} set from outside";
+                if (IsChatPage(current)) statusRight.Text = "";
+                else if (current != "targets") statusRight.Text = fmtGerman ? $"{rows.Count} Einstellungen · {rows.Count(r => SStr(r.Def, "from") == "outside")} von außen gesetzt" : $"{rows.Count} settings · {rows.Count(r => SStr(r.Def, "from") == "outside")} set from outside";
                 Show();
             };
             search.TextChanged += (s, e) => Show();
@@ -956,13 +971,15 @@ namespace TcAgentBridge
             reload.Click += async (s, e) =>
             {
                 if (busy) return;
-                if (rows.Any(r => r.Changed) && MessageBox.Show(w, T("Reload discards the changes that are not saved. Go on?", "Neu laden verwirft die nicht gespeicherten Änderungen. Weiter?"), T("TcAgent settings", "TcAgent-Einstellungen"),
+                if (AnyChanged() && MessageBox.Show(w, T("Reload discards the changes that are not saved. Go on?", "Neu laden verwirft die nicht gespeicherten Änderungen. Weiter?"), T("TcAgent settings", "TcAgent-Einstellungen"),
                                                                  MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 busy = true; reload.IsEnabled = false; progress.Visibility = Visibility.Visible;
                 statusLeft.Text = T("Reading the settings again …", "Lese die Einstellungen neu …");
                 try
                 {
                     ChatControl.Instance?.ReloadChatSettings();
+                    DropChatPages();                                     // built again from the settings just read
+                    content.Content = null;
                     var lines = await ChatControl.ReloadServers();
                     await Load();
                     statusLeft.Text = lines.Count == 0
@@ -974,17 +991,40 @@ namespace TcAgentBridge
                 finally { busy = false; reload.IsEnabled = true; progress.Visibility = Visibility.Collapsed; Changed(); }
             };
             w.PreviewKeyDown += (s, e) => { if (e.Key == Key.F5) { reload.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); e.Handled = true; } };
-            undo.Click += (s, e) => { foreach (var r in rows) r.Value = r.Original; Show(); Changed(); statusLeft.Text = T("Changes discarded", "Änderungen verworfen"); };
+            undo.Click += (s, e) =>
+            {
+                foreach (var r in rows) r.Value = r.Original;
+                foreach (var id in DirtyChatPages()) chatPages[id].Discard();
+                Show(); Changed(); statusLeft.Text = T("Changes discarded", "Änderungen verworfen");
+            };
             save.Click += async (s, e) =>
             {
                 var changed = rows.Where(r => r.Changed).ToList();
-                if (changed.Count == 0) return;
+                var dirtyPages = DirtyChatPages();
+                if (changed.Count == 0 && dirtyPages.Count == 0) return;
                 // the safety settings once more in plain words
                 var risky = changed.Where(r => r.Key == "TCAGENT_CONFIRM" && r.Value == "off" || r.Key == "TCAGENT_ACTIVATE_GATE" && r.Value == "0" || r.Key == "TCAGENT_ALLOW_TARGETS" && r.Value.Length > 0
                                                  || r.Key == "TCAGENT_TCPKG_ALLOW_USER_WRITABLE" && r.Value == "1").ToList();
                 if (risky.Count > 0 && MessageBox.Show(w, T("You change safety settings:", "Du änderst Sicherheits-Einstellungen:") + "\n\n" + string.Join("\n", risky.Select(r => "• " + Label(r.Def) + ": " + ValueWord(r.Def, r.Value))) +
                                                          "\n\n" + T("The agent then acts with fewer questions. Save?", "Der Agent handelt dann mit weniger Rückfragen. Speichern?"),
                                                          T("TcAgent settings", "TcAgent-Einstellungen"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                // the pages of the chat (Sounds, Voice input) write chat-backends.json themselves; a value that is not valid
+                // stops the save and shows its page
+                foreach (var id in dirtyPages)
+                {
+                    var err = chatPages[id].Save();
+                    if (err == null) continue;
+                    if (current != id) pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == id);
+                    statusLeft.Text = ChatPageTitle(id) + ": " + err;
+                    Changed();
+                    return;
+                }
+                if (changed.Count == 0)
+                {
+                    Changed();
+                    statusLeft.Text = T("Saved - ", "Gespeichert - ") + string.Join(", ", dirtyPages.Select(ChatPageTitle));
+                    return;
+                }
                 var args = "settings " + string.Join(" ", changed.Select(r => $"--set \"{r.Key}={r.Value}\""));
                 var outsideWins = changed.Where(r => SStr(r.Def, "from") == "outside").ToList();
                 await RunCli(args, (fmtGerman ? $"Gespeichert - {changed.Count} Einstellung{(changed.Count == 1 ? "" : "en")}, die laufenden TcAgent-Server lesen neu"
@@ -994,7 +1034,7 @@ namespace TcAgentBridge
             };
             w.Closing += (s, e) =>
             {
-                if (rows.Any(r => r.Changed) && MessageBox.Show(w, T("Close without saving the changes?", "Ohne Speichern der Änderungen schließen?"), T("TcAgent settings", "TcAgent-Einstellungen"),
+                if (AnyChanged() && MessageBox.Show(w, T("Close without saving the changes?", "Ohne Speichern der Änderungen schließen?"), T("TcAgent settings", "TcAgent-Einstellungen"),
                                                                  MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) e.Cancel = true;
             };
             w.Loaded += async (s, e) =>
@@ -1008,6 +1048,7 @@ namespace TcAgentBridge
                 }
                 finally { progress.Visibility = Visibility.Collapsed; }
             };
+            w.Closed += (s, e) => DropChatPages();
             w.ShowDialog();
         }
     }

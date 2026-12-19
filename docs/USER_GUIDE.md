@@ -266,8 +266,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   cards themselves always appear. Default 10 seconds, `0` = every card sounds; saved as `"soundCooldownSeconds"` in
   `chat-backends.json`. A notice left out this way is written to the bridge log.
 
-  **Sound settings** – **⋯ > Sounds > Sound settings …**, a right click on the speaker icon or **Settings > Sounds ›** in the TcAgent settings opens a dialog with
-  everything in one place: the mode, the pause between equal notices and the one between hover quips, the character and the three choices of **Custom**, the voice language,
+  **Sound settings** – **⋯ > Sounds > Sound settings …** or a right click on the speaker icon opens a dialog with
+  everything in one place (the same is the page **Sounds** of the TcAgent settings window, saved there with its **Save**): the mode, the pause between equal notices and the one between hover quips, the character and the three choices of **Custom**, the voice language,
   and a grid to listen to every notice: a row per character (and Custom), a column per notice (question, confirmation,
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
   OK saves, Cancel changes nothing.
@@ -2633,7 +2633,8 @@ client.
 
 Tools > **TcAgent settings …** (also ⋯ in the TcAgent Chat and in the Knowledge window) shows every variable above in
 plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Knowledge and levels*, *Local model*, *Proxy* and
-*Advanced* (plus a link to the Formatter settings). Search with Ctrl+F.
+*Advanced*, followed by the pages *Sounds* and *Voice input* of the TcAgent Chat (a page that does not fit scrolls) and a
+link to the Formatter settings, which keep a window of their own. Search with Ctrl+F.
 
 <p><img src="img/settings/general.png" width="820" alt="TcAgent settings, page General and mode: each setting with value and origin, the details of the selected one"></p>
 
@@ -2654,6 +2655,8 @@ plain words, on the pages *General and mode*, *Target systems*, *Gates and confi
 - **Save** writes `%LOCALAPPDATA%\TcAgent\settings.json` ("env") and the running TcAgent servers read it again at once
   (as **⟳ Reload**, which is for files changed outside the window). Turning off the confirmations or the build gate, or allowing targets by configuration,
   asks once more. Every change is written to the audit log.
+- **Sounds** and **Voice input** are saved with the same **Save** (into `chat-backends.json` of the chat) and undone with
+  **Discard**; their changes stay while you switch pages, and closing or ⟳ Reload asks first, like the other settings.
 - **Export … / Import …** on the pages *General* and *Knowledge*: the saved settings as one JSON file.
 
 The same from the command line:
