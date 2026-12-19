@@ -231,7 +231,31 @@ namespace TcAgentBridge
                 sum += s * s;
             }
             var rms = Math.Sqrt(sum / n);
-            return Math.Min(1.0, rms * 6);
+            // in decibels like audio programs (#616): linear, normal speech of a headset (often -35 dBFS) hardly moved the
+            // meter; -60 dBFS = empty, -6 dBFS = full
+            if (rms <= 0) return 0;
+            var db = 20 * Math.Log10(rms);
+            return Math.Max(0, Math.Min(1.0, (db + 60) / 54));
+        }
+
+        /// <summary>Raises quiet audio before the recognition (#616: headsets in hands-free mode are quiet): the loudest sample
+        /// to about 90 % of full scale, at most 8 times louder; loud audio stays as it is.</summary>
+        internal static void Normalize(byte[] pcm16)
+        {
+            if (pcm16 == null || pcm16.Length < 2) return;
+            var n = pcm16.Length / 2;
+            int peak = 0;
+            for (int i = 0; i < n; i++) { var s = Math.Abs((int)(short)(pcm16[2 * i] | pcm16[2 * i + 1] << 8)); if (s > peak) peak = s; }
+            if (peak == 0) return;
+            var gain = Math.Min(8.0, 0.9 * 32767 / peak);
+            if (gain <= 1.05) return;
+            for (int i = 0; i < n; i++)
+            {
+                var s = (short)(pcm16[2 * i] | pcm16[2 * i + 1] << 8);
+                var v = (int)Math.Round(s * gain);
+                v = Math.Max(short.MinValue, Math.Min(short.MaxValue, v));
+                pcm16[2 * i] = (byte)v; pcm16[2 * i + 1] = (byte)(v >> 8);
+            }
         }
 
         /// <summary>Where the recognition ran, for the status line: "vulkan" -> GPU, "cpu"/"noavx" -> CPU, "api" -> the service.</summary>
@@ -244,7 +268,7 @@ namespace TcAgentBridge
         }
 
         /// <summary>Level (0..1, see Level) below which a piece of audio counts as silence (room noise, breathing).</summary>
-        internal const double SilenceLevel = 0.08;
+        internal const double SilenceLevel = 0.42;          // about -37 dBFS
 
         /// <summary>The optional stop after silence (#616): fed with the loudest level of each timer tick. Stop: speech was heard
         /// and then nothing for the configured seconds; Cancel: nothing was heard at all for that long (no audio to recognise).</summary>

@@ -87,7 +87,7 @@ public sealed class VoiceInputTests
         var w = new VoiceCore.SilenceWatch(2);
         Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.5, 0.1));          // speech
         for (int i = 0; i < 19; i++) Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.01, 0.1));
-        Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.3, 0.1));          // speech again: the pause starts over
+        Assert.Equal(VoiceCore.SilenceWatch.Result.Go, w.Feed(0.6, 0.1));          // speech again: the pause starts over
         for (int i = 0; i < 19; i++) w.Feed(0, 0.1);
         Assert.Equal(VoiceCore.SilenceWatch.Result.Stop, w.Feed(0, 0.1));
 
@@ -219,6 +219,20 @@ public sealed class VoiceInputTests
         var quiet = VoiceCore.Level(Pcm(Enumerable.Repeat((short)500, 1600).ToArray()), 3200);
         var loud = VoiceCore.Level(Pcm(Enumerable.Repeat((short)8000, 1600).ToArray()), 3200);
         Assert.True(quiet > 0 && loud > quiet && loud <= 1);
+        // a quiet headset (about -36 dBFS) shows a good part of the meter, not a sliver
+        var headset = VoiceCore.Level(Pcm(Enumerable.Repeat((short)520, 1600).ToArray()), 3200);
+        Assert.InRange(headset, 0.4, 0.5);
+    }
+
+    [Fact]
+    public void Quiet_audio_is_raised_before_the_recognition_at_most_eightfold()
+    {
+        var quiet = Pcm(new short[] { 1000, -2000, 500 });
+        VoiceCore.Normalize(quiet);
+        Assert.Equal(16000, (short)(quiet[2] | quiet[3] << 8) * -1);          // 8x, the limit
+        var loud = Pcm(new short[] { 20000, -10000 });
+        VoiceCore.Normalize(loud);
+        Assert.Equal(29490, (short)(loud[0] | loud[1] << 8));                 // peak to 90 %
     }
 
     [Theory]

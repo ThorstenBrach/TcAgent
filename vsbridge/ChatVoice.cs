@@ -505,6 +505,7 @@ namespace TcAgentBridge
         internal static async Task<(string Text, long Ms, string Where)> Transcribe(VoiceSettings v, byte[] pcm, string prompt, string answerLanguageSetting = null)
         {
             var sw = Stopwatch.StartNew();
+            VoiceCore.Normalize(pcm);                    // quiet headsets: raised before the recognition (#616)
             var b64 = Convert.ToBase64String(pcm);
             Array.Clear(pcm, 0, pcm.Length);
             var rq = new Dictionary<string, object>
