@@ -1129,6 +1129,20 @@ namespace TcAgentBridge
             /// <summary>From how many lines the buttons show; 0 = never (Settings > Inline completion).</summary>
             internal int ButtonsFromLines = 3;
             Border anotherButton;
+            bool hideLater;
+
+            /// <summary>Hides the window - after the button is released when it is pressed on it, so the editor never sees half a click.</summary>
+            internal new void Hide()
+            {
+                if (System.Windows.Input.Mouse.Captured == root && System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed && IsVisible) { hideLater = true; return; }
+                hideLater = false; base.Hide();
+            }
+
+            void Release()
+            {
+                try { if (System.Windows.Input.Mouse.Captured == root) System.Windows.Input.Mouse.Capture(null); } catch { }
+                if (hideLater) { hideLater = false; base.Hide(); }
+            }
 
             readonly StackPanel lines = new StackPanel();
             readonly Grid root = new Grid();
@@ -1143,6 +1157,11 @@ namespace TcAgentBridge
                 try { Owner = Application.Current?.MainWindow; } catch { }
                 root.Children.Add(lines);
                 Content = root;
+                // a press on the suggestion keeps the mouse until it is released: else a move with the button down over the
+                // editor reaches it without its mouse-down, and the TwinCAT editor throws in SynEdControl.DoSingleDrag (2026-12-19)
+                PreviewMouseLeftButtonDown += (s, e) => { try { System.Windows.Input.Mouse.Capture(root, System.Windows.Input.CaptureMode.SubTree); } catch { } };
+                AddHandler(UIElement.MouseLeftButtonUpEvent, new System.Windows.Input.MouseButtonEventHandler((s, e) => Release()), true);
+                LostMouseCapture += (s, e) => { if (hideLater && System.Windows.Input.Mouse.Captured == null) { hideLater = false; base.Hide(); } };
                 SourceInitialized += (s, e) =>
                 {
                     hwnd = new WindowInteropHelper(this).Handle;
@@ -1355,6 +1374,7 @@ namespace TcAgentBridge
             internal void ShowAt(int caretX, int caretY)
             {
                 double colPx = lines.Tag is float f ? f : 0;
+                hideLater = false;
                 if (!IsVisible) Show();
                 SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(caretX - colPx), caretY, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
             }
