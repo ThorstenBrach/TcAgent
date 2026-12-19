@@ -239,6 +239,7 @@ namespace TcAgentBridge
         const uint KeyUp = 0x0002;
 
         bool winTyping, winNotFoundLogged;       // we pressed Win+H and its bar is open
+        int winMissing;                          // watch ticks in a row without a visible bar popup
         DateTime winStarted;
         List<IntPtr> winBar = new List<IntPtr>();
         DispatcherTimer winWatch;
@@ -287,7 +288,7 @@ namespace TcAgentBridge
             {
                 try { PressWinH(); }
                 catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); return; }
-                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>(); winNotFoundLogged = false;
+                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>(); winNotFoundLogged = false; winMissing = 0;
                 recClock.Text = "0:00"; recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
                 recTimer.Start();
                 UpdateMicButton();
@@ -308,7 +309,16 @@ namespace TcAgentBridge
                         else if ((DateTime.UtcNow - winStarted).TotalSeconds > 3 && !winNotFoundLogged) { winNotFoundLogged = true; BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar found"); }
                         return;
                     }
-                    if (!winBar.Any(IsWindowVisible)) { BridgePackage.Instance?.LogLine("Voice input (Win+H): the bar was closed"); EndWindowsVoiceTyping(false); }
+                    // the bar changes its popup window when it stops listening (0.63.191: the first one hid after ~5 s while the
+                    // bar stayed): follow whatever bar popup is visible; ended only when none has been visible for a while
+                    if (open.Count > 0)
+                    {
+                        if (!open.SequenceEqual(winBar)) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar now {open.Count} window(s)");
+                        winBar = open; winMissing = 0;
+                    }
+                    // no popup any more: the bar may live on inside TextInputHost's full-screen window (0.63.191) - stay red
+                    // until the next click, which closes it whatever shows it
+                    else if (++winMissing == 5) BridgePackage.Instance?.LogLine("Voice input (Win+H): bar popup gone - waiting for the next click");
                     else if (DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
                 };
                 winWatch.Start();
@@ -327,15 +337,10 @@ namespace TcAgentBridge
             UpdateMicButton();
             status.Text = VT("voice.status.windows.done");
             if (!close) return;
-            if (bar.Count == 0) bar = VoiceBarWindows();
-            if (bar.Count == 0)
-            {
-                // the bar was not found: Win+H again at least stops the listening
-                BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar to close - Win+H again");
-                FocusInputAt(input.CaretIndex);
-                Dispatcher.BeginInvoke(new Action(() => { try { PressWinH(); } catch { } }), DispatcherPriority.Input);
-                return;
-            }
+            var nowOpen = VoiceBarWindows();
+            if (nowOpen.Count > 0) bar = nowOpen;
+            // no bar popup to see: the bar lives inside TextInputHost's own window - UI Automation, else ending TextInputHost
+            if (bar.Count == 0) BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar popup visible - closing through TextInputHost");
             // UI Automation across processes: off the UI thread (a busy TextInputHost must not hang Visual Studio)
             Task.Run(() =>
             {
@@ -377,9 +382,10 @@ namespace TcAgentBridge
             }
             BridgePackage.Instance?.LogLine($"Voice input (Win+H): no close button in {roots.Count} element(s); buttons: " + string.Join(", ", seen));
             // next: a click on the X - top right of the bar (Thorsten's screenshot: about 81 % across, 22 % down)
-            foreach (var h in bar.Where(IsWindowVisible))
+            var rects = new List<BarRect>();
+            foreach (var h in bar.Where(IsWindowVisible)) if (GetWindowRect(h, out var hr) && hr.Right - hr.Left >= 40) rects.Add(hr);
+            foreach (var r in rects)
             {
-                if (!GetWindowRect(h, out var r) || r.Right - r.Left < 40) continue;
                 int x = r.Left + (int)((r.Right - r.Left) * 0.81), y = r.Top + (int)((r.Bottom - r.Top) * 0.22);
                 GetCursorPos(out var back);
                 SetCursorPos(x, y);
