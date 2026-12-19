@@ -96,6 +96,33 @@ public static class SpeechCore
     }
 
     /// <summary>All libraries of the CPU packages are in the runtime folder (the GPU package is optional).</summary>
+    /// <summary>Moves the unpacked runtime from <paramref name="from"/> into <paramref name="target"/>: a file that is
+    /// already there with the same content is left alone (it may be loaded by a running transcription), others are
+    /// replaced. A changed file that is in use gives a clear message instead of "Access denied".</summary>
+    public static void MergeRuntime(string from, string target)
+    {
+        foreach (var src in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var dst = Path.Combine(target, Path.GetRelativePath(from, src));
+            if (File.Exists(dst) && SameContent(src, dst)) continue;
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            try { File.Move(src, dst, overwrite: true); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                throw new IOException($"{Path.GetFileName(dst)} is in use by a running speech recognition (another Visual Studio or XAE window?) - close it and install again", e);
+            }
+        }
+    }
+
+    static bool SameContent(string a, string b)
+    {
+        var fa = new FileInfo(a); var fb = new FileInfo(b);
+        if (fa.Length != fb.Length) return false;
+        using var sa = File.OpenRead(a);
+        using var sb = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return System.Security.Cryptography.SHA256.HashData(sa).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(sb));
+    }
+
     public static bool RuntimeInstalled(string runtimeFolder) =>
         RuntimePackages.Where(p => !p.Gpu).All(p => p.Libraries.All(l => File.Exists(Path.Combine(p.Folder(runtimeFolder), l))));
 

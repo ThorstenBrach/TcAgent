@@ -236,9 +236,10 @@ public static class SpeechToText
                 File.Delete(nupkg);
             }
             if (!SpeechCore.RuntimeInstalled(temp)) throw new InvalidDataException("the packages do not contain the expected win-x64 libraries");
-            if (Directory.Exists(target)) Directory.Delete(target, true);
-            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            Directory.Move(temp, target);
+            // merge, do not replace (#616): a running "stt serve" (this or another Visual Studio) has the CPU libraries
+            // loaded; files that are already there unchanged stay untouched, so adding the GPU part needs no restart
+            SpeechCore.MergeRuntime(temp, target);
+            Directory.Delete(temp, true);
         }
         catch
         {

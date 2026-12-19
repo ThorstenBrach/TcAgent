@@ -359,6 +359,7 @@ namespace TcAgentBridge
                     string error = null;
                     if (!st.RuntimeInstalled || gpuOn.IsChecked == true && !st.GpuInstalled)
                     {
+                        StopStt();                              // the transcription process holds the libraries (#616)
                         error = await RunStep("stt install" + src, T("voice.runtime.installing", st.RuntimeMb));
                         if (error == null) st.RuntimeInstalled = st.GpuInstalled = true;
                     }

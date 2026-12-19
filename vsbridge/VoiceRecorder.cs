@@ -285,7 +285,7 @@ namespace TcAgentBridge
             lock (gate)
             {
                 try { stdin?.Close(); } catch { }        // ends "stt serve" by itself
-                try { if (proc != null && !proc.WaitForExit(500)) proc.Kill(); } catch { }
+                try { if (proc != null && !proc.WaitForExit(500)) { proc.Kill(); proc.WaitForExit(3000); } } catch { }   // files are free only once it is gone
                 proc = null;
             }
         }

@@ -341,4 +341,29 @@ public sealed class VoiceInputTests
         Assert.Null(broken.Enabled);
         Assert.Equal("company", SpeechCore.Policy(new[] { ("company", "{ \"enabled\": false }") }).EnabledBy);
     }
+
+    [Fact]
+    public void Runtime_install_merges_and_leaves_unchanged_libraries_alone()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "tcagent-merge-" + Guid.NewGuid().ToString("N"));
+        var from = Path.Combine(root, "new"); var target = Path.Combine(root, "rt");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(from, "runtimes", "win-x64"));
+            Directory.CreateDirectory(Path.Combine(from, "runtimes", "vulkan", "win-x64"));
+            Directory.CreateDirectory(Path.Combine(target, "runtimes", "win-x64"));
+            File.WriteAllText(Path.Combine(from, "runtimes", "win-x64", "whisper.dll"), "cpu");
+            File.WriteAllText(Path.Combine(from, "runtimes", "vulkan", "win-x64", "whisper.dll"), "gpu");
+            var loaded = Path.Combine(target, "runtimes", "win-x64", "whisper.dll");
+            File.WriteAllText(loaded, "cpu");
+            var stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(loaded, stamp);
+            // the CPU library is open (as a running "stt serve" has it), the GPU part is new
+            using (new FileStream(loaded, FileMode.Open, FileAccess.Read, FileShare.Read))
+                SpeechCore.MergeRuntime(from, target);
+            Assert.Equal(stamp, File.GetLastWriteTimeUtc(loaded));
+            Assert.Equal("gpu", File.ReadAllText(Path.Combine(target, "runtimes", "vulkan", "win-x64", "whisper.dll")));
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
 }
