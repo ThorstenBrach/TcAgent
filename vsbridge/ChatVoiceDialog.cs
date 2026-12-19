@@ -1,6 +1,6 @@
-// TcAgent Chat - the voice input settings (TcAgent-internal#573): a dialog (right click on the microphone button, ... > Voice
-// input) and a page of the TcAgent settings window (Settings > Voice input, without OK/Cancel: the window saves it, #616;
-// SettingsPage.cs). Writes chat-backends.json "voiceInput" (VoiceCore.cs) on OK / Save.
+// TcAgent Chat - the voice input settings (TcAgent-internal#573): the page Voice input of the TcAgent settings window
+// (Settings > Voice input; a right click on the microphone and a click on it while it is off open the window on that page;
+// the window saves it, #616; SettingsPage.cs). Writes chat-backends.json "voiceInput" (VoiceCore.cs) on OK / Save.
 //   on/off         voice input is off by default; nothing is recorded until it is switched on. Switching it on with the
 //                  built-in Whisper installs the speech recognition (TcAgent.exe stt install: the whisper.cpp runtime, not in
 //                  the VSIX) and the chosen model; "Install from folder" takes both from an offline folder; "Remove" deletes
@@ -78,8 +78,15 @@ namespace TcAgentBridge
             return st;
         }
 
+        /// <summary>The voice input settings: the TcAgent settings window on its page Voice input (#616); a dialog of its own
+        /// only when the settings window cannot open (no extension package).</summary>
         internal void ShowVoiceSettings()
         {
+            if (BridgePackage.Instance != null)
+            {
+                try { BridgePackage.Instance.ShowSettings("voice"); return; }
+                catch (Exception ex) { BridgePackage.Instance.LogLine("Voice input settings: " + ex.Message); }
+            }
             var w = Dialog(UiText.Get("voice.title", ChatSounds.Language), 640, 720);
             var page = VoiceSettingsPage(w, false, () => w.Close());
             w.Content = page.View;

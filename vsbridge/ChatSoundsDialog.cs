@@ -1,5 +1,5 @@
-// TcAgent Chat - the sound settings: a dialog (... > Sounds > Sound settings ..., right click on the speaker icon) and a
-// page of the TcAgent settings window (Settings > Sounds, without OK/Cancel: the window saves it, #616; SettingsPage.cs):
+// TcAgent Chat - the sound settings: the page Sounds of the TcAgent settings window (Settings > Sounds; ... > Sounds > Sound
+// settings ... and a right click on the speaker icon open the window on that page; the window saves it, #616; SettingsPage.cs):
 //   language        "Sprache / Language": the answer language of the chat (Windows / language of the question / an
 //                   installed language) - changes the dialog live (texts, lines, previews); OK writes chat-backends.json
 //                   "answerLanguage", the same setting as ... > Answer language, so the agent answers in it too
@@ -42,8 +42,15 @@ namespace TcAgentBridge
             catch { return tag; }
         }
 
+        /// <summary>The sound settings: the TcAgent settings window on its page Sounds (#616); a dialog of its own only when the
+        /// settings window cannot open (no extension package).</summary>
         internal void ShowSoundSettings()
         {
+            if (BridgePackage.Instance != null)
+            {
+                try { BridgePackage.Instance.ShowSettings("sounds"); return; }
+                catch (Exception ex) { BridgePackage.Instance.LogLine("Sound settings: " + ex.Message); }
+            }
             var w = Dialog(UiText.Get("sounds.title", ChatSounds.Language), 780, 760);
             var page = SoundSettingsPage(w, false, () => w.Close(), t => w.Title = t);
             w.Content = page.View;
