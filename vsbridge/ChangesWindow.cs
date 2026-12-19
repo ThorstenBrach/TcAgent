@@ -286,6 +286,10 @@ namespace TcAgentBridge
             DockPanel.SetDock(toggle, Dock.Left); head.Children.Add(toggle);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+            if (kind == "st")
+                buttons.Children.Add(Btn("⇆ " + T("Compare", "Vergleichen"), T("Open the whole object side by side in the IDE's compare window: before the agent / now",
+                                                                              "Das ganze Objekt nebeneinander im Vergleichsfenster der IDE: vor dem Agent / jetzt"),
+                                         () => Compare(path, group)));
             if (isOpen)
             {
                 buttons.Children.Add(Btn("✓ " + T("Accept", "Übernehmen"), T("Accept every open change of this object", "Alle offenen Änderungen dieses Objekts übernehmen"),
@@ -365,6 +369,30 @@ namespace TcAgentBridge
             if (state == "kept" || state == "reverted") border.Opacity = 0.55;
             panel.Children.Add(border);
             return panel;
+        }
+
+        /// <summary>The IDE's compare window (as for the diff link in the chat): the object before the agent left, the agent's version right.</summary>
+        async void Compare(string path, string group)
+        {
+            try
+            {
+                var solution = sln;
+                var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli($"changes diff --solution \"{solution}\" --path \"{path}\" --group {group}", 20000));
+                var r = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output) as Dictionary<string, object>;
+                if (r == null || !r.ContainsKey("path")) { status.Text = Str(r, "text") ?? output; return; }
+                var dir = Path.Combine(Path.GetTempPath(), "tcagent-diff");
+                Directory.CreateDirectory(dir);
+                var name = path.Split('^').Last();
+                var stamp = DateTime.Now.ToString("HHmmssfff");
+                var left = Path.Combine(dir, $"{stamp}-{name}-before.st"); var right = Path.Combine(dir, $"{stamp}-{name}-agent.st");
+                File.WriteAllText(left, Str(r, "beforeText") ?? "", Encoding.UTF8); File.WriteAllText(right, Str(r, "afterText") ?? "", Encoding.UTF8);
+                var diff = Package.GetGlobalService(typeof(SVsDifferenceService)) as IVsDifferenceService;
+                if (diff == null) { status.Text = T("No compare window in this IDE - the files are in ", "Kein Vergleichsfenster in dieser IDE - die Dateien liegen in ") + dir; return; }
+                var caption = "TcAgent Changes: " + name;
+                diff.OpenComparisonWindow2(left, right, caption, path, T("Before the agent", "Vor dem Agent"), T("Written by the agent", "Vom Agent geschrieben"), caption, null,
+                                           (uint)(__VSDIFFSERVICEOPTIONS.VSDIFFOPT_LeftFileIsTemporary | __VSDIFFSERVICEOPTIONS.VSDIFFOPT_RightFileIsTemporary));
+            }
+            catch (Exception ex) { status.Text = T("Compare: ", "Vergleichen: ") + ex.Message; }
         }
 
         async void Undo(string path, string block, string group)

@@ -13,6 +13,9 @@ namespace TcAgent;
 
 public static class CliChanges
 {
+    /// <summary>`TcAgent.exe changes ...` (kept apart from Cli.IsCommand so parallel branches merge cleanly).</summary>
+    public static bool IsCommand(string[] args) => args.Length > 0 && args[0].Equals("changes", StringComparison.OrdinalIgnoreCase);
+
     public static int Run(string[] args)
     {
         Program.ClientName = "cli:changes";
@@ -56,7 +59,7 @@ public static class CliChanges
                         Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept: {e.Path} ({units.Count})" }.ToJsonString());
                         return 0;
                     }
-                    Console.WriteLine(ToolRegistry.EntryJson(e, g.Group.Id).ToJsonString());
+                    Console.WriteLine(ToolRegistry.EntryJson(e, g.Group.Id, full: true).ToJsonString());
                     return 0;
                 }
                 case "revert":

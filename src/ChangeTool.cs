@@ -428,7 +428,22 @@ public sealed partial class ToolRegistry
         }).ToArray()),
     };
 
-    internal static JsonObject EntryJson(ChangeLog.Entry e, string group) => new()
+    internal static JsonObject EntryJson(ChangeLog.Entry e, string group, bool full = false)
+    {
+        var o = EntryJsonCore(e, group);
+        if (full)   // the whole text before / after (window: Compare in the IDE's compare window)
+        {
+            o["beforeText"] = StText(e.Before); o["afterText"] = StText(e.After);
+        }
+        return o;
+    }
+
+    static string StText(Dictionary<string, string> s) =>
+        s == null ? null
+        : s.ContainsKey("decl") || s.ContainsKey("impl") ? "(* Declaration *)\n" + s.GetValueOrDefault("decl") + "\n\n(* Implementation *)\n" + s.GetValueOrDefault("impl")
+        : string.Join("\n\n", s.Values);
+
+    static JsonObject EntryJsonCore(ChangeLog.Entry e, string group) => new()
     {
         ["group"] = group, ["path"] = e.Path, ["kind"] = e.Kind, ["change"] = e.Change, ["summary"] = e.Summary, ["backup"] = e.Backup,
         ["open"] = ChangeLog.OpenCount(e),
