@@ -98,7 +98,7 @@ namespace TcAgentBridge
 
         /// <summary>The voice input settings as a page: in its own dialog (embedded false: OK and Cancel, close is called after
         /// OK) or in the TcAgent settings window (embedded true: no OK/Cancel, the window calls Save/Discard, #616).</summary>
-        /// <summary>A notice where the audio goes: a yellow box with a warning sign (#616, Thorsten: yellow rather than red). The text
+        /// <summary>A notice where the audio goes: a yellow box with a warning sign (#616: yellow rather than red). The text
         /// keeps the theme's colour, the box is a translucent amber, so it reads in light and dark themes.</summary>
         static Border Warning(TextBlock text)
         {
@@ -215,7 +215,7 @@ namespace TcAgentBridge
                 whisperPanel.Children.Add(folderLink);
                 body.Children.Add(whisperPanel);
 
-                // Windows voice typing (Win+H): second place (Thorsten), no settings of its own, only the plain words where the audio goes
+                // Windows voice typing (Win+H): second place, no settings of its own, only the plain words where the audio goes
                 body.Children.Add(rbWin);
                 var winPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
                 winPanel.Children.Add(Warning(new TextBlock { Text = T("voice.windows.leaves") }));

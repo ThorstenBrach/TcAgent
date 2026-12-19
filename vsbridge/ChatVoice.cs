@@ -219,7 +219,7 @@ namespace TcAgentBridge
         // The microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing writes into it live
         // (its bar shows; the next click on our microphone presses Win+H again and ends it, as do Win+H, Esc or its own
         // microphone). The background variant (WinRT SpeechRecognizer) recognised nothing on the test PC: programs only get the
-        // older Windows recognition, Win+H uses Windows 11's newer one (Thorsten 2026-12-19 tested two microphones). The audio goes to Microsoft - the settings say so,
+        // older Windows recognition, Win+H uses Windows 11's newer one (tested 2026-12-19 with two microphones). The audio goes to Microsoft - the settings say so,
         // and a company/team "api": false forbids it like an external service.
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
         const byte VkLWin = 0x5B, VkH = 0x48;
