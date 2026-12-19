@@ -52,6 +52,8 @@ namespace TcAgentBridge
         public bool ProjectTypes = true;
         /// <summary>caret: at the caret, a box right of the code only when code is below | column: always in one column right of the code.</summary>
         public string Layout = "caret";
+        /// <summary>block: on an empty line a whole block (up to 6 lines) | line: only to the end of the line.</summary>
+        public string Length = "block";
         internal const string DefaultModel = "1.5b";
         internal const int MaxKeepLoadedMinutes = 240;
 
@@ -109,6 +111,7 @@ namespace TcAgentBridge
             v.ButtonsFromLines = I("buttonsFromLines", 3, 1, 20);
             v.ProjectTypes = B("projectTypes", true);
             v.Layout = S("layout", "caret").ToLowerInvariant() == "column" ? "column" : "caret";
+            v.Length = S("length", "block").ToLowerInvariant() == "line" ? "line" : "block";
             return v;
         }
 
@@ -116,7 +119,7 @@ namespace TcAgentBridge
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["gpu"] = Gpu, ["keepLoadedMinutes"] = KeepLoadedMinutes,
             ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar, ["trigger"] = Trigger, ["pauseMs"] = PauseMs, ["hotkey"] = Hotkey,
-            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines, ["projectTypes"] = ProjectTypes, ["layout"] = Layout,
+            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines, ["projectTypes"] = ProjectTypes, ["layout"] = Layout, ["length"] = Length,
         };
 
         /// <summary>Writes the settings; null when saved, else the reason.</summary>

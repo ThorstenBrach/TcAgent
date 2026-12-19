@@ -443,7 +443,7 @@ namespace TcAgentBridge
                     lastWhy = null;
                 }
                 // in the middle of a line one line is enough; on an empty line a block
-                int nPredict = linePrefix.Trim().Length == 0 && restOfLine.Trim().Length == 0 ? 128 : 64;
+                int nPredict = c.Length == "block" && linePrefix.Trim().Length == 0 && restOfLine.Trim().Length == 0 ? 128 : 64;
                 var other = OtherPart(s);
                 var known = seen.ToList();
                 // the project's types (#612): the object files below the PLC project of this editor, read in the background
@@ -490,6 +490,8 @@ namespace TcAgentBridge
                         if (Visible) win.Busy(false);
                         if (t.IsFaulted) { Write($"#{id} model error after {sw.ElapsedMilliseconds} ms: {Inner(t.Exception)}"); return; }
                         var answer = Trim(t.Result, linePrefix, restOfLine);
+                        // Settings > Inline completion > Display: only to the end of the line
+                        if (c.Length == "line" && answer != null) { var nl = answer.IndexOfAny(new[] { '\r', '\n' }); if (nl >= 0) answer = answer.Substring(0, nl); }
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms (model gave {Short((t.Result ?? "").Replace("\r", "").Replace("\n", "⏎"), 80)})"); return; }
                         answer = Style(answer, linePrefix);
                         // the spelling of the declared and known names, keywords as the formatter writes them
