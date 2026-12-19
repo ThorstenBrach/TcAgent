@@ -79,6 +79,14 @@ namespace TcAgentBridge
             CompletionSettings cfg;                      // TcAgent settings > Inline completion
             readonly KeyProc keyProc;                    // the field keeps the delegate alive
             readonly IntPtr hook;
+            readonly KeyProc mouseProc;
+            readonly IntPtr mouseHook;
+            [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+            [StructLayout(LayoutKind.Sequential)] struct MOUSEHOOKSTRUCT { public int X, Y; public IntPtr Hwnd; public uint HitTest; public IntPtr Extra; }
+            readonly Dictionary<IntPtr, bool> textAreas = new Dictionary<IntPtr, bool>();
+            IntPtr pressedOn;                            // the editor text area that got the left button's down, until its up
+            readonly Queue<string> recentMouse = new Queue<string>();
+            bool reportedPress;
             System.Windows.Forms.Keys key, mods;
             readonly int dx, dy;
             readonly string forceInsert;
@@ -119,10 +127,67 @@ namespace TcAgentBridge
                 keyProc = OnKey;
                 hook = SetWindowsHookEx(2 /* WH_KEYBOARD */, keyProc, IntPtr.Zero, GetCurrentThreadId());
                 var hookError = hook == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+                mouseProc = OnMouse;
+                mouseHook = SetWindowsHookEx(7 /* WH_MOUSE */, mouseProc, IntPtr.Zero, GetCurrentThreadId());
                 SettingsChanged();
                 Write($"==== started: bridge {BridgePackage.BridgeVersion}, layout {(column ? "column" : "auto")}, insert {forceInsert ?? "auto"}" +
-                      (hook == IntPtr.Zero ? $", HOOK FAILED ({hookError})" : ""));
+                      (hook == IntPtr.Zero ? $", HOOK FAILED ({hookError})" : "") + (mouseHook == IntPtr.Zero ? ", MOUSE HOOK FAILED" : ""));
                 pkg.Log("Ghost text test bed started (logs\\ghost-text.log)");
+            }
+
+            /// <summary>Guard for the TwinCAT editor: a mouse move with the left button down over its text area that never got
+            /// the button's down throws a NullReferenceException in SynEdControl.DoSingleDrag (Thorsten, 2026-12-19, three
+            /// times after taking a suggestion with a click). Such a move is swallowed and logged with the mouse messages before it.</summary>
+            IntPtr OnMouse(int code, IntPtr wParam, IntPtr lParam)
+            {
+                try
+                {
+                    if (code >= 0)
+                    {
+                        var msg = wParam.ToInt32();
+                        var h = (MOUSEHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(MOUSEHOOKSTRUCT));
+                        bool IsTextArea(IntPtr w)
+                        {
+                            if (w == IntPtr.Zero) return false;
+                            if (!textAreas.TryGetValue(w, out var yes))
+                            {
+                                try { yes = System.Windows.Forms.Control.FromHandle(w)?.GetType().Name == "TextArea"; } catch { yes = false; }
+                                if (textAreas.Count > 200) textAreas.Clear();
+                                textAreas[w] = yes;
+                            }
+                            return yes;
+                        }
+                        const int WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202, WM_LBUTTONDBLCLK = 0x203;
+                        if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_LBUTTONUP)
+                        {
+                            var area = IsTextArea(h.Hwnd);
+                            Remember($"{DateTime.Now:HH:mm:ss.fff} {(msg == WM_LBUTTONUP ? "up" : msg == WM_LBUTTONDOWN ? "down" : "dblclk")} on {(area ? "editor" : "other")} {h.Hwnd.ToInt64():X}");
+                            if (msg == WM_LBUTTONUP) pressedOn = IntPtr.Zero;
+                            else pressedOn = area ? h.Hwnd : IntPtr.Zero;
+                            // a click into the editor ends the suggestion - before a click on it could still insert it
+                            if (area && msg != WM_LBUTTONUP && Visible) pkg.ui.BeginInvoke(new Action(() => Guard("click in editor", () => Dismiss("click in the editor"))));
+                            reportedPress = false;
+                        }
+                        else if (msg == WM_MOUSEMOVE && (GetKeyState(0x01 /* VK_LBUTTON */) & 0x8000) != 0 && IsTextArea(h.Hwnd) && pressedOn != h.Hwnd)
+                        {
+                            if (!reportedPress)
+                            {
+                                reportedPress = true;
+                                Write($"mouse guard: move with the left button down over the editor without its button-down - swallowed (it would throw in DoSingleDrag); " +
+                                      $"suggestion {(Visible ? "shown" : "not shown")}, recent: {string.Join(" | ", recentMouse)}");
+                            }
+                            return (IntPtr)1;
+                        }
+                    }
+                }
+                catch { }
+                return CallNextHookEx(mouseHook, code, wParam, lParam);
+            }
+
+            void Remember(string what)
+            {
+                recentMouse.Enqueue(what);
+                while (recentMouse.Count > 6) recentMouse.Dequeue();
             }
 
             static (System.Windows.Forms.Keys, System.Windows.Forms.Keys) ParseKey(string spec)
@@ -963,6 +1028,15 @@ namespace TcAgentBridge
             void Accept(bool word)
             {
                 if (!Visible) return;
+                // never change the text while the mouse button is down in the editor: its selection drag keeps a mark in the
+                // text that the insert takes away, and the next move throws in SynEdControl.DoSingleDrag (Thorsten, 2026-12-19:
+                // clicked on the suggestion, then quickly somewhere in the editor)
+                if (pressedOn != IntPtr.Zero || System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None)
+                {
+                    Write("accept refused: a mouse button is down in the editor");
+                    Dismiss("click in the editor");
+                    return;
+                }
                 var s = syn; var all = suggestion;
                 var part = word ? Regex.Match(all, @"^(\s*\w+|\s*\S)").Value : all;
                 if (part.Length == 0) part = all;
