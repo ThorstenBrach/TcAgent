@@ -44,6 +44,10 @@ namespace TcAgentBridge
         public string Trigger = "auto";
         public int PauseMs = 300;
         public string Hotkey = "Alt+OemPeriod";
+        /// <summary>Buttons (accept, another, dismiss) left of a suggestion box; off = only Tab/click/Esc.</summary>
+        public bool Buttons = true;
+        /// <summary>From how many lines a suggestion gets the buttons (and so always the box).</summary>
+        public int ButtonsFromLines = 3;
         internal const string DefaultModel = "1.5b";
         internal const int MaxKeepLoadedMinutes = 240;
 
@@ -97,6 +101,8 @@ namespace TcAgentBridge
             v.Trigger = S("trigger", "auto").ToLowerInvariant() == "hotkey" ? "hotkey" : "auto";
             v.PauseMs = I("pauseMs", 300, 100, 3000);
             v.Hotkey = S("hotkey", "Alt+OemPeriod"); if (v.Hotkey.Length == 0) v.Hotkey = "Alt+OemPeriod";
+            v.Buttons = B("buttons", true);
+            v.ButtonsFromLines = I("buttonsFromLines", 3, 1, 20);
             return v;
         }
 
@@ -104,6 +110,7 @@ namespace TcAgentBridge
         {
             ["enabled"] = Enabled, ["engine"] = Engine, ["model"] = Model, ["gpu"] = Gpu, ["keepLoadedMinutes"] = KeepLoadedMinutes,
             ["apiUrl"] = ApiUrl, ["apiModel"] = ApiModel, ["apiKeyVar"] = ApiKeyVar, ["trigger"] = Trigger, ["pauseMs"] = PauseMs, ["hotkey"] = Hotkey,
+            ["buttons"] = Buttons, ["buttonsFromLines"] = ButtonsFromLines,
         };
 
         /// <summary>Writes the settings; null when saved, else the reason.</summary>

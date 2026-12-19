@@ -32,7 +32,7 @@ namespace TcAgentBridge
             Action stop = null;
             var builds = 0;
             string Signature(CompletionSettings c, bool lockedNow) => string.Join("\u0001", lockedNow ? "" : c.Enabled.ToString(), c.Engine, c.Model, c.Gpu, c.KeepLoadedMinutes,
-                                                                                    c.ApiUrl, c.ApiModel, c.ApiKeyVar, c.Trigger, c.PauseMs, c.Hotkey);
+                                                                                    c.ApiUrl, c.ApiModel, c.ApiKeyVar, c.Trigger, c.PauseMs, c.Hotkey, c.Buttons, c.ButtonsFromLines);
 
             void Build()
             {
@@ -129,6 +129,19 @@ namespace TcAgentBridge
                 body.Children.Add(Labeled(T("Hotkey", "Tastenkürzel"), hotkeyBox));
                 body.Children.Add(Hint(T("The hotkey (default Alt+OemPeriod = Alt+.) asks for a suggestion at once, and for another one while a suggestion is shown.",
                                          "Das Tastenkürzel (Standard Alt+OemPeriod = Alt+.) fragt sofort nach einem Vorschlag, und nach einem anderen, solange einer angezeigt wird.")));
+
+                // ------------------------------------------------------------ display
+                Heading(T("Display", "Anzeige"));
+                var buttonsOn = new CheckBox { Content = T("Buttons beside longer suggestions (accept, another, dismiss)", "Buttons neben längeren Vorschlägen (übernehmen, anderer, verwerfen)"), IsChecked = v.Buttons, Margin = new Thickness(0, 2, 0, 2) };
+                var fromBox = new TextBox { Text = v.ButtonsFromLines.ToString(CultureInfo.InvariantCulture), Width = 40, Margin = new Thickness(6, 0, 6, 0), HorizontalContentAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                var fromRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(20, 0, 0, 2) };
+                fromRow.Children.Add(new TextBlock { Text = T("from", "ab"), VerticalAlignment = VerticalAlignment.Center });
+                fromRow.Children.Add(fromBox);
+                fromRow.Children.Add(new TextBlock { Text = T("lines", "Zeilen"), VerticalAlignment = VerticalAlignment.Center });
+                buttonsOn.Checked += (s, e) => fromBox.IsEnabled = true; buttonsOn.Unchecked += (s, e) => fromBox.IsEnabled = false; fromBox.IsEnabled = v.Buttons;
+                body.Children.Add(buttonsOn); body.Children.Add(fromRow);
+                body.Children.Add(Hint(T("A suggestion with buttons is always shown in a box, with the buttons at a fixed place left of it. Without buttons: Tab or a click accepts, Esc dismisses, the hotkey asks for another one.",
+                                         "Ein Vorschlag mit Buttons steht immer in einem Kasten, die Buttons fest links davon. Ohne Buttons: Tab oder Klick übernimmt, Esc verwirft, das Tastenkürzel holt einen anderen.")));
 
                 // ------------------------------------------------------------ status of TcAgent.exe complete
                 var st = new CompletionHost.Status();
@@ -328,6 +341,8 @@ namespace TcAgentBridge
                     c.Trigger = rbKey.IsChecked == true ? "hotkey" : "auto";
                     c.PauseMs = int.TryParse(pauseBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var pm) ? Math.Max(100, Math.Min(3000, pm)) : v.PauseMs;
                     c.Hotkey = hotkeyBox.Text.Trim().Length > 0 ? hotkeyBox.Text.Trim() : "Alt+OemPeriod";
+                    c.Buttons = buttonsOn.IsChecked == true;
+                    c.ButtonsFromLines = int.TryParse(fromBox.Text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var fl) ? Math.Max(1, Math.Min(20, fl)) : v.ButtonsFromLines;
                     return c;
                 }
                 current = Current;

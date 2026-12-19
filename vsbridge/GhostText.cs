@@ -145,6 +145,7 @@ namespace TcAgentBridge
                 cfg = CompletionSettings.Current;
                 try { (key, mods) = ParseKey(cfg.Hotkey); } catch { (key, mods) = (System.Windows.Forms.Keys.OemPeriod, System.Windows.Forms.Keys.Alt); }
                 pause.Interval = TimeSpan.FromMilliseconds(cfg.PauseMs);
+                if (win != null) win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0;
                 if (win != null) { var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString(); win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k; }
                 Dismiss("settings changed");
                 lastWhy = null;
@@ -762,6 +763,7 @@ namespace TcAgentBridge
                     win = new GhostWindow();
                     var k = key == System.Windows.Forms.Keys.OemPeriod ? "." : key == System.Windows.Forms.Keys.Oemcomma ? "," : key.ToString();
                     win.HotkeyText = (mods == 0 ? "" : mods.ToString().Replace(", ", "+") + "+") + k;
+                    win.ButtonsFromLines = cfg.Buttons ? cfg.ButtonsFromLines : 0;
                     // the mouse: a click on the suggestion or on its check mark takes it, the cross drops it, the arrows ask for another
                     win.Clicked += what => pkg.ui.BeginInvoke(new Action(() => Guard("click " + what, () =>
                     {
@@ -777,7 +779,7 @@ namespace TcAgentBridge
                 var covered = text.Substring(lineStart).Replace("\r\n", "\n").Split('\n').Take(rows).ToList();     // caret line and the lines below
                 int peekCols = rows > 1 && covered.Skip(1).Any(l => l.Trim().Length > 0) ? covered.Max(l => Columns(l)) + 4 : 0;
                 // a block of three or more lines gets buttons, and those need a fixed place: always the box, left of it the buttons
-                bool buttons = rows > 2, again = off + "|" + text == peekFor;
+                bool buttons = cfg.Buttons && rows >= cfg.ButtonsFromLines, again = off + "|" + text == peekFor;
                 if (buttons && peekCols == 0) peekCols = covered.Max(l => Columns(l)) + 4;
                 if (buttons) peekCols += 4;                                                       // room for the buttons left of the box
                 // layout "column": every suggestion in one column right of the whole code, like a second table column
@@ -1124,6 +1126,8 @@ namespace TcAgentBridge
             /// <summary>"accept", "another" or "dismiss".</summary>
             internal event Action<string> Clicked;
             internal string HotkeyText = "Alt+.";
+            /// <summary>From how many lines the buttons show; 0 = never (Settings > Inline completion).</summary>
+            internal int ButtonsFromLines = 3;
             Border anotherButton;
 
             readonly StackPanel lines = new StackPanel();
@@ -1256,7 +1260,7 @@ namespace TcAgentBridge
                     bar.Children.Add(Button("\uE711", "✕", lightBg ? Color.FromRgb(0xC4, 0x2B, 0x1C) : Color.FromRgb(0xF1, 0x70, 0x7A), "Dismiss (Esc)", "dismiss"));
                     return bar;
                 }
-                bool buttons = rows.Length > 2;
+                bool buttons = ButtonsFromLines > 0 && rows.Length >= ButtonsFromLines;
                 anotherButton = null;
                 // a click on the suggestion itself takes it, too
                 TextBlock Clickable(TextBlock t)
