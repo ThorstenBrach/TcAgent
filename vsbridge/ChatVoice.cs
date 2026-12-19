@@ -165,7 +165,7 @@ namespace TcAgentBridge
             var dot = new TextBlock { Text = "●", Foreground = ErrorBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             recClock.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             recLevel.Background = LevelBrush(44);
-            var meter = new Border { Width = 44, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, Child = recLevel };
+            var meter = recMeter = new Border { Width = 44, Height = 6, CornerRadius = new CornerRadius(3), VerticalAlignment = VerticalAlignment.Center, Child = recLevel };
             meter.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             recPanel.Children.Add(dot); recPanel.Children.Add(recClock); recPanel.Children.Add(meter);
             recPanel.ToolTip = "";
@@ -175,6 +175,7 @@ namespace TcAgentBridge
 
             recTimer.Tick += (s, e) =>
             {
+                if (winTyping) { recClock.Text = VoiceCore.Clock(DateTime.UtcNow - winStarted); return; }
                 if (!Dictating) return;
                 recClock.Text = VoiceCore.Clock(recorder.Elapsed);
                 recLevel.Width = 44 * Math.Max(0.04, lastLevel);
@@ -189,6 +190,7 @@ namespace TcAgentBridge
             PreviewKeyDown += (s, e) =>
             {
                 if (e.Key == Key.Escape && Dictating) { e.Handled = true; CancelDictation(); }
+                else if (e.Key == Key.Escape && winTyping) { e.Handled = true; EndWindowsVoiceTyping(true); }
             };
             Dispatcher.ShutdownStarted += (s, e) => { try { recorder?.Dispose(); stt?.Dispose(); } catch { } };
             UpdateMicButton();
@@ -212,33 +214,141 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ Windows voice typing (engine "windows", #616)
-        // The microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing writes into it live
-        // (its bar shows; the next click on our microphone presses Win+H again and ends it, as do Win+H, Esc or its own
-        // microphone). The background variant (WinRT SpeechRecognizer) recognised nothing on the test PC: programs only get the
-        // older Windows recognition, Win+H uses Windows 11's newer one (Thorsten 2026-12-19 tested two microphones). The audio goes to Microsoft - the settings say so,
-        // and a company/team "api": false forbids it like an external service.
+        // The microphone puts the cursor into the input box and presses Win+H: Windows' own voice typing writes into it live;
+        // its bar shows where Windows puts it (it cannot be hidden, moved or embedded - Windows refused all three on the test
+        // PC). Our microphone is red with the time while the bar is open. The next click (or Esc, the dictation command,
+        // 2 minutes) closes the bar through its own close button (UI Automation), so it does not stay open after the
+        // dictation; closing it in the bar ends our state too. The background interface for programs (WinRT SpeechRecognizer)
+        // recognised no word on the test PC - Win+H uses Windows 11's newer recognition that programs cannot call.
+        // The audio goes to Microsoft - the settings say so; a company/team "api": false forbids it like an external service.
         [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+        delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
         const byte VkLWin = 0x5B, VkH = 0x48;
-        const uint KeyUp = 0x0002;
+        const uint KeyUp = 0x0002, WmClose = 0x0010;
+
+        bool winTyping;                          // we pressed Win+H and its bar is open
+        DateTime winStarted;
+        List<IntPtr> winBar = new List<IntPtr>();
+        DispatcherTimer winWatch;
+        Border recMeter;
+
+        static void PressWinH()
+        {
+            keybd_event(VkLWin, 0, 0, UIntPtr.Zero);
+            keybd_event(VkH, 0, 0, UIntPtr.Zero);
+            keybd_event(VkH, 0, KeyUp, UIntPtr.Zero);
+            keybd_event(VkLWin, 0, KeyUp, UIntPtr.Zero);
+        }
+
+        /// <summary>The visible popups of Windows' text input host (the voice typing bar is 'Xaml_WindowedPopupClass').</summary>
+        static List<IntPtr> VoiceBarWindows()
+        {
+            var host = new HashSet<uint>(Process.GetProcessesByName("TextInputHost").Select(p => { try { return (uint)p.Id; } finally { p.Dispose(); } }));
+            var list = new List<IntPtr>();
+            if (host.Count == 0) return list;
+            EnumWindows((h, l) =>
+            {
+                GetWindowThreadProcessId(h, out var pid);
+                if (!host.Contains(pid) || !IsWindowVisible(h)) return true;
+                var c = new System.Text.StringBuilder(64); GetClassName(h, c, 64);
+                if (c.ToString() == "Xaml_WindowedPopupClass") list.Add(h);
+                return true;
+            }, IntPtr.Zero);
+            return list;
+        }
 
         void WindowsVoiceTyping()
         {
             if (voicePolicy?.Api == false) { status.Text = VT("voice.policy.noapi", voicePolicy.ApiBy); return; }
-            var caret = input.CaretIndex;
-            FocusInputAt(caret);
+            if (winTyping) { EndWindowsVoiceTyping(true); return; }
+            FocusInputAt(input.CaretIndex);
+            var before = new HashSet<IntPtr>(VoiceBarWindows());
             // after the focus has arrived (the click on the button is still being handled)
             Dispatcher.BeginInvoke(new Action(() =>
             {
+                try { PressWinH(); }
+                catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); return; }
+                winTyping = true; winStarted = DateTime.UtcNow; winBar = new List<IntPtr>();
+                recClock.Text = "0:00"; recMeter.Visibility = Visibility.Collapsed;      // Windows does not tell the level
+                recTimer.Start();
+                UpdateMicButton();
+                status.Text = VT("voice.status.windows");
+                winWatch?.Stop();
+                winWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                winWatch.Tick += (s, e) =>
+                {
+                    if (!winTyping) { winWatch?.Stop(); return; }
+                    var open = VoiceBarWindows();
+                    if (winBar.Count == 0)
+                    {
+                        winBar = open.Where(h => !before.Contains(h)).ToList();
+                        if (winBar.Count == 0) winBar = open;               // the bar was open already (pressed by hand)
+                        if (winBar.Count > 0) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar open ({winBar.Count} window(s))");
+                        else if ((DateTime.UtcNow - winStarted).TotalSeconds > 3) { BridgePackage.Instance?.LogLine("Voice input (Win+H): no bar appeared"); EndWindowsVoiceTyping(false); }
+                        return;
+                    }
+                    if (!winBar.Any(IsWindowVisible)) { BridgePackage.Instance?.LogLine("Voice input (Win+H): the bar was closed"); EndWindowsVoiceTyping(false); }
+                    else if (DateTime.UtcNow - winStarted >= MaxDictation) EndWindowsVoiceTyping(true);
+                };
+                winWatch.Start();
+            }), DispatcherPriority.Input);
+        }
+
+        /// <summary>Ends our state; with close the bar is closed through its close button (fallback: WM_CLOSE, then Win+H).</summary>
+        void EndWindowsVoiceTyping(bool close)
+        {
+            winWatch?.Stop(); winWatch = null;
+            var bar = winBar; winBar = new List<IntPtr>();
+            winTyping = false;
+            recTimer.Stop();
+            recMeter.Visibility = Visibility.Visible;
+            UpdateMicButton();
+            status.Text = VT("voice.status.windows.done");
+            if (!close) return;
+            if (bar.Count == 0) bar = VoiceBarWindows();
+            if (bar.Count == 0) return;
+            // UI Automation across processes: off the UI thread (a busy TextInputHost must not hang Visual Studio)
+            Task.Run(() =>
+            {
+                var how = CloseVoiceBar(bar);
+                BridgePackage.Instance?.LogLine("Voice input (Win+H): bar closed by " + how);
+                if (how == "nothing") Dispatcher.BeginInvoke(new Action(() => { FocusInputAt(input.CaretIndex); try { PressWinH(); } catch { } }));
+            });
+        }
+
+        static string CloseVoiceBar(List<IntPtr> bar)
+        {
+            foreach (var h in bar)
+            {
                 try
                 {
-                    keybd_event(VkLWin, 0, 0, UIntPtr.Zero);
-                    keybd_event(VkH, 0, 0, UIntPtr.Zero);
-                    keybd_event(VkH, 0, KeyUp, UIntPtr.Zero);
-                    keybd_event(VkLWin, 0, KeyUp, UIntPtr.Zero);
-                    status.Text = VT("voice.status.windows");
+                    var root = AutomationElement.FromHandle(h);
+                    var buttons = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                    AutomationElement closeButton = null;
+                    var names = new List<string>();
+                    foreach (AutomationElement b in buttons)
+                    {
+                        var id = b.Current.AutomationId ?? ""; var name = b.Current.Name ?? "";
+                        names.Add($"'{name}'/{id}");
+                        if (id.IndexOf("close", StringComparison.OrdinalIgnoreCase) >= 0 || name == "Close" || name == "Schließen") closeButton = b;
+                    }
+                    if (closeButton != null && closeButton.TryGetCurrentPattern(InvokePattern.Pattern, out var p))
+                    {
+                        ((InvokePattern)p).Invoke();
+                        return "its close button";
+                    }
+                    BridgePackage.Instance?.LogLine("Voice input (Win+H): no close button among " + string.Join(", ", names));
                 }
-                catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); }
-            }), DispatcherPriority.Input);
+                catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): UI Automation: " + ex.Message); }
+            }
+            foreach (var h in bar) PostMessage(h, WmClose, IntPtr.Zero, IntPtr.Zero);
+            System.Threading.Thread.Sleep(400);
+            return bar.Any(IsWindowVisible) ? "nothing" : "WM_CLOSE";
         }
 
         void FillMicMenu(ContextMenu menu)
@@ -292,7 +402,7 @@ namespace TcAgentBridge
 
         void UpdateMicButton()
         {
-            var on = Dictating;
+            var on = Dictating || winTyping;
             if (on) micButton.Foreground = ErrorBrush;
             else if (!VoiceOn) micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.SystemGrayTextBrushKey);   // greyed: switched off
             else micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -304,6 +414,7 @@ namespace TcAgentBridge
         void MicDown()
         {
             if (transcribing) return;
+            if (winTyping) { micIgnoreUp = true; EndWindowsVoiceTyping(true); return; }
             if (VoiceOn && !Dictating && Voice.UsesWindows) { micIgnoreUp = true; StartDictation(); return; }   // Win+H, no recording of ours
             if (Dictating) { micIgnoreUp = true; StopDictation(); return; }
             micIgnoreUp = false;
