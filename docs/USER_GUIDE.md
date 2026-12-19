@@ -195,10 +195,12 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (push-to-talk, release stops); **Esc** cancels and drops the audio. **Ctrl+Shift+Alt+M** (command
   `Tools.TcAgentDictation`, also *Tools > Dictate into the TcAgent Chat*; change the key under *Tools > Options >
   Environment > Keyboard*) opens the chat and starts or stops a dictation from anywhere in the IDE. While it records, the
-  button is red and a red dot shows the time and the level of the microphone; after 2 minutes it stops by itself. The
-  recognised text goes into the input box at the cursor - check it and press Enter; with *Send right after the dictation*
-  it is sent at once. Optional: *Stop the recording after N seconds without speech* ends the dictation by itself (if
-  nothing was said at all, the recording is dropped).
+  button is red and a red dot shows the time and the level of the microphone (green, yellow, red like in audio programs;
+  a quiet microphone is raised before the recognition); after 2 minutes it stops by itself. With the built-in Whisper
+  the text already appears in the input box while you speak (see below); at the stop the final text goes into the input
+  box at the cursor - check it and press Enter; with *Send right after the dictation* it is sent at once. Optional:
+  *Stop the recording after N seconds without speech* ends the dictation by itself (if nothing was said at all, the
+  recording is dropped; built-in Whisper and external service only - Windows voice typing stops on its own).
   **Off by default**: until you switch it on in **Settings > Voice input** (or right click on the microphone > *Voice
   input settings …*) the button is greyed, its tooltip says where to switch it on, and a click opens these settings. The recognition:
   - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the graphics card
@@ -206,8 +208,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
     shows where (GPU / CPU) and how long. *Keep the model in memory for N minutes* (default 10; 0 = free it right after
     each dictation): until the first dictation nothing runs; after it the model stays loaded (RAM, and video memory on
     the graphics card - about 1 GB for large-v3-turbo - but no computing load) so the next one starts at once.
-    *Show the text already while speaking* (on by default): every ~1.5 s the recording so far is recognised and shows in
-    the input box (read-only meanwhile); at the stop the whole recording is recognised once more and replaces it. Neither the speech recognition (whisper.cpp, 28 MB download, about 24 MB installed) nor a model is part of the TcAgent package:
+    **Live text** - *Show the text already while speaking* (on by default): every ~1.5 s the recording so far is
+    recognised and shows in the input box, so you see while talking what arrives; the input box is read-only meanwhile.
+    At the stop the whole recording is recognised once more (more exact, with the full sentence as context) and replaces
+    the live text; Esc puts back the text of the start. It costs graphics card / CPU time while recording, and on long
+    dictations the live text follows more slowly (each pass recognises everything said so far). Neither the speech recognition (whisper.cpp, 28 MB download, about 24 MB installed) nor a model is part of the TcAgent package:
     switching voice input on installs both once (*Install*; models `base` 142 MB fast · `small` 466 MB recommended ·
     `large-v3-turbo-q5_0` 547 MB best with technical terms, needs a strong CPU) into `%LOCALAPPDATA%\TcAgent\voice` - from
     nuget.org and whisper.cpp's model repository, through the TcAgent proxy, each file checked against a fixed checksum.
@@ -216,7 +221,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
     the folder again and switches voice input off. Nothing leaves the PC. If the chosen model is not on the PC (its
     download did not finish), the dictation uses an installed one and the status line says which.
   - **Windows voice typing (Win+H)** – opt-in, second in the list: a click on the microphone puts the cursor into the input
-    box and presses Win+H; Windows' voice typing shows its bar and writes live, the next click (or Win+H, Esc) ends it.
+    box and presses Win+H - nothing else: Windows' voice typing shows its bar where Windows puts it, writes live and stops
+    and closes as Windows does it (a pause, its own microphone button, Win+H or Esc); TcAgent does not control the bar.
+    The options of the built-in Whisper (microphone, live text, stop after silence) do not apply.
     **The audio goes over the internet to Microsoft** - the settings show a yellow warning. Microphone and language are
     Windows' own settings. A company or team `"api": false` forbids it like an external service.
   - **External service** – any server with the OpenAI-compatible `POST /v1/audio/transcriptions`: a local whisper.cpp
@@ -2667,6 +2674,9 @@ link to the Formatter settings, which keep a window of their own. Search with Ct
 - **Save** writes `%LOCALAPPDATA%\TcAgent\settings.json` ("env") and the running TcAgent servers read it again at once
   (as **⟳ Reload**, which is for files changed outside the window). Turning off the confirmations or the build gate, or allowing targets by configuration,
   asks once more. Every change is written to the audit log.
+- **Browse …** next to a folder setting (here, in the Knowledge window, in the ST export/import and *Install from
+  folder …* of voice input) opens the Explorer folder dialog with its address bar: type or paste a path at the top, or
+  click your way there.
 - **Sounds** and **Voice input** are saved with the same **Save** (into `chat-backends.json` of the chat) and undone with
   **Discard**; their changes stay while you switch pages, and closing or ⟳ Reload asks first, like the other settings.
 - **Export … / Import …** on the pages *General* and *Knowledge*: the saved settings as one JSON file.

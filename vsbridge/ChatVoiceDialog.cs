@@ -403,8 +403,9 @@ namespace TcAgentBridge
                 fromLink.Click += async (s, e) =>
                 {
                     if (Busy()) return;
-                    using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = T("voice.install.from") })
-                        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) await Install(dlg.SelectedPath);
+                    // the Explorer folder dialog with its address bar, like every Browse (#615)
+                    var picked = FolderPicker.Choose(owner, T("voice.install.from"));
+                    if (picked != null) await Install(picked);
                 };
                 uninstall.Click += async (s, e) =>
                 {

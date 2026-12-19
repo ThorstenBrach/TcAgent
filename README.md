@@ -166,7 +166,9 @@ Gemini CLI, Codex CLI); the editor context is sent along automatically. Your pro
 the left, ↑/↓ brings back earlier prompts, and documents (manuals, data sheets, screenshots, long texts) can be pasted or
 dropped into the input box for the agent to use. When a card waits for you while the IDE is in the background, an
 optional chime with a spoken notice (four voice characters or Random, English and German) and a flashing taskbar button
-tell you. **Any MCP client** – Claude Desktop, Copilot agent mode in Visual Studio,
+tell you. **Voice input** – dictate into the chat with the microphone next to Send: offline with the built-in Whisper
+(on the graphics card, the text appears while you speak), Windows voice typing (Win+H) or an OpenAI-compatible service;
+off until you switch it on. **Any MCP client** – Claude Desktop, Copilot agent mode in Visual Studio,
 or a CLI in your terminal use the very same tools.
 
 | Client | How it is connected |
