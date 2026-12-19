@@ -199,7 +199,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   recognised text goes into the input box at the cursor - check it and press Enter; with *Send right after the dictation*
   it is sent at once.
   **Off by default**: until you switch it on in **Settings > Voice input** (or right click on the microphone > *Voice
-  input settings …*) the button only opens these settings. The recognition:
+  input settings …*) the button is greyed, its tooltip says where to switch it on, and a click opens these settings. The recognition:
   - **Built-in Whisper** (offline, recommended) – runs in `TcAgent.exe stt`, not inside the IDE, on the CPU. Neither the
     speech recognition (whisper.cpp, 15 MB download, about 3 MB installed) nor a model is part of the TcAgent package:
     switching voice input on installs both once (*Install*; models `base` 142 MB fast · `small` 466 MB recommended ·

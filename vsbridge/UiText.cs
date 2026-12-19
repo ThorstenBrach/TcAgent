@@ -145,8 +145,10 @@ namespace TcAgentBridge
             // ---------------------------------------------------------------- voice input (ChatVoice.cs, ChatVoiceDialog.cs, #573)
             Add("voice.title", "Voice input", "Spracheingabe");
             Add("voice.menu.settings", "Voice input settings …", "Einstellungen der Spracheingabe …");
-            Add("voice.button.off", "Voice input is off - click to set it up.\nWindows dictation (Win+H) also types into the input box.",
-                                    "Die Spracheingabe ist aus - klick, um sie einzurichten.\nDas Windows-Diktat (Win+H) schreibt auch ins Eingabefeld.");
+            Add("voice.button.off", "Voice input is switched off - switch it on in Settings > Voice input (a click opens it).\nWindows dictation (Win+H) also types into the input box.",
+                                    "Die Spracheingabe ist ausgeschaltet - schalte sie unter Einstellungen > Spracheingabe ein (ein Klick öffnet sie).\nDas Windows-Diktat (Win+H) schreibt auch ins Eingabefeld.");
+            Add("voice.button.locked", "Voice input is switched off by your {0} (voice.json).\nWindows dictation (Win+H) also types into the input box.",
+                                       "Die Spracheingabe ist von deiner Ebene {0} ausgeschaltet (voice.json).\nDas Windows-Diktat (Win+H) schreibt auch ins Eingabefeld.");
             Add("voice.button.tip", "Dictate ({0}): click to start and stop, or hold while you talk · Esc cancels · Ctrl+Shift+Alt+M · right click: settings",
                                     "Diktieren ({0}): klicken zum Starten und Stoppen, oder gedrückt halten, solange du sprichst · Esc bricht ab · Strg+Umschalt+Alt+M · Rechtsklick: Einstellungen");
             Add("voice.button.recording", "Listening - click to stop, Esc cancels", "Ich höre zu - klicken stoppt, Esc bricht ab");

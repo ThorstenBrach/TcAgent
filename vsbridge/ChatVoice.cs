@@ -9,7 +9,8 @@
 //   right click       Voice input settings … (ChatVoiceDialog.cs)
 // The recognised text goes into the input box at the cursor, never straight to the agent - unless "send automatically"
 // is on. Off by default: until it is switched on, the button only opens the settings (which install the speech recognition
-// when switching on); a voice.json of the company or team with "enabled": false hides the button. While recording: red button, a red dot
+// when switching on). Switched off (by the user, or by a voice.json of the company or team): the button is greyed and its
+// tooltip says where to switch it on. While recording: red button, a red dot
 // with the time and a level meter next to it; after 2 minutes the dictation stops by itself.
 // The audio stays in memory; it goes to TcAgent.exe stt (VoiceRecorder.cs) and is cleared after the transcription.
 // Windows dictation (Win+H) types into the input box as well - the tooltip says so.
@@ -197,6 +198,7 @@ namespace TcAgentBridge
         string MicTip()
         {
             var v = Voice;
+            if (voicePolicy?.Enabled == false) return VT("voice.button.locked", voicePolicy.EnabledBy);
             if (!VoiceOn) return VT("voice.button.off");
             if (Dictating) return VT("voice.button.recording");
             return VT("voice.button.tip", v.UsesApi ? VT("voice.engine.api.short") : VT("voice.engine.whisper.short"));
@@ -206,11 +208,10 @@ namespace TcAgentBridge
         {
             var on = Dictating;
             if (on) micButton.Foreground = ErrorBrush;
+            else if (!VoiceOn) micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.SystemGrayTextBrushKey);   // greyed: switched off
             else micButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             ((TextBlock)micButton.Content).Text = transcribing ? "\uE916" : "\uE720";      // Stopwatch while the text is recognised
-            micButton.Opacity = VoiceOn || on ? 1 : 0.6;
-            // switched off by the company or team: no microphone at all
-            micButton.Visibility = voicePolicy?.Enabled == false && !on ? Visibility.Collapsed : Visibility.Visible;
+            micButton.Opacity = VoiceOn || on ? 1 : 0.5;
             recPanel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
 
