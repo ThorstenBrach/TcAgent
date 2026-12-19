@@ -309,6 +309,7 @@ namespace TcAgentBridge
                     var now = InputHostWindows();
                     foreach (var h in now.Where(h => !before.Contains(h) && !winHidden.ContainsKey(h))) TakeBar(h);
                     if (winBarMode == "near") foreach (var h in winHidden.Keys.ToList()) PlaceBar(h, false);   // Windows may move it back
+                    if (winBarMode == "hidden") foreach (var h in winHidden.Keys.ToList()) OffScreen(h, false);
                     if (winHidden.Count == 0)
                     {
                         if ((DateTime.UtcNow - seen).TotalSeconds > 3)
@@ -339,8 +340,11 @@ namespace TcAgentBridge
                 switch (winBarMode)
                 {
                     case "hidden":
+                        // the bar is a XAML popup drawn by the compositor: transparency alone does not hide it (test PC,
+                        // 0.63.186) - it goes off the screen as well
                         SetWindowLong(h, GwlExStyle, ex | WsExLayered | WsExTransparent);
                         if (!SetLayeredWindowAttributes(h, 0, 0, LwaAlpha)) BridgePackage.Instance?.LogLine("Voice input (Win+H): alpha refused, error " + Marshal.GetLastWin32Error());
+                        OffScreen(h, true);
                         break;
                     case "near":
                         PlaceBar(h, true);
@@ -360,6 +364,17 @@ namespace TcAgentBridge
             catch (Exception ex) { BridgePackage.Instance?.LogLine("Voice input (Win+H): " + winBarMode + " failed: " + ex.Message); }
         }
 
+        const int OffScreenAt = -32000;
+
+        static void OffScreen(IntPtr h, bool log)
+        {
+            GetWindowRect(h, out var r);
+            if (r.Left <= OffScreenAt + 10) return;
+            var ok = SetWindowPos(h, IntPtr.Zero, OffScreenAt, OffScreenAt, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+            GetWindowRect(h, out var after);
+            if (log || !ok) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar off screen {(ok ? "" : "refused, error " + Marshal.GetLastWin32Error() + " ")}- now at {after.Left},{after.Top}");
+        }
+
         /// <summary>Puts the bar just above the right end of the input box (next to the microphone).</summary>
         void PlaceBar(IntPtr h, bool log, IntPtr parent = default)
         {
@@ -372,7 +387,8 @@ namespace TcAgentBridge
             if (parent == IntPtr.Zero && Math.Abs(r.Left - p.X) < 3 && Math.Abs(r.Top - p.Y) < 3) return;
             if (parent != IntPtr.Zero) ScreenToClient(parent, ref p);
             var ok = SetWindowPos(h, IntPtr.Zero, p.X, p.Y, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
-            if (log) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar moved to {p.X},{p.Y}" + (ok ? "" : ", refused, error " + Marshal.GetLastWin32Error()));
+            GetWindowRect(h, out var now);
+            if (log) BridgePackage.Instance?.LogLine($"Voice input (Win+H): bar moved to {p.X},{p.Y}" + (ok ? "" : ", refused, error " + Marshal.GetLastWin32Error()) + $" - now at {now.Left},{now.Top}");
         }
 
         /// <summary>Ends our Win+H dictation: optionally presses Win+H to close the bar, then gives its windows their style back.</summary>
