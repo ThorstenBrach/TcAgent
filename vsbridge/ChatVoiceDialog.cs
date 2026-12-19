@@ -98,6 +98,25 @@ namespace TcAgentBridge
 
         /// <summary>The voice input settings as a page: in its own dialog (embedded false: OK and Cancel, close is called after
         /// OK) or in the TcAgent settings window (embedded true: no OK/Cancel, the window calls Save/Discard, #616).</summary>
+        /// <summary>A notice where the audio goes: a yellow box with a warning sign (#616, Thorsten: yellow rather than red). The text
+        /// keeps the theme's colour, the box is a translucent amber, so it reads in light and dark themes.</summary>
+        static Border Warning(TextBlock text)
+        {
+            text.TextWrapping = TextWrapping.Wrap;
+            text.VerticalAlignment = VerticalAlignment.Center;
+            var sign = new TextBlock { Text = "\u26A0", FontSize = 14, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Top,
+                                       Foreground = new SolidColorBrush(Color.FromRgb(0xE0, 0xA0, 0x00)) };
+            var dock = new DockPanel();
+            DockPanel.SetDock(sign, Dock.Left);
+            dock.Children.Add(sign); dock.Children.Add(text);
+            return new Border
+            {
+                Child = dock, Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(0, 4, 0, 2), CornerRadius = new CornerRadius(3),
+                Background = new SolidColorBrush(Color.FromArgb(0x38, 0xF2, 0xC2, 0x1B)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(0xA0, 0xE0, 0xA0, 0x00)), BorderThickness = new Thickness(1),
+            };
+        }
+
         internal SettingsPage VoiceSettingsPage(Window owner, bool embedded, Action close)
         {
             var page = new SettingsPage();
@@ -194,26 +213,28 @@ namespace TcAgentBridge
                 whisperPanel.Children.Add(folderLink);
                 body.Children.Add(whisperPanel);
 
+                // Windows speech recognition: second place (Thorsten), no settings of its own, only the plain words where the audio goes
+                body.Children.Add(rbWin);
+                var winPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
+                winPanel.Children.Add(Warning(new TextBlock { Text = T("voice.windows.leaves") }));
+                winPanel.Children.Add(Hint(T("voice.windows.hint")));
+                body.Children.Add(winPanel);
+
                 // the service part
                 body.Children.Add(rbApi);
                 var apiPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
                 var apiUrl = new TextBox { Text = v.ApiUrl, Padding = new Thickness(2) };
                 var apiModel = new TextBox { Text = v.ApiModel, Padding = new Thickness(2) };
                 var apiKey = new TextBox { Text = v.ApiKeyVar, Padding = new Thickness(2) };
-                var leaves = new TextBlock { Text = T("voice.api.leaves"), Foreground = ErrorBrush, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+                var leaves = new TextBlock { Text = T("voice.api.leaves") };
                 apiPanel.Children.Add(Labeled(T("voice.api.url"), apiUrl));
                 apiPanel.Children.Add(Labeled(T("voice.api.model"), apiModel));
                 apiPanel.Children.Add(Labeled(T("voice.api.keyvar"), apiKey));
-                apiPanel.Children.Add(leaves);
+                apiPanel.Children.Add(Warning(leaves));
                 apiPanel.Children.Add(Hint(T("voice.api.hint")));
                 body.Children.Add(apiPanel);
-                // Windows voice typing (Win+H): no settings of its own, only the plain words where the audio goes
-                body.Children.Add(rbWin);
-                var winPanel = new StackPanel { Margin = new Thickness(20, 2, 0, 6) };
-                winPanel.Children.Add(new TextBlock { Text = T("voice.windows.leaves"), Foreground = ErrorBrush, TextWrapping = TextWrapping.Wrap });
-                winPanel.Children.Add(Hint(T("voice.windows.hint")));
-                body.Children.Add(winPanel);
-                void UpdateLeaves() => leaves.Visibility = VoiceCore.IsLocal(apiUrl.Text) ? Visibility.Collapsed : Visibility.Visible;
+                // always (yellow box) where the audio goes (#616), stronger when the address is not on this PC
+                void UpdateLeaves() => leaves.Text = T(VoiceCore.IsLocal(apiUrl.Text) ? "voice.api.leaves.any" : "voice.api.leaves");
                 apiUrl.TextChanged += (s, e) => UpdateLeaves();
                 UpdateLeaves();
 
