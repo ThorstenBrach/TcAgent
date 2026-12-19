@@ -594,17 +594,14 @@ namespace TcAgentBridge
 
             browse.Click += (s, e) =>
             {
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = T("Text folder (the .st files are in <folder>\\" + sel.Stem + "\\...)", "Textordner (die .st-Dateien liegen in <Ordner>\\" + sel.Stem + "\\...)"), ShowNewFolderButton = true })
+                var pickedFolder = FolderPicker.Choose(Window.GetWindow((DependencyObject)s), T("Text folder (the .st files are in <folder>\\" + sel.Stem + "\\...)", "Textordner (die .st-Dateien liegen in <Ordner>\\" + sel.Stem + "\\...)"), folderBox.Text);
+                if (!string.IsNullOrEmpty(pickedFolder))
                 {
-                    if (Directory.Exists(folderBox.Text.Trim())) dlg.SelectedPath = folderBox.Text.Trim();
-                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK && !string.IsNullOrEmpty(dlg.SelectedPath))
-                    {
-                        var p = dlg.SelectedPath.TrimEnd('\\');
-                        // the PLC project folder itself chosen: its parent is the text folder
-                        if (string.Equals(Path.GetFileName(p), sel.Stem, StringComparison.OrdinalIgnoreCase) && !Directory.Exists(Path.Combine(p, sel.Stem))) p = Path.GetDirectoryName(p);
-                        folderBox.Text = p;
-                        Load();
-                    }
+                    var p = pickedFolder.TrimEnd('\\');
+                    // the PLC project folder itself chosen: its parent is the text folder
+                    if (string.Equals(Path.GetFileName(p), sel.Stem, StringComparison.OrdinalIgnoreCase) && !Directory.Exists(Path.Combine(p, sel.Stem))) p = Path.GetDirectoryName(p);
+                    folderBox.Text = p;
+                    Load();
                 }
             };
             folderBox.KeyDown += (s, e) => { if (e.Key == System.Windows.Input.Key.Enter) { Load(); e.Handled = true; } };

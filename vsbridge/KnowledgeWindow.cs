@@ -2018,9 +2018,9 @@ namespace TcAgentBridge
                     browse.Click += (s, e) =>
                     {
                         var current = tb.Text.Split(';').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0 && Directory.Exists(x));
-                        using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = f.Label, SelectedPath = current ?? "", ShowNewFolderButton = true })
-                            if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                                tb.Text = several && tb.Text.Trim().Length > 0 ? tb.Text.Trim().TrimEnd(';') + ";" + dlg.SelectedPath : dlg.SelectedPath;
+                        var pickedFolder = FolderPicker.Choose(Window.GetWindow(tb), f.Label, current);
+                        if (pickedFolder != null)
+                            tb.Text = several && tb.Text.Trim().Length > 0 ? tb.Text.Trim().TrimEnd(';') + ";" + pickedFolder : pickedFolder;
                     };
                     var row = new DockPanel { MinWidth = 400 };
                     DockPanel.SetDock(browse, Dock.Right); row.Children.Add(browse); row.Children.Add(tb);
@@ -2876,8 +2876,8 @@ namespace TcAgentBridge
             DockPanel.SetDock(browse, Dock.Right); folderRow.Children.Add(browse); folderRow.Children.Add(folder);
             browse.Click += (s, e) =>
             {
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder for the backup", SelectedPath = folder.Text, ShowNewFolderButton = true })
-                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) folder.Text = dlg.SelectedPath;
+                var pickedFolder = FolderPicker.Choose(Window.GetWindow(folder), "Folder for the backup", folder.Text);
+                if (pickedFolder != null) folder.Text = pickedFolder;
             };
             sp.Children.Add(folderRow);
             sp.Children.Add(new TextBlock { Text = "Reason (optional):", Margin = new Thickness(0, 10, 0, 3) });
@@ -3471,9 +3471,8 @@ namespace TcAgentBridge
             Kind();
             browse.Click += (s, e) =>
             {
-                using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = "Folder with documents for the agent", ShowNewFolderButton = false,
-                                                                               SelectedPath = Directory.Exists(box.Text) ? box.Text : "" })
-                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK) box.Text = dlg.SelectedPath;
+                var pickedFolder = FolderPicker.Choose(Window.GetWindow(box), "Folder with documents for the agent", box.Text);
+                if (pickedFolder != null) box.Text = pickedFolder;
             };
             sp.Children.Add(new TextBlock { Text = "Comment (optional):", Margin = new Thickness(0, 8, 0, 2) });
             var comment = new TextBox { Text = note ?? "" };

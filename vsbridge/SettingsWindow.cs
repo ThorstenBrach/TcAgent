@@ -292,9 +292,11 @@ namespace TcAgentBridge
                             if (fd.ShowDialog(w) == true) tb.Text = fd.FileName;
                             return;
                         }
-                        using (var dlg = new System.Windows.Forms.FolderBrowserDialog { Description = Label(d) })
-                            if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                                tb.Text = type == "paths" && tb.Text.Trim().Length > 0 ? tb.Text.Trim().TrimEnd(';') + ";" + dlg.SelectedPath : dlg.SelectedPath;
+                        // the picker opens at the folder in the box (for a list: its last entry)
+                        var startFolder = tb.Text.Split(';').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0);
+                        var pickedFolder = FolderPicker.Choose(w, Label(d), startFolder);
+                        if (pickedFolder != null)
+                            tb.Text = type == "paths" && tb.Text.Trim().Length > 0 ? tb.Text.Trim().TrimEnd(';') + ";" + pickedFolder : pickedFolder;
                     };
                     DockPanel.SetDock(browse, Dock.Right); line.Children.Add(browse);
                 }
