@@ -113,4 +113,18 @@ public sealed class CompletionContextTests
         // what was already typed before the caret is not the suggestion's fault
         Assert.Null(idx.UnknownMember(decl, "Pump.Status.Wrong := TRUE;", 20));
     }
+
+    [Fact]
+    public void Names_get_their_declared_spelling_and_keywords_the_formatter_case()
+    {
+        var kw = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "IF", "THEN", "AND" };
+        var editor = "IF (Station.Unit.ExecState = ExecState.READY)\nTHEN\n  Station.Unit.ParImm.PreStartCheck := rUnit.ParImm.PreStartCheck;\nEND_IF\nif (station.unit.execstate = 1)";
+        var r = PlcTypeIndex.NormalizeCase("station.unit.parimm.prestartcheck := rUnit.parimm.prestartcheck and true; // keep parimm 'parimm'",
+                                           new[] { new[] { "rUnit" } }, editor, kw, "upper", out var changed);
+        Assert.Equal("Station.Unit.ParImm.PreStartCheck := rUnit.ParImm.PreStartCheck AND TRUE; // keep parimm 'parimm'", r);
+        Assert.Contains("parimm->ParImm", changed);
+        // declared spelling wins over what is typed most
+        Assert.Equal("Speed := 1;", PlcTypeIndex.NormalizeCase("SPEED := 1;", new[] { new[] { "Speed" } }, "SPEED SPEED SPEED", kw, "upper", out _));
+        Assert.Equal("if x", PlcTypeIndex.NormalizeCase("IF x", new[] { new string[0] }, "", kw, "lower", out _));
+    }
 }

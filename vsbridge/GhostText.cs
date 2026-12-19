@@ -501,6 +501,10 @@ namespace TcAgentBridge
                         var answer = Trim(t.Result, linePrefix, restOfLine);
                         if (string.IsNullOrEmpty(answer)) { Write($"#{id} empty suggestion after {sw.ElapsedMilliseconds} ms (model gave {Short((t.Result ?? "").Replace("\r", "").Replace("\n", "⏎"), 80)})"); return; }
                         answer = Style(answer, linePrefix);
+                        // the spelling of the declared and known names, keywords as the formatter writes them
+                        answer = PlcTypeIndex.NormalizeCase(answer, new[] { PlcTypeIndex.Locals(decl).Keys, (IEnumerable<string>)index?.Names() }, text,
+                                                            GhostWindow.Keywords, (Rule("case.keywords") ?? "upper").ToLowerInvariant(), out var respelled);
+                        if (respelled.Count > 0) Write($"#{id} spelling: {string.Join(", ", respelled.Take(12))}");
                         answer = Naming(answer, linePrefix, InDeclaration(text), out var renamed);
                         if (renamed != null) Write($"#{id} naming {naming}: {renamed}");
                         var checkedAnswer = Check(answer, other, linePrefix, out var why);

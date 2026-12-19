@@ -400,6 +400,61 @@ namespace TcAgent
             return sb.ToString();
         }
 
+        // ------------------------------------------------------------------ spelling
+
+        /// <summary>The spellings of the names the project knows: the types, their members and the global variables.</summary>
+        public IEnumerable<string> Names()
+        {
+            foreach (var t in Types.Values)
+            {
+                yield return t.Name;
+                foreach (var m in t.Members.Keys) yield return m;
+            }
+        }
+
+        /// <summary>ST is case-insensitive, the model copies whatever case is near the caret. Each name of the suggestion
+        /// (outside strings and comments) gets the spelling of the first list that knows it - declared names, project types,
+        /// then the most frequent spelling in the editor text; keywords, data types and TRUE/FALSE follow keywordCase
+        /// (upper | lower | preserve). changed: what was respelled, for the log.</summary>
+        public static string NormalizeCase(string suggestion, IEnumerable<IEnumerable<string>> knownByPriority, string editorText,
+                                           ISet<string> keywords, string keywordCase, out List<string> changed)
+        {
+            changed = new List<string>();
+            if (string.IsNullOrEmpty(suggestion)) return suggestion;
+            var spelling = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var list in knownByPriority)
+                foreach (var n in list ?? Enumerable.Empty<string>())
+                    if (!string.IsNullOrEmpty(n) && !spelling.ContainsKey(n)) spelling[n] = n;
+            if (!string.IsNullOrEmpty(editorText))
+            {
+                var clean = Regex.Replace(editorText, @"'[^'\n]*'|""[^""\n]*""|\(\*.*?\*\)|//[^\n]*", " ", RegexOptions.Singleline);
+                foreach (var g in Regex.Matches(clean, @"\b[A-Za-z_]\w*\b").Cast<Match>().Select(m => m.Value)
+                                       .GroupBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    if (!spelling.ContainsKey(g.Key))
+                        spelling[g.Key] = g.GroupBy(x => x, StringComparer.Ordinal).OrderByDescending(x => x.Count())
+                                           .ThenBy(x => x.Key.Any(char.IsUpper) ? 0 : 1).First().Key;
+            }
+            var sb = new StringBuilder();
+            var changes = new List<string>();
+            int i = 0;
+            foreach (Match m in Regex.Matches(suggestion, @"'[^'\n]*'?|""[^""\n]*""?|\(\*.*?(\*\)|$)|//[^\n]*|(?<![\w#])[A-Za-z_]\w*", RegexOptions.Singleline))
+            {
+                sb.Append(suggestion, i, m.Index - i);
+                i = m.Index + m.Length;
+                var w = m.Value;
+                if (!char.IsLetter(w[0]) && w[0] != '_') { sb.Append(w); continue; }          // a string or a comment
+                string to = w;
+                if (keywords != null && (keywords.Contains(w) || w.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || w.Equals("FALSE", StringComparison.OrdinalIgnoreCase)))
+                    to = keywordCase == "lower" ? w.ToLowerInvariant() : keywordCase == "preserve" ? w : w.ToUpperInvariant();
+                else if (spelling.TryGetValue(w, out var known)) to = known;
+                if (to != w) changes.Add(w + "->" + to);
+                sb.Append(to);
+            }
+            sb.Append(suggestion, i, suggestion.Length - i);
+            changed = changes.Distinct().ToList();
+            return sb.ToString();
+        }
+
         // ------------------------------------------------------------------ members a suggestion invents
 
         static readonly Regex Chain = new Regex(@"(?<![\w.^])([A-Za-z_]\w*)((?:\s*\[[^\[\]]*\])*(?:\s*\^)?(?:\s*\.\s*[A-Za-z_]\w*(?:\s*\[[^\[\]]*\])*(?:\s*\^)?)+)");
