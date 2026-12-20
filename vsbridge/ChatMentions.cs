@@ -69,6 +69,10 @@ namespace TcAgentBridge
                 if ((e.OriginalSource as DependencyObject) is DependencyObject d && ItemsControl.ContainerFromElement(mentionList, d) is ListBoxItem i && i.Tag is string raw)
                 { e.Handled = true; InsertMention(raw, false); }
             };
+            // flat like Prompts and Attach: a frame only on hover
+            mentionButton.Template = TcUnitControl.FlatButton;
+            mentionButton.Focusable = false;
+            mentionButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             mentionButton.Click += (s, e) =>
             {
                 if (MentionsOpen) { CloseMentions(); input.Focus(); return; }
@@ -179,6 +183,45 @@ namespace TcAgentBridge
             if (note != null) t.Inlines.Add(new Run("  · " + note) { Foreground = DimBrush, FontStyle = FontStyles.Italic });
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             return new ListBoxItem { Content = t, Tag = raw, ToolTip = raw, Padding = new Thickness(6, 1, 6, 1) };
+        }
+
+        /// <summary>A `name` in an answer that is exactly one element of the TwinCAT tree (FB_Counter, MAIN, PlcTask ...): its raw
+        /// path, else null. Instances, types and calls (fbTest, BOOL, TcUnit.RUN()) are no tree elements and stay code.</summary>
+        string ElementOf(string code)
+        {
+            var n = (code ?? "").Trim();
+            if (n.Length < 2 || !Regex.IsMatch(n, @"^[A-Za-z_][\w]*$")) return null;
+            if (!Dispatcher.CheckAccess()) return null;          // the tree is read on the UI thread only
+            List<(string Name, string Raw)> idx;
+            try
+            {
+                if (mentionIndex == null || DateTime.UtcNow - mentionIndexAt > TimeSpan.FromSeconds(60))
+                {
+                    try { mentionIndex = BridgePackage.TreeIndex(); } catch { mentionIndex = new List<(string, string)>(); }
+                    mentionIndexAt = DateTime.UtcNow;
+                }
+                idx = mentionIndex;
+            }
+            catch { return null; }
+            var hits = idx.Where(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase)).Select(x => x.Raw).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return hits.Count == 1 ? hits[0] : null;
+        }
+
+        /// <summary>A pill for an element named in an answer: click shows it in the Solution Explorer, Ctrl+click opens it.</summary>
+        FrameworkElement ElementPill(string name, string raw)
+        {
+            var b = SegmentButton(name, true);
+            if (b.Content is TextBlock t) t.FontFamily = new FontFamily("Consolas");
+            b.ToolTip = TreePaths.Readable(raw) + "\nClick: show in the Solution Explorer · Ctrl+click: open in the editor";
+            b.Click += (o, e) => Reveal(raw, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
+            var cm = new ContextMenu();
+            void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
+            Item("Reveal in Solution Explorer", () => Reveal(raw, false));
+            Item("Open in the editor", () => Reveal(raw, true));
+            Item("Copy name", () => { try { Clipboard.SetText(name); } catch { } });
+            Item("Copy raw path (^)", () => CopyPath(raw, false));
+            b.ContextMenu = cm;
+            return b;
         }
 
         // the names of the TwinCAT tree, read again after 30 s (the tree changes while one works)

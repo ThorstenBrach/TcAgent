@@ -127,6 +127,7 @@ namespace TcAgentBridge
             row.Children.Add(modelBox); row.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
             AddMicButton(row);             // the recording state and the microphone, right before Send (ChatVoice.cs, #573, #616)
             row.Children.Add(stop); row.Children.Add(send);
+            row.TailFrom = row.Children.IndexOf(stop);                   // wrapped: the rest in columns, Stop/Send at the right end
             chips.Children.Add(contextChip);
             BuildContextChip();
             var field = new Grid();
@@ -152,6 +153,7 @@ namespace TcAgentBridge
             DockPanel.SetDock(statusRow, Dock.Bottom);
             bottom.Children.Add(statusRow);
             DockPanel.SetDock(keys, Dock.Bottom); bottom.Children.Add(keys);
+            var changesBar = ChangesBar(); DockPanel.SetDock(changesBar, Dock.Top); bottom.Children.Add(changesBar);   // ChatChangesBar.cs (#434)
             bottom.Children.Add(frame);
 
             var root = new DockPanel();
@@ -171,6 +173,8 @@ namespace TcAgentBridge
             };
             input.GotKeyboardFocus += (s, e) => UpdateContextChip();
             attach.Click += (s, e) => ShowAttachMenu();
+            // a line icon like the other symbols, not the paper clip emoji (Thorsten 2026-12-20)
+            attach.Content = GlyphText("\uE723", "Attach …");
             // the input row flat like the input of current IDE chats: text and symbols without frames, a frame only on hover
             foreach (var b in new[] { promptsButton, attach, stop, send })
             {
@@ -234,14 +238,24 @@ namespace TcAgentBridge
                 DockPanel.SetDock(b, Dock.Right);
                 row.Children.Add(b);
             }
-            Add("\uE713", "Settings", "Settings: every setting of TcAgent and the target systems the agent may write to", () => BridgePackage.Instance?.ShowSettings());
-            Add("\uE8F1", "Knowledge", "Knowledge: the rules, skills, workflows and lessons the agent gets, the ratings and the feedback", () => BridgePackage.Instance?.ShowKnowledge(true));
-            Add("\uE765", "Keyboard shortcuts", "Keyboard shortcuts: every TcAgent function with its key", () => BridgePackage.Instance?.ShowShortcuts());   // ShortcutsWindow.cs, #618
+            Add("\uE713", "Settings", "Settings\nEvery setting of TcAgent and the target systems\nthe agent may write to", () => BridgePackage.Instance?.ShowSettings());
+            Add("\uE8F1", "Knowledge", "Knowledge\nThe rules, skills, workflows and lessons the agent gets,\nthe ratings and the feedback", () => BridgePackage.Instance?.ShowKnowledge(true));
+            Add("\uE8AB", "Agent changes", "Agent changes\nEvery object an agent changed, old and new side by side:\naccept or reject (window TcAgent Changes)", () => BridgePackage.Instance?.ShowChanges(true));   // ChangesWindow.cs, #434
+            Add("\uE765", "Keyboard shortcuts", "Keyboard shortcuts\nEvery TcAgent function with its key", () => BridgePackage.Instance?.ShowShortcuts());   // ShortcutsWindow.cs, #618
             status.Margin = new Thickness(8, 2, 8, 2);
             status.VerticalAlignment = VerticalAlignment.Center;
             status.TextTrimming = TextTrimming.CharacterEllipsis;
             row.Children.Add(status);
             return row;
+        }
+
+        /// <summary>A Segoe MDL2 symbol in front of a text, in one line.</summary>
+        static StackPanel GlyphText(string glyph, string text)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            p.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 0) });
+            p.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            return p;
         }
 
         static void Symbol(Button b, string glyph, string tip)
@@ -431,6 +445,7 @@ namespace TcAgentBridge
             menu.Items.Add(new MenuItem { Header = versionLabel.Text?.Length > 0 && versionLabel.Visibility == Visibility.Visible ? versionLabel.Text
                                                     : $"TcAgent {BridgePackage.BridgeVersion}" + (Installer.RegisteredServerVersion() is string srv && srv != BridgePackage.BridgeVersion ? $" (server {srv})" : ""),
                                           IsEnabled = false });
+            ThemeIcons(menu);   // before it opens, so the icons are drawn light on a dark menu right away
             menu.IsOpen = true;
         }
 
@@ -993,6 +1008,8 @@ namespace TcAgentBridge
                 else if (m.Groups[2].Success && !RawPaths && TreePaths.IsPath(m.Groups[2].Value.Trim()) && TreePaths.Find(m.Groups[2].Value).Count == 1)
                     AddPathText(p.Inlines, m.Groups[2].Value.Trim());
                 else if (m.Groups[2].Success && FilePaths.Find(m.Groups[2].Value).Count > 0) AddPathText(p.Inlines, m.Groups[2].Value, mono: true);   // #596
+                else if (m.Groups[2].Success && ElementOf(m.Groups[2].Value) is string element)   // an element of the project: pill with link (#619)
+                    p.Inlines.Add(new InlineUIContainer(ElementPill(m.Groups[2].Value.Trim(), element)) { BaselineAlignment = BaselineAlignment.Center });
                 else if (m.Groups[2].Success) p.Inlines.Add(new Run(m.Groups[2].Value) { FontFamily = new FontFamily("Consolas"), Background = CodeBack });
                 else if (m.Groups[3].Success)
                 {
@@ -1114,7 +1131,8 @@ namespace TcAgentBridge
             attachments.Add(a);
             var close = new Button { Content = "×", Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(4, 0, 0, 0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
             close.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            var label = new TextBlock { Text = "📎 " + a.Name, VerticalAlignment = VerticalAlignment.Center, ToolTip = a.Path };
+            var label = GlyphText("\uE723", a.Name);
+            label.ToolTip = a.Path;
             label.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(label); sp.Children.Add(close);

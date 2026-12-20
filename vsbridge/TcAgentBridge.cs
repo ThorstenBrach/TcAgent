@@ -70,6 +70,8 @@ namespace TcAgentBridge
                 ui?.BeginInvoke(new Action(InstallHotkey), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // inline completion test bed: ghost text at the caret (GhostText.cs, TcAgent-internal#587, TCAGENT_GHOST)
                 ui?.BeginInvoke(new Action(StartGhostText), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // review of agent changes directly in the ST editor (ChangeOverlay.cs, TcAgent-internal#434)
+                ui?.BeginInvoke(new Action(StartChangeOverlay), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // VSIX installation: deploy TcAgent, generate interop, set up AI clients (first time after confirmation)
                 System.Threading.Tasks.Task.Run(() =>
                 {
@@ -790,6 +792,7 @@ namespace TcAgentBridge
                 AddCopyPathCommands(mcs); // Copy Path > Readable / Raw (^) next to them (CopyPathMenu.cs, #595)
                 AddMentionCommand(mcs);   // Mention in TcAgent Chat, next to Copy Path (ChatMentions.cs, #619)
                 AddLogMenuCommands(mcs);  // Tools > TcAgent logs (LogMenu.cs)
+                AddChangesCommand(mcs);   // View > Other Windows > TcAgent Changes (ChangesWindow.cs)
                 Log("Menu commands registered");
             }
             catch (Exception ex) { Log("Menu: " + Inner(ex)); }
@@ -1566,6 +1569,8 @@ namespace TcAgentBridge
                 string n;
                 try { n = it.Name ?? ""; } catch { return false; }
                 if (string.Equals(n, seg, StringComparison.OrdinalIgnoreCase) || n.StartsWith(seg + " (", StringComparison.OrdinalIgnoreCase)) return true;
+                // libraries under References may carry version and vendor ("Tc2_TcpIp, 3.3.18.0 (Beckhoff Automation GmbH)")
+                if (n.StartsWith(seg + ",", StringComparison.OrdinalIgnoreCase) || n.StartsWith(seg + " ", StringComparison.OrdinalIgnoreCase)) return true;
                 // POUs/DUTs/GVLs are listed with their file name ("FB_Axis.TcPOU")
                 var dot = n.LastIndexOf('.');
                 if (dot > 0 && n.Substring(dot).StartsWith(".Tc", StringComparison.OrdinalIgnoreCase)
@@ -1588,8 +1593,10 @@ namespace TcAgentBridge
             }
             // Search by the ORDER of the path segments: a node counts when its name is the next segment; nodes in between
             // (Solution, TwinCAT project, "PLC") are allowed in the upper levels; below level 3 only matched nodes are expanded
+            int deepest = 0; List<EnvDTE.UIHierarchyItem> deepestKids = null;
             EnvDTE.UIHierarchyItem Find(List<EnvDTE.UIHierarchyItem> items, int idx, int depth)
             {
+                if (idx > deepest) { deepest = idx; deepestKids = items; }
                 foreach (var x in items)
                 {
                     bool match = Is(x, segs[idx]);
@@ -1618,7 +1625,14 @@ namespace TcAgentBridge
             catch { }
             foreach (var e in expanded)
                 if (!keep.Contains(e)) try { e.Expanded = false; } catch { }
-            if (cur == null) r["uiError"] = "tree node not found in Solution Explorer (path: " + string.Join(" > ", segs) + ")";
+            if (cur == null)
+            {
+                // which segment was missing and what was there instead (bridge.log) - e.g. a library listed under another name
+                string there = "";
+                try { there = string.Join(" | ", (deepestKids ?? new List<EnvDTE.UIHierarchyItem>()).Take(30).Select(x => { try { return x.Name; } catch { return "?"; } })); } catch { }
+                r["uiError"] = "tree node not found in Solution Explorer (path: " + string.Join(" > ", segs) + ")";
+                try { Instance?.Log($"Solution Explorer: '{segs[Math.Min(deepest, segs.Length - 1)]}' of {string.Join("^", segs)} not found; there: {there}"); } catch { }
+            }
             return cur;
         }
 

@@ -164,6 +164,7 @@ namespace TcAgentBridge
             if (command == null) return new object[0];       // the agent may still have tcagent in its own configuration
             env["TCAGENT_CLIENT"] = "chat:" + be.Key;
             env["TCAGENT_VS_PID"] = Process.GetCurrentProcess().Id.ToString();
+            env["TCAGENT_QUESTION_FILE"] = QuestionFile;                         // one changeset per question (#625)
             return new object[]
             {
                 new Dictionary<string, object>

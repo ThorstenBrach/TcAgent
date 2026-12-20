@@ -30,6 +30,8 @@ public sealed partial class Policy
         ["tc_knowledge"] = ToolClass.ProjectWrite, ["tc_improve"] = ToolClass.ProjectWrite, ["tc_sources"] = ToolClass.ProjectWrite, ["tc_test_skeleton"] = ToolClass.ProjectWrite,
         // skill files of the project, the user or a team; mirror copies into the agent CLIs' skill folders (list/show read)
         ["tc_skills"] = ToolClass.ProjectWrite,
+        // the review of the agents' changes (ChangeTool.cs): list/diff/checkpoints read, keep/revert/undo change the project or the log
+        ["tc_changes"] = ToolClass.ProjectWrite,
 
         // read-only tools - explicit as well, so a new tool cannot slip through as "read" by forgetting it here (ADR 0023,
         // GAP-001: a test fails for a tool without a class). Local files only (export, archive, feedback, workflow state,
@@ -54,7 +56,7 @@ public sealed partial class Policy
         Classes.TryGetValue(tool, out var c) ? c : Plugins.IsPluginTool(tool) ? Plugins.ClassOf(tool) : ToolClass.Read;   // a plugin tool: its declared class (Plugins.cs)
 
     // read-only actions of otherwise changing tools (tc_task list, tc_realtime show, tc_coe list, tc_scope list ...)
-    static readonly HashSet<string> ReadActions = new(StringComparer.OrdinalIgnoreCase) { "list", "show", "info", "read", "runtimes", "controls", "xml", "outline", "memory", "pending", "risks", "analyze", "data", "templates", "template", "result", "search", "platforms", "effective", "why", "runs", "history", "status", "diff" };
+    static readonly HashSet<string> ReadActions = new(StringComparer.OrdinalIgnoreCase) { "list", "show", "info", "read", "runtimes", "controls", "xml", "outline", "memory", "pending", "risks", "analyze", "data", "templates", "template", "result", "search", "platforms", "effective", "why", "runs", "history", "status", "diff", "checkpoints" };
 
     /// <summary>Class of a concrete call: read-only actions count as Read (no confirmation, allowed in ask/propose mode).</summary>
     public static ToolClass ClassOf(string tool, JsonObject args)
@@ -67,7 +69,7 @@ public sealed partial class Policy
             return ToolClass.Read;
         // tc_test_run action=list only reads the code
         if (tool == "tc_test_run" && args?["action"] is JsonValue ta && ta.ToString().Trim().Equals("list", StringComparison.OrdinalIgnoreCase)) return ToolClass.Read;
-        if (cls == ToolClass.ProjectWrite && args?["action"] == null && tool is "tc_userdoc" or "tc_refactor" or "tc_motion" or "tc_lessons") return ToolClass.Read;   // default action: data / analyze / list / search
+        if (cls == ToolClass.ProjectWrite && args?["action"] == null && tool is "tc_userdoc" or "tc_refactor" or "tc_motion" or "tc_lessons" or "tc_changes") return ToolClass.Read;   // default action: data / analyze / list / search
         // tc_risk_rules: only add/builtin/check write a file; show and test only read
         if (cls == ToolClass.ProjectWrite && tool == "tc_risk_rules" && !(args?["action"] is JsonValue ra && ra.ToString().ToLowerInvariant() is "add" or "builtin" or "check"))
             return ToolClass.Read;

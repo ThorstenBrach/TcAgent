@@ -30,5 +30,11 @@
 "Orientation"="Bottom"
 "Style"="Tabbed"
 "Window"="{34E76E81-EE4A-11D0-AE2E-00A0C90FFFC3}"
+[$RootKey$\ToolWindows\{a7c41e2b-6d58-4f93-8b2a-1e5d9c3f7a64}]
+@="{86c8609c-4aac-4e7e-95e6-6b96179a3c4f}"
+"Name"="TcAgentBridge.ChangesPane"
+"Orientation"="Bottom"
+"Style"="Tabbed"
+"Window"="{34E76E81-EE4A-11D0-AE2E-00A0C90FFFC3}"
 [$RootKey$\Menus]
 "{86c8609c-4aac-4e7e-95e6-6b96179a3c4f}"=", Menus.ctmenu, 1"

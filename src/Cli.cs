@@ -78,6 +78,7 @@ public static partial class Cli
         if (args[0].Equals("settings", StringComparison.OrdinalIgnoreCase)) return CliSettings.Settings(args);
         if (args[0].Equals("naming", StringComparison.OrdinalIgnoreCase)) return NamingStyle.RunCli(args);       // NamingStyle.cs - the effective naming style, files only
         if (args[0].Equals("condition", StringComparison.OrdinalIgnoreCase)) return CliCondition.Run(args);
+        if (args[0].Equals("changes", StringComparison.OrdinalIgnoreCase)) return CliChanges.Run(args);           // CliChanges.cs - the review window (#434)
         if (args[0].Equals("watch", StringComparison.OrdinalIgnoreCase)) return VariableWatch.Run(args);           // VariableWatch.cs - the history of variables (Inline-Scope), reads only      // StLogic.cs - a condition as logic, files only     // CliSettings.cs - the settings window, files only
         if (args[0].Equals("targets", StringComparison.OrdinalIgnoreCase)) return CliSettings.TargetsCli(args);    // Targets.cs - released target systems, files only
         // the elevated part of tc_packages_change (Packages.cs), started by TcAgent itself through the UAC prompt

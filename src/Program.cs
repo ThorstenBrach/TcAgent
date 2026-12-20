@@ -20,7 +20,7 @@ public static class Program
         KnowledgeBackup.Version = ServerVersion;
         KnowledgeBackup.Warn = m => Log.Error(m);
         // Command line for CI pipelines (check/build/test) - without arguments: MCP server
-        if (Cli.IsCommand(args)) { Console.OutputEncoding = new UTF8Encoding(false); return Cli.Run(args); }
+        if (Cli.IsCommand(args) || CliChanges.IsCommand(args)) { Console.OutputEncoding = new UTF8Encoding(false); return Cli.Run(args); }
         Mcp.Start();
         Log.Info($"TcAgent {ServerVersion} started (pid {Environment.ProcessId})");
         // copies that packaged clients keep in %LOCALAPPDATA%\Packages\<family>\LocalCache\Local\TcAgent (#17, PackageMerge.cs)

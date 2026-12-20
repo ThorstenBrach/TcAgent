@@ -1388,7 +1388,8 @@ namespace TcAgentBridge
                     bool light = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
                     textColor = light ? Color.FromRgb(0x1B, 0x6B, 0x2A) : Color.FromRgb(0x9B, 0xE8, 0xA6);
                     try { if (spec.StartsWith("#")) textColor = (Color)ColorConverter.ConvertFromString(spec); } catch { }
-                    backColor = Mix(bg, Color.FromRgb(0x4C, 0xC0, 0x5A), light ? 0.12 : 0.18);
+                    // the same green as the agent's changes in the editor (ChangeOverlay.cs: 60,180,75 at alpha 55) - Thorsten 2026-12-20
+                    backColor = Mix(bg, Color.FromRgb(60, 180, 75), 55 / 255.0);
                 }
                 var back = new SolidColorBrush(backColor);
                 var grey = new SolidColorBrush(textColor);
@@ -1503,7 +1504,8 @@ namespace TcAgentBridge
                     if (buttons) { var bar = Toolbar(); bar.Margin = new Thickness(0, 0, 4 * px, 0); box.Children.Add(bar); }
                     box.Children.Add(new Border
                     {
-                        Child = peek, Background = back, BorderBrush = grey, BorderThickness = new Thickness(1, 0, 0, 0),
+                        // the bar at the left like the stripe of a changed block (ChangeOverlay.cs)
+                        Child = peek, Background = back, BorderBrush = isGrey ? grey : new SolidColorBrush(Color.FromRgb(60, 170, 75)), BorderThickness = new Thickness(isGrey ? 1 : 3 * px, 0, 0, 0),
                         Padding = new Thickness(4 * px, 0, 4 * px, 0), VerticalAlignment = VerticalAlignment.Top,
                     });
                     root.Children.Add(box);

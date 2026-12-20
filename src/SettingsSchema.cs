@@ -104,6 +104,22 @@ public static class SettingsSchema
         new("TCAGENT_LESSONS_RECALL", "gates", "onoff", "1", OnOff,
             "Recall lessons on errors", "Bei Fehlern an Lessons erinnern",
             "On an error, TcAgent adds matching lessons to the answer.", "Bei einem Fehler hängt TcAgent passende Lessons an die Antwort.") { ValueLabels = OnOffLabels },
+        new("TCAGENT_CHANGES", "gates", "onoff", "1", OnOff,
+            "Change log for the review window", "Änderungslog für das Review-Fenster",
+            "TcAgent records every code change of an agent (before/after) in <solution>\\.tcagent\\changes, so you can keep or revert it per block in the window TcAgent Changes.",
+            "TcAgent merkt sich jede Code-Änderung eines Agents (vorher/nachher) in <Solution>\\.tcagent\\changes, damit du sie im Fenster TcAgent Changes pro Block behalten oder zurücknehmen kannst.") { ValueLabels = OnOffLabels },
+        new("TCAGENT_CHANGES_OVERLAY", "gates", "onoff", "1", OnOff,
+            "Agent changes in the ST editor", "Agent-Änderungen im ST-Editor",
+            "The ST editor tints the lines an agent changed in green and puts a small bar at each block: New | Old (shows the old lines in place), Compare, Accept, Reject. Off: review in the window TcAgent Changes.",
+            "Der ST-Editor färbt die Zeilen, die ein Agent geändert hat, grün und zeigt an jedem Block eine kleine Leiste: Neu | Alt (zeigt die alten Zeilen an Ort und Stelle), Vergleichen, Übernehmen, Ablehnen. Aus: Review im Fenster TcAgent Changes.", Restart: true) { ValueLabels = OnOffLabels },
+        new("TCAGENT_CHANGES_WINDOW", "gates", "onoff", "1", OnOff,
+            "Open the changes overview by itself", "Änderungsübersicht selbst öffnen",
+            "The window TcAgent Changes (every object an agent changed, with Accept all / Reject all) opens without taking the focus when an agent changes another object.",
+            "Das Fenster TcAgent Changes (alle Objekte, die ein Agent geändert hat, mit Alle übernehmen / Alle ablehnen) öffnet sich ohne Fokus, sobald ein Agent ein weiteres Objekt ändert.", Restart: true) { ValueLabels = OnOffLabels },
+        new("TCAGENT_CHANGES_CHECKPOINT", "gates", "onoff", "1", OnOff,
+            "Checkpoint before the first change", "Checkpoint vor der ersten Änderung",
+            "Before the first change of an agent session, the whole PLC project is exported (PLCopen XML) as a safety net; the last 10 per solution are kept. Takes a few seconds in large projects.",
+            "Vor der ersten Änderung einer Agent-Session wird das ganze PLC-Projekt exportiert (PLCopen-XML) - als Sicherheitsnetz; die letzten 10 pro Solution bleiben. Dauert bei großen Projekten einige Sekunden.") { ValueLabels = OnOffLabels },
 
         // ---------------------------------------------------------------- code style (NamingStyle.cs, internal#594)
         new("TCAGENT_NAMING_STYLE", "coding", "choice", "auto", new[] { "auto", "plain", "prefixed" },
@@ -214,7 +230,7 @@ public static class SettingsSchema
     };
 
     /// <summary>Set by TcAgent itself for the processes it starts - not shown, not to be set by hand.</summary>
-    public static readonly string[] Internal = { "TCAGENT_CLIENT", "TCAGENT_VS_PID", "TCAGENT_ADVISOR",
+    public static readonly string[] Internal = { "TCAGENT_CLIENT", "TCAGENT_VS_PID", "TCAGENT_ADVISOR", "TCAGENT_QUESTION_FILE",
                                                  "TCAGENT_FORMAT_SURVEY_DETAIL" };   // a switch for format --survey while developing the formatter
 
     public static Setting Find(string key) => All.FirstOrDefault(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
