@@ -312,6 +312,7 @@ namespace TcAgentBridge
         }
 
         static readonly Brush MentionPillBack = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0x3A, 0x86, 0xD8)));
+        static readonly Brush BubblePillHover = Freeze(new SolidColorBrush(Color.FromArgb(0x90, 0x3A, 0x86, 0xD8)));
         static readonly Brush MentionPillHover = Freeze(new SolidColorBrush(Color.FromArgb(0x58, 0x3A, 0x86, 0xD8)));
 
         // a rounded pill behind every @Name of the input (per line it covers); click = show in the Solution Explorer,
@@ -387,6 +388,9 @@ namespace TcAgentBridge
                 var b = SegmentButton("@" + m.Name, true);
                 b.ToolTip = TreePaths.Readable(raw) + "\nClick: show in the Solution Explorer · Ctrl+click: open in the editor";
                 b.Click += (o, e) => Reveal(raw, (Keyboard.Modifiers & ModifierKeys.Control) != 0);
+                // on the blue of the own bubble the normal pill hover hardly shows: stronger, with the name underlined
+                b.MouseEnter += (o, e) => { b.Background = BubblePillHover; if (b.Content is TextBlock t) t.TextDecorations = TextDecorations.Underline; };
+                b.MouseLeave += (o, e) => { if (b.Content is TextBlock t && !b.IsKeyboardFocused) t.TextDecorations = null; };
                 var cm = new ContextMenu();
                 void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
                 Item("Reveal in Solution Explorer", () => Reveal(raw, false));
