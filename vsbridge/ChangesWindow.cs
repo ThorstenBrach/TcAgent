@@ -23,6 +23,7 @@ using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.PlatformUI;
@@ -143,6 +144,7 @@ namespace TcAgentBridge
             UpdateViewButtons();
 
             tree.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            tree.Padding = new Thickness(2, 6, 2, 6);
             tree.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             tree.SelectedItemChanged += (s, e) =>
             {
@@ -415,6 +417,8 @@ namespace TcAgentBridge
                     Item("✓ " + T("Accept folder", "Ordner übernehmen"), () => DecideFolder(key, true));
                     Item("✕ " + T("Reject folder", "Ordner ablehnen"), () => DecideFolder(key, false));
                     f.ContextMenu = cm;
+                    if (openCount > 0) TreeActions(f, () => DecideFolder(key, true), () => DecideFolder(key, false),
+                                                   T("Accept the whole folder", "Ganzen Ordner übernehmen"), T("Reject the whole folder", "Ganzen Ordner ablehnen"));
                     if (selected == "dir|" + key) selItem = f;
                     folders[key] = f;
                     parent.Add(f);
@@ -437,6 +441,8 @@ namespace TcAgentBridge
                     }
                     Item(T("Open in the editor", "Im Editor öffnen"), () => { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch (Exception ex) { status.Text = ex.Message; } });
                     leaf.ContextMenu = cm;
+                    if (Int(o, "open") > 0) TreeActions(leaf, () => Decide(path, "all", group, keep: true), () => Decide(path, "all", group, keep: false),
+                                                        T("Accept every open change of this object", "Alle offenen Änderungen dieses Objekts übernehmen"), RejectTip(Str(o, "change")));
                     leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
                     if (selected == tag) selItem = leaf;
                     items.Add(leaf);
@@ -447,10 +453,26 @@ namespace TcAgentBridge
             finally { building = false; }
         }
 
+        /// <summary>✓ / ✕ right of a tree entry, shown while the mouse is on it or while it is selected.</summary>
+        static void TreeActions(TreeViewItem item, Action keep, Action reject, string keepTip, string rejectTip)
+        {
+            if (!(item.Header is StackPanel head)) return;
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Hidden, VerticalAlignment = VerticalAlignment.Center };
+            p.Children.Add(Mini("✓", keepTip, ChipKind.Accept, keep));
+            p.Children.Add(Mini("✕", rejectTip, ChipKind.Reject, reject));
+            head.Children.Add(p);
+            void Update() => p.Visibility = item.IsSelected || head.IsMouseOver ? Visibility.Visible : Visibility.Hidden;
+            head.MouseEnter += (s, e) => Update(); head.MouseLeave += (s, e) => Update();
+            item.Selected += (s, e) => { if (e.OriginalSource == item) Update(); };
+            item.Unselected += (s, e) => { if (e.OriginalSource == item) Update(); };
+        }
+
         UIElement ItemHeader(string icon, string name, int open, bool leaf, Dictionary<string, object> o)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
-            var i = new TextBlock { Text = icon, Width = 18, Foreground = icon == "+" ? AddedBar : icon == "−" ? RemovedBar : null };
+            // not squeezed: 13 pt with room above and below, like the code (Thorsten 2026-12-20)
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 4, 3) };
+            TextElement.SetFontSize(p, 13);
+            var i = new TextBlock { Text = icon, Width = 20, Foreground = icon == "+" ? AddedBar : icon == "−" ? RemovedBar : null };
             if (i.Foreground == null) i.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var n = new TextBlock { Text = name };
             n.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -472,7 +494,14 @@ namespace TcAgentBridge
                 }
             }
             else if (open > 0) { count.Text = open.ToString(); count.Foreground = AddedBar; }
-            p.Children.Add(count);
+            if (count.Inlines.Count > 0 || !string.IsNullOrEmpty(count.Text))
+            {
+                // on a small field in the window colour, so red / green stay readable on the blue of a selected entry
+                count.Margin = new Thickness(0);
+                var pill = new Border { Child = count, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Center };
+                pill.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+                p.Children.Add(pill);
+            }
             return p;
         }
 
@@ -640,8 +669,8 @@ namespace TcAgentBridge
                 if (perBlock && (state == "open") && row.Block != null)
                 {
                     var bid = Str(row.Block, "id");
-                    if (row.OldText != null) LineActions(g, r, CNoOld, noOld, codeOld, path, bid, group, "-" + row.K, true);
-                    if (row.NewText != null) LineActions(g, r, CNoNew, noNew, codeNew, path, bid, group, "+" + row.K, false);
+                    if (row.OldText != null) LineActions(g, r, CNoOld, noOld, codeOld, path, bid, group, "-" + row.K, true, row.OldText, row.Block);
+                    if (row.NewText != null) LineActions(g, r, CNoNew, noNew, codeNew, path, bid, group, "+" + row.K, false, row.NewText, row.Block);
                 }
                 if (row.Block != null && row.First)
                 {
@@ -676,8 +705,11 @@ namespace TcAgentBridge
         }
 
         /// <summary>✓ / ✕ for one line of a block, over its line number, shown while the mouse is on the line (TcAgent-internal#434).</summary>
-        void LineActions(Grid g, int row, int col, FrameworkElement number, FrameworkElement code, string path, string block, string group, string line, bool old)
+        void LineActions(Grid g, int row, int col, FrameworkElement number, FrameworkElement code, string path, string block, string group, string line, bool old,
+                         string text, Dictionary<string, object> b)
         {
+            number.ContextMenu = LineMenu(path, block, group, line, old, text, b);
+            code.ContextMenu = LineMenu(path, block, group, line, old, text, b);
             var p = LineButtons(path, block, group, line, old);
             Grid.SetRow(p, row); Grid.SetColumn(p, col); g.Children.Add(p);
             void Show(bool on) { p.Visibility = on ? Visibility.Visible : Visibility.Hidden; number.Opacity = on ? 0 : 1; }
@@ -696,6 +728,26 @@ namespace TcAgentBridge
             p.Children.Add(Mini("✕", old ? T("Reject only this line: the old line comes back", "Nur diese Zeile ablehnen: die alte Zeile kommt zurück")
                                          : T("Reject only this line: it is taken out again", "Nur diese Zeile ablehnen: sie wird wieder herausgenommen"), ChipKind.Reject, () => Decide(path, block, group, keep: false, line: line)));
             return p;
+        }
+
+        /// <summary>Right-click on a changed line: accept / reject only this line, copy it or the block's lines.</summary>
+        ContextMenu LineMenu(string path, string block, string group, string line, bool old, string text, Dictionary<string, object> b)
+        {
+            var cm = new ContextMenu();
+            void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
+            Item("✓ " + T("Accept only this line", "Nur diese Zeile übernehmen"), () => Decide(path, block, group, keep: true, line: line));
+            Item("✕ " + (old ? T("Reject only this line (the old line comes back)", "Nur diese Zeile ablehnen (die alte Zeile kommt zurück)")
+                             : T("Reject only this line (it is taken out)", "Nur diese Zeile ablehnen (sie wird herausgenommen)")), () => Decide(path, block, group, keep: false, line: line));
+            cm.Items.Add(new Separator());
+            Item(T("Copy this line", "Diese Zeile kopieren"), () => Copy(text ?? ""));
+            Item(old ? T("Copy the old lines of the block", "Alte Zeilen des Blocks kopieren") : T("Copy the changed lines of the block", "Geänderte Zeilen des Blocks kopieren"),
+                 () => Copy(string.Join(Environment.NewLine, Lines(b, old ? "old" : "new"))));
+            return cm;
+        }
+
+        void Copy(string text)
+        {
+            try { Clipboard.SetText(text); status.Text = T("Copied.", "Kopiert."); } catch (Exception ex) { status.Text = ex.Message; }
         }
 
         static Chip Mini(string text, string tip, ChipKind kind, Action click) =>
@@ -798,7 +850,7 @@ namespace TcAgentBridge
         }
 
         static Chip Small(string text, string tip, ChipKind kind, Action click) =>
-            new Chip(text, tip, kind, click) { Width = 26, Height = 22, Margin = new Thickness(0, 1, 0, 3), Padding = new Thickness(0) };
+            new Chip(text, tip, kind, click) { Width = 26, Height = 22, Margin = new Thickness(2, 1, 2, 3), Padding = new Thickness(0) };
 
         UIElement Notice(string kind, string change) => new TextBlock
         {
@@ -891,11 +943,11 @@ namespace TcAgentBridge
                 var bar = new StackPanel { Orientation = Orientation.Horizontal };
                 if (state == "open" || conflict)
                 {
-                    bar.Children.Add(Btn("✓ " + T("Accept", "Übernehmen"), T("Accept this change (the code stays)", "Diese Änderung übernehmen (der Code bleibt)"),
-                                         () => Decide(path, Str(b, "id"), group, keep: true)));
+                    bar.Children.Add(Small("✓", T("Accept this change (the code stays)", "Diese Änderung übernehmen (der Code bleibt)"), ChipKind.Accept,
+                                           () => Decide(path, Str(b, "id"), group, keep: true)));
                     if (!conflict)
-                        bar.Children.Add(Btn("✕ " + T("Reject", "Ablehnen"), T("Reject this change: the old lines come back", "Diese Änderung ablehnen: die alten Zeilen kommen zurück"),
-                                             () => Decide(path, Str(b, "id"), group, keep: false)));
+                        bar.Children.Add(Small("✕", T("Reject this change: the old lines come back", "Diese Änderung ablehnen: die alten Zeilen kommen zurück"), ChipKind.Reject,
+                                               () => Decide(path, Str(b, "id"), group, keep: false)));
                 }
                 else bar.Children.Add(new TextBlock { Text = StateText(state), Foreground = Dim, Margin = new Thickness(6, 0, 6, 0) });
                 if (state == "reverted")
@@ -917,9 +969,19 @@ namespace TcAgentBridge
             foreach (var l in ctxBefore) code.Children.Add(Line(null, ctxNo++, " ", l, null));
             bool lines = perBlock && state == "open";
             int k = 0;
-            foreach (var l in Lines(b, "old")) code.Children.Add(Line(oldNo++, null, "-", l, RemovedBack, lines ? LineButtons(path, Str(b, "id"), group, "-" + k++, true) : null));
+            foreach (var l in Lines(b, "old"))
+            {
+                var row = Line(oldNo++, null, "-", l, RemovedBack, lines ? LineButtons(path, Str(b, "id"), group, "-" + k, true) : null);
+                if (lines) ((FrameworkElement)row).ContextMenu = LineMenu(path, Str(b, "id"), group, "-" + k, true, l, b);
+                k++; code.Children.Add(row);
+            }
             k = 0;
-            foreach (var l in Lines(b, "new")) code.Children.Add(Line(null, newNo++, "+", l, conflict ? ConflictBack : AddedBack, lines ? LineButtons(path, Str(b, "id"), group, "+" + k++, false) : null));
+            foreach (var l in Lines(b, "new"))
+            {
+                var row = Line(null, newNo++, "+", l, conflict ? ConflictBack : AddedBack, lines ? LineButtons(path, Str(b, "id"), group, "+" + k, false) : null);
+                if (lines) ((FrameworkElement)row).ContextMenu = LineMenu(path, Str(b, "id"), group, "+" + k, false, l, b);
+                k++; code.Children.Add(row);
+            }
             foreach (var l in ctxAfter) code.Children.Add(Line(null, newNo++, " ", l, null));
             var border = new Border { Child = code, BorderThickness = new Thickness(1), Padding = new Thickness(0, 2, 0, 2) };
             border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
@@ -1030,17 +1092,29 @@ namespace TcAgentBridge
 
         internal sealed class Chip : Border
         {
-            static readonly Brush Green = Frozen(Color.FromRgb(47, 125, 67)), GreenHover = Frozen(Color.FromRgb(38, 104, 55));
-            static readonly Brush Red = Frozen(Color.FromRgb(192, 57, 43)), RedDark = Frozen(Color.FromRgb(162, 48, 31));
+            // the colours of the inline suggestion buttons (GhostText.cs)
+            static readonly Brush AccLight = Frozen(Color.FromRgb(0x10, 0x7C, 0x10)), AccDark = Frozen(Color.FromRgb(0x6C, 0xCB, 0x5F));
+            static readonly Brush RejLight = Frozen(Color.FromRgb(0xC4, 0x2B, 0x1C)), RejDark = Frozen(Color.FromRgb(0xF1, 0x70, 0x7A));
+            static readonly Brush EdgeLight = Frozen(Color.FromRgb(0xA0, 0xA0, 0xA0)), EdgeDark = Frozen(Color.FromRgb(0x70, 0x70, 0x70)), HoverEdge = Frozen(Color.FromRgb(0x00, 0x78, 0xD7));
+            static readonly Brush HoverLight = Frozen(Color.FromRgb(0xE5, 0xF1, 0xFB)), HoverDark = Frozen(Color.FromRgb(0x3E, 0x3E, 0x40));
             static readonly Brush Navy = Frozen(Color.FromRgb(52, 65, 90)), Hover = Frozen(Color.FromArgb(30, 128, 128, 128));
             readonly ChipKind kind;
             readonly TextBlock label;
+            readonly System.Windows.Documents.Run glyph;
             bool selected, over;
 
             public Chip(string text, string tip, ChipKind kind, Action click)
             {
                 this.kind = kind;
-                label = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                label = new TextBlock { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                if (kind == ChipKind.Neutral || text.Length == 0) label.Text = text;
+                else
+                {
+                    // the symbol in its colour, the words in the normal text colour (like the buttons of the inline suggestions)
+                    glyph = new System.Windows.Documents.Run(text.Substring(0, 1)) { FontWeight = FontWeights.Bold };
+                    label.Inlines.Add(glyph);
+                    if (text.Length > 1) label.Inlines.Add(new System.Windows.Documents.Run(text.Substring(1)));
+                }
                 Child = label; ToolTip = tip;
                 CornerRadius = new CornerRadius(3); BorderThickness = new Thickness(1); Padding = new Thickness(10, 2, 10, 2); MinHeight = 22;
                 Cursor = System.Windows.Input.Cursors.Hand;
@@ -1048,6 +1122,7 @@ namespace TcAgentBridge
                 MouseLeave += (s, e) => { over = false; Paint(); };
                 MouseLeftButtonUp += (s, e) => { e.Handled = true; if (IsEnabled) click(); };
                 IsEnabledChanged += (s, e) => Opacity = IsEnabled ? 1 : 0.5;
+                Loaded += (s, e) => Paint();
                 Paint();
             }
 
@@ -1059,12 +1134,18 @@ namespace TcAgentBridge
 
             void Paint()
             {
-                // both decisions filled with white text; on hover darker with a soft glow in their colour (Thorsten 2026-12-20, variant B)
+                // accept / reject like the buttons of the inline suggestions (Thorsten 2026-12-20, variant C): a box in the editor's
+                // background, grey edge, the symbol green / red; on hover light blue with a blue edge
                 if (kind == ChipKind.Accept || kind == ChipKind.Reject)
                 {
+                    var bg = (TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color ?? Colors.White;
+                    bool light = bg.R * 0.299 + bg.G * 0.587 + bg.B * 0.114 > 128;
                     bool acc = kind == ChipKind.Accept;
-                    Background = over ? (acc ? GreenHover : RedDark) : (acc ? Green : Red); BorderBrush = acc ? Green : Red; label.Foreground = Brushes.White;
-                    Effect = over ? new System.Windows.Media.Effects.DropShadowEffect { Color = acc ? Color.FromRgb(47, 125, 67) : Color.FromRgb(192, 57, 43), BlurRadius = 7, ShadowDepth = 0, Opacity = 0.7 } : null;
+                    Background = over ? (light ? HoverLight : HoverDark) : new SolidColorBrush(bg);
+                    BorderBrush = over ? HoverEdge : light ? EdgeLight : EdgeDark;
+                    label.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                    var c = acc ? (light ? AccLight : AccDark) : (light ? RejLight : RejDark);
+                    if (glyph != null) glyph.Foreground = c; else label.Foreground = c;
                     return;
                 }
                 if (selected) { Background = Navy; BorderBrush = Navy; label.Foreground = Brushes.White; return; }
