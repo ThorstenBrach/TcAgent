@@ -607,12 +607,23 @@ namespace TcAgentBridge
                 tree.Items.Clear();
                 treeItems.Clear(); inViewItem = null; inViewBar = null;
                 var folders = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
+                var objectItems = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);   // path -> entry (first group)
                 TreeViewItem selItem = null;
                 ItemCollection Parent(string path, int depth)
                 {
                     if (depth == 0) return tree.Items;
                     var key = Prefix(path, depth);
                     if (folders.TryGetValue(key, out var f)) return f.Items;
+                    // a changed FB with changed methods: the methods go below the FB's own entry, not below a second "PowerSupplyFB"
+                    // folder (Thorsten 2026-12-20)
+                    if (objectItems.TryGetValue(key, out var owner))
+                    {
+                        owner.IsExpanded = !closedFolders.Contains(key);
+                        owner.Expanded += (s, e) => { if (e.OriginalSource == owner) closedFolders.Remove(key); };
+                        owner.Collapsed += (s, e) => { if (e.OriginalSource == owner) closedFolders.Add(key); };
+                        folders[key] = owner;
+                        return owner.Items;
+                    }
                     var parent = Parent(path, depth - 1);
                     var openCount = all.Where(x => InFolder(Str(x.O, "path"), key)).Sum(x => Int(x.O, "open"));
                     f = new TreeViewItem
@@ -657,6 +668,7 @@ namespace TcAgentBridge
                     leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
                     if (selected == tag) selItem = leaf;
                     treeItems[tag] = leaf;
+                    if (!objectItems.ContainsKey(path)) objectItems[path] = leaf;
                     items.Add(leaf);
                 }
                 if (selItem != null) { selItem.IsSelected = true; selItem.BringIntoView(); }
@@ -777,15 +789,20 @@ namespace TcAgentBridge
             TreeViewItem hit = null;
             if (contentViews.Count > 1 && scroll != null && scroll.ViewportHeight > 0)
             {
+                // the object under a reading line a third down the view (at most 160 px), not the one whose last lines are left at
+                // the top edge - with the top edge the FB stayed marked while its method filled the view (Thorsten 2026-12-20)
+                double readAt = scroll.VerticalOffset < 1 ? 0 : Math.Min(scroll.ViewportHeight / 3, 160);
+                string last = null;
                 foreach (var (view, tag) in contentViews)
                 {
                     if (!view.IsVisible) continue;
                     double top;
                     try { top = view.TranslatePoint(new Point(0, 0), scroll).Y; } catch { continue; }
-                    if (top + view.ActualHeight <= 4) continue;            // scrolled past
-                    treeItems.TryGetValue(tag, out hit);
+                    last = tag;
+                    if (top + view.ActualHeight <= readAt + 1) continue;   // above the reading line
                     break;
                 }
+                if (last != null) treeItems.TryGetValue(last, out hit);
                 // inside a collapsed folder: the outermost collapsed folder gets the mark
                 for (var p = hit != null ? ItemsControl.ItemsControlFromItemContainer(hit) as TreeViewItem : null; p != null; p = ItemsControl.ItemsControlFromItemContainer(p) as TreeViewItem)
                     if (!p.IsExpanded) hit = p;
