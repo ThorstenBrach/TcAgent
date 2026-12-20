@@ -509,6 +509,8 @@ to switch it on, and a click opens the settings.
    **Save**.
 4. **Test** records 5 seconds and shows the recognised text and how long the recognition took.
 
+<p><img src="img/settings/voice-input.png" width="820" alt="Settings page Voice input: built-in Whisper with model, graphics card, live text and keep-loaded time, Windows voice typing, external service, language and microphone, test"></p>
+
 ### Dictating
 
 The microphone button sits right next to **Send**, in the row under the input box.
@@ -624,6 +626,8 @@ Suggestions follow the formatter rules (THEN on its own line) and the naming sty
 A `completion.json` on the company or team level can switch inline completion off or on (`"enabled"`), forbid the own
 server (`"api": false`) or name the offline folder (`"source"`). `TcAgent.exe complete status|install|download|remove`
 does the same from the command line.
+
+<p><img src="img/settings/inline-completion.png" width="820" alt="Settings page Inline completion: built-in model server with code model and graphics card, own server, when to suggest, context and display"></p>
 
 ---
 
