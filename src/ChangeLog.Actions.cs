@@ -44,6 +44,20 @@ public static partial class ChangeLog
         public List<ActionItem> Items { get; set; } = new();
     }
 
+    /// <summary>A reject (or its undo) changed code and no tc_check ran since: the window runs one once nothing is open any more.</summary>
+    public static bool CheckNeeded(string solutionDir) => File.Exists(Path.Combine(Root(solutionDir), "check-needed"));
+
+    public static void SetCheckNeeded(string solutionDir, bool on)
+    {
+        var f = Path.Combine(Root(solutionDir), "check-needed");
+        try
+        {
+            if (on) { Directory.CreateDirectory(Root(solutionDir)); File.WriteAllText(f, DateTime.Now.ToString("s")); }
+            else if (File.Exists(f)) File.Delete(f);
+        }
+        catch (Exception ex) { Log.Info("Change log check marker: " + ex.Message); }
+    }
+
     static string ActionsFile(string solutionDir) => Path.Combine(Root(solutionDir), "actions.json");
 
     public static List<ActionStep> Actions(string solutionDir)

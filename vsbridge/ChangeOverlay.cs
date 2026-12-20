@@ -231,7 +231,7 @@ namespace TcAgentBridge
                     var pid = Process.GetCurrentProcess().Id;
                     var args = keep
                         ? $"changes keep --solution \"{sln}\" --path \"{path}\" --block {blockId} --group {group}"
-                        : $"changes revert --attach {pid} --path \"{path}\" --block {blockId} --group {group}";
+                        : $"changes revert --no-check --attach {pid} --path \"{path}\" --block {blockId} --group {group}";
                     pkg.Notify(keep ? "TcAgent: keeping the change …" : "TcAgent: undoing the change …");
                     var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 180000));
                     var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
@@ -432,7 +432,7 @@ namespace TcAgentBridge
                         tabs.Children.Add(Tab("✓", false, Color.FromRgb(47, 125, 67), T("Accept this change (the code stays)", "Änderung übernehmen (der Code bleibt)"),
                                               () => { owner.alt.Remove(altKey); owner.Decide(entryRef(b), id, keep: true); }, Color.FromRgb(47, 125, 67), last: conflict));
                         if (!conflict)
-                            tabs.Children.Add(Tab("✕", false, Color.FromRgb(192, 57, 43), T("Reject this change: the old code comes back; tc_check runs afterwards", "Änderung ablehnen: der alte Code kommt zurück; danach läuft tc_check"),
+                            tabs.Children.Add(Tab("✕", false, Color.FromRgb(192, 57, 43), T("Reject this change: the old code comes back (tc_check runs once all changes are decided)", "Änderung ablehnen: der alte Code kommt zurück (tc_check läuft, wenn alle Änderungen bearbeitet sind)"),
                                                   () => { owner.alt.Remove(altKey); owner.Decide(entryRef(b), id, keep: false); }, Color.FromRgb(176, 48, 36), last: true));
                         frame.IsEnabled = !owner.busy;
                         frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));

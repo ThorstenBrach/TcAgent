@@ -10,7 +10,9 @@
 // The window does no TwinCAT work itself - it starts TcAgent.exe (src/CliChanges.cs):
 //   changes list --solution <sln> [--history] --full                   the changes (JSON, with whole texts), again when .tcagent\changes changes
 //   changes keep --solution <sln> [--path <p>] [--block <id>]          Accept (files only); without path: Accept all
-//   changes revert --attach <pid> [--path <p>] [--block <id>]          Reject through this IDE + tc_check; without path: Reject all
+//   changes revert --no-check --attach <pid> [--path <p>] [--block <id>]   Reject through this IDE; without path: Reject all
+//   changes check --attach <pid>                                       tc_check once nothing is open any more (Thorsten 2026-12-20:
+//                                                                      no check after every single decision - it took seconds each)
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -106,6 +108,7 @@ namespace TcAgentBridge
         readonly List<(FrameworkElement View, string Tag)> contentViews = new List<(FrameworkElement, string)>();
         readonly Dictionary<string, TreeViewItem> treeItems = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
         TreeViewItem inViewItem;
+        bool checkNeeded, checking;
         System.Windows.Shapes.Rectangle inViewBar;
         readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
@@ -246,7 +249,7 @@ namespace TcAgentBridge
             var solution = sln; bool hist = history.IsChecked == true;
             System.Threading.Tasks.Task.Run(() =>
             {
-                List<Dictionary<string, object>> res = null, acts = null; string error = null;
+                List<Dictionary<string, object>> res = null, acts = null; string error = null; bool needCheck = false;
                 try
                 {
                     var (code, output) = RunCli($"changes list --solution \"{solution}\" --full" + (hist ? " --history" : ""), 30000);
@@ -254,13 +257,14 @@ namespace TcAgentBridge
                     if (root != null && root.TryGetValue("groups", out var g) && g is object[] arr) res = arr.OfType<Dictionary<string, object>>().ToList();
                     else error = Str(root, "text") ?? output;
                     acts = Arr(root, "actions");
+                    needCheck = root != null && root.TryGetValue("checkNeeded", out var cn) && cn is bool cb && cb;
                 }
                 catch (Exception ex) { error = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     loading = false;
                     if (solution != sln) return;
-                    if (res != null) { groups = res; actions = acts ?? new List<Dictionary<string, object>>(); Render(); }
+                    if (res != null) { groups = res; actions = acts ?? new List<Dictionary<string, object>>(); checkNeeded = needCheck; Render(); CheckWhenDone(); }
                     if (error != null) status.Text = error;
                 }));
             });
@@ -295,12 +299,12 @@ namespace TcAgentBridge
                                   "ALLE offenen Agent-Änderungen ablehnen? Der alte Code kommt zurück, Objekt für Objekt."),
                                 "TcAgent Changes", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             busy = true; SetEnabled(false);
-            status.Text = keep ? T("Accepting …", "Übernehme …") : T("Rejecting … (tc_check runs afterwards)", "Lehne ab … (danach läuft tc_check)");
+            status.Text = keep ? T("Accepting …", "Übernehme …") : T("Rejecting …", "Lehne ab …");
             try
             {
                 var sel = (path != null ? $" --path \"{path}\"" : "") + (block != null ? " --block " + block : "") + (group != null ? " --group " + group : "") + (line != null ? " --line " + line : "");
                 var args = keep ? $"changes keep --solution \"{sln}\"" + sel
-                                : $"changes revert --attach {Process.GetCurrentProcess().Id}" + sel;
+                                : $"changes revert --no-check --attach {Process.GetCurrentProcess().Id}" + sel;
                 var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, path == null ? 900000 : 180000));
                 var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
                 var text = Str(r, "text") ?? output;
@@ -316,7 +320,7 @@ namespace TcAgentBridge
         /// <summary>Accept all / Reject all without the window (chat bar). Returns (ok, text).</summary>
         internal static async System.Threading.Tasks.Task<(bool Ok, string Text)> DecideAll(string solution, bool keep)
         {
-            var args = keep ? $"changes keep --solution \"{solution}\"" : $"changes revert --attach {Process.GetCurrentProcess().Id}";
+            var args = keep ? $"changes keep --solution \"{solution}\"" : $"changes revert --no-check --attach {Process.GetCurrentProcess().Id}";
             var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 900000));
             var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
             var text = (Str(r, "text") ?? output).Trim();
@@ -345,7 +349,7 @@ namespace TcAgentBridge
                     var path = Str(o, "path");
                     status.Text = (keep ? T("Accepting ", "Übernehme ") : T("Rejecting ", "Lehne ab: ")) + path.Split('^').Last() + " …";
                     var args = (keep ? $"changes keep --solution \"{sln}\" --path \"{path}\" --block all --group {group}"
-                                     : $"changes revert --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block all --group {group}") + folderOpt;
+                                     : $"changes revert --no-check --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block all --group {group}") + folderOpt;
                     var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 180000));
                     var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
                     bool bad = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
@@ -449,7 +453,7 @@ namespace TcAgentBridge
                     int later = Int(a, "later");
                     var id = Str(a, "id");
                     var btn = Mini("↶", T("Undo this action", "Diese Aktion rückgängig machen") + (later > 0 ? "\n" + T($"{later} later action(s) on the same objects go back with it", $"{later} spätere Aktion(en) an denselben Objekten werden mit zurückgenommen") : "")
-                                        + (!keep ? "\n" + T("The agent's code comes back into the project, then tc_check runs", "Der Code des Agents kommt wieder ins Projekt, danach läuft tc_check") : ""),
+                                        + (!keep ? "\n" + T("The agent's code comes back into the project", "Der Code des Agents kommt wieder ins Projekt") : ""),
                                    ChipKind.Neutral, () => Back(id, later));
                     btn.Width = 22; btn.Height = 20; btn.Margin = new Thickness(4, 5, 8, 0); btn.VerticalAlignment = VerticalAlignment.Top;
                     btn.Visibility = Visibility.Hidden;
@@ -511,6 +515,27 @@ namespace TcAgentBridge
 
         static bool Bool(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is bool b && b;
 
+        /// <summary>One tc_check once the whole changeset is decided (nothing open) and a reject changed code since the last one -
+        /// not after every single decision, which took seconds each (Thorsten 2026-12-20).</summary>
+        async void CheckWhenDone()
+        {
+            if (!checkNeeded || checking || busy || string.IsNullOrEmpty(sln)) return;
+            if (Entries().Any(x => Int(x.O, "open") > 0)) return;
+            checking = true;
+            var before = status.Text;
+            status.Text = T("All changes decided - checking the project (tc_check) …", "Alle Änderungen bearbeitet - prüfe das Projekt (tc_check) …");
+            try
+            {
+                var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli($"changes check --attach {Process.GetCurrentProcess().Id}", 600000));
+                var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
+                var text = (Str(r, "text") ?? output).Trim();
+                status.Text = T("All changes decided. ", "Alle Änderungen bearbeitet. ") + FirstLine(text);
+                checkNeeded = false;
+            }
+            catch (Exception ex) { status.Text = "tc_check: " + ex.Message; }
+            finally { checking = false; }
+        }
+
         /// <summary>Takes a decision back (id null = the newest). Later actions on the same objects go back with it, after asking.</summary>
         async void Back(string id, int later)
         {
@@ -521,7 +546,7 @@ namespace TcAgentBridge
             status.Text = T("Undoing …", "Mache rückgängig …");
             try
             {
-                var args = $"changes back --solution \"{sln}\" --attach {Process.GetCurrentProcess().Id}" + (id != null ? " --step " + id : "") + (later > 0 ? " --cascade" : "");
+                var args = $"changes back --no-check --solution \"{sln}\" --attach {Process.GetCurrentProcess().Id}" + (id != null ? " --step " + id : "") + (later > 0 ? " --cascade" : "");
                 var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 600000));
                 var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
                 var text = (Str(r, "text") ?? output).Trim();
@@ -1317,7 +1342,7 @@ namespace TcAgentBridge
             try
             {
                 var (code, output) = await System.Threading.Tasks.Task.Run(() =>
-                    RunCli($"changes undo --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block {block} --group {group}", 180000));
+                    RunCli($"changes undo --no-check --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block {block} --group {group}", 180000));
                 var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
                 status.Text = (Str(r, "text") ?? output).Trim();
             }

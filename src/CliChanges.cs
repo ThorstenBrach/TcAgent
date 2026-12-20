@@ -6,6 +6,7 @@
 //   changes revert|undo --attach <IDE pid> [--path <p>] [--block ...] [--group <id>]   no path = all open objects
 //   changes back --solution <sln|dir> [--attach <IDE pid>] [--step <id>] [--cascade]   take a keep/revert decision back
 //                                                    (a reject needs --attach: the code goes back through the IDE, then tc_check)
+//   changes check --attach <IDE pid>               tc_check once after the review (revert/undo/back --no-check leave a marker)
 //   keep / revert with --block <id> --line <-n|+n>: only one line of the block (old line n / new line n, from 0)
 //                                                    through the IDE (tc_changes), then tc_check; JSON {ok, text, check}
 //
@@ -37,6 +38,7 @@ public static class CliChanges
                 {
                     var j = ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history"), Flag("full"));
                     j["actions"] = ToolRegistry.ActionsJson(dir);
+                    j["checkNeeded"] = ChangeLog.CheckNeeded(dir);
                     Console.WriteLine(j.ToJsonString());
                     return 0;
                 }
@@ -109,6 +111,7 @@ public static class CliChanges
                 case "revert":
                 case "undo":
                 case "back":
+                case "check":
                 {
                     var attach = Opt("attach") ?? throw new Exception("--attach <IDE process id> is required");
                     int.TryParse(attach, out var pid);
@@ -120,7 +123,7 @@ public static class CliChanges
                     var text = r["content"]?[0]?["text"]?.GetValue<string>() ?? "";
                     bool ok = r["isError"]?.GetValue<bool>() != true;
                     string check = null;
-                    if (ok && !Flag("no-check"))
+                    if (ok && !Flag("no-check") && action != "check")
                     {
                         var c = tools.Call("tc_check", new JsonObject());
                         check = c["content"]?[0]?["text"]?.GetValue<string>();
@@ -128,7 +131,7 @@ public static class CliChanges
                     Console.WriteLine(new JsonObject { ["ok"] = ok, ["text"] = text, ["check"] = check }.ToJsonString());
                     return ok ? 0 : 1;
                 }
-                default: throw new Exception("changes list|diff|keep|revert|undo|back");
+                default: throw new Exception("changes list|diff|keep|revert|undo|back|check");
             }
         }
         catch (Exception ex)

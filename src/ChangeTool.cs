@@ -209,7 +209,7 @@ public sealed partial class ToolRegistry
                           "after the agent: conflict); undo puts a reverted block back; back takes the user's last keep/revert decision back (step=<id> from " +
                           "list's actions, cascade=true with the later ones on the same objects). Revert, keep, undo and back are the USER's decisions in the review " +
                           "window - an agent calls them only when the user asks for exactly that.",
-            Schema(P("action", "string", "list (default), diff, keep, revert, undo, back, checkpoints"),
+            Schema(P("action", "string", "list (default), diff, keep, revert, undo, back, check (tc_check after the review), checkpoints"),
                    P("path", "string", "diff/keep/revert/undo: tree path of the changed object; keep/revert/undo without path = ALL open objects (of group, if given)"),
                    P("block", "string", "keep/revert/undo: the block id from list/diff, or 'object' / 'all' (default all)"),
                    P("line", "string", "keep/revert with a block id: only one line of the block - '-n' old line n, '+n' new line n (from 0)"),
@@ -233,7 +233,7 @@ public sealed partial class ToolRegistry
             case "list":
             {
                 var groups = ChangeLog.List(sol);
-                if (json) { var j = ChangesJson(groups, Bool(a, "history", false)); j["actions"] = ActionsJson(sol); return j.ToJsonString(); }
+                if (json) { var j = ChangesJson(groups, Bool(a, "history", false)); j["actions"] = ActionsJson(sol); j["checkNeeded"] = ChangeLog.CheckNeeded(sol); return j.ToJsonString(); }
                 var sb = new StringBuilder();
                 foreach (var g in groups)
                 {
@@ -305,9 +305,18 @@ public sealed partial class ToolRegistry
                     catch (Exception ex) { Log.Info("Change log action (end): " + ex.Message); }
                 if (action != "keep") tc.InvalidatePlcIndex();
                 if (targets.Count > 1) res.Insert(0, $"{action} all: {targets.Count} object(s){(failed > 0 ? $", {failed} failed (the others are done; not atomic)" : "")}.\n");
-                if (action != "keep" && okObjects > 0) res.AppendLine("Check with tc_check.");
+                if (action != "keep" && okObjects > 0) { ChangeLog.SetCheckNeeded(sol, true); res.AppendLine("Check with tc_check."); }
                 if (failed > 0 && targets.Count == 1) throw new Exception(res.ToString().Trim());
                 return res.Length == 0 ? "Nothing to do." : res.ToString().Trim();
+            }
+            case "check":
+            {
+                // the one tc_check after a review (the window calls it once nothing is open any more)
+                var r = Call("tc_check", new JsonObject());
+                var text = r["content"]?[0]?["text"]?.GetValue<string>() ?? "";
+                if (r["isError"]?.GetValue<bool>() == true) throw new Exception(text);
+                ChangeLog.SetCheckNeeded(sol, false);
+                return text;
             }
             case "back":
             {
@@ -322,10 +331,10 @@ public sealed partial class ToolRegistry
                         it => tc.Sta.Run(() => { RestoreCode(it); return true; })));
                     code |= st.Items.Any(i => i.Code);
                 }
-                if (code) { tc.InvalidatePlcIndex(); res.AppendLine("Check with tc_check."); }
+                if (code) { tc.InvalidatePlcIndex(); ChangeLog.SetCheckNeeded(sol, true); res.AppendLine("Check with tc_check."); }
                 return res.ToString().Trim();
             }
-            default: throw new Exception("action: list, diff, keep, revert, undo, back or checkpoints");
+            default: throw new Exception("action: list, diff, keep, revert, undo, back, check or checkpoints");
         }
     }
 
