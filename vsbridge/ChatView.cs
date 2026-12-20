@@ -433,6 +433,7 @@ namespace TcAgentBridge
             menu.Items.Add(new MenuItem { Header = versionLabel.Text?.Length > 0 && versionLabel.Visibility == Visibility.Visible ? versionLabel.Text
                                                     : $"TcAgent {BridgePackage.BridgeVersion}" + (Installer.RegisteredServerVersion() is string srv && srv != BridgePackage.BridgeVersion ? $" (server {srv})" : ""),
                                           IsEnabled = false });
+            ThemeIcons(menu);   // before it opens, so the icons are drawn light on a dark menu right away
             menu.IsOpen = true;
         }
 

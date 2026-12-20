@@ -130,16 +130,28 @@ namespace TcAgentBridge
             catch { return null; }
         }
 
-        /// <summary>The icons of a menu in the colours of its background (dark theme: light icons), as VS does in its own menus.</summary>
+        /// <summary>The icons of a menu in the colours of its background (dark theme: light icons), as VS does in its own menus.
+        /// The colour is VS's menu colour (the menu's own Background can be the light WPF default even when the theme draws it
+        /// dark), set on the menu and on every icon of it and its submenus (TcAgent-internal#621).</summary>
         void ThemeIcons(Control menu)
         {
             try
             {
                 var dp = LoadedType("Microsoft.VisualStudio.PlatformUI.ImageThemingUtilities")?.GetField("ImageBackgroundColorProperty")?.GetValue(null) as DependencyProperty;
                 if (dp == null) return;
-                var own = (menu.Background as SolidColorBrush)?.Color;
-                var back = own != null && own.Value.A > 200 ? own : (TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color;
-                if (back != null) menu.SetValue(dp, back.Value);
+                Color? back = TryFindResource(EnvironmentColors.CommandBarMenuBackgroundGradientBeginColorKey) as Color?;
+                if (back == null || back.Value.A < 200) back = (TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color;
+                if (back == null) return;
+                menu.SetValue(dp, back.Value);
+                void Icons(ItemsControl items)
+                {
+                    foreach (var mi in items.Items.OfType<MenuItem>())
+                    {
+                        if (mi.Icon is DependencyObject icon) icon.SetValue(dp, back.Value);
+                        Icons(mi);
+                    }
+                }
+                if (menu is ItemsControl ic) Icons(ic);
             }
             catch { }
         }
