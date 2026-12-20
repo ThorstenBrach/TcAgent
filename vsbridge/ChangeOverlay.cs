@@ -316,10 +316,26 @@ namespace TcAgentBridge
                         var newLines = Arr(b, "new"); var oldLines = Arr(b, "old");
                         int at = Locate(lines, newLines, Str(b, "before"), Int(b, "newStart") - 1);
                         if (at < 0) continue;                              // not found as the agent left it (edited meanwhile)
-                        int top = Y(at), bottom = newLines.Count > 0 ? Y(at + newLines.Count - 1) + lh : top;
-                        // a line below the visible area has no screen line (-1): then the block runs to the bottom of the editor
-                        // (seen on a new object, all its lines one block: the buttons came, the green did not - Thorsten 2026-12-20)
-                        if (newLines.Count > 0 && bottom <= top) bottom = (int)rect.Height + lh;
+                        int top, bottom;
+                        if (newLines.Count == 0) top = bottom = Y(at);
+                        else
+                        {
+                            // FindScreenLineByOffset is only reliable for lines on screen: off-screen lines give -1 or a stale
+                            // value (a new object, one long block: no green at all, then green that stopped half-way after
+                            // scrolling - Thorsten 2026-12-20). So span the block from its lines that are on screen and run
+                            // it to the editor's edge when its first/last line lies beyond.
+                            int last = at + newLines.Count - 1, minY = int.MaxValue, maxY = int.MinValue, minL = -1, maxL = -1;
+                            for (int l = at; l <= last && l < lines.Length; l++)
+                            {
+                                int y = Y(l);
+                                if (y < 0 || y >= rect.Height) continue;
+                                if (y < minY) { minY = y; minL = l; }
+                                if (y > maxY) { maxY = y; maxL = l; }
+                            }
+                            if (minL < 0) continue;                        // no line of the block on screen
+                            top = minY - (minL - at) * lh;                 // lines above/below the view counted unfolded
+                            bottom = Math.Min(maxY + (last - maxL + 1) * lh, (int)rect.Height + lh);
+                        }
                         if (bottom < 0 || top > rect.Height) continue;
                         bool conflict = state == "conflict";
                         var id = Str(b, "id");
