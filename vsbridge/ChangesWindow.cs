@@ -784,6 +784,9 @@ namespace TcAgentBridge
             else if (selected != null && selected.StartsWith("dir|", StringComparison.Ordinal))
                 shown = all.Where(x => InFolder(Str(x.O, "path"), selected.Substring(4))).ToList();
             else shown = all;
+            // the same order as the tree (project structure), so the in-view mark moves down the tree while scrolling instead of
+            // jumping (Thorsten 2026-12-20); a group line where the agent session changes
+            shown = shown.OrderBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase).ToList();
             string lastGroup = null;
             foreach (var (o, group) in shown)
             {
