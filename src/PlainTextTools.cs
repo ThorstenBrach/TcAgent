@@ -124,11 +124,15 @@ public sealed partial class ToolRegistry
         var items = tc.PlcProjects().Select(p => (p.Name, p.PathName)).ToList();
         int ok = 0, failed = 0;
         string tmp = null;
-        void Step(string what, Func<string> f)
+        bool Step(string what, Func<string> f)
         {
-            try { o.AppendLine($"  {what}: {f()}"); ok++; }
-            catch (Exception ex) { o.AppendLine($"  {what}: ERROR {ErrorText(ex)}"); failed++; }
+            try { o.AppendLine($"  {what}: {f()}"); ok++; return true; }
+            catch (Exception ex) { o.AppendLine($"  {what}: ERROR {ErrorText(ex)}"); failed++; return false; }
         }
+        // the change log of the review window (#629): every object the import changes or creates, with its state before
+        ChangeCapture cap = null;
+        bool capStarted = false;
+        Dictionary<string, string> Before(string path) => cap == null ? null : ReadForLog(path, "st").State;
         foreach (var ch in plan.Changes)
         {
             string root;
@@ -136,11 +140,12 @@ public sealed partial class ToolRegistry
             catch (Exception ex) { o.AppendLine($"  {ch.Name}: ERROR {ex.Message}"); failed++; continue; }
             var folderPath = root + string.Concat(ch.Folder.Split('\\', StringSplitOptions.RemoveEmptyEntries).Select(x => "^" + x));
             var objPath = folderPath + "^" + ch.Name;
+            if (!capStarted) { capStarted = true; cap = BeginImportCapture(root); }
             if (ch.NewKind != null)
             {
                 // the generated object file (with all its methods/properties/actions) imported like tc_import kind=pou_files
                 var file = plan.Files.FirstOrDefault(x => x.Path == ch.File);
-                Step($"new {PlainText.KindText(ch.NewKind)} {objPath}", () =>
+                if (Step($"new {PlainText.KindText(ch.NewKind)} {objPath}", () =>
                 {
                     if (file.Data == null) throw new Exception("generated file not found");
                     ITcSmTreeItem existing = null;
@@ -163,35 +168,40 @@ public sealed partial class ToolRegistry
                                             "an online login to the PLC: log out (tc_plc_online logout=true, or in the IDE), then import again.");
                     }
                     return "imported";
-                });
+                }) && cap != null)
+                    foreach (var p in ImportedObjectPaths(objPath)) cap.Items.Add((p, "st", null));
                 continue;
             }
             foreach (var e in ch.Result.Edits)
             {
                 var path = objPath + string.Concat(e.Path.Select(x => "^" + x));
-                Step(path, () => PlcWrite(tc.Item(path), e.Decl, e.Impl));
+                var before = Before(path);
+                if (Step(path, () => PlcWrite(tc.Item(path), e.Decl, e.Impl))) cap?.Items.Add((path, "st", before));
             }
             bool itf = ch.Result.New.Count > 0 && IsInterface(objPath);
             foreach (var n in ch.Result.New)
             {
                 var parentPath = objPath + string.Concat(n.Path.Take(n.Path.Count - 1).Select(x => "^" + x));
-                Step($"new {n.Kind} {parentPath}^{n.Path[^1]}", () =>
+                Dictionary<string, string> before = null;
+                if (Step($"new {n.Kind} {parentPath}^{n.Path[^1]}", () =>
                 {
                     var sub = PlainTextSubTypes[n.Kind] + (itf && n.Kind is "METHOD" or "PROPERTY" ? 1 : 0);   // 610 / 612 in interfaces
                     var parent = tc.Item(parentPath);
+                    sub = AccessorSubType(sub, parent);                                                    // 654 / 655 (#630)
                     ITcSmTreeItem item = null;
                     if (n.Kind is "GET" or "SET")           // TwinCAT may have created the accessor with the property
                         try { item = tc.Item(parentPath + "^" + n.Path[^1]); } catch { }
-                    if (item != null) return "exists; " + PlcWrite(item, n.Decl, n.Impl);
-                    // the same CreateChild arguments as tc_plc_create (ST; the declaration written afterwards sets the real return type)
-                    object vInfo = sub switch { 609 or 610 => new object[] { 1, "BOOL" }, 611 or 612 => "BOOL", _ => 1 };
-                    try { item = (ITcSmTreeItem)((dynamic)parent).CreateChild(n.Path[^1], sub, "", vInfo); }
-                    catch when (sub is 613 or 614) { item = (ITcSmTreeItem)((dynamic)parent).CreateChild(n.Path[^1], sub, "", null); }
+                    if (item != null) { before = Before(parentPath + "^" + n.Path[^1]); return "exists; " + PlcWrite(item, n.Decl, n.Impl); }
+                    // the same CreateChild arguments as tc_plc_create (ST; the declaration written afterwards sets the real return
+                    // type) - an interface method takes { return type } only (#631)
+                    var candidates = PlcCreateInfo.Candidates(sub, 1, null, null);
+                    if (sub is 613 or 614) candidates.Add(null);
+                    item = CreatePlcChild(parent, n.Path[^1], sub, candidates);
                     if (item == null) try { item = tc.Item(parentPath + "^" + n.Path[^1]); } catch (TreeItemNotFoundException) { }
                     if (item == null)
                         throw new Exception("the IDE did not create it (no error from TwinCAT, but it is not in the tree) - logged in to the PLC? Log out, then import again.");
                     return "created; " + PlcWrite(item, n.Decl, n.Impl);
-                });
+                })) cap?.Items.Add((parentPath + "^" + n.Path[^1], "st", before));
             }
         }
         if (tmp != null) try { Directory.Delete(tmp, true); } catch { }
@@ -199,6 +209,7 @@ public sealed partial class ToolRegistry
                      (failed > 0 ? "; fix the failed steps with tc_plc_write/tc_plc_create (or close the IDE and run TcAgent.exe st import)." : "."));
         // nothing applied: an error, not a result that reads like success
         if (ok == 0 && failed > 0) throw new Exception("NOTHING imported:" + o);
+        if (cap != null && cap.Items.Count > 0) changeCapture = cap;   // recorded by ChangesAfter like a tc_plc_write
         return o.ToString();
     }
 

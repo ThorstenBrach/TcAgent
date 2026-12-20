@@ -6,6 +6,7 @@
 //   610         interface method                   { return type } (no implementation, so no language)
 //   611/612     property, interface property       return type
 //   613/614     Get/Set accessor                   language
+//   654/655     Get/Set of an interface property   nothing (TREEITEMTYPE_PLCITFPROPGET/SET)
 //   623         DUT alias                          { declaration text } (TYPE X : <base type>; END_TYPE)
 //   others      nothing
 //

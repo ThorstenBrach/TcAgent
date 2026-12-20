@@ -1527,6 +1527,7 @@ public sealed partial class ToolRegistry
                                         string.Join("\n", members.Select(m => m.M.IsProperty ? $"PROPERTY {m.M.Name} : {m.M.ReturnType} (Get/Set)" : m.M.Declaration.Split('\n').First(ln => !ln.StartsWith("///")))) : "");
         var lang = Languages.TryGetValue(Str(a, "language") ?? "ST", out var l) ? l : 1;
         var parent = tc.Item(Str(a, "parentPath"));
+        sub = AccessorSubType(sub, parent);                    // Get/Set of an interface property: 654/655 (#630)
         ITcSmTreeItem item;
         try { item = CreatePlcChild(parent, name, sub, PlcCreateInfo.Candidates(sub, lang, ret, sub == 623 ? decl : null)); }
         catch (Exception ex) when (Guards.ReservedNameHint(name) is { } why) { throw new Exception(why + " (TwinCAT: " + ex.Message + ")", ex); }
@@ -1585,17 +1586,28 @@ public sealed partial class ToolRegistry
         throw first!;
     }
 
-    // Ensure Get/Set below a property (TwinCAT subtypes 613/614)
+    /// <summary>Get/Set below an interface property are their own subtypes (654/655, TREEITEMTYPE_PLCITFPROPGET/SET):
+    /// TwinCAT refuses 613/614 there ("Creating the child type TREEITEMTYPE_PLCPROPGET is not possible on parent node type
+    /// TREEITEMTYPE_PLCITFPROP", #630).</summary>
+    static int AccessorSubType(int sub, ITcSmTreeItem parent)
+    {
+        if (sub is not (613 or 614)) return sub;
+        try { return parent.ItemSubType == 612 ? sub + 41 : sub; } catch { return sub; }
+    }
+
+    // Ensure Get/Set below a property (TwinCAT subtypes 613/614; 654/655 below an interface property)
     static string EnsureAccessors(ITcSmTreeItem prop, int lang, string getImpl, string setImpl)
     {
         var notes = new List<string>();
-        foreach (var (nm, st, impl) in new[] { ("Get", 613, getImpl), ("Set", 614, setImpl) })
+        bool itf = false;
+        try { itf = prop.ItemSubType == 612; } catch { }
+        foreach (var (nm, st, impl) in new[] { ("Get", itf ? 654 : 613, getImpl), ("Set", itf ? 655 : 614, setImpl) })
         {
             var child = TwinCatSession.Children(prop).FirstOrDefault(c => c.Name.Equals(nm, StringComparison.OrdinalIgnoreCase));
             if (child == null)
             {
                 Exception last = null;
-                foreach (var vi in new object[] { lang, null })
+                foreach (var vi in itf ? new object[] { null } : new object[] { lang, null })
                 {
                     try { child = (ITcSmTreeItem)((dynamic)prop).CreateChild(nm, st, "", vi); break; }
                     catch (Exception ex) { last = ex; }

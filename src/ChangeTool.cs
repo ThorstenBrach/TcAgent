@@ -3,8 +3,9 @@
 // (list, diff, keep, revert, undo) that the review window "TcAgent Changes" uses through `TcAgent.exe changes`.
 //
 // Recorded per object (ChangeLog.cs): tc_plc_write and tc_plc_create (ST text, revert per block), tc_delete (restored from
-// its backup), tc_sfc (the chain text, revert as a whole), tc_xml_set (the item's XML, revert as a whole). Calls that
-// change many objects at once (tc_plaintext import, tc_refactor apply, tc_import ...) are covered by the checkpoint only.
+// its backup), tc_sfc (the chain text, revert as a whole), tc_xml_set (the item's XML, revert as a whole), tc_plaintext
+// import through the IDE (every object it changes or creates, #629). Calls that change many objects at once in other ways
+// (tc_refactor apply, tc_import ...) are covered by the checkpoint only.
 // Recording never fails a tool call: an error here is logged and the call's result stays as it is.
 //
 // SPDX-License-Identifier: MIT
@@ -60,6 +61,35 @@ public sealed partial class ToolRegistry
             return c;
         }
         catch (Exception ex) { Log.Info("Change log (before): " + ex.Message); return null; }
+    }
+
+    /// <summary>tc_plaintext import (#629): its objects are known only from its plan, so the import fills the capture while it
+    /// runs and hands it to ChangesAfter. Starts the changeset (and the checkpoint) before the first write. STA.</summary>
+    ChangeCapture BeginImportCapture(string anyPath)
+    {
+        if (!ChangesOn) return null;
+        try
+        {
+            var sol = SolutionDir(5000) ?? lastSolutionDir;
+            if (sol == null) return null;
+            EnsureChangeGroup(sol, anyPath);
+            return new ChangeCapture { Solution = sol, Tool = "tc_plaintext" };
+        }
+        catch (Exception ex) { Log.Info("Change log (import): " + ex.Message); return null; }
+    }
+
+    /// <summary>An object a tc_plaintext import created, with its methods, properties, accessors and actions. STA.</summary>
+    List<string> ImportedObjectPaths(string path)
+    {
+        var all = new List<string>();
+        void Walk(string p, ITcSmTreeItem it, int depth)
+        {
+            if (it is ITcPlcDeclaration || it is ITcPlcImplementation) all.Add(p);
+            if (depth < 3) foreach (var ch in TwinCatSession.Children(it)) Walk(p + "^" + ch.Name, ch, depth + 1);
+        }
+        try { Walk(path, tc.Item(path), 0); } catch (Exception ex) { Log.Info("Change log (import): " + ex.Message); }
+        if (all.Count == 0) all.Add(path);
+        return all;
     }
 
     /// <summary>Called after the handler: records the state after. Returns a note for the result or "".</summary>
@@ -162,13 +192,25 @@ public sealed partial class ToolRegistry
             ITcSmTreeItem it;
             try { it = tc.Item(string.Join("^", parts.Take(i + 1))); } catch { continue; }
             if (it.ItemType != 600) continue;
+            // besides folders and objects the project holds the .tmc and task references, which the export refuses as a
+            // whole ("Selection 'PlcProject.tmc' not found", #629): left out, and any other name it refuses is dropped
             var top = TwinCatSession.Children(it).Select(ch => ch.Name)
-                      .Where(nm => !(nm is "References" or "External Types" or "Referenzen" or "Externe Typen")).ToList();
+                      .Where(nm => !(nm is "References" or "External Types" or "Referenzen" or "Externe Typen") &&
+                                   !nm.EndsWith(".tmc", StringComparison.OrdinalIgnoreCase)).ToList();
             var dir = Path.Combine(ChangeLog.Root(sol), "checkpoints");
             Directory.CreateDirectory(dir);
             var file = Path.Combine(dir, $"{DateTime.Now:yyyyMMdd-HHmmss}-{Environment.ProcessId}-{Safe(parts[i])}.xml");
             var tmp = Path.Combine(Path.GetTempPath(), $"tcagent-cp-{Guid.NewGuid():N}.xml");
-            ComCall.Invoke(it, "PlcOpenExport", tmp, string.Join(";", top));
+            for (int tries = 0; ; tries++)
+            {
+                try { ComCall.Invoke(it, "PlcOpenExport", tmp, string.Join(";", top)); break; }
+                catch (Exception ex) when (tries < 5 && System.Text.RegularExpressions.Regex.Match(ex.ToString(), @"Selection '([^']+)' not found") is { Success: true } m
+                                           && top.Remove(m.Groups[1].Value) && top.Count > 0)
+                {
+                    Log.Info($"Change log: checkpoint without '{m.Groups[1].Value}' (not exportable)");
+                    try { File.Delete(tmp); } catch { }
+                }
+            }
             if (!File.Exists(tmp)) throw new Exception("the PLCopen export wrote no file");
             File.Copy(tmp, file, true); try { File.Delete(tmp); } catch { }
             return file;

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+- Review of agent changes: code an agent writes with `tc_plaintext` import now shows in TcAgent Changes (every object the import changes or creates); before, only the checkpoint covered it. The checkpoint export no longer fails on the project's `.tmc` file.
+- `tc_plc_create` kind `interface_property` creates the Get and Set accessors again (interface properties use their own accessor subtypes); the same for GET/SET and for new methods of an existing interface in a `tc_plaintext` import.
+- `tc_hmi_symbol` map: STRING(n) and WSTRING(n) with a length other than 80 get the schema `String`, which the HMI client resolves (bindings to such symbols were silently ignored).
+
 ## [0.64.0] – 2026-12-20
 
 The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 plus the skills `plc-st-semantics` and `plc-sfc-step-chain` and examples without type prefixes. Agent changes are reviewed like in VS Code: the ST editor shows what an agent changed and the new window TcAgent Changes lists every change per chat question, with accept, reject and undo. The TcAgent Chat gets voice input, @ references to the Solution Explorer and a keyboard shortcut overview; the ST editor gets AI inline completion; a naming style setting decides about type prefixes.
