@@ -211,6 +211,7 @@ public sealed partial class ToolRegistry
             Schema(P("action", "string", "list (default), diff, keep, revert, undo, checkpoints"),
                    P("path", "string", "diff/keep/revert/undo: tree path of the changed object; keep/revert/undo without path = ALL open objects (of group, if given)"),
                    P("block", "string", "keep/revert/undo: the block id from list/diff, or 'object' / 'all' (default all)"),
+                   P("line", "string", "keep/revert with a block id: only one line of the block - '-n' old line n, '+n' new line n (from 0)"),
                    P("group", "string", "the agent session (id from list); default: the newest group that changed the object"),
                    P("history", "boolean", "list: also reviewed objects (kept/reverted) of the last days"),
                    P("json", "boolean", "machine-readable answer (for the review window)")),
@@ -274,7 +275,9 @@ public sealed partial class ToolRegistry
                 {
                     try
                     {
-                        var line = Decide(sol, g, e, action, targets.Count == 1 ? Str(a, "block") : "all");
+                        var line = targets.Count == 1 && !string.IsNullOrEmpty(Str(a, "line"))
+                            ? DecideLine(sol, g, e, action, Str(a, "block"), Str(a, "line"))
+                            : Decide(sol, g, e, action, targets.Count == 1 ? Str(a, "block") : "all");
                         if (line != null) { res.AppendLine(line); okObjects++; }
                     }
                     catch (Exception ex) { failed++; res.AppendLine($"FAILED {e.Path}: {ex.Message}"); }
@@ -320,6 +323,42 @@ public sealed partial class ToolRegistry
         if (done.Count > 0) res.Append($"{(undo ? "Applied again" : "Reverted")}: {e.Path} - {done.Count} block(s). ");
         if (conflicts.Count > 0) res.Append($"NOT {(undo ? "applied" : "reverted")} {e.Path} (conflict - the lines were changed after the agent): {string.Join(", ", conflicts)}. Compare the current text first.");
         return res.Length == 0 ? null : res.ToString().Trim();
+    }
+
+    /// <summary>keep/revert of ONE line of a block ("-i" old line, "+j" new line): keep moves it into the base, revert puts the
+    /// old state of just this line back in the project. The rest of the block stays open.</summary>
+    string DecideLine(string sol, ChangeLog.GroupView g, ChangeLog.Entry e, string action, string block, string line)
+    {
+        if (action == "undo") throw new Exception("undo works on whole blocks, not on single lines");
+        var b = ChangeLog.Blocks(e).FirstOrDefault(x => x.Id == block) ?? throw new Exception($"No block '{block}' in {e.Path} (line needs a block id).");
+        var text = (b.Old.Count > 0 && line[0] == '-' ? b.Old : b.New).ElementAtOrDefault(int.TryParse(line[1..], out var li) ? li : -1);
+        var before = e.Before!.ToDictionary(p => p.Key, p => p.Value);
+        var after = e.After!.ToDictionary(p => p.Key, p => p.Value);
+        if (action == "keep")
+        {
+            before[b.Part] = ChangeLog.AcceptLine(before.GetValueOrDefault(b.Part), b, line);
+            ChangeLog.SetTexts(sol, g.Group.Id, e.Path, before, after);
+            return $"Kept (reviewed): {e.Path} - line {line} of block {b.Id}.";
+        }
+        var ok = tc.Sta.Run(() =>
+        {
+            var item = tc.Item(e.Path);
+            string current = b.Part == "decl" ? ((ITcPlcDeclaration)item).DeclarationText : ((ITcPlcImplementation)item).ImplementationText;
+            var t = ChangeLog.RejectLine(current, after[b.Part], b, line);
+            if (t == null) return false;
+            PlcWrite(item, b.Part == "decl" ? t : null, b.Part == "impl" ? t : null);
+            return true;
+        });
+        if (!ok)
+        {
+            ChangeLog.SetState(sol, g.Group.Id, e.Path, b.Id, ChangeLog.Conflict);
+            return $"NOT reverted {e.Path} line {line} (conflict - the lines were changed after the agent). Compare the current text first.";
+        }
+        // the agent's version without this line change: the diff shows the rest of the block only
+        after[b.Part] = ChangeLog.RejectLine(after[b.Part], after[b.Part], b, line) ?? after[b.Part];
+        ChangeLog.SetTexts(sol, g.Group.Id, e.Path, before, after);
+        ChangeLog.AddEvent(sol, g.Group.Id, $"The user REVERTED one line of your change of {e.Path} ({(line[0] == '+' ? "removed your line" : "restored the old line")}: {text?.Trim()}).");
+        return $"Reverted: {e.Path} - line {line} of block {b.Id}.";
     }
 
     static string BlockLines(ChangeLog.Entry e, List<string> ids)

@@ -4,6 +4,7 @@
 //   changes diff  --solution <sln|dir> --path <tree path> [--group <id>]        files only, JSON
 //   changes keep  --solution <sln|dir> [--path <p>] [--block <id|object|all>] [--group <id>]   files only; no path = keep all
 //   changes revert|undo --attach <IDE pid> [--path <p>] [--block ...] [--group <id>]   no path = all open objects
+//   keep / revert with --block <id> --line <-n|+n>: only one line of the block (old line n / new line n, from 0)
 //                                                    through the IDE (tc_changes), then tc_check; JSON {ok, text, check}
 //
 // SPDX-License-Identifier: MIT
@@ -26,7 +27,7 @@ public static class CliChanges
         {
             var sln = Opt("solution");
             var dir = sln == null ? null : Directory.Exists(sln) ? sln : Path.GetDirectoryName(Path.GetFullPath(sln));
-            var call = new JsonObject { ["action"] = action, ["path"] = Opt("path"), ["block"] = Opt("block"), ["group"] = Opt("group"), ["json"] = true };
+            var call = new JsonObject { ["action"] = action, ["path"] = Opt("path"), ["block"] = Opt("block"), ["line"] = Opt("line"), ["group"] = Opt("group"), ["json"] = true };
             switch (action)
             {
                 case "list":
@@ -54,6 +55,15 @@ public static class CliChanges
                     if (action == "keep")
                     {
                         var block = Opt("block");
+                        if (!string.IsNullOrEmpty(Opt("line")))
+                        {
+                            var b = ChangeLog.Blocks(e).FirstOrDefault(x => x.Id == block) ?? throw new Exception($"No block '{block}' in {e.Path} (--line needs --block).");
+                            var before = e.Before!.ToDictionary(p => p.Key, p => p.Value);
+                            before[b.Part] = ChangeLog.AcceptLine(before.GetValueOrDefault(b.Part), b, Opt("line"));
+                            ChangeLog.SetTexts(dir, g.Group.Id, e.Path, before, e.After);
+                            Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept: {e.Path} line {Opt("line")}" }.ToJsonString());
+                            return 0;
+                        }
                         var units = string.IsNullOrEmpty(block) || block == "all" ? ChangeLog.Units(e) : new List<string> { block };
                         foreach (var u in units) ChangeLog.SetState(dir, g.Group.Id, e.Path, u, ChangeLog.Kept);
                         Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept: {e.Path} ({units.Count})" }.ToJsonString());

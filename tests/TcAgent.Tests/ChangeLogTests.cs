@@ -34,6 +34,37 @@ public sealed class ChangeLogTests : IDisposable
     }
 
     [Fact]
+    public void Accepting_one_line_leaves_the_rest_of_the_block_open()
+    {
+        var b = ChangeLog.Blocks("impl", Before, After)[1];          // "  20: nState := 30;" -> "  20:" + "    nState := 30;"
+        var before = ChangeLog.AcceptLine(Before, b, "+0");          // "  20:" is fine
+        var rest = ChangeLog.Blocks("impl", before, After);
+        Assert.Equal(2, rest.Count);
+        Assert.Equal(new[] { "  20: nState := 30;" }, rest[1].Old);
+        Assert.Equal(new[] { "    nState := 30;" }, rest[1].New);
+        // accepting the removal of the old line too leaves only the added line
+        var both = ChangeLog.AcceptLine(before, rest[1], "-0");
+        var last = ChangeLog.Blocks("impl", both, After);
+        Assert.Empty(last[1].Old);
+        Assert.Equal(new[] { "    nState := 30;" }, last[1].New);
+    }
+
+    [Fact]
+    public void Rejecting_one_line_changes_only_that_line_in_the_project()
+    {
+        var b = ChangeLog.Blocks("impl", Before, After)[1];
+        // take the new line "    nState := 30;" out again
+        var r = ChangeLog.RejectLine(After, After, b, "+1");
+        Assert.Equal("IF (bStart)\nTHEN\n  fbConveyor(bEnable := TRUE);\n  nState := 10;\nEND_IF\nCASE nState OF\n  20:\nEND_CASE", r);
+        // put the old line back beside the new ones
+        var o = ChangeLog.RejectLine(After, After, b, "-0");
+        Assert.Contains("  20: nState := 30;\n  20:\n    nState := 30;", o);
+        Assert.Throws<Exception>(() => ChangeLog.RejectLine(After, After, b, "+5"));
+        // a line the user edited after the agent: conflict
+        Assert.Null(ChangeLog.RejectLine(After.Replace("    nState := 30;", "    nState := 31;"), After, b, "+0"));
+    }
+
+    [Fact]
     public void Revert_of_one_block_leaves_the_other()
     {
         var blocks = ChangeLog.Blocks("impl", Before, After);

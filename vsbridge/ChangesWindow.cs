@@ -252,7 +252,7 @@ namespace TcAgentBridge
         // ------------------------------------------------------------ actions
 
         /// <summary>Accept (keep) or reject (revert) one block, one object (block "all") or everything (path null).</summary>
-        async void Decide(string path, string block, string group, bool keep)
+        async void Decide(string path, string block, string group, bool keep, string line = null)
         {
             if (busy || string.IsNullOrEmpty(sln)) return;
             if (path == null && !keep &&
@@ -263,7 +263,7 @@ namespace TcAgentBridge
             status.Text = keep ? T("Accepting …", "Übernehme …") : T("Rejecting … (tc_check runs afterwards)", "Lehne ab … (danach läuft tc_check)");
             try
             {
-                var sel = (path != null ? $" --path \"{path}\"" : "") + (block != null ? " --block " + block : "") + (group != null ? " --group " + group : "");
+                var sel = (path != null ? $" --path \"{path}\"" : "") + (block != null ? " --block " + block : "") + (group != null ? " --group " + group : "") + (line != null ? " --line " + line : "");
                 var args = keep ? $"changes keep --solution \"{sln}\"" + sel
                                 : $"changes revert --attach {Process.GetCurrentProcess().Id}" + sel;
                 var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, path == null ? 900000 : 180000));
@@ -516,7 +516,7 @@ namespace TcAgentBridge
         sealed class Row
         {
             public int? OldNo, NewNo; public string OldText, NewText;
-            public Dictionary<string, object> Block; public bool First; public int Span;   // block rows
+            public Dictionary<string, object> Block; public bool First; public int Span; public int K;   // block rows (K: index in the block)
             public string FoldKey; public int Folded;                                       // a folded run of unchanged lines
         }
 
@@ -575,7 +575,7 @@ namespace TcAgentBridge
                 for (int k = 0; k < span; k++)
                     rows.Add(new Row
                     {
-                        Block = b, First = k == 0, Span = span,
+                        Block = b, First = k == 0, Span = span, K = k,
                         OldNo = k < o.Count ? on + k : (int?)null, OldText = k < o.Count ? o[k] : null,
                         NewNo = k < n.Count ? nn + k : (int?)null, NewText = k < n.Count ? n[k] : null,
                     });
@@ -630,12 +630,19 @@ namespace TcAgentBridge
                 Brush newBack = row.Block == null ? null : row.NewText != null ? (state == "conflict" ? ConflictBack : AddedBack) : FillerBack;
                 Brush oldBar = row.Block != null && row.OldText != null ? RemovedBar : null;
                 Brush newBar = row.Block != null && row.NewText != null ? (state == "conflict" ? ConflictBar : AddedBar) : null;
-                NumberCell(g, r, CNoOld, row.OldNo, oldBack, done);
+                var noOld = NumberCell(g, r, CNoOld, row.OldNo, oldBack, done);
                 Fill(g, r, CBarOld, oldBar ?? oldBack, done);
-                CodeCell(g, r, COld, row.OldText, oldBack, done, dark, ref inOld);
-                NumberCell(g, r, CNoNew, row.NewNo, newBack, done);
+                var codeOld = CodeCell(g, r, COld, row.OldText, oldBack, done, dark, ref inOld);
+                var noNew = NumberCell(g, r, CNoNew, row.NewNo, newBack, done);
                 Fill(g, r, CBarNew, newBar ?? newBack, done);
-                CodeCell(g, r, CNew, row.NewText, newBack, done, dark, ref inNew);
+                var codeNew = CodeCell(g, r, CNew, row.NewText, newBack, done, dark, ref inNew);
+                // one line: ✓ / ✕ in place of its number while the mouse is on it
+                if (perBlock && (state == "open") && row.Block != null)
+                {
+                    var bid = Str(row.Block, "id");
+                    if (row.OldText != null) LineActions(g, r, CNoOld, noOld, codeOld, path, bid, group, "-" + row.K, true);
+                    if (row.NewText != null) LineActions(g, r, CNoNew, noNew, codeNew, path, bid, group, "+" + row.K, false);
+                }
                 if (row.Block != null && row.First)
                 {
                     var mid = MiddleButtons(row.Block, path, group, perBlock, state);
@@ -668,21 +675,49 @@ namespace TcAgentBridge
             Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
         }
 
-        static void NumberCell(Grid g, int row, int col, int? no, Brush back, bool done)
+        /// <summary>✓ / ✕ for one line of a block, over its line number, shown while the mouse is on the line (TcAgent-internal#434).</summary>
+        void LineActions(Grid g, int row, int col, FrameworkElement number, FrameworkElement code, string path, string block, string group, string line, bool old)
+        {
+            var p = LineButtons(path, block, group, line, old);
+            Grid.SetRow(p, row); Grid.SetColumn(p, col); g.Children.Add(p);
+            void Show(bool on) { p.Visibility = on ? Visibility.Visible : Visibility.Hidden; number.Opacity = on ? 0 : 1; }
+            foreach (var el in new[] { number, code, (FrameworkElement)p })
+            {
+                el.MouseEnter += (s, e) => Show(true);
+                el.MouseLeave += (s, e) => Show(number.IsMouseOver || code.IsMouseOver || p.IsMouseOver);
+            }
+        }
+
+        StackPanel LineButtons(string path, string block, string group, string line, bool old)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Hidden, Background = Brushes.Transparent };
+            p.Children.Add(Mini("✓", old ? T("Accept only this line: its removal stays", "Nur diese Zeile übernehmen: sie bleibt entfernt")
+                                         : T("Accept only this line", "Nur diese Zeile übernehmen"), ChipKind.Accept, () => Decide(path, block, group, keep: true, line: line)));
+            p.Children.Add(Mini("✕", old ? T("Reject only this line: the old line comes back", "Nur diese Zeile ablehnen: die alte Zeile kommt zurück")
+                                         : T("Reject only this line: it is taken out again", "Nur diese Zeile ablehnen: sie wird wieder herausgenommen"), ChipKind.Reject, () => Decide(path, block, group, keep: false, line: line)));
+            return p;
+        }
+
+        static Chip Mini(string text, string tip, ChipKind kind, Action click) =>
+            new Chip(text, tip, kind, click) { Width = 17, Height = 17, MinHeight = 0, Margin = new Thickness(1, 0, 1, 0), Padding = new Thickness(0), CornerRadius = new CornerRadius(2) }.Smaller();
+
+        static Border NumberCell(Grid g, int row, int col, int? no, Brush back, bool done)
         {
             var t = new TextBlock { Text = no?.ToString() ?? "", FontFamily = Mono, FontSize = CodeSize, LineHeight = CodeLine, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = TextAlignment.Right, Padding = new Thickness(0, 0, 8, 0), Foreground = Dim };
             var b = new Border { Background = back, Child = t, Opacity = done ? 0.55 : 1 };
             Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
+            return b;
         }
 
-        static void CodeCell(Grid g, int row, int col, string text, Brush back, bool done, bool dark, ref bool inComment)
+        static Border CodeCell(Grid g, int row, int col, string text, Brush back, bool done, bool dark, ref bool inComment)
         {
             var t = new TextBlock { FontFamily = Mono, FontSize = CodeSize, LineHeight = CodeLine, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Padding = new Thickness(6, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             if (text != null) Highlight(t, text.Replace("\t", "  "), dark, ref inComment);
             if (!string.IsNullOrEmpty(text) && text.Length > 60) t.ToolTip = text;
-            var b = new Border { Background = back, Child = t, Opacity = done ? 0.55 : 1 };
+            var b = new Border { Background = back ?? Brushes.Transparent, Child = t, Opacity = done ? 0.55 : 1 };
             Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
+            return b;
         }
 
         // ------------------------------------------------------------ ST colours (like the TwinCAT editor: keywords blue, comments green)
@@ -880,8 +915,11 @@ namespace TcAgentBridge
             var ctxBefore = Lines(b, "ctxBefore"); var ctxAfter = Lines(b, "ctxAfter");
             int ctxNo = newNo - ctxBefore.Count;
             foreach (var l in ctxBefore) code.Children.Add(Line(null, ctxNo++, " ", l, null));
-            foreach (var l in Lines(b, "old")) code.Children.Add(Line(oldNo++, null, "-", l, RemovedBack));
-            foreach (var l in Lines(b, "new")) code.Children.Add(Line(null, newNo++, "+", l, conflict ? ConflictBack : AddedBack));
+            bool lines = perBlock && state == "open";
+            int k = 0;
+            foreach (var l in Lines(b, "old")) code.Children.Add(Line(oldNo++, null, "-", l, RemovedBack, lines ? LineButtons(path, Str(b, "id"), group, "-" + k++, true) : null));
+            k = 0;
+            foreach (var l in Lines(b, "new")) code.Children.Add(Line(null, newNo++, "+", l, conflict ? ConflictBack : AddedBack, lines ? LineButtons(path, Str(b, "id"), group, "+" + k++, false) : null));
             foreach (var l in ctxAfter) code.Children.Add(Line(null, newNo++, " ", l, null));
             var border = new Border { Child = code, BorderThickness = new Thickness(1), Padding = new Thickness(0, 2, 0, 2) };
             border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
@@ -939,9 +977,9 @@ namespace TcAgentBridge
             finally { busy = false; dirty = true; SetEnabled(true); }
         }
 
-        static UIElement Line(int? oldNo, int? newNo, string sign, string text, Brush back)
+        static UIElement Line(int? oldNo, int? newNo, string sign, string text, Brush back, StackPanel actions = null)
         {
-            var g = new Grid { Background = back };
+            var g = new Grid { Background = back ?? Brushes.Transparent };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
@@ -956,6 +994,14 @@ namespace TcAgentBridge
             Cell(1, newNo?.ToString() ?? "", true, TextAlignment.Right);
             Cell(2, sign, back == null);
             Cell(3, (text ?? "").Replace("\t", "  "), back == null);
+            if (actions != null)
+            {
+                // ✓ / ✕ for this line over the line numbers while the mouse is on it
+                Grid.SetColumn(actions, 0); Grid.SetColumnSpan(actions, 2); g.Children.Add(actions);
+                var numbers = g.Children.OfType<TextBlock>().Take(2).ToList();
+                g.MouseEnter += (s, e) => { actions.Visibility = Visibility.Visible; numbers.ForEach(n => n.Opacity = 0); };
+                g.MouseLeave += (s, e) => { actions.Visibility = Visibility.Hidden; numbers.ForEach(n => n.Opacity = 1); };
+            }
             return g;
         }
 
@@ -985,7 +1031,7 @@ namespace TcAgentBridge
         internal sealed class Chip : Border
         {
             static readonly Brush Green = Frozen(Color.FromRgb(47, 125, 67)), GreenHover = Frozen(Color.FromRgb(38, 104, 55));
-            static readonly Brush Red = Frozen(Color.FromRgb(200, 55, 45)), RedBorder = Frozen(Color.FromArgb(150, 200, 55, 45)), RedHover = Frozen(Color.FromArgb(30, 200, 55, 45));
+            static readonly Brush Red = Frozen(Color.FromRgb(192, 57, 43)), RedDark = Frozen(Color.FromRgb(162, 48, 31));
             static readonly Brush Navy = Frozen(Color.FromRgb(52, 65, 90)), Hover = Frozen(Color.FromArgb(30, 128, 128, 128));
             readonly ChipKind kind;
             readonly TextBlock label;
@@ -1007,14 +1053,22 @@ namespace TcAgentBridge
 
             public bool Selected { get => selected; set { selected = value; Paint(); } }
 
+            public Chip Smaller() { label.FontSize = 10.5; label.FontWeight = FontWeights.Bold; return this; }
+
             public void SetGlyphFont() { label.FontFamily = new FontFamily("Segoe MDL2 Assets"); label.FontSize = 13; }
 
             void Paint()
             {
-                if (kind == ChipKind.Accept) { Background = over ? GreenHover : Green; BorderBrush = Green; label.Foreground = Brushes.White; return; }
+                // both decisions filled with white text; on hover darker with a soft glow in their colour (Thorsten 2026-12-20, variant B)
+                if (kind == ChipKind.Accept || kind == ChipKind.Reject)
+                {
+                    bool acc = kind == ChipKind.Accept;
+                    Background = over ? (acc ? GreenHover : RedDark) : (acc ? Green : Red); BorderBrush = acc ? Green : Red; label.Foreground = Brushes.White;
+                    Effect = over ? new System.Windows.Media.Effects.DropShadowEffect { Color = acc ? Color.FromRgb(47, 125, 67) : Color.FromRgb(192, 57, 43), BlurRadius = 7, ShadowDepth = 0, Opacity = 0.7 } : null;
+                    return;
+                }
                 if (selected) { Background = Navy; BorderBrush = Navy; label.Foreground = Brushes.White; return; }
                 SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-                if (kind == ChipKind.Reject) { Background = over ? RedHover : Brushes.Transparent; BorderBrush = RedBorder; label.Foreground = Red; return; }
                 Background = over ? Hover : Brushes.Transparent;
                 label.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             }

@@ -157,6 +157,57 @@ public static class ChangeLog
     /// <summary>Undo of a revert: the lines before are replaced by the agent's lines again (same conflict rule).</summary>
     public static string? ReapplyBlock(string? current, string? before, Block b) => Swap(current, before, b.OldStart, b.Old, b.New);
 
+    // ------------------------------------------------------------------ one line of a block (TcAgent-internal#434)
+    // A line is named by its side and its index in the block: "-2" = the third old line, "+0" = the first new line.
+
+    public static (char Side, int Index) ParseLine(string line, Block b)
+    {
+        if (string.IsNullOrEmpty(line) || (line[0] != '-' && line[0] != '+') || !int.TryParse(line[1..], out var i) || i < 0)
+            throw new Exception($"line: '-n' (old line n of the block) or '+n' (new line n), counted from 0 - not '{line}'");
+        if (i >= (line[0] == '-' ? b.Old.Count : b.New.Count)) throw new Exception($"line {line}: the block has {b.Old.Count} old and {b.New.Count} new line(s)");
+        return (line[0], i);
+    }
+
+    /// <summary>Accept one line: it becomes part of the base ('before'), so it no longer shows as a change; the rest of the block
+    /// stays open. "-i": the old line i is dropped from 'before'; "+j": the new line j is put into 'before' at the block.</summary>
+    public static string AcceptLine(string? before, Block b, string line)
+    {
+        var (side, i) = ParseLine(line, b);
+        var a = Lines(before).ToList();
+        if (side == '-') a.RemoveAt(b.OldStart + i);
+        else a.Insert(b.OldStart + Math.Min(i, b.Old.Count), b.New[i]);
+        return string.Join(before != null && before.Contains("\r\n") ? "\r\n" : "\n", a);
+    }
+
+    /// <summary>The block's new lines after rejecting one line: "+j" takes the new line j out, "-i" puts the old line i back
+    /// (at its place among the new lines).</summary>
+    public static List<string> RejectedRegion(Block b, string line)
+    {
+        var (side, i) = ParseLine(line, b);
+        var n = b.New.ToList();
+        if (side == '+') n.RemoveAt(i); else n.Insert(Math.Min(i, n.Count), b.Old[i]);
+        return n;
+    }
+
+    /// <summary>Reject one line in the current text (null = conflict, as for a block).</summary>
+    public static string? RejectLine(string? current, string? after, Block b, string line) =>
+        Swap(current, after, b.NewStart, b.New, RejectedRegion(b, line));
+
+    /// <summary>New texts of an object after a decision on single lines; states of blocks that are gone are dropped,
+    /// an object without differences left is removed from the log.</summary>
+    public static void SetTexts(string solutionDir, string groupId, string path, Dictionary<string, string>? before, Dictionary<string, string>? after) => Locked(() =>
+    {
+        var file = Path.Combine(Root(solutionDir), groupId, FileOf(path));
+        if (!File.Exists(file)) throw new Exception($"No recorded change of {path} in group {groupId}.");
+        var e = JsonSerializer.Deserialize<Entry>(File.ReadAllText(file), Json)!;
+        e.Before = before; e.After = after;
+        var units = Units(e).ToHashSet();
+        foreach (var k in e.States.Keys.Where(k => !units.Contains(k)).ToList()) e.States.Remove(k);
+        if (Same(e.Before, e.After) && e.Backup == null) { try { File.Delete(file); } catch { } return 0; }
+        WriteAtomic(file, JsonSerializer.Serialize(e, Json));
+        return 0;
+    });
+
     /// <summary>In <paramref name="reference"/> the lines [start, start+from.Count) are 'from'. Finds them in 'current' (by an
     /// LCS of reference and current: every one of these lines and the line before and after must be unchanged) and puts 'to'
     /// in their place. The line ending of 'current' is kept.</summary>
