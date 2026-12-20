@@ -127,6 +127,7 @@ namespace TcAgentBridge
             row.Children.Add(modelBox); row.Children.Add(effortBox);     // shown only if the backend offers them (ChatModels.cs)
             AddMicButton(row);             // the recording state and the microphone, right before Send (ChatVoice.cs, #573, #616)
             row.Children.Add(stop); row.Children.Add(send);
+            row.TailFrom = row.Children.IndexOf(stop);                   // wrapped: the rest in columns, Stop/Send at the right end
             chips.Children.Add(contextChip);
             BuildContextChip();
             var field = new Grid();

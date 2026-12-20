@@ -400,65 +400,98 @@ namespace TcAgentBridge
     }
 
     /// <summary>
-    /// A row of controls that wraps when it is too narrow. The children from <see cref="RightFrom"/> on keep to the right end
-    /// of their line (so the last one, Send, is always at the right end); the others start on the left.
+    /// A row of controls that wraps when it is too narrow. On one line: the children from <see cref="RightFrom"/> on keep to the
+    /// right end. When it wraps, the children before <see cref="TailFrom"/> are laid out in columns (each column as wide as its
+    /// widest child), so the lines start at the same places (Thorsten 2026-12-20: "wild" before); the tail (Stop, Send) stays
+    /// at the right end of the last line.
     /// </summary>
     sealed class FlowRow : Panel
     {
         public int RightFrom;
-        List<List<int>> lines = new List<List<int>>();
+        public int TailFrom = int.MaxValue;
 
-        List<List<int>> Break(double width)
+        List<(int Index, Rect Rect)> Layout(double width)
         {
-            var result = new List<List<int>>(); var line = new List<int>(); double x = 0;
-            for (int i = 0; i < InternalChildren.Count; i++)
+            var res = new List<(int, Rect)>();
+            var vis = Enumerable.Range(0, InternalChildren.Count).Where(i => InternalChildren[i].Visibility != Visibility.Collapsed).ToList();
+            if (vis.Count == 0) return res;
+            Size D(int i) => InternalChildren[i].DesiredSize;
+            double total = vis.Sum(i => D(i).Width);
+            if (double.IsInfinity(width) || total <= width + 0.5)
             {
-                var c = InternalChildren[i];
-                if (c.Visibility == Visibility.Collapsed) continue;
-                var w = c.DesiredSize.Width;
-                if (line.Count > 0 && x + w > width + 0.5) { result.Add(line); line = new List<int>(); x = 0; }
-                line.Add(i); x += w;
+                // one line: the left group from the left, the rest to the right end
+                double h = vis.Max(i => D(i).Height), left = 0;
+                double right = (double.IsInfinity(width) ? total : width) - vis.Where(i => i >= RightFrom).Sum(i => D(i).Width);
+                foreach (var i in vis)
+                {
+                    double x = i >= RightFrom ? Math.Max(left, right) : left;
+                    if (i >= RightFrom) right = x + D(i).Width;
+                    left = Math.Max(left, x + D(i).Width);
+                    res.Add((i, new Rect(x, (h - D(i).Height) / 2, D(i).Width, D(i).Height)));
+                }
+                return res;
             }
-            if (line.Count > 0) result.Add(line);
-            return result;
+            var body = vis.Where(i => i < TailFrom).ToList();
+            var tail = vis.Where(i => i >= TailFrom).ToList();
+            // the most columns that fit
+            int cols = Math.Max(1, body.Count);
+            double[] colW = null;
+            for (; cols >= 1; cols--)
+            {
+                colW = new double[cols];
+                for (int k = 0; k < body.Count; k++) colW[k % cols] = Math.Max(colW[k % cols], D(body[k]).Width);
+                if (colW.Sum() <= width + 0.5 || cols == 1) break;
+            }
+            int rows = (body.Count + cols - 1) / cols;
+            double y = 0;
+            for (int r = 0; r < rows; r++)
+            {
+                var line = body.Skip(r * cols).Take(cols).ToList();
+                double h = line.Max(i => D(i).Height), x = 0;
+                bool last = r == rows - 1;
+                double tailW = tail.Sum(i => D(i).Width);
+                double used = colW.Take(line.Count).Sum();
+                bool tailHere = last && tail.Count > 0 && used + tailW <= width + 0.5;
+                if (tailHere) h = Math.Max(h, tail.Max(i => D(i).Height));
+                for (int k = 0; k < line.Count; k++)
+                {
+                    var d = D(line[k]);
+                    res.Add((line[k], new Rect(x, y + (h - d.Height) / 2, Math.Min(d.Width, width), d.Height)));
+                    x += colW[k];
+                }
+                if (tailHere)
+                {
+                    double tx = width - tailW;
+                    foreach (var i in tail) { res.Add((i, new Rect(tx, y + (h - D(i).Height) / 2, D(i).Width, D(i).Height))); tx += D(i).Width; }
+                    tail.Clear();
+                }
+                y += h;
+            }
+            if (tail.Count > 0)
+            {
+                double h = tail.Max(i => D(i).Height), tx = Math.Max(0, width - tail.Sum(i => D(i).Width));
+                foreach (var i in tail) { res.Add((i, new Rect(tx, y + (h - D(i).Height) / 2, D(i).Width, D(i).Height))); tx += D(i).Width; }
+            }
+            return res;
         }
 
         protected override Size MeasureOverride(Size available)
         {
             foreach (UIElement c in InternalChildren) c.Measure(new Size(available.Width, double.PositiveInfinity));
-            lines = Break(available.Width);
-            double w = 0, h = 0;
-            foreach (var l in lines)
-            {
-                w = Math.Max(w, l.Sum(i => InternalChildren[i].DesiredSize.Width));
-                h += l.Max(i => InternalChildren[i].DesiredSize.Height);
-            }
+            var l = Layout(available.Width);
+            if (l.Count == 0) return new Size(0, 0);
+            double w = l.Max(x => x.Rect.Right), h = l.Max(x => x.Rect.Bottom);
             return new Size(double.IsInfinity(available.Width) ? w : Math.Min(w, available.Width), h);
         }
 
         protected override Size ArrangeOverride(Size final)
         {
-            lines = Break(final.Width);
-            double y = 0;
-            foreach (var l in lines)
-            {
-                var h = l.Max(i => InternalChildren[i].DesiredSize.Height);
-                double left = 0, right = final.Width - l.Where(i => i >= RightFrom).Sum(i => InternalChildren[i].DesiredSize.Width);
-                foreach (var i in l)
-                {
-                    var c = InternalChildren[i]; var d = c.DesiredSize;
-                    var w = Math.Min(d.Width, final.Width);
-                    double x;
-                    if (i >= RightFrom) { x = Math.Max(left, right); right = x + w; }
-                    else { x = left; }
-                    if (i < RightFrom) left += w; else left = Math.Max(left, x + w);
-                    c.Arrange(new Rect(x, y + (h - d.Height) / 2, w, d.Height));
-                }
-                y += h;
-            }
+            var l = Layout(final.Width);
+            foreach (var (i, r) in l) InternalChildren[i].Arrange(r);
             // collapsed children still get an arrange
             foreach (UIElement c in InternalChildren) if (c.Visibility == Visibility.Collapsed) c.Arrange(new Rect());
-            return new Size(final.Width, y);
+            return new Size(final.Width, l.Count == 0 ? 0 : l.Max(x => x.Rect.Bottom));
         }
     }
+
 }
