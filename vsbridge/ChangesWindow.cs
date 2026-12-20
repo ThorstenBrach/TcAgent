@@ -170,6 +170,7 @@ namespace TcAgentBridge
             tree.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             tree.Padding = new Thickness(2, 6, 2, 6);
             tree.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            tree.SizeChanged += (s, e) => { if (e.WidthChanged) foreach (var t in csTitles) FitTitle(t); };
             tree.SelectedItemChanged += (s, e) =>
             {
                 if (building) return;
@@ -752,7 +753,7 @@ namespace TcAgentBridge
             try
             {
                 tree.Items.Clear();
-                treeItems.Clear(); inViewItem = null; inViewBar = null;
+                treeItems.Clear(); inViewItem = null; inViewBar = null; csTitles.Clear();
                 TreeViewItem selItem = null;
                 // the changesets as top nodes, the oldest first, each with its own project structure below (Thorsten 2026-12-20, #625)
                 foreach (var group in csNo.OrderBy(p => p.Value).Select(p => p.Key))
@@ -786,12 +787,20 @@ namespace TcAgentBridge
             finally { building = false; }
         }
 
+        readonly List<TextBlock> csTitles = new List<TextBlock>();
+
+        /// <summary>Room for a changeset title: the tree width minus badge, time, object count and ✓ / ✕.</summary>
+        void FitTitle(TextBlock t) => t.MaxWidth = Math.Max(60, (tree.ActualWidth > 0 ? tree.ActualWidth : 300) - 245);
+
         /// <summary>A changeset node: "① Question …" bold, time and object count dim.</summary>
         UIElement ChangesetHeader(string group, int objects, int open)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 4, 4), Background = Brushes.Transparent };
             TextElement.SetFontSize(p, 13);
-            p.Children.Add(CsLine(group, 13, true, open == 0 ? Dim : null));
+            var line = CsLine(group, 13, true, open == 0 ? Dim : null);
+            // the title gives way, so ✓ / ✕ behind it stay inside the tree (Thorsten 2026-12-20)
+            if (line.Children[line.Children.Count - 1] is TextBlock title) { csTitles.Add(title); FitTitle(title); }
+            p.Children.Add(line);
             p.Children.Add(new TextBlock { Text = $"  {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
                                            Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             return p;
