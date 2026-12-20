@@ -129,13 +129,15 @@ namespace TcAgentBridge
             history.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             history.Checked += (s, e) => dirty = true; history.Unchecked += (s, e) => dirty = true;
             bar.Children.Add(history);
-            var refresh = Btn("⟳", T("Read again", "Neu laden"), () => dirty = true);
+            var refresh = Icon("\uE72C", "⟳", T("Read again", "Neu laden"), () => dirty = true);
             DockPanel.SetDock(refresh, Dock.Right);
             bar.Children.Add(refresh);
-            listButton = Btn(T("Below each other", "Untereinander"), T("The changes as a list of diff blocks", "Die Änderungen als Liste von Diff-Blöcken"), () => SetView(false));
-            sideButton = Btn(T("Side by side", "Nebeneinander"), T("Old code left, new code right, like a merge tool", "Alter Code links, neuer Code rechts, wie beim Mergen"), () => SetView(true));
+            listButton = Icon("\uE8FD", "☰", T("Below each other", "Untereinander") + "\n" + T("The changes as a list of diff blocks", "Die Änderungen als Liste von Diff-Blöcken"), () => SetView(false));
+            sideButton = Icon("\uE89A", "◫", T("Side by side", "Nebeneinander") + "\n" + T("Old code left, new code right, like a merge tool", "Alter Code links, neuer Code rechts, wie beim Mergen"), () => SetView(true));
             DockPanel.SetDock(listButton, Dock.Right); DockPanel.SetDock(sideButton, Dock.Right);
-            listButton.Margin = new Thickness(4, 1, 12, 1); sideButton.Margin = new Thickness(3, 1, 0, 1);
+            // one segmented switch: side by side | below each other
+            sideButton.CornerRadius = new CornerRadius(3, 0, 0, 3); listButton.CornerRadius = new CornerRadius(0, 3, 3, 0);
+            sideButton.Margin = new Thickness(3, 1, 0, 1); listButton.Margin = new Thickness(0, 1, 10, 1);
             bar.Children.Add(listButton); bar.Children.Add(sideButton);
             UpdateViewButtons();
 
@@ -959,6 +961,15 @@ namespace TcAgentBridge
             new Chip(text, tip, text.StartsWith("✓", StringComparison.Ordinal) ? ChipKind.Accept : text.StartsWith("✕", StringComparison.Ordinal) ? ChipKind.Reject : ChipKind.Neutral, click)
             { Margin = new Thickness(3, 1, 3, 1) };
 
+        /// <summary>A chip with a Segoe MDL2 symbol (fallback: a Unicode character) and the text as tooltip.</summary>
+        static Chip Icon(string glyph, string fallback, string tip, Action click)
+        {
+            bool mdl2 = Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe MDL2 Assets");
+            var c = new Chip(mdl2 ? glyph : fallback, tip, ChipKind.Neutral, click) { Margin = new Thickness(3, 1, 3, 1), Padding = new Thickness(8, 2, 8, 2), MinWidth = 30 };
+            if (mdl2) c.SetGlyphFont();
+            return c;
+        }
+
         internal enum ChipKind { Neutral, Accept, Reject }
 
         internal sealed class Chip : Border
@@ -985,6 +996,8 @@ namespace TcAgentBridge
             }
 
             public bool Selected { get => selected; set { selected = value; Paint(); } }
+
+            public void SetGlyphFont() { label.FontFamily = new FontFamily("Segoe MDL2 Assets"); label.FontSize = 13; }
 
             void Paint()
             {
