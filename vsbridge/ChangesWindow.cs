@@ -488,8 +488,11 @@ namespace TcAgentBridge
                 p.Children.Add(new Image { Source = se, Width = 16, Height = 16, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
                 if (!leaf) i = null;                                                    // folders: the Solution Explorer icon alone
             }
-            if (i != null) { i.Width = leaf && se != null ? 16 : 20; p.Children.Add(i); }
+            // with the Solution Explorer icon in front, the change mark goes behind the name, before the counts (Thorsten 2026-12-20)
+            bool markBehind = leaf && se != null && i != null;
+            if (i != null && !markBehind) { i.Width = 20; p.Children.Add(i); }
             p.Children.Add(n);
+            if (markBehind) { i.Width = double.NaN; i.Margin = new Thickness(6, 0, 0, 0); p.Children.Add(i); }
             var count = new TextBlock { Margin = new Thickness(10, 0, 0, 0), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             if (leaf && open > 0)
             {
