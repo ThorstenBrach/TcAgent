@@ -123,6 +123,58 @@ public sealed class ChangeLogTests : IDisposable
     }
 
     [Fact]
+    public void An_accept_can_be_taken_back_and_later_actions_on_the_same_object_go_first()
+    {
+        var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g1", Client = "test", Started = DateTime.Now });
+        var path = "TIPC^Machine^Machine Project^POUs^MAIN";
+        var e = ChangeLog.Record(sln, g.Id, path, "st", St("VAR END_VAR", Before), St("VAR END_VAR", After), "tc_plc_write", DateTime.Now);
+        var units = ChangeLog.Units(e);
+
+        var s1 = ChangeLog.BeginAction(sln, "keep", "block", path, null, new[] { (g.Id, path, "st") });
+        ChangeLog.SetState(sln, g.Id, path, units[0], ChangeLog.Kept);
+        ChangeLog.EndAction(sln, s1);
+        var s2 = ChangeLog.BeginAction(sln, "keep", "block", path, null, new[] { (g.Id, path, "st") });
+        ChangeLog.SetState(sln, g.Id, path, units[1], ChangeLog.Kept);
+        ChangeLog.EndAction(sln, s2);
+        // a decision that changes nothing is not listed
+        var s3 = ChangeLog.BeginAction(sln, "keep", "block", path, null, new[] { (g.Id, path, "st") });
+        ChangeLog.EndAction(sln, s3);
+        Assert.Equal(2, ChangeLog.Actions(sln).Count);
+
+        // the older one alone is refused: the newer one touched the same object
+        Assert.Throws<Exception>(() => ChangeLog.StepsToTakeBack(sln, s1.Id, cascade: false));
+        var steps = ChangeLog.StepsToTakeBack(sln, s1.Id, cascade: true);
+        Assert.Equal(new[] { s2.Id, s1.Id }, steps.Select(s => s.Id));
+        foreach (var s in steps) ChangeLog.TakeBack(sln, s, null, null);
+        var now = ChangeLog.Load(sln, g.Id, path)!;
+        Assert.All(units, u => Assert.Equal(ChangeLog.Open, ChangeLog.StateOf(now, u)));
+        Assert.All(ChangeLog.Actions(sln), s => Assert.True(s.Undone));
+        Assert.Throws<Exception>(() => ChangeLog.StepsToTakeBack(sln, null, cascade: false));   // nothing left
+    }
+
+    [Fact]
+    public void Taking_back_is_refused_when_the_object_changed_since()
+    {
+        var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g1", Client = "test", Started = DateTime.Now });
+        var path = "TIPC^Machine^Machine Project^POUs^MAIN";
+        var e = ChangeLog.Record(sln, g.Id, path, "st", St("VAR END_VAR", Before), St("VAR END_VAR", After), "tc_plc_write", DateTime.Now);
+        var s1 = ChangeLog.BeginAction(sln, "keep", "object", path, null, new[] { (g.Id, path, "st") });
+        foreach (var u in ChangeLog.Units(e)) ChangeLog.SetState(sln, g.Id, path, u, ChangeLog.Kept);
+        ChangeLog.EndAction(sln, s1);
+        // the agent writes again: the entry is not as the accept left it
+        ChangeLog.Record(sln, g.Id, path, "st", St("VAR END_VAR", After), St("VAR END_VAR", After + "\n// more"), "tc_plc_write", DateTime.Now);
+        var step = ChangeLog.StepsToTakeBack(sln, null, cascade: false).Single();
+        Assert.Throws<Exception>(() => ChangeLog.TakeBack(sln, step, null, null));
+        Assert.False(ChangeLog.Actions(sln).Single().Undone);
+        // a reject whose code was edited afterwards is refused too (checkCode says no)
+        var r = new ChangeLog.ActionStep { Id = "r", Action = "revert", Items = { new ChangeLog.ActionItem { Group = g.Id, Path = path, Code = true,
+                    EntryBefore = ChangeLog.RawEntry(sln, g.Id, path), EntryAfter = ChangeLog.RawEntry(sln, g.Id, path) } } };
+        bool wrote = false;
+        Assert.Throws<Exception>(() => ChangeLog.TakeBack(sln, r, _ => false, _ => wrote = true));
+        Assert.False(wrote);
+    }
+
+    [Fact]
     public void Record_keeps_the_first_before_and_the_latest_after()
     {
         var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "g1", Client = "test", Started = DateTime.Now });

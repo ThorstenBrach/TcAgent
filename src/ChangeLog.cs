@@ -21,7 +21,7 @@ using System.Text.Json.Nodes;
 
 namespace TcAgent;
 
-public static class ChangeLog
+public static partial class ChangeLog
 {
     public const string Open = "open", Kept = "kept", Reverted = "reverted", Conflict = "conflict";
 

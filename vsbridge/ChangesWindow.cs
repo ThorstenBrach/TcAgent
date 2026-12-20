@@ -94,6 +94,13 @@ namespace TcAgentBridge
         static bool sideBySide;                                    // view: side by side (merge) or below each other (list)
         readonly StackPanel list = new StackPanel();
         readonly TreeView tree = new TreeView { BorderThickness = new Thickness(0) };
+        // "Aktionen": the user's decisions in order, each can be taken back (Thorsten 2026-12-20, tab beside "Struktur")
+        readonly StackPanel actionsList = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
+        ScrollViewer actionsScroll;
+        TextBlock structureTab, actionsTab;
+        bool showActions;
+        Chip undoLast;
+        List<Dictionary<string, object>> actions = new List<Dictionary<string, object>>();
         readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
         readonly Chip sideButton, listButton;
@@ -127,6 +134,9 @@ namespace TcAgentBridge
                             () => Decide(null, null, null, keep: false));
             bar.Children.Add(acceptAll);
             bar.Children.Add(rejectAll);
+            undoLast = Icon("\uE7A7", "↶", T("Undo", "Rückgängig"), () => Back(null, 0));
+            undoLast.Margin = new Thickness(3, 1, 3, 1);
+            bar.Children.Add(undoLast);
             history.Content = T("Show reviewed", "Geprüfte zeigen");
             history.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             history.Checked += (s, e) => dirty = true; history.Unchecked += (s, e) => dirty = true;
@@ -159,8 +169,21 @@ namespace TcAgentBridge
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 });
             var splitter = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
             splitter.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            Grid.SetColumn(tree, 0); Grid.SetColumn(splitter, 1); Grid.SetColumn(scroll, 2);
-            split.Children.Add(tree); split.Children.Add(splitter); split.Children.Add(scroll);
+            // left: the tabs "Struktur" (the tree) and "Aktionen" (the decisions in order)
+            actionsScroll = new ScrollViewer { Content = actionsList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
+            actionsScroll.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+            structureTab = LeftTab(T("Structure", "Struktur"), () => ShowActions(false));
+            actionsTab = LeftTab(T("Actions", "Aktionen"), () => ShowActions(true));
+            tabs.Children.Add(structureTab); tabs.Children.Add(actionsTab);
+            var tabLine = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
+            tabLine.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            var left = new DockPanel();
+            DockPanel.SetDock(tabLine, Dock.Top); left.Children.Add(tabLine);
+            var leftBody = new Grid(); leftBody.Children.Add(tree); leftBody.Children.Add(actionsScroll);
+            left.Children.Add(leftBody);
+            Grid.SetColumn(left, 0); Grid.SetColumn(splitter, 1); Grid.SetColumn(scroll, 2);
+            split.Children.Add(left); split.Children.Add(splitter); split.Children.Add(scroll);
             var root = new DockPanel();
             DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
             var sep = new Border { Height = 1 }; sep.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
@@ -214,20 +237,21 @@ namespace TcAgentBridge
             var solution = sln; bool hist = history.IsChecked == true;
             System.Threading.Tasks.Task.Run(() =>
             {
-                List<Dictionary<string, object>> res = null; string error = null;
+                List<Dictionary<string, object>> res = null, acts = null; string error = null;
                 try
                 {
                     var (code, output) = RunCli($"changes list --solution \"{solution}\" --full" + (hist ? " --history" : ""), 30000);
                     var root = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output) as Dictionary<string, object>;
                     if (root != null && root.TryGetValue("groups", out var g) && g is object[] arr) res = arr.OfType<Dictionary<string, object>>().ToList();
                     else error = Str(root, "text") ?? output;
+                    acts = Arr(root, "actions");
                 }
                 catch (Exception ex) { error = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     loading = false;
                     if (solution != sln) return;
-                    if (res != null) { groups = res; Render(); }
+                    if (res != null) { groups = res; actions = acts ?? new List<Dictionary<string, object>>(); Render(); }
                     if (error != null) status.Text = error;
                 }));
             });
@@ -303,14 +327,16 @@ namespace TcAgentBridge
                                          "TcAgent Changes", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             busy = true; SetEnabled(false);
             var report = new StringBuilder(); bool failed = false;
+            var batch = DateTime.Now.Ticks.ToString();                     // one action in the list for the whole folder
+            var folderOpt = $" --folder \"{prefix}\" --batch {batch}";
             try
             {
                 foreach (var (o, group) in targets)
                 {
                     var path = Str(o, "path");
                     status.Text = (keep ? T("Accepting ", "Übernehme ") : T("Rejecting ", "Lehne ab: ")) + path.Split('^').Last() + " …";
-                    var args = keep ? $"changes keep --solution \"{sln}\" --path \"{path}\" --block all --group {group}"
-                                    : $"changes revert --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block all --group {group}";
+                    var args = (keep ? $"changes keep --solution \"{sln}\" --path \"{path}\" --block all --group {group}"
+                                     : $"changes revert --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block all --group {group}") + folderOpt;
                     var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 180000));
                     var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
                     bool bad = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
@@ -324,7 +350,180 @@ namespace TcAgentBridge
             finally { busy = false; dirty = true; SetEnabled(true); }
         }
 
-        void SetEnabled(bool on) { list.IsEnabled = on; tree.IsEnabled = on; acceptAll.IsEnabled = on; rejectAll.IsEnabled = on; }
+        void SetEnabled(bool on)
+        {
+            list.IsEnabled = on; tree.IsEnabled = on; acceptAll.IsEnabled = on; rejectAll.IsEnabled = on; actionsList.IsEnabled = on;
+            undoLast.IsEnabled = on && actions.Any(a => !Bool(a, "undone"));
+        }
+
+        // ------------------------------------------------------------ actions (the decisions in order, Thorsten 2026-12-20)
+
+        TextBlock LeftTab(string text, Action click)
+        {
+            var t = new TextBlock { Text = text, Padding = new Thickness(10, 4, 10, 3), Cursor = System.Windows.Input.Cursors.Hand, FontSize = 12.5 };
+            t.MouseLeftButtonUp += (s, e) => click();
+            return t;
+        }
+
+        void ShowActions(bool on)
+        {
+            showActions = on;
+            tree.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            actionsScroll.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            PaintTabs();
+        }
+
+        void PaintTabs()
+        {
+            var accent = Frozen(IsDark() ? Color.FromRgb(0x37, 0x94, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4));
+            int n = actions.Count(a => !Bool(a, "undone"));
+            foreach (var (t, on, text, count) in new[] { (structureTab, !showActions, T("Structure", "Struktur"), 0), (actionsTab, showActions, T("Actions", "Aktionen"), n) })
+            {
+                t.Inlines.Clear();
+                t.Inlines.Add(new System.Windows.Documents.Run(text));
+                if (count > 0) t.Inlines.Add(new System.Windows.Documents.Run("  " + count) { Foreground = Dim, FontWeight = FontWeights.Normal });
+                t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+                t.Opacity = on ? 1 : 0.75;
+                t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                // the active tab underlined in the accent blue
+                t.TextDecorations = on ? new TextDecorationCollection { new TextDecoration(TextDecorationLocation.Underline, new Pen(accent, 2), 4, TextDecorationUnit.Pixel, TextDecorationUnit.Pixel) } : null;
+            }
+        }
+
+        void RenderActions()
+        {
+            actionsList.Children.Clear();
+            bool dark = IsDark();
+            foreach (var a in actions)
+            {
+                bool undone = Bool(a, "undone"), keep = Str(a, "action") == "keep";
+                var row = new Grid { Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 0) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var time = new TextBlock { Text = Time(Str(a, "at")), Foreground = Dim, FontSize = 11.5, Margin = new Thickness(8, 5, 2, 5) };
+                var sign = new TextBlock { Text = keep ? "✓" : "✕", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 2, 4),
+                                           Foreground = keep ? Frozen(dark ? Color.FromRgb(0x6C, 0xCB, 0x5F) : Color.FromRgb(0x10, 0x7C, 0x10))
+                                                             : Frozen(dark ? Color.FromRgb(0xF1, 0x70, 0x7A) : Color.FromRgb(0xC4, 0x2B, 0x1C)) };
+                var text = new StackPanel { Margin = new Thickness(2, 4, 4, 4) };
+                var title = new TextBlock { Text = Describe(a), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+                title.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                if (undone) title.TextDecorations = TextDecorations.Strikethrough;
+                text.Children.Add(title);
+                var sub = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
+                var path = Str(a, "path");
+                var scope = Str(a, "scope");
+                var where = scope == "all" ? $"{Int(a, "objects")} {T("objects", "Objekte")}" : ShortName(path);
+                var link = new System.Windows.Documents.Run(where) { Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x06, 0x45, 0xAD)) };
+                sub.Inlines.Add(link);
+                var detail = DetailText(a);
+                if (detail != null) sub.Inlines.Add(new System.Windows.Documents.Run(" · " + detail) { Foreground = Dim });
+                if (path != null && scope != "all" && scope != "folder")
+                {
+                    sub.Cursor = System.Windows.Input.Cursors.Hand;
+                    sub.ToolTip = path.Replace("^", " › ");
+                    sub.MouseLeftButtonUp += (s, e) => { e.Handled = true; ShowActions(false); Select(path, sideBySide); };
+                }
+                else sub.ToolTip = string.Join("\n", Lines(a, "paths").Select(x => x.Split('^').Last()));
+                text.Children.Add(sub);
+                Grid.SetColumn(time, 0); Grid.SetColumn(sign, 1); Grid.SetColumn(text, 2);
+                row.Children.Add(time); row.Children.Add(sign); row.Children.Add(text);
+                if (undone)
+                {
+                    row.Opacity = 0.5;
+                    var tag = new TextBlock { Text = T("undone", "rückgängig gemacht"), Foreground = Dim, FontSize = 10.5, Margin = new Thickness(4, 6, 8, 0) };
+                    Grid.SetColumn(tag, 3); row.Children.Add(tag);
+                }
+                else
+                {
+                    int later = Int(a, "later");
+                    var id = Str(a, "id");
+                    var btn = Mini("↶", T("Undo this action", "Diese Aktion rückgängig machen") + (later > 0 ? "\n" + T($"{later} later action(s) on the same objects go back with it", $"{later} spätere Aktion(en) an denselben Objekten werden mit zurückgenommen") : "")
+                                        + (!keep ? "\n" + T("The agent's code comes back into the project, then tc_check runs", "Der Code des Agents kommt wieder ins Projekt, danach läuft tc_check") : ""),
+                                   ChipKind.Neutral, () => Back(id, later));
+                    btn.Width = 22; btn.Height = 20; btn.Margin = new Thickness(4, 5, 8, 0); btn.VerticalAlignment = VerticalAlignment.Top;
+                    btn.Visibility = Visibility.Hidden;
+                    Grid.SetColumn(btn, 3); row.Children.Add(btn);
+                    var hover = Frozen(dark ? Color.FromRgb(0x2A, 0x36, 0x44) : Color.FromRgb(0xE5, 0xF1, 0xFB));
+                    void Update() => row.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        bool on = row.IsMouseOver || btn.IsMouseOver;
+                        btn.Visibility = on ? Visibility.Visible : Visibility.Hidden;
+                        row.Background = on ? hover : Brushes.Transparent;
+                    }), DispatcherPriority.Input);
+                    row.MouseEnter += (s, e) => Update(); row.MouseLeave += (s, e) => Update();
+                }
+                var line = new Border { Child = row, BorderThickness = new Thickness(0, 0, 0, 1) };
+                line.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+                actionsList.Children.Add(line);
+            }
+            if (actions.Count == 0)
+                actionsList.Children.Add(new TextBlock { Text = T("No decisions yet. Every accept and reject appears here and can be undone.",
+                                                                  "Noch keine Entscheidungen. Jedes Übernehmen und Ablehnen erscheint hier und lässt sich rückgängig machen."),
+                                                         Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 8, 10, 8) });
+            var lastOpen = actions.FirstOrDefault(a => !Bool(a, "undone"));
+            undoLast.IsEnabled = !busy && lastOpen != null;
+            undoLast.ToolTip = lastOpen == null ? T("Undo - nothing to undo", "Rückgängig - nichts rückgängig zu machen")
+                                                : T("Undo: ", "Rückgängig: ") + Describe(lastOpen) + " · " + (Str(lastOpen, "scope") == "all" ? $"{Int(lastOpen, "objects")} {T("objects", "Objekte")}" : ShortName(Str(lastOpen, "path")));
+            PaintTabs();
+        }
+
+        /// <summary>The name as the list view shows it: Parent.Name below the project node.</summary>
+        static string ShortName(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            var segs = path.Split('^');
+            return segs.Length > 3 && !segs[segs.Length - 2].EndsWith("Project", StringComparison.Ordinal) ? segs[segs.Length - 2] + "." + segs.Last() : segs.Last();
+        }
+
+        static string Describe(Dictionary<string, object> a)
+        {
+            bool keep = Str(a, "action") == "keep";
+            string verb = keep ? T("accepted", "übernommen") : T("rejected", "abgelehnt");
+            switch (Str(a, "scope"))
+            {
+                case "line": return T("1 line ", "1 Zeile ") + verb;
+                case "block": return T("Block ", "Block ") + verb;
+                case "folder": return T("Folder ", "Ordner ") + verb + $" ({Int(a, "objects")})";
+                case "all": return T("All ", "Alle ") + verb;
+                default: return T("Object ", "Objekt ") + verb;
+            }
+        }
+
+        static string DetailText(Dictionary<string, object> a)
+        {
+            var d = Str(a, "detail");
+            if (string.IsNullOrEmpty(d)) return Str(a, "scope") == "object" ? T("whole object", "ganzes Objekt") : null;
+            if (T("en", "de") == "de")
+                d = d.Replace("declaration", "Deklaration").Replace("implementation", "Implementierung").Replace("lines", "Zeilen").Replace("removed", "entfernt");
+            return d;
+        }
+
+        static bool Bool(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is bool b && b;
+
+        /// <summary>Takes a decision back (id null = the newest). Later actions on the same objects go back with it, after asking.</summary>
+        async void Back(string id, int later)
+        {
+            if (busy || string.IsNullOrEmpty(sln)) return;
+            if (later > 0 && MessageBox.Show(T($"{later} later action(s) changed the same objects. Undo them too?", $"{later} spätere Aktion(en) haben dieselben Objekte geändert. Diese mit rückgängig machen?"),
+                                             "TcAgent Changes", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            busy = true; SetEnabled(false);
+            status.Text = T("Undoing …", "Mache rückgängig …");
+            try
+            {
+                var args = $"changes back --solution \"{sln}\" --attach {Process.GetCurrentProcess().Id}" + (id != null ? " --step " + id : "") + (later > 0 ? " --cascade" : "");
+                var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 600000));
+                var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
+                var text = (Str(r, "text") ?? output).Trim();
+                var check = Str(r, "check");
+                bool failed = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
+                status.Text = text + (check != null ? "\n" + FirstLine(check) : "");
+                if (failed) MessageBox.Show(text, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex) { status.Text = ex.Message; MessageBox.Show(ex.Message, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Error); }
+            finally { busy = false; dirty = true; SetEnabled(true); }
+        }
 
         /// <summary>Show one object (from the editor overlay's ⇆), optionally in the side-by-side view.</summary>
         internal static void Select(string path, bool sideBySide)
@@ -367,6 +566,7 @@ namespace TcAgentBridge
                                      : $"{objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")} · {open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")}";
             acceptAll.Visibility = rejectAll.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderTree(all);
+            RenderActions();
             RenderContent();
         }
 

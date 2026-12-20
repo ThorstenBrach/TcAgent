@@ -206,14 +206,19 @@ public sealed partial class ToolRegistry
         Add("tc_changes", "The review of the agents' project changes (window TcAgent Changes): action=list shows every changed object not yet " +
                           "reviewed (grouped by agent session) with its blocks and their state; diff shows the blocks of one object; keep marks a block " +
                           "(or the whole object) as reviewed; revert takes a block or the whole object back out of the project (refused for lines edited " +
-                          "after the agent: conflict); undo puts a reverted block back. Revert, keep and undo are the USER's decisions in the review " +
+                          "after the agent: conflict); undo puts a reverted block back; back takes the user's last keep/revert decision back (step=<id> from " +
+                          "list's actions, cascade=true with the later ones on the same objects). Revert, keep, undo and back are the USER's decisions in the review " +
                           "window - an agent calls them only when the user asks for exactly that.",
-            Schema(P("action", "string", "list (default), diff, keep, revert, undo, checkpoints"),
+            Schema(P("action", "string", "list (default), diff, keep, revert, undo, back, checkpoints"),
                    P("path", "string", "diff/keep/revert/undo: tree path of the changed object; keep/revert/undo without path = ALL open objects (of group, if given)"),
                    P("block", "string", "keep/revert/undo: the block id from list/diff, or 'object' / 'all' (default all)"),
                    P("line", "string", "keep/revert with a block id: only one line of the block - '-n' old line n, '+n' new line n (from 0)"),
                    P("group", "string", "the agent session (id from list); default: the newest group that changed the object"),
                    P("history", "boolean", "list: also reviewed objects (kept/reverted) of the last days"),
+                   P("step", "string", "back: the action id from list (json: actions); default the newest"),
+                   P("cascade", "boolean", "back: also take back later actions on the same objects"),
+                   P("folder", "string", "keep/revert: the folder these per-object calls decide (one action in the list)"),
+                   P("batch", "string", "keep/revert: calls with the same batch are one action in the list"),
                    P("json", "boolean", "machine-readable answer (for the review window)")),
             a => ChangesTool(a));
     }
@@ -228,7 +233,7 @@ public sealed partial class ToolRegistry
             case "list":
             {
                 var groups = ChangeLog.List(sol);
-                if (json) return ChangesJson(groups, Bool(a, "history", false)).ToJsonString();
+                if (json) { var j = ChangesJson(groups, Bool(a, "history", false)); j["actions"] = ActionsJson(sol); return j.ToJsonString(); }
                 var sb = new StringBuilder();
                 foreach (var g in groups)
                 {
@@ -271,6 +276,11 @@ public sealed partial class ToolRegistry
                 if (targets.Count == 0) return "Nothing to do: no open agent changes.";
                 var res = new StringBuilder();
                 int okObjects = 0, failed = 0;
+                // the decision as one step of the "Aktionen" list, so it can be taken back (not for undo = apply again)
+                ChangeLog.ActionStep step = null;
+                if (action != "undo")
+                    try { step = BeginActionStep(sol, a, action, targets); }
+                    catch (Exception ex) { Log.Info("Change log action (begin): " + ex.Message); }
                 foreach (var (g, e) in targets)
                 {
                     try
@@ -282,13 +292,40 @@ public sealed partial class ToolRegistry
                     }
                     catch (Exception ex) { failed++; res.AppendLine($"FAILED {e.Path}: {ex.Message}"); }
                 }
+                if (step != null)
+                    try
+                    {
+                        foreach (var it in step.Items.Where(i => i.Code))
+                        {
+                            it.CodeAfter = ReadForLog(it.Path, it.Kind == "st" ? "any" : it.Kind).State;
+                            if (it.CodeAfter == null && it.CodeBefore != null && deletedBackups.TryGetValue(it.Path, out var backup)) it.Backup = backup;
+                        }
+                        ChangeLog.EndAction(sol, step);
+                    }
+                    catch (Exception ex) { Log.Info("Change log action (end): " + ex.Message); }
                 if (action != "keep") tc.InvalidatePlcIndex();
                 if (targets.Count > 1) res.Insert(0, $"{action} all: {targets.Count} object(s){(failed > 0 ? $", {failed} failed (the others are done; not atomic)" : "")}.\n");
                 if (action != "keep" && okObjects > 0) res.AppendLine("Check with tc_check.");
                 if (failed > 0 && targets.Count == 1) throw new Exception(res.ToString().Trim());
                 return res.Length == 0 ? "Nothing to do." : res.ToString().Trim();
             }
-            default: throw new Exception("action: list, diff, keep, revert, undo or checkpoints");
+            case "back":
+            {
+                // take a decision back (the "Aktionen" list of the window): the newest, or step=<id> (cascade: with later ones)
+                var steps = ChangeLog.StepsToTakeBack(sol, Str(a, "step"), Bool(a, "cascade", false));
+                var res = new StringBuilder();
+                bool code = false;
+                foreach (var st in steps)
+                {
+                    res.AppendLine(ChangeLog.TakeBack(sol, st,
+                        it => SameState(ReadForLog(it.Path, it.Kind == "st" ? "any" : it.Kind).State, it.CodeAfter),
+                        it => tc.Sta.Run(() => { RestoreCode(it); return true; })));
+                    code |= st.Items.Any(i => i.Code);
+                }
+                if (code) { tc.InvalidatePlcIndex(); res.AppendLine("Check with tc_check."); }
+                return res.ToString().Trim();
+            }
+            default: throw new Exception("action: list, diff, keep, revert, undo, back or checkpoints");
         }
     }
 
@@ -413,6 +450,7 @@ public sealed partial class ToolRegistry
             // added by the agent: delete it again (a backup first, like tc_delete)
             var backup = BackupBeforeDelete(e.Path[..cut], e.Path[(cut + 1)..]) ?? throw new Exception("no backup could be written - nothing deleted");
             tc.Item(e.Path[..cut]).DeleteChild(e.Path[(cut + 1)..]);
+            deletedBackups[e.Path] = backup;                                   // to bring it back when the reject is taken back
             Log.Info($"tc_changes: {e.Path} removed again, backup {backup}");
             return true;
         }
@@ -425,22 +463,86 @@ public sealed partial class ToolRegistry
             ComCall.Invoke(plc, "PlcOpenImport", e.Backup, 0);
             return true;
         }
-        var item = tc.Item(e.Path);
-        switch (e.Kind)
+        WriteObject(e.Kind, e.Path, target);
+        return true;
+    }
+
+    /// <summary>tc_changes revert: the backups of objects it deleted (added by the agent), by path.</summary>
+    readonly Dictionary<string, string> deletedBackups = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>One step of the "Aktionen" list for keep/revert: scope, detail and the objects (for a revert with their code).</summary>
+    ChangeLog.ActionStep BeginActionStep(string sol, JsonObject a, string action, List<(ChangeLog.GroupView G, ChangeLog.Entry E)> targets)
+    {
+        string block = Str(a, "block"), line = Str(a, "line"), folder = Str(a, "folder");
+        bool one = targets.Count == 1 && !string.IsNullOrEmpty(Str(a, "path"));
+        string scope = !string.IsNullOrEmpty(folder) ? "folder" : !one ? "all" : !string.IsNullOrEmpty(line) ? "line"
+                     : string.IsNullOrEmpty(block) || block == "all" || block == "object" ? "object" : "block";
+        string detail = null;
+        if (scope is "line" or "block")
         {
-            case "st": PlcWrite(item, target.GetValueOrDefault("decl"), target.GetValueOrDefault("impl")); return true;
-            case "xml": ((dynamic)item).ConsumeXml(target["xml"]); return true;
+            var b = ChangeLog.Blocks(targets[0].E).FirstOrDefault(x => x.Id == block);
+            if (b != null && scope == "block") detail = b.Title;
+            if (b != null && scope == "line")
+            {
+                var (side, i) = ChangeLog.ParseLine(line, b);
+                detail = (side == '-' ? "- " : "+ ") + ((side == '-' ? b.Old : b.New).ElementAtOrDefault(i) ?? "").Trim();
+            }
+        }
+        var step = ChangeLog.BeginAction(sol, action, scope, scope == "folder" ? folder : one ? targets[0].E.Path : null, detail,
+                                         targets.Select(t => (t.G.Group.Id, t.E.Path, t.E.Kind)), Str(a, "batch"));
+        if (action == "revert")
+            foreach (var it in step.Items)
+            {
+                it.Code = true;
+                it.CodeBefore = ReadForLog(it.Path, it.Kind == "st" ? "any" : it.Kind).State;
+            }
+        return step;
+    }
+
+    /// <summary>Taking a reject back: the object's code as it was before the reject (deleted again, restored from the backup,
+    /// or written). The caller checked that the code is still as the reject left it. STA.</summary>
+    void RestoreCode(ChangeLog.ActionItem it)
+    {
+        var (_, current) = ReadForLog(it.Path, it.Kind == "st" ? "any" : it.Kind);
+        var cut = it.Path.LastIndexOf('^');
+        if (it.CodeBefore == null)
+        {
+            if (current == null) return;
+            var backup = BackupBeforeDelete(it.Path[..cut], it.Path[(cut + 1)..]) ?? throw new Exception("no backup could be written - nothing deleted");
+            tc.Item(it.Path[..cut]).DeleteChild(it.Path[(cut + 1)..]);
+            Log.Info($"tc_changes back: {it.Path} removed again, backup {backup}");
+            return;
+        }
+        if (current == null)
+        {
+            if (it.Backup == null || !File.Exists(it.Backup))
+                throw new Exception($"{it.Path} cannot be brought back automatically: no backup ({it.Backup ?? "none"}). Import it with tc_import.");
+            var plc = FindPlcProject(it.Path) ?? throw new Exception("no PLC project above " + it.Path);
+            ComCall.Invoke(plc, "PlcOpenImport", it.Backup, 0);
+            return;
+        }
+        WriteObject(it.Kind, it.Path, it.CodeBefore);
+    }
+
+    /// <summary>Writes an object's state (as ReadForLog gives it). STA.</summary>
+    void WriteObject(string kind, string path, Dictionary<string, string> target)
+    {
+        var item = tc.Item(path);
+        switch (kind)
+        {
+            case "st": PlcWrite(item, target.GetValueOrDefault("decl"), target.GetValueOrDefault("impl")); return;
+            case "xml": ((dynamic)item).ConsumeXml(target["xml"]); return;
             case "sfc":
             {
                 var chain = target["chain"];
                 var nl = chain.IndexOf('\n');                                  // "SFC <name>" first line
                 var cutObj = chain.IndexOf("\nObjects of the POU", StringComparison.Ordinal);
                 var body = chain[(nl + 1)..(cutObj >= 0 ? cutObj : chain.Length)];
-                Sfc(new JsonObject { ["action"] = "write", ["path"] = e.Path, ["chain"] = body, ["force"] = true });
+                Sfc(new JsonObject { ["action"] = "write", ["path"] = path, ["chain"] = body, ["force"] = true });
                 if (target.TryGetValue("decl", out var d) && item is ITcPlcDeclaration) PlcWrite(item, d, null);
-                return true;
+                return;
             }
-            default: throw new Exception($"{e.Path} ({e.Kind}) cannot be reverted automatically.");
+            default: throw new Exception($"{path} ({kind}) cannot be written back automatically.");
         }
     }
 
@@ -456,6 +558,22 @@ public sealed partial class ToolRegistry
         a == null ? b == null : b != null && b.All(p => a.TryGetValue(p.Key, out var v) && (v ?? "").Replace("\r\n", "\n") == (p.Value ?? "").Replace("\r\n", "\n"));
 
     // ------------------------------------------------------------------ JSON for the window
+
+    /// <summary>The decisions in order, newest first ("Aktionen" in the window); later = how many later actions must go back with it.</summary>
+    internal static JsonArray ActionsJson(string sol)
+    {
+        var steps = ChangeLog.Actions(sol);
+        var arr = new JsonArray();
+        foreach (var s in steps.AsEnumerable().Reverse())
+            arr.Add(new JsonObject
+            {
+                ["id"] = s.Id, ["at"] = s.At.ToString("s"), ["action"] = s.Action, ["scope"] = s.Scope, ["path"] = s.Path, ["detail"] = s.Detail,
+                ["objects"] = s.Items.Count, ["undone"] = s.Undone, ["code"] = s.Items.Any(i => i.Code),
+                ["later"] = s.Undone ? 0 : ChangeLog.LaterOnSameObjects(steps, s).Count,
+                ["paths"] = new JsonArray(s.Items.Take(20).Select(i => (JsonNode)JsonValue.Create(i.Path)).ToArray()),
+            });
+        return arr;
+    }
 
     internal static JsonObject ChangesJson(List<ChangeLog.GroupView> groups, bool history, bool full = false) => new()
     {

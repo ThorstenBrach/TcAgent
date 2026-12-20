@@ -4,6 +4,8 @@
 //   changes diff  --solution <sln|dir> --path <tree path> [--group <id>]        files only, JSON
 //   changes keep  --solution <sln|dir> [--path <p>] [--block <id|object|all>] [--group <id>]   files only; no path = keep all
 //   changes revert|undo --attach <IDE pid> [--path <p>] [--block ...] [--group <id>]   no path = all open objects
+//   changes back --solution <sln|dir> [--attach <IDE pid>] [--step <id>] [--cascade]   take a keep/revert decision back
+//                                                    (a reject needs --attach: the code goes back through the IDE, then tc_check)
 //   keep / revert with --block <id> --line <-n|+n>: only one line of the block (old line n / new line n, from 0)
 //                                                    through the IDE (tc_changes), then tc_check; JSON {ok, text, check}
 //
@@ -27,20 +29,36 @@ public static class CliChanges
         {
             var sln = Opt("solution");
             var dir = sln == null ? null : Directory.Exists(sln) ? sln : Path.GetDirectoryName(Path.GetFullPath(sln));
-            var call = new JsonObject { ["action"] = action, ["path"] = Opt("path"), ["block"] = Opt("block"), ["line"] = Opt("line"), ["group"] = Opt("group"), ["json"] = true };
+            var call = new JsonObject { ["action"] = action, ["path"] = Opt("path"), ["block"] = Opt("block"), ["line"] = Opt("line"), ["group"] = Opt("group"),
+                                       ["folder"] = Opt("folder"), ["batch"] = Opt("batch"), ["step"] = Opt("step"), ["cascade"] = Flag("cascade"), ["json"] = true };
             switch (action)
             {
                 case "list":
-                    Console.WriteLine(ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history"), Flag("full")).ToJsonString());
+                {
+                    var j = ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history"), Flag("full"));
+                    j["actions"] = ToolRegistry.ActionsJson(dir);
+                    Console.WriteLine(j.ToJsonString());
                     return 0;
+                }
+                case "back" when !ChangeLog.StepsToTakeBack(Need(dir), Opt("step"), Flag("cascade")).Any(s => s.Items.Any(i => i.Code)):
+                {
+                    // only accepts to take back: files only, no IDE needed
+                    var text = string.Join("\n", ChangeLog.StepsToTakeBack(dir, Opt("step"), Flag("cascade")).Select(s => ChangeLog.TakeBack(dir, s, null, null)));
+                    Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = text }.ToJsonString());
+                    return 0;
+                }
                 case "keep" when Opt("path") == null:
                 {
                     // "Keep all": every open block of every object (of --group, if given)
                     int n = 0;
-                    foreach (var g in ChangeLog.List(Need(dir), prune: false).Where(x => Opt("group") == null || x.Group.Id == Opt("group")))
+                    var groups = ChangeLog.List(Need(dir), prune: false).Where(x => Opt("group") == null || x.Group.Id == Opt("group")).ToList();
+                    var step = ChangeLog.BeginAction(dir, "keep", "all", null, null,
+                                                     groups.SelectMany(g => g.Entries.Where(e => ChangeLog.OpenCount(e) > 0).Select(e => (g.Group.Id, e.Path, e.Kind))));
+                    foreach (var g in groups)
                         foreach (var e in g.Entries)
                             foreach (var u in ChangeLog.Units(e).Where(u => ChangeLog.StateOf(e, u) is var st && st != ChangeLog.Kept && st != ChangeLog.Reverted))
                             { ChangeLog.SetState(dir, g.Group.Id, e.Path, u, ChangeLog.Kept); n++; }
+                    ChangeLog.EndAction(dir, step);
                     Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept all: {n} block(s)" }.ToJsonString());
                     return 0;
                 }
@@ -55,6 +73,24 @@ public static class CliChanges
                     if (action == "keep")
                     {
                         var block = Opt("block");
+                        // one step of the "Aktionen" list (a folder: --folder/--batch make the per-object calls one step)
+                        var scope = Opt("folder") != null ? "folder" : !string.IsNullOrEmpty(Opt("line")) ? "line"
+                                  : string.IsNullOrEmpty(block) || block == "all" || block == "object" ? "object" : "block";
+                        var bl = ChangeLog.Blocks(e).FirstOrDefault(x => x.Id == block);
+                        string detail = scope == "block" ? bl?.Title : null;
+                        if (scope == "line" && bl != null)
+                        {
+                            var (side, li) = ChangeLog.ParseLine(Opt("line"), bl);
+                            detail = (side == '-' ? "- " : "+ ") + ((side == '-' ? bl.Old : bl.New).ElementAtOrDefault(li) ?? "").Trim();
+                        }
+                        var step = ChangeLog.BeginAction(dir, "keep", scope, Opt("folder") ?? e.Path, detail, new[] { (g.Group.Id, e.Path, e.Kind) }, Opt("batch"));
+                        try { return Keep(block); } finally { ChangeLog.EndAction(dir, step); }
+                    }
+                    Console.WriteLine(ToolRegistry.EntryJson(e, g.Group.Id, full: true).ToJsonString());
+                    return 0;
+
+                    int Keep(string block)
+                    {
                         if (!string.IsNullOrEmpty(Opt("line")))
                         {
                             var b = ChangeLog.Blocks(e).FirstOrDefault(x => x.Id == block) ?? throw new Exception($"No block '{block}' in {e.Path} (--line needs --block).");
@@ -69,11 +105,10 @@ public static class CliChanges
                         Console.WriteLine(new JsonObject { ["ok"] = true, ["text"] = $"Kept: {e.Path} ({units.Count})" }.ToJsonString());
                         return 0;
                     }
-                    Console.WriteLine(ToolRegistry.EntryJson(e, g.Group.Id, full: true).ToJsonString());
-                    return 0;
                 }
                 case "revert":
                 case "undo":
+                case "back":
                 {
                     var attach = Opt("attach") ?? throw new Exception("--attach <IDE process id> is required");
                     int.TryParse(attach, out var pid);
@@ -93,7 +128,7 @@ public static class CliChanges
                     Console.WriteLine(new JsonObject { ["ok"] = ok, ["text"] = text, ["check"] = check }.ToJsonString());
                     return ok ? 0 : 1;
                 }
-                default: throw new Exception("changes list|diff|keep|revert|undo");
+                default: throw new Exception("changes list|diff|keep|revert|undo|back");
             }
         }
         catch (Exception ex)
