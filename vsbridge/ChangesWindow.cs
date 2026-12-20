@@ -1,10 +1,14 @@
 // TcAgent Changes - tool window with the diff of every change an agent made and that is not reviewed yet
-// (TcAgent-internal#434): per changed object the blocks as a diff block (old lines red with "-", new lines green with "+",
-// three context lines grey), Accept / Reject at each block, at each object and for everything (Accept all / Reject all).
+// (TcAgent-internal#434). Left: a tree of the changed objects in the project structure with the open changes per folder
+// (right-click on a folder: accept / reject the whole folder). Right: the selected object(s), in two views:
+//   Side by side - like a merge tool: old code left, the agent's code right, rows aligned, ✓ / ✕ per block in the middle,
+//                  long unchanged runs folded;
+//   Below each other - the diff blocks as a list (old lines red with "-", new lines green with "+", three context lines grey).
+// Accept / Reject at each block, at each object, per folder and for everything (Accept all / Reject all).
 // Accept keeps the code and marks it reviewed; Reject puts the old code back (refused for lines edited after the agent:
 // conflict) and runs tc_check. The same decisions are available directly in the ST editor (ChangeOverlay.cs).
 // The window does no TwinCAT work itself - it starts TcAgent.exe (src/CliChanges.cs):
-//   changes list --solution <sln> [--history]                          the changes (JSON), again when .tcagent\changes changes
+//   changes list --solution <sln> [--history] --full                   the changes (JSON, with whole texts), again when .tcagent\changes changes
 //   changes keep --solution <sln> [--path <p>] [--block <id>]          Accept (files only); without path: Accept all
 //   changes revert --attach <pid> [--path <p>] [--block <id>]          Reject through this IDE + tc_check; without path: Reject all
 //
@@ -77,7 +81,19 @@ namespace TcAgentBridge
         static readonly Brush Dim = Frozen(Color.FromRgb(128, 128, 128));
         static readonly FontFamily Mono = new FontFamily("Consolas");
 
+        static readonly Brush FillerBack = Frozen(Color.FromArgb(28, 128, 128, 128));
+        static readonly Brush SelectedBack = Frozen(Color.FromArgb(60, 0x3A, 0x86, 0xD8));
+
+        internal static ChangesControl Instance { get; private set; }
+        static bool sideBySide;                                    // view: side by side (merge) or below each other (list)
         readonly StackPanel list = new StackPanel();
+        readonly TreeView tree = new TreeView { BorderThickness = new Thickness(0) };
+        readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
+        readonly Button sideButton, listButton;
+        ScrollViewer scroll;
+        string selected;                                           // "obj|<group>|<path>", "dir|<prefix>" or null = everything
+        bool building;
         readonly TextBlock status = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock counter = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
         readonly CheckBox history = new CheckBox { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
@@ -112,19 +128,42 @@ namespace TcAgentBridge
             var refresh = Btn("⟳", T("Read again", "Neu laden"), () => dirty = true);
             DockPanel.SetDock(refresh, Dock.Right);
             bar.Children.Add(refresh);
+            listButton = Btn("☰ " + T("Below each other", "Untereinander"), T("The changes as a list of diff blocks", "Die Änderungen als Liste von Diff-Blöcken"), () => SetView(false));
+            sideButton = Btn("◫ " + T("Side by side", "Nebeneinander"), T("Old code left, new code right, like a merge tool", "Alter Code links, neuer Code rechts, wie beim Mergen"), () => SetView(true));
+            DockPanel.SetDock(listButton, Dock.Right); DockPanel.SetDock(sideButton, Dock.Right);
+            listButton.Margin = new Thickness(0, 1, 6, 1); sideButton.Margin = new Thickness(3, 1, 0, 1);
+            bar.Children.Add(listButton); bar.Children.Add(sideButton);
+            UpdateViewButtons();
 
-            var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            tree.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            tree.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            tree.SelectedItemChanged += (s, e) =>
+            {
+                if (building) return;
+                selected = (tree.SelectedItem as TreeViewItem)?.Tag as string;
+                RenderContent();
+            };
+            scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var split = new Grid();
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230), MinWidth = 120 });
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 });
+            var splitter = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
+            splitter.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            Grid.SetColumn(tree, 0); Grid.SetColumn(splitter, 1); Grid.SetColumn(scroll, 2);
+            split.Children.Add(tree); split.Children.Add(splitter); split.Children.Add(scroll);
             var root = new DockPanel();
             DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
             var sep = new Border { Height = 1 }; sep.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             DockPanel.SetDock(sep, Dock.Top); root.Children.Add(sep);
             DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
-            root.Children.Add(scroll);
+            root.Children.Add(split);
             Content = root;
+            Instance = this;
 
             timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(400) };
             timer.Tick += (s, e) => { try { Tick(); } catch (Exception ex) { status.Text = ex.Message; } };
-            Loaded += (s, e) => { dirty = true; timer.Start(); };
+            Loaded += (s, e) => { Instance = this; dirty = true; timer.Start(); };
             Unloaded += (s, e) => timer.Stop();
             Render();
         }
@@ -169,7 +208,7 @@ namespace TcAgentBridge
                 List<Dictionary<string, object>> res = null; string error = null;
                 try
                 {
-                    var (code, output) = RunCli($"changes list --solution \"{solution}\"" + (hist ? " --history" : ""), 20000);
+                    var (code, output) = RunCli($"changes list --solution \"{solution}\" --full" + (hist ? " --history" : ""), 30000);
                     var root = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(output) as Dictionary<string, object>;
                     if (root != null && root.TryGetValue("groups", out var g) && g is object[] arr) res = arr.OfType<Dictionary<string, object>>().ToList();
                     else error = Str(root, "text") ?? output;
@@ -244,29 +283,209 @@ namespace TcAgentBridge
             return (!failed, text);
         }
 
-        void SetEnabled(bool on) { list.IsEnabled = on; acceptAll.IsEnabled = on; rejectAll.IsEnabled = on; }
+        /// <summary>Accept / reject every open object below a folder of the tree, object by object.</summary>
+        async void DecideFolder(string prefix, bool keep)
+        {
+            if (busy || string.IsNullOrEmpty(sln)) return;
+            var targets = Entries().Where(x => Int(x.O, "open") > 0 && InFolder(Str(x.O, "path"), prefix)).ToList();
+            if (targets.Count == 0) return;
+            if (!keep && MessageBox.Show(T($"Reject the open changes of {targets.Count} object(s) in this folder? The old code comes back, object by object.",
+                                           $"Die offenen Änderungen von {targets.Count} Objekt(en) in diesem Ordner ablehnen? Der alte Code kommt zurück, Objekt für Objekt."),
+                                         "TcAgent Changes", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            busy = true; SetEnabled(false);
+            var report = new StringBuilder(); bool failed = false;
+            try
+            {
+                foreach (var (o, group) in targets)
+                {
+                    var path = Str(o, "path");
+                    status.Text = (keep ? T("Accepting ", "Übernehme ") : T("Rejecting ", "Lehne ab: ")) + path.Split('^').Last() + " …";
+                    var args = keep ? $"changes keep --solution \"{sln}\" --path \"{path}\" --block all --group {group}"
+                                    : $"changes revert --attach {Process.GetCurrentProcess().Id} --path \"{path}\" --block all --group {group}";
+                    var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 180000));
+                    var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
+                    bool bad = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
+                    failed |= bad;
+                    report.AppendLine((bad ? "✕ " : "✓ ") + path.Split('^').Last() + ": " + FirstLine((Str(r, "text") ?? output).Trim()));
+                }
+                status.Text = report.ToString().Trim();
+                if (failed) MessageBox.Show(report.ToString(), "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex) { status.Text = ex.Message; MessageBox.Show(ex.Message, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Error); }
+            finally { busy = false; dirty = true; SetEnabled(true); }
+        }
+
+        void SetEnabled(bool on) { list.IsEnabled = on; tree.IsEnabled = on; acceptAll.IsEnabled = on; rejectAll.IsEnabled = on; }
+
+        /// <summary>Show one object (from the editor overlay's ⇆), optionally in the side-by-side view.</summary>
+        internal static void Select(string path, bool sideBySide)
+        {
+            var c = Instance;
+            if (c == null) return;
+            if (sideBySide) ChangesControl.sideBySide = true;
+            c.UpdateViewButtons();
+            var hit = c.Entries().FirstOrDefault(x => string.Equals(Str(x.O, "path"), path, StringComparison.OrdinalIgnoreCase));
+            c.selected = hit.O != null ? "obj|" + hit.Group + "|" + path : "path|" + path;   // "path|": not loaded yet, resolved in Render
+            c.Render();
+        }
+
+        void SetView(bool side) { sideBySide = side; UpdateViewButtons(); RenderContent(); }
+
+        void UpdateViewButtons()
+        {
+            if (sideButton == null || listButton == null) return;
+            foreach (var (b, on) in new[] { (sideButton, sideBySide), (listButton, !sideBySide) })
+            {
+                if (on) b.Background = SelectedBack; else b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowButtonInactiveBrushKey);
+                b.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            }
+        }
 
         // ------------------------------------------------------------ view
 
+        /// <summary>Every shown object with its group (open ones; with "Show reviewed" also the reviewed ones).</summary>
+        List<(Dictionary<string, object> O, string Group)> Entries() =>
+            groups.SelectMany(g => Objs(g).Select(o => (o, Str(g, "id")))).ToList();
+
         void Render()
         {
-            list.Children.Clear();
-            int open = 0, objects = 0;
-            foreach (var g in groups)
+            var all = Entries();
+            if (selected != null && selected.StartsWith("path|", StringComparison.Ordinal))
             {
-                var objs = Objs(g);
-                if (objs.Count == 0) continue;
-                var head = new TextBlock
-                {
-                    Text = $"{Str(g, "client")} · {T("since", "seit")} {Time(Str(g, "started"))}",
-                    Foreground = Dim, Margin = new Thickness(8, 10, 8, 2), FontSize = 11,
-                };
-                list.Children.Add(head);
-                foreach (var o in objs) { list.Children.Add(ObjectView(o, Str(g, "id"))); open += Int(o, "open"); objects++; }
+                var p = selected.Substring(5);
+                var hit = all.FirstOrDefault(x => string.Equals(Str(x.O, "path"), p, StringComparison.OrdinalIgnoreCase));
+                if (hit.O != null) selected = "obj|" + hit.Group + "|" + Str(hit.O, "path");
             }
+            int open = all.Sum(x => Int(x.O, "open")), objects = all.Count(x => Int(x.O, "open") > 0);
             counter.Text = open == 0 ? T("No open agent changes", "Keine offenen Agent-Änderungen")
                                      : $"{open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}";
             acceptAll.Visibility = rejectAll.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
+            RenderTree(all);
+            RenderContent();
+        }
+
+        // ------------------------------------------------------------ tree (project structure)
+
+        /// <summary>The segments shown in the tree: below the "... Project" node (or below the PLC/solution node).</summary>
+        static string[] TreeSegments(string path)
+        {
+            var segs = (path ?? "").Split('^');
+            int start = Array.FindLastIndex(segs, x => x.EndsWith(" Project", StringComparison.Ordinal) || x.EndsWith("Project", StringComparison.Ordinal));
+            start = start >= 0 && start < segs.Length - 1 ? start + 1 : Math.Min(1, segs.Length - 1);
+            return segs.Skip(start).ToArray();
+        }
+
+        static string Prefix(string path, int depth)
+        {
+            var segs = path.Split('^');
+            var shown = TreeSegments(path).Length;
+            return string.Join("^", segs.Take(segs.Length - shown + depth));
+        }
+
+        static bool InFolder(string path, string prefix) => path != null && path.StartsWith(prefix + "^", StringComparison.OrdinalIgnoreCase);
+
+        void RenderTree(List<(Dictionary<string, object> O, string Group)> all)
+        {
+            building = true;
+            try
+            {
+                tree.Items.Clear();
+                var folders = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
+                TreeViewItem selItem = null;
+                ItemCollection Parent(string path, int depth)
+                {
+                    if (depth == 0) return tree.Items;
+                    var key = Prefix(path, depth);
+                    if (folders.TryGetValue(key, out var f)) return f.Items;
+                    var parent = Parent(path, depth - 1);
+                    var openCount = all.Where(x => InFolder(Str(x.O, "path"), key)).Sum(x => Int(x.O, "open"));
+                    f = new TreeViewItem
+                    {
+                        Header = ItemHeader("📁", key.Split('^').Last(), openCount, false), Tag = "dir|" + key,
+                        IsExpanded = !closedFolders.Contains(key),
+                    };
+                    f.Expanded += (s, e) => { if (e.OriginalSource == f) closedFolders.Remove(key); };
+                    f.Collapsed += (s, e) => { if (e.OriginalSource == f) closedFolders.Add(key); };
+                    var cm = new ContextMenu();
+                    void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
+                    Item("✓ " + T("Accept folder", "Ordner übernehmen"), () => DecideFolder(key, true));
+                    Item("✕ " + T("Reject folder", "Ordner ablehnen"), () => DecideFolder(key, false));
+                    f.ContextMenu = cm;
+                    if (selected == "dir|" + key) selItem = f;
+                    folders[key] = f;
+                    parent.Add(f);
+                    return f.Items;
+                }
+                foreach (var (o, group) in all.OrderBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase))
+                {
+                    var path = Str(o, "path") ?? "";
+                    var segs = TreeSegments(path);
+                    var items = Parent(path, segs.Length - 1);
+                    var tag = "obj|" + group + "|" + path;
+                    var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true), Tag = tag, ToolTip = path };
+                    var cm = new ContextMenu();
+                    void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e) => act(); cm.Items.Add(mi); }
+                    if (Int(o, "open") > 0)
+                    {
+                        Item("✓ " + T("Accept", "Übernehmen"), () => Decide(path, "all", group, keep: true));
+                        Item("✕ " + T("Reject", "Ablehnen"), () => Decide(path, "all", group, keep: false));
+                        cm.Items.Add(new Separator());
+                    }
+                    Item(T("Open in the editor", "Im Editor öffnen"), () => { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch (Exception ex) { status.Text = ex.Message; } });
+                    leaf.ContextMenu = cm;
+                    leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
+                    if (selected == tag) selItem = leaf;
+                    items.Add(leaf);
+                }
+                if (selItem != null) { selItem.IsSelected = true; selItem.BringIntoView(); }
+                else if (selected != null && !selected.StartsWith("path|", StringComparison.Ordinal)) selected = null;
+            }
+            finally { building = false; }
+        }
+
+        UIElement ItemHeader(string icon, string name, int open, bool leaf)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal };
+            var i = new TextBlock { Text = icon, Width = 18, Foreground = icon == "+" ? Frozen(Color.FromRgb(60, 170, 75)) : icon == "−" ? Frozen(Color.FromRgb(210, 70, 60)) : null };
+            if (i.Foreground == null) i.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var n = new TextBlock { Text = name, FontWeight = open > 0 && leaf ? FontWeights.SemiBold : FontWeights.Normal };
+            n.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            p.Children.Add(i); p.Children.Add(n);
+            if (open > 0)
+                p.Children.Add(new Border
+                {
+                    Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(7), Background = AddedBack, VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = open.ToString(), FontSize = 10.5 },
+                });
+            else if (leaf) { n.Foreground = Dim; }
+            return p;
+        }
+
+        // ------------------------------------------------------------ content
+
+        void RenderContent()
+        {
+            list.Children.Clear();
+            // side by side: both halves share the width (long lines are cut, the tooltip of the editor has them); list: scrolls sideways
+            if (scroll != null) scroll.HorizontalScrollBarVisibility = sideBySide ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+            var all = Entries();
+            List<(Dictionary<string, object> O, string Group)> shown;
+            if (selected != null && selected.StartsWith("obj|", StringComparison.Ordinal))
+                shown = all.Where(x => "obj|" + x.Group + "|" + Str(x.O, "path") == selected).ToList();
+            else if (selected != null && selected.StartsWith("dir|", StringComparison.Ordinal))
+                shown = all.Where(x => InFolder(Str(x.O, "path"), selected.Substring(4))).ToList();
+            else shown = all;
+            string lastGroup = null;
+            foreach (var (o, group) in shown)
+            {
+                if (group != lastGroup && groups.Count > 1)
+                {
+                    var g = groups.FirstOrDefault(x => Str(x, "id") == group);
+                    list.Children.Add(new TextBlock { Text = $"{Str(g, "client")} · {T("since", "seit")} {Time(Str(g, "started"))}", Foreground = Dim, Margin = new Thickness(8, 10, 8, 2), FontSize = 11 });
+                }
+                lastGroup = group;
+                list.Children.Add(sideBySide ? SideView(o, group) : ObjectView(o, group));
+            }
             if (list.Children.Count == 0)
                 list.Children.Add(new TextBlock
                 {
@@ -277,7 +496,186 @@ namespace TcAgentBridge
                 });
         }
 
+        // ------------------------------------------------------------ side by side (merge view)
+
+        sealed class Row
+        {
+            public int? OldNo, NewNo; public string OldText, NewText;
+            public Dictionary<string, object> Block; public bool First; public int Span;   // block rows
+            public string FoldKey; public int Folded;                                       // a folded run of unchanged lines
+        }
+
+        UIElement SideView(Dictionary<string, object> o, string group)
+        {
+            var path = Str(o, "path") ?? "";
+            var kind = Str(o, "kind"); var change = Str(o, "change");
+            var box = new StackPanel { Margin = new Thickness(6, 2, 6, 6) };
+            box.Children.Add(ObjectHead(o, group));
+            if (collapsed.Contains(path)) return Frame(box);
+            var blocks = Arr(o, "blocks");
+            if (kind != "st" || blocks.Count == 0) { box.Children.Add(Notice(kind, change)); return Frame(box); }
+            bool perBlock = change == "changed";
+            var before = o.TryGetValue("beforeParts", out var bp) ? bp as Dictionary<string, object> : null;
+            var after = o.TryGetValue("afterParts", out var ap) ? ap as Dictionary<string, object> : null;
+            foreach (var part in new[] { "decl", "impl" })
+            {
+                var pb = blocks.Where(b => Str(b, "part") == part).OrderBy(b => Int(b, "oldStart")).ToList();
+                if (pb.Count == 0) continue;
+                box.Children.Add(new TextBlock
+                {
+                    Text = part == "decl" ? T("Declaration", "Deklaration") : T("Implementation", "Implementierung"),
+                    Foreground = Dim, FontSize = 11, Margin = new Thickness(22, 6, 0, 2),
+                });
+                var rows = AlignRows(SplitLines(Str(before, part)), SplitLines(Str(after, part)), pb, path + "|" + part);
+                box.Children.Add(SideGrid(rows, path, group, perBlock));
+            }
+            return Frame(box);
+        }
+
+        static List<string> SplitLines(string text) =>
+            text == null ? new List<string>() : text.Replace("\r\n", "\n").Split('\n').ToList();
+
+        /// <summary>Rows of the merge view: unchanged lines side by side (long runs folded), a block as old | new with filler on the shorter side.</summary>
+        List<Row> AlignRows(List<string> before, List<string> after, List<Dictionary<string, object>> blocks, string key)
+        {
+            var rows = new List<Row>();
+            int i = 0, j = 0, run = 0;
+            void Same(int until, bool atEnd)
+            {
+                var same = new List<Row>();
+                while (i < until && i < before.Count && j < after.Count) { same.Add(new Row { OldNo = i + 1, NewNo = j + 1, OldText = before[i], NewText = after[j] }); i++; j++; }
+                var fk = key + "|" + run++;
+                bool atStart = rows.Count == 0;
+                int keepHead = atStart ? 0 : 3, keepTail = atEnd ? 0 : 3;
+                if (same.Count > keepHead + keepTail + 2 && !unfolded.Contains(fk))
+                {
+                    rows.AddRange(same.Take(keepHead));
+                    rows.Add(new Row { FoldKey = fk, Folded = same.Count - keepHead - keepTail });
+                    rows.AddRange(same.Skip(same.Count - keepTail));
+                }
+                else rows.AddRange(same);
+            }
+            foreach (var b in blocks)
+            {
+                Same(Int(b, "oldStart") - 1, false);
+                var o = Lines(b, "old"); var n = Lines(b, "new");
+                int span = Math.Max(1, Math.Max(o.Count, n.Count));
+                int on = Int(b, "oldStart"), nn = Int(b, "newStart");
+                for (int k = 0; k < span; k++)
+                    rows.Add(new Row
+                    {
+                        Block = b, First = k == 0, Span = span,
+                        OldNo = k < o.Count ? on + k : (int?)null, OldText = k < o.Count ? o[k] : null,
+                        NewNo = k < n.Count ? nn + k : (int?)null, NewText = k < n.Count ? n[k] : null,
+                    });
+                i = on - 1 + o.Count; j = nn - 1 + n.Count;
+            }
+            Same(int.MaxValue, true);
+            return rows;
+        }
+
+        UIElement SideGrid(List<Row> rows, string path, string group, bool perBlock)
+        {
+            var g = new Grid { Margin = new Thickness(22, 0, 0, 4) };
+            foreach (var w in new[] { new GridLength(36), new GridLength(1, GridUnitType.Star), new GridLength(58), new GridLength(36), new GridLength(1, GridUnitType.Star) })
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            for (int r = 0; r < rows.Count; r++)
+            {
+                g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var row = rows[r];
+                if (row.FoldKey != null)
+                {
+                    var fk = row.FoldKey;
+                    var fold = new Border
+                    {
+                        Background = FillerBack, Cursor = System.Windows.Input.Cursors.Hand, Padding = new Thickness(6, 1, 6, 1),
+                        Child = new TextBlock { Text = "⋯ " + T($"{row.Folded} unchanged lines (click to show)", $"{row.Folded} unveränderte Zeilen (Klick zeigt sie)"), Foreground = Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center },
+                    };
+                    fold.MouseLeftButtonDown += (s, e) => { unfolded.Add(fk); RenderContent(); };
+                    Grid.SetRow(fold, r); Grid.SetColumnSpan(fold, 5); g.Children.Add(fold);
+                    continue;
+                }
+                var state = row.Block != null ? Str(row.Block, "state") ?? "open" : null;
+                bool done = state == "kept" || state == "reverted";
+                Brush oldBack = row.Block == null ? null : row.OldText != null ? RemovedBack : FillerBack;
+                Brush newBack = row.Block == null ? null : row.NewText != null ? (state == "conflict" ? ConflictBack : AddedBack) : FillerBack;
+                Cell(g, r, 0, row.OldNo?.ToString(), null, true, TextAlignment.Right, done);
+                Cell(g, r, 1, row.OldText, oldBack, row.Block == null, TextAlignment.Left, done);
+                Cell(g, r, 3, row.NewNo?.ToString(), null, true, TextAlignment.Right, done);
+                Cell(g, r, 4, row.NewText, newBack, row.Block == null, TextAlignment.Left, done);
+                if (row.Block != null && row.First)
+                {
+                    var mid = MiddleButtons(row.Block, path, group, perBlock, state);
+                    Grid.SetRow(mid, r); Grid.SetColumn(mid, 2); Grid.SetRowSpan(mid, row.Span); g.Children.Add(mid);
+                }
+            }
+            var border = new Border { Child = g, BorderThickness = new Thickness(1), Padding = new Thickness(0, 2, 0, 2) };
+            border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            return border;
+        }
+
+        static void Cell(Grid g, int row, int col, string text, Brush back, bool dim, TextAlignment align, bool done)
+        {
+            var t = new TextBlock { Text = (text ?? "").Replace("\t", "  "), FontFamily = Mono, FontSize = 12, TextAlignment = align, Padding = new Thickness(3, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis };
+            if (dim) t.Foreground = Dim; else t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            if (!string.IsNullOrEmpty(text) && text.Length > 60) t.ToolTip = text;
+            var b = new Border { Background = back, Child = t, Opacity = done ? 0.55 : 1 };
+            Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
+        }
+
+        UIElement MiddleButtons(Dictionary<string, object> b, string path, string group, bool perBlock, string state)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+            if (!perBlock) return p;
+            var id = Str(b, "id");
+            if (state == "open" || state == "conflict")
+            {
+                p.Children.Add(Small("✓", T("Accept this change (the code stays)", "Diese Änderung übernehmen (der Code bleibt)"), Frozen(Color.FromRgb(60, 170, 75)), () => Decide(path, id, group, keep: true)));
+                if (state != "conflict")
+                    p.Children.Add(Small("✕", T("Reject this change: the old lines come back", "Diese Änderung ablehnen: die alten Zeilen kommen zurück"), Frozen(Color.FromRgb(210, 70, 60)), () => Decide(path, id, group, keep: false)));
+                else p.Children.Add(new TextBlock { Text = "⚠", Foreground = Brushes.DarkOrange, ToolTip = T("Changed after the agent - reject refused", "Nach dem Agent geändert - Ablehnen nicht möglich"), Margin = new Thickness(3, 0, 0, 0) });
+            }
+            else if (state == "reverted")
+                p.Children.Add(Small("↷", T("Rejected - put the agent's lines back", "Abgelehnt - die Zeilen des Agents wieder einsetzen"), Dim, () => Undo(path, id, group)));
+            else p.Children.Add(new TextBlock { Text = "✓", Foreground = Dim, ToolTip = StateText(state) });
+            return p;
+        }
+
+        static Button Small(string text, string tip, Brush fore, Action click)
+        {
+            var b = new Button { Content = text, ToolTip = tip, Width = 22, Height = 20, Padding = new Thickness(0), Margin = new Thickness(1, 1, 1, 1), Foreground = fore, FontWeight = FontWeights.Bold };
+            b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowButtonInactiveBrushKey);
+            b.SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            b.Click += (s, e) => click();
+            return b;
+        }
+
+        UIElement Notice(string kind, string change) => new TextBlock
+        {
+            Margin = new Thickness(24, 4, 4, 4), Foreground = Dim, TextWrapping = TextWrapping.Wrap,
+            Text = kind == "xml" ? T("Configuration changed (XML) - Reject restores the whole object.", "Konfiguration geändert (XML) - Ablehnen stellt das ganze Objekt wieder her.")
+                 : kind == "sfc" ? T("Step chain changed - Reject restores the whole chain.", "Schrittkette geändert - Ablehnen stellt die ganze Kette wieder her.")
+                 : change == "deleted" ? T("Deleted by the agent - Reject restores it from the backup.", "Vom Agent gelöscht - Ablehnen stellt es aus dem Backup wieder her.")
+                 : T("No text difference.", "Kein Textunterschied."),
+        };
+
+        // ------------------------------------------------------------ list (below each other)
+
         UIElement ObjectView(Dictionary<string, object> o, string group)
+        {
+            var path = Str(o, "path") ?? "";
+            var change = Str(o, "change"); var kind = Str(o, "kind");
+            var blocks = Arr(o, "blocks");
+            bool perBlock = kind == "st" && change == "changed";
+            var box = new StackPanel { Margin = new Thickness(6, 2, 6, 6) };
+            box.Children.Add(ObjectHead(o, group));
+            if (collapsed.Contains(path)) return Frame(box);
+            foreach (var b in blocks) box.Children.Add(BlockView(b, path, group, perBlock));
+            if (blocks.Count == 0) box.Children.Add(Notice(kind, change));
+            return Frame(box);
+        }
+
+        DockPanel ObjectHead(Dictionary<string, object> o, string group)
         {
             var path = Str(o, "path") ?? "";
             var change = Str(o, "change"); var kind = Str(o, "kind");
@@ -285,8 +683,6 @@ namespace TcAgentBridge
             bool perBlock = kind == "st" && change == "changed";
             bool isOpen = Int(o, "open") > 0;
             var objectState = Str(o, "objectState");
-
-            var box = new StackPanel { Margin = new Thickness(6, 2, 6, 6) };
             var head = new DockPanel { LastChildFill = true };
             var toggle = new Button
             {
@@ -321,20 +717,7 @@ namespace TcAgentBridge
             title.Inlines.Add(new System.Windows.Documents.Bold(name));
             title.Inlines.Add(new System.Windows.Documents.Run("  " + ChangeText(change, kind) + (Str(o, "summary") is string sm ? " · " + sm : "")) { Foreground = Dim });
             head.Children.Add(title);
-            box.Children.Add(head);
-
-            if (collapsed.Contains(path)) return Frame(box);
-            foreach (var b in blocks) box.Children.Add(BlockView(b, path, group, perBlock));
-            if (blocks.Count == 0)
-                box.Children.Add(new TextBlock
-                {
-                    Margin = new Thickness(24, 4, 4, 4), Foreground = Dim, TextWrapping = TextWrapping.Wrap,
-                    Text = kind == "xml" ? T("Configuration changed (XML) - Reject restores the whole object.", "Konfiguration geändert (XML) - Ablehnen stellt das ganze Objekt wieder her.")
-                         : kind == "sfc" ? T("Step chain changed - Reject restores the whole chain.", "Schrittkette geändert - Ablehnen stellt die ganze Kette wieder her.")
-                         : change == "deleted" ? T("Deleted by the agent - Reject restores it from the backup.", "Vom Agent gelöscht - Ablehnen stellt es aus dem Backup wieder her.")
-                         : T("No text difference.", "Kein Textunterschied."),
-                });
-            return Frame(box);
+            return head;
         }
 
         UIElement BlockView(Dictionary<string, object> b, string path, string group, bool perBlock)

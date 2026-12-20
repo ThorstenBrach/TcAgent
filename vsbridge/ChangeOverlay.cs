@@ -58,6 +58,7 @@ namespace TcAgentBridge
             DateTime nextSolutionCheck;
             List<Dictionary<string, object>> objects = new List<Dictionary<string, object>>();
             bool busy;                                   // a Keep/Undo runs
+            internal readonly HashSet<string> alt = new HashSet<string>();   // blocks shown as "Alt" (path|block id)
             string lastError;
 
             public ChangeOverlay(BridgePackage p)
@@ -292,6 +293,23 @@ namespace TcAgentBridge
                     tint.Canvas.Children.Clear(); buttons.Canvas.Children.Clear();
                     double W = rect.Width / scale;
 
+                    // the editor's font and where its text starts (column 0), for the old code shown in place ("Alt")
+                    var font = area.Font;
+                    float areaDpi = 96; try { using (var gr = area.CreateGraphics()) areaDpi = gr.DpiY; } catch { }
+                    double fontPx = font.SizeInPoints * areaDpi / 72.0 / scale;
+                    var toXY = syn.GetType().GetMethods().FirstOrDefault(m => m.Name == "OffsetToXY" && m.GetParameters().Length == 1);
+                    double TextX(int line)
+                    {
+                        try
+                        {
+                            var xy = toXY?.Invoke(syn, new object[] { offsets[Math.Min(line, lines.Length)] });
+                            if (xy is System.Drawing.Point dp) return dp.X / scale;
+                            if (SafeGet(xy, "X") is int xx) return xx / scale;
+                        }
+                        catch { }
+                        return 30;
+                    }
+
                     foreach (var b in blocks)
                     {
                         var state = Str(b, "state");
@@ -301,68 +319,81 @@ namespace TcAgentBridge
                         int top = Y(at), bottom = newLines.Count > 0 ? Y(at + newLines.Count - 1) + lh : top;
                         if (bottom < 0 || top > rect.Height) continue;
                         bool conflict = state == "conflict";
-                        var color = conflict ? Color.FromArgb(70, 230, 140, 0) : Color.FromArgb(55, 60, 180, 75);
-                        if (newLines.Count > 0)
-                        {
-                            var r = new Rectangle { Width = W, Height = (bottom - top) / scale, Fill = new SolidColorBrush(color) };
-                            Canvas.SetLeft(r, 0); Canvas.SetTop(r, top / scale); tint.Canvas.Children.Add(r);
-                            var bar = new Rectangle { Width = 3, Height = (bottom - top) / scale, Fill = new SolidColorBrush(conflict ? Color.FromRgb(230, 140, 0) : Color.FromRgb(60, 170, 75)) };
-                            Canvas.SetLeft(bar, 0); Canvas.SetTop(bar, top / scale); tint.Canvas.Children.Add(bar);
-                        }
-                        if (oldLines.Count > 0)
-                        {
-                            // removed or replaced lines: a red mark at the top edge of the block, the old lines in the tooltip
-                            var mark = new Rectangle { Width = W, Height = 2, Fill = new SolidColorBrush(Color.FromArgb(200, 210, 60, 50)) };
-                            Canvas.SetLeft(mark, 0); Canvas.SetTop(mark, Math.Max(0, top / scale - 1)); tint.Canvas.Children.Add(mark);
-                        }
-                        // the toolbar of the block: right edge, on its first line
-                        var bar2 = new StackPanel { Orientation = Orientation.Horizontal, Background = new SolidColorBrush(Color.FromArgb(235, 250, 250, 250)) };
-                        if (oldLines.Count > 0)
-                            bar2.Children.Add(new TextBlock
-                            {
-                                Text = $"−{oldLines.Count}", Foreground = Brushes.Firebrick, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
-                                ToolTip = new TextBlock { Text = T("Lines before the agent's change:\n", "Zeilen vor der Änderung des Agents:\n") + string.Join("\n", oldLines), FontFamily = new FontFamily("Consolas") },
-                            });
                         var id = Str(b, "id");
-                        if (conflict)
-                            bar2.Children.Add(new TextBlock
-                            {
-                                Text = "⚠", Foreground = Brushes.DarkOrange, Margin = new Thickness(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center,
-                                ToolTip = T("Changed after the agent - Reject is refused so your edit is not lost. Accept marks it reviewed.",
-                                            "Nach dem Agent geändert - Ablehnen wird verweigert, damit deine Änderung nicht verloren geht. Übernehmen markiert ihn als geprüft."),
-                            });
-                        bar2.Children.Add(Btn("✓ " + T("Accept", "Übernehmen"), T("Accept this change (the code stays; marked as reviewed)", "Änderung übernehmen (der Code bleibt; als geprüft markiert)"),
-                                              () => owner.Decide(entryRef(b), id, keep: true)));
-                        if (!conflict)
-                            bar2.Children.Add(Btn("✕ " + T("Reject", "Ablehnen"), T("Reject this change: the old code comes back; tc_check runs afterwards", "Änderung ablehnen: der alte Code kommt zurück; danach läuft tc_check"),
-                                                  () => owner.Decide(entryRef(b), id, keep: false)));
-                        bar2.Children.Add(Btn("⇆", T("Compare: the whole object before the agent / now, side by side in the IDE's compare window",
-                                                     "Vergleichen: das ganze Objekt vor dem Agent / jetzt, nebeneinander im Vergleichsfenster der IDE"),
-                                              () => ChangesControl.OpenCompare(owner.sln, Str(current, "path"), Str(current, "group"), t => owner.pkg.Notify("TcAgent: " + t))));
-                        bar2.IsEnabled = !owner.busy;
-                        bar2.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                        Canvas.SetLeft(bar2, Math.Max(0, W - bar2.DesiredSize.Width - 22));
-                        Canvas.SetTop(bar2, Math.Max(0, top / scale));
-                        buttons.Canvas.Children.Add(bar2);
-                        if (oldLines.Count > 0)
+                        var altKey = Str(current, "path") + "|" + id;
+                        bool alt = owner.alt.Contains(altKey);
+                        var color = conflict ? Color.FromArgb(70, 230, 140, 0) : Color.FromArgb(55, 60, 180, 75);
+                        if (!alt)
                         {
-                            // the old code in red, right of the block below its toolbar (the editor cannot show extra lines between its own)
-                            var oldText = new TextBlock
+                            // "Neu": the agent's lines green (orange: edited after the agent), a thin red line where lines went away
+                            if (newLines.Count > 0)
                             {
-                                Text = string.Join("\n", oldLines.Take(30).Select(l => "- " + l.Replace("\t", "  "))) + (oldLines.Count > 30 ? $"\n  … {oldLines.Count - 30} " + T("more", "weitere") : ""),
-                                FontFamily = new FontFamily("Consolas"), FontSize = Math.Max(9, lh / scale * 0.72), Foreground = new SolidColorBrush(Color.FromRgb(150, 30, 25)),
-                            };
-                            var box = new Border
+                                var r = new Rectangle { Width = W, Height = (bottom - top) / scale, Fill = new SolidColorBrush(color) };
+                                Canvas.SetLeft(r, 0); Canvas.SetTop(r, top / scale); tint.Canvas.Children.Add(r);
+                                var bar = new Rectangle { Width = 3, Height = (bottom - top) / scale, Fill = new SolidColorBrush(conflict ? Color.FromRgb(230, 140, 0) : Color.FromRgb(60, 170, 75)) };
+                                Canvas.SetLeft(bar, 0); Canvas.SetTop(bar, top / scale); tint.Canvas.Children.Add(bar);
+                            }
+                            else
                             {
-                                Child = oldText, Background = new SolidColorBrush(Color.FromArgb(240, 253, 228, 226)), BorderBrush = new SolidColorBrush(Color.FromRgb(210, 60, 50)),
-                                BorderThickness = new Thickness(3, 1, 1, 1), Padding = new Thickness(6, 2, 8, 2),
-                                ToolTip = T("Before the agent's change (Reject brings it back)", "Vor der Änderung des Agents (Ablehnen holt es zurück)"),
-                            };
-                            box.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                            Canvas.SetLeft(box, Math.Max(0, W - box.DesiredSize.Width - 22));
-                            Canvas.SetTop(box, Math.Max(0, top / scale) + bar2.DesiredSize.Height + 2);
-                            buttons.Canvas.Children.Add(box);
+                                var mark = new Rectangle { Width = W, Height = 2, Fill = new SolidColorBrush(Color.FromArgb(200, 210, 60, 50)) };
+                                Canvas.SetLeft(mark, 0); Canvas.SetTop(mark, Math.Max(0, top / scale - 1)); tint.Canvas.Children.Add(mark);
+                            }
                         }
+                        else
+                        {
+                            // "Alt": the lines before the agent's change at the same place, red, over the block (only shown - nothing
+                            // changes in the project); as many lines as the longer of the two
+                            int rows = Math.Max(Math.Max(oldLines.Count, newLines.Count), 1);
+                            var panel = new Canvas { Width = W, Height = rows * lh / scale, Background = new SolidColorBrush(Color.FromRgb(253, 232, 230)), ClipToBounds = true,
+                                                     ToolTip = T("Before the agent's change - only shown. ✕ Reject brings it back into the project.",
+                                                                 "Vor der Änderung des Agents - nur angezeigt. ✕ Ablehnen holt es ins Projekt zurück.") };
+                            var redBar = new Rectangle { Width = 3, Height = panel.Height, Fill = new SolidColorBrush(Color.FromRgb(210, 60, 50)) };
+                            panel.Children.Add(redBar);
+                            double x0 = TextX(at);
+                            var shown = oldLines.Count > 0 ? oldLines : new List<string> { T("(nothing here before - the agent added these lines)", "(vorher stand hier nichts - der Agent hat die Zeilen eingefügt)") };
+                            for (int i = 0; i < shown.Count && i < rows; i++)
+                            {
+                                var tb = new TextBlock
+                                {
+                                    Text = shown[i].Replace("\t", "    "), FontFamily = new FontFamily(font.Name), FontSize = fontPx,
+                                    Foreground = new SolidColorBrush(oldLines.Count > 0 ? Color.FromRgb(140, 25, 20) : Color.FromRgb(150, 110, 110)),
+                                    FontStyle = oldLines.Count > 0 ? FontStyles.Normal : FontStyles.Italic,
+                                };
+                                Canvas.SetLeft(tb, x0); Canvas.SetTop(tb, i * lh / scale + Math.Max(0, (lh / scale - fontPx * 1.2) / 2));
+                                panel.Children.Add(tb);
+                            }
+                            Canvas.SetLeft(panel, 0); Canvas.SetTop(panel, top / scale);
+                            buttons.Canvas.Children.Add(panel);
+                        }
+
+                        // the tabs of the block, top right: Neu | Alt −n | ⇆ | ✓ | ✕  (compare next to the views, the decisions last)
+                        var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+                        var frame = new Border { Child = tabs, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3), Background = Brushes.White,
+                                                 BorderBrush = new SolidColorBrush(Color.FromRgb(185, 192, 203)) };
+                        tabs.Children.Add(Tab(T("New", "Neu"), !alt, Color.FromRgb(47, 125, 67), T("The agent's code (as it is in the project now)", "Der Code des Agents (so steht er jetzt im Projekt)"),
+                                              () => { owner.alt.Remove(altKey); lastKey = null; }));
+                        tabs.Children.Add(Tab(T("Old", "Alt") + (oldLines.Count > 0 ? " −" + oldLines.Count : ""), alt, Color.FromRgb(192, 57, 43),
+                                              T("Show the code before the agent's change at this place (nothing changes)", "Den Code vor der Änderung des Agents an dieser Stelle zeigen (es ändert sich nichts)"),
+                                              () => { owner.alt.Add(altKey); lastKey = null; }));
+                        tabs.Children.Add(Tab("⇆", false, Colors.Gray, T("Compare old and new side by side (window TcAgent Changes)", "Alt und neu nebeneinander vergleichen (Fenster TcAgent Changes)"),
+                                              () => { try { owner.pkg.ShowChanges(true); ChangesControl.Select(Str(current, "path"), sideBySide: true); } catch (Exception ex) { owner.pkg.Log("Changes window: " + ex.Message); } }, null));
+                        if (conflict)
+                            tabs.Children.Add(new TextBlock
+                            {
+                                Text = "⚠", Foreground = Brushes.DarkOrange, Margin = new Thickness(5, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center,
+                                ToolTip = T("Changed after the agent - Reject is refused so your edit is not lost. ✓ marks it reviewed.",
+                                            "Nach dem Agent geändert - Ablehnen wird verweigert, damit deine Änderung nicht verloren geht. ✓ markiert ihn als geprüft."),
+                            });
+                        tabs.Children.Add(Tab("✓", false, Color.FromRgb(47, 125, 67), T("Accept this change (the code stays)", "Änderung übernehmen (der Code bleibt)"),
+                                              () => { owner.alt.Remove(altKey); owner.Decide(entryRef(b), id, keep: true); }, Color.FromRgb(47, 125, 67), last: conflict));
+                        if (!conflict)
+                            tabs.Children.Add(Tab("✕", false, Color.FromRgb(192, 57, 43), T("Reject this change: the old code comes back; tc_check runs afterwards", "Änderung ablehnen: der alte Code kommt zurück; danach läuft tc_check"),
+                                                  () => { owner.alt.Remove(altKey); owner.Decide(entryRef(b), id, keep: false); }, Color.FromRgb(176, 48, 36), last: true));
+                        frame.IsEnabled = !owner.busy;
+                        frame.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                        Canvas.SetLeft(frame, Math.Max(0, W - frame.DesiredSize.Width - 22));
+                        Canvas.SetTop(frame, Math.Max(0, top / scale - 1));
+                        buttons.Canvas.Children.Add(frame);
                     }
                     if (tint.Canvas.Children.Count == 0 && buttons.Canvas.Children.Count == 0) { Hide(); return; }
                     tint.ShowNoActivate(); buttons.ShowNoActivate();
@@ -380,6 +411,21 @@ namespace TcAgentBridge
                         foreach (var x in arr.OfType<Dictionary<string, object>>())
                             if (Str(x, "part") == part && Str(x, "state") is "open" or "conflict") list.Add(x);
                     return list;
+                }
+
+                /// <summary>One cell of the block's tabs: selected = filled in its colour; otherwise flat, the text in fore (or the editor's grey).</summary>
+                static Border Tab(string text, bool selected, Color color, string tip, Action click, Color? fore = null, bool last = false)
+                {
+                    var t = new TextBlock { Text = text, FontSize = 11, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(7, 1, 7, 1),
+                                            Foreground = selected ? Brushes.White : new SolidColorBrush(fore ?? Color.FromRgb(60, 60, 60)) };
+                    var cell = new Border { Child = t, ToolTip = tip, Cursor = System.Windows.Input.Cursors.Hand,
+                                            Background = selected ? new SolidColorBrush(color) : Brushes.White,
+                                            BorderThickness = new Thickness(0, 0, last ? 0 : 1, 0), BorderBrush = new SolidColorBrush(Color.FromRgb(214, 218, 225)) };
+                    var normal = cell.Background;
+                    cell.MouseEnter += (s, e) => { if (!selected) cell.Background = new SolidColorBrush(Color.FromRgb(236, 240, 246)); };
+                    cell.MouseLeave += (s, e) => cell.Background = normal;
+                    cell.MouseLeftButtonUp += (s, e) => { e.Handled = true; click(); };
+                    return cell;
                 }
 
                 static Button Btn(string text, string tip, Action click)

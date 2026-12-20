@@ -1,6 +1,6 @@
 // TcAgent.exe changes: the review window "TcAgent Changes" (vsbridge) reads and decides through this (TcAgent-internal#434).
 //
-//   changes list  --solution <sln|dir> [--history]                              files only, JSON
+//   changes list  --solution <sln|dir> [--history] [--full: whole texts]                            files only, JSON
 //   changes diff  --solution <sln|dir> --path <tree path> [--group <id>]        files only, JSON
 //   changes keep  --solution <sln|dir> [--path <p>] [--block <id|object|all>] [--group <id>]   files only; no path = keep all
 //   changes revert|undo --attach <IDE pid> [--path <p>] [--block ...] [--group <id>]   no path = all open objects
@@ -30,7 +30,7 @@ public static class CliChanges
             switch (action)
             {
                 case "list":
-                    Console.WriteLine(ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history")).ToJsonString());
+                    Console.WriteLine(ToolRegistry.ChangesJson(ChangeLog.List(Need(dir)), Flag("history"), Flag("full")).ToJsonString());
                     return 0;
                 case "keep" when Opt("path") == null:
                 {

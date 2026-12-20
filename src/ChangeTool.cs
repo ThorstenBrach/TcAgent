@@ -418,13 +418,13 @@ public sealed partial class ToolRegistry
 
     // ------------------------------------------------------------------ JSON for the window
 
-    internal static JsonObject ChangesJson(List<ChangeLog.GroupView> groups, bool history) => new()
+    internal static JsonObject ChangesJson(List<ChangeLog.GroupView> groups, bool history, bool full = false) => new()
     {
         ["groups"] = new JsonArray(groups.Select(g => (JsonNode)new JsonObject
         {
             ["id"] = g.Group.Id, ["client"] = g.Group.Client, ["started"] = g.Group.Started.ToString("s"), ["open"] = g.Open,
             ["checkpoint"] = g.Group.Checkpoint,
-            ["objects"] = new JsonArray(g.Entries.Where(e => history || ChangeLog.OpenCount(e) > 0).Select(e => (JsonNode)EntryJson(e, g.Group.Id)).ToArray()),
+            ["objects"] = new JsonArray(g.Entries.Where(e => history || ChangeLog.OpenCount(e) > 0).Select(e => (JsonNode)EntryJson(e, g.Group.Id, full)).ToArray()),
         }).ToArray()),
     };
 
@@ -434,7 +434,15 @@ public sealed partial class ToolRegistry
         if (full)   // the whole text before / after (window: Compare in the IDE's compare window)
         {
             o["beforeText"] = StText(e.Before); o["afterText"] = StText(e.After);
+            o["beforeParts"] = Parts(e.Before); o["afterParts"] = Parts(e.After);
         }
+        return o;
+    }
+
+    static JsonObject Parts(Dictionary<string, string> s)
+    {
+        var o = new JsonObject();
+        if (s != null) foreach (var kv in s) o[kv.Key] = kv.Value;
         return o;
     }
 

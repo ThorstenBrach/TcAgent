@@ -1,5 +1,5 @@
 // TcAgent Chat - the bar above the input while agent changes wait for review (TcAgent-internal#434):
-//   ✎ 3 objects changed · Overview ›      ✓ Accept all   ✕ Reject all
+//   ✎ 3 objects changed  (Overview ›)      ✓ Accept all   ✕ Reject all      (Overview = pill like the @ references)
 // Overview opens the window TcAgent Changes (ChangesWindow.cs); Accept all keeps every open change (files only), Reject all
 // puts the old code back through this IDE and runs tc_check (asks first). The numbers come from the editor overlay's reading
 // of <solution>\.tcagent\changes (ChangeOverlay.cs, BridgePackage.ChangesUpdated); the bar hides when nothing is open.
@@ -21,11 +21,26 @@ namespace TcAgentBridge
             var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             label.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var count = new Run();
-            var link = new Hyperlink(new Run(T("Overview ›", "Übersicht ›"))) { ToolTip = T("Every changed object with its diff (window TcAgent Changes)", "Alle geänderten Objekte mit ihrem Diff (Fenster TcAgent Changes)") };
-            link.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
-            link.Click += (s, e) => { try { BridgePackage.Instance?.ShowChanges(true); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Changes window: " + ex.Message); } };
             label.Inlines.Add(new Run("✎ ") { Foreground = new SolidColorBrush(Color.FromRgb(60, 170, 75)) });
-            label.Inlines.Add(count); label.Inlines.Add(new Run(" · ")); label.Inlines.Add(link);
+            label.Inlines.Add(count);
+            // Overview as a pill, like the @ references to the Solution Explorer in the input (ChatMentions.cs)
+            var pillText = new TextBlock { Text = T("Overview ›", "Übersicht ›"), VerticalAlignment = VerticalAlignment.Center };
+            pillText.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var pill = new Border
+            {
+                Child = pillText, CornerRadius = new CornerRadius(9), Padding = new Thickness(7, 1, 7, 1), Margin = new Thickness(8, 0, 0, 0),
+                Background = MentionPillBack, Cursor = System.Windows.Input.Cursors.Hand, VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = T("Every changed object with its diff (window TcAgent Changes)", "Alle geänderten Objekte mit ihrem Diff (Fenster TcAgent Changes)"),
+            };
+            pill.MouseEnter += (s, e) => pill.Background = MentionPillHover;
+            pill.MouseLeave += (s, e) => pill.Background = MentionPillBack;
+            pill.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                try { BridgePackage.Instance?.ShowChanges(true); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Changes window: " + ex.Message); }
+            };
+            var left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            left.Children.Add(label); left.Children.Add(pill);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
             var bar = new Border
@@ -35,7 +50,7 @@ namespace TcAgentBridge
             };
             bar.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             var dock = new DockPanel();
-            DockPanel.SetDock(buttons, Dock.Right); dock.Children.Add(buttons); dock.Children.Add(label);
+            DockPanel.SetDock(buttons, Dock.Right); dock.Children.Add(buttons); dock.Children.Add(left);
             bar.Child = dock;
 
             bool busy = false;
