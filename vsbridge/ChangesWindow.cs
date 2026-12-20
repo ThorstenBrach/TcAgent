@@ -75,13 +75,17 @@ namespace TcAgentBridge
 
     public sealed class ChangesControl : UserControl
     {
-        static readonly Brush AddedBack = Frozen(Color.FromArgb(70, 60, 180, 75));
-        static readonly Brush RemovedBack = Frozen(Color.FromArgb(70, 220, 60, 50));
+        static readonly Brush AddedBack = Frozen(Color.FromArgb(40, 60, 180, 75));
+        static readonly Brush RemovedBack = Frozen(Color.FromArgb(40, 230, 60, 50));
+        static readonly Brush AddedBar = Frozen(Color.FromRgb(47, 125, 67));
+        static readonly Brush RemovedBar = Frozen(Color.FromRgb(200, 55, 45));
+        static readonly Brush ConflictBar = Frozen(Color.FromRgb(220, 130, 20));
         static readonly Brush ConflictBack = Frozen(Color.FromArgb(70, 230, 140, 30));
         static readonly Brush Dim = Frozen(Color.FromRgb(128, 128, 128));
         static readonly FontFamily Mono = new FontFamily("Consolas");
 
-        static readonly Brush FillerBack = Frozen(Color.FromArgb(28, 128, 128, 128));
+        static readonly Brush FillerBack = Frozen(Color.FromArgb(14, 128, 128, 128));
+        static readonly Brush GutterBack = Frozen(Color.FromArgb(18, 128, 128, 128));
         static readonly Brush SelectedBack = Frozen(Color.FromArgb(60, 0x3A, 0x86, 0xD8));
 
         internal static ChangesControl Instance { get; private set; }
@@ -90,14 +94,14 @@ namespace TcAgentBridge
         readonly TreeView tree = new TreeView { BorderThickness = new Thickness(0) };
         readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
-        readonly Button sideButton, listButton;
+        readonly Chip sideButton, listButton;
         ScrollViewer scroll;
         string selected;                                           // "obj|<group>|<path>", "dir|<prefix>" or null = everything
         bool building;
         readonly TextBlock status = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock counter = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
         readonly CheckBox history = new CheckBox { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
-        readonly Button acceptAll, rejectAll;
+        readonly Chip acceptAll, rejectAll;
         readonly DispatcherTimer timer;
         readonly HashSet<string> collapsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string sln, watchedDir;
@@ -128,10 +132,10 @@ namespace TcAgentBridge
             var refresh = Btn("⟳", T("Read again", "Neu laden"), () => dirty = true);
             DockPanel.SetDock(refresh, Dock.Right);
             bar.Children.Add(refresh);
-            listButton = Btn("☰ " + T("Below each other", "Untereinander"), T("The changes as a list of diff blocks", "Die Änderungen als Liste von Diff-Blöcken"), () => SetView(false));
-            sideButton = Btn("◫ " + T("Side by side", "Nebeneinander"), T("Old code left, new code right, like a merge tool", "Alter Code links, neuer Code rechts, wie beim Mergen"), () => SetView(true));
+            listButton = Btn(T("Below each other", "Untereinander"), T("The changes as a list of diff blocks", "Die Änderungen als Liste von Diff-Blöcken"), () => SetView(false));
+            sideButton = Btn(T("Side by side", "Nebeneinander"), T("Old code left, new code right, like a merge tool", "Alter Code links, neuer Code rechts, wie beim Mergen"), () => SetView(true));
             DockPanel.SetDock(listButton, Dock.Right); DockPanel.SetDock(sideButton, Dock.Right);
-            listButton.Margin = new Thickness(0, 1, 6, 1); sideButton.Margin = new Thickness(3, 1, 0, 1);
+            listButton.Margin = new Thickness(4, 1, 12, 1); sideButton.Margin = new Thickness(3, 1, 0, 1);
             bar.Children.Add(listButton); bar.Children.Add(sideButton);
             UpdateViewButtons();
 
@@ -335,10 +339,7 @@ namespace TcAgentBridge
         {
             if (sideButton == null || listButton == null) return;
             foreach (var (b, on) in new[] { (sideButton, sideBySide), (listButton, !sideBySide) })
-            {
-                if (on) b.Background = SelectedBack; else b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowButtonInactiveBrushKey);
-                b.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
-            }
+                b.Selected = on;
         }
 
         // ------------------------------------------------------------ view
@@ -358,7 +359,7 @@ namespace TcAgentBridge
             }
             int open = all.Sum(x => Int(x.O, "open")), objects = all.Count(x => Int(x.O, "open") > 0);
             counter.Text = open == 0 ? T("No open agent changes", "Keine offenen Agent-Änderungen")
-                                     : $"{open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}";
+                                     : $"{objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")} · {open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")}";
             acceptAll.Visibility = rejectAll.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderTree(all);
             RenderContent();
@@ -366,12 +367,12 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------ tree (project structure)
 
-        /// <summary>The segments shown in the tree: below the "... Project" node (or below the PLC/solution node).</summary>
+        /// <summary>The segments shown in the tree: from the "... Project" node on (or below the PLC/solution node).</summary>
         static string[] TreeSegments(string path)
         {
             var segs = (path ?? "").Split('^');
             int start = Array.FindLastIndex(segs, x => x.EndsWith(" Project", StringComparison.Ordinal) || x.EndsWith("Project", StringComparison.Ordinal));
-            start = start >= 0 && start < segs.Length - 1 ? start + 1 : Math.Min(1, segs.Length - 1);
+            start = start >= 0 && start < segs.Length - 1 ? start : Math.Min(1, segs.Length - 1);
             return segs.Skip(start).ToArray();
         }
 
@@ -401,7 +402,7 @@ namespace TcAgentBridge
                     var openCount = all.Where(x => InFolder(Str(x.O, "path"), key)).Sum(x => Int(x.O, "open"));
                     f = new TreeViewItem
                     {
-                        Header = ItemHeader("📁", key.Split('^').Last(), openCount, false), Tag = "dir|" + key,
+                        Header = ItemHeader("📁", key.Split('^').Last(), openCount, false, null), Tag = "dir|" + key,
                         IsExpanded = !closedFolders.Contains(key),
                     };
                     f.Expanded += (s, e) => { if (e.OriginalSource == f) closedFolders.Remove(key); };
@@ -422,7 +423,7 @@ namespace TcAgentBridge
                     var segs = TreeSegments(path);
                     var items = Parent(path, segs.Length - 1);
                     var tag = "obj|" + group + "|" + path;
-                    var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true), Tag = tag, ToolTip = path };
+                    var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true, o), Tag = tag, ToolTip = path };
                     var cm = new ContextMenu();
                     void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e) => act(); cm.Items.Add(mi); }
                     if (Int(o, "open") > 0)
@@ -443,21 +444,32 @@ namespace TcAgentBridge
             finally { building = false; }
         }
 
-        UIElement ItemHeader(string icon, string name, int open, bool leaf)
+        UIElement ItemHeader(string icon, string name, int open, bool leaf, Dictionary<string, object> o)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal };
-            var i = new TextBlock { Text = icon, Width = 18, Foreground = icon == "+" ? Frozen(Color.FromRgb(60, 170, 75)) : icon == "−" ? Frozen(Color.FromRgb(210, 70, 60)) : null };
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 1, 0, 1) };
+            var i = new TextBlock { Text = icon, Width = 18, Foreground = icon == "+" ? AddedBar : icon == "−" ? RemovedBar : null };
             if (i.Foreground == null) i.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            var n = new TextBlock { Text = name, FontWeight = open > 0 && leaf ? FontWeights.SemiBold : FontWeights.Normal };
+            var n = new TextBlock { Text = name };
             n.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            if (leaf && open == 0) n.Foreground = Dim;
             p.Children.Add(i); p.Children.Add(n);
-            if (open > 0)
-                p.Children.Add(new Border
+            var count = new TextBlock { Margin = new Thickness(10, 0, 0, 0), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            if (leaf && open > 0)
+            {
+                var change = Str(o, "change");
+                if (change == "added") count.Inlines.Add(new System.Windows.Documents.Run(T("new", "neu")) { Foreground = AddedBar });
+                else if (change == "deleted") count.Inlines.Add(new System.Windows.Documents.Run(T("deleted", "gelöscht")) { Foreground = RemovedBar });
+                else
                 {
-                    Margin = new Thickness(6, 0, 0, 0), Padding = new Thickness(5, 0, 5, 0), CornerRadius = new CornerRadius(7), Background = AddedBack, VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock { Text = open.ToString(), FontSize = 10.5 },
-                });
-            else if (leaf) { n.Foreground = Dim; }
+                    var openBlocks = Arr(o, "blocks").Where(b => (Str(b, "state") ?? "open") is "open" or "conflict").ToList();
+                    int minus = openBlocks.Sum(b => Lines(b, "old").Count), plus = openBlocks.Sum(b => Lines(b, "new").Count);
+                    if (minus > 0) count.Inlines.Add(new System.Windows.Documents.Run("−" + minus + " ") { Foreground = RemovedBar });
+                    if (plus > 0) count.Inlines.Add(new System.Windows.Documents.Run("+" + plus) { Foreground = AddedBar });
+                    if (minus == 0 && plus == 0) count.Inlines.Add(new System.Windows.Documents.Run(open.ToString()) { Foreground = AddedBar });
+                }
+            }
+            else if (open > 0) { count.Text = open.ToString(); count.Foreground = AddedBar; }
+            p.Children.Add(count);
             return p;
         }
 
@@ -521,13 +533,9 @@ namespace TcAgentBridge
             {
                 var pb = blocks.Where(b => Str(b, "part") == part).OrderBy(b => Int(b, "oldStart")).ToList();
                 if (pb.Count == 0) continue;
-                box.Children.Add(new TextBlock
-                {
-                    Text = part == "decl" ? T("Declaration", "Deklaration") : T("Implementation", "Implementierung"),
-                    Foreground = Dim, FontSize = 11, Margin = new Thickness(22, 6, 0, 2),
-                });
+                var partName = part == "decl" ? T("Declaration", "Deklaration") : T("Implementation", "Implementierung");
                 var rows = AlignRows(SplitLines(Str(before, part)), SplitLines(Str(after, part)), pb, path + "|" + part);
-                box.Children.Add(SideGrid(rows, path, group, perBlock));
+                box.Children.Add(SideGrid(rows, path, group, perBlock, path.Split('^').Last() + " · " + partName));
             }
             return Frame(box);
         }
@@ -574,15 +582,33 @@ namespace TcAgentBridge
             return rows;
         }
 
-        UIElement SideGrid(List<Row> rows, string path, string group, bool perBlock)
+        // columns of the merge view: number | stripe | old code | middle (✓ ✕) | number | stripe | new code
+        const int CNoOld = 0, CBarOld = 1, COld = 2, CMid = 3, CNoNew = 4, CBarNew = 5, CNew = 6;
+
+        UIElement SideGrid(List<Row> rows, string path, string group, bool perBlock, string caption)
         {
-            var g = new Grid { Margin = new Thickness(22, 0, 0, 4) };
-            foreach (var w in new[] { new GridLength(36), new GridLength(1, GridUnitType.Star), new GridLength(58), new GridLength(36), new GridLength(1, GridUnitType.Star) })
+            var g = new Grid { Margin = new Thickness(4, 4, 0, 6) };
+            foreach (var w in new[] { new GridLength(38), new GridLength(3), new GridLength(1, GridUnitType.Star), new GridLength(40), new GridLength(38), new GridLength(3), new GridLength(1, GridUnitType.Star) })
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
-            for (int r = 0; r < rows.Count; r++)
+            bool dark = IsDark();
+            bool inOld = false, inNew = false;   // (* comments *) over several lines
+
+            // header: Before | By the agent (now in the project)
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var hOld = PaneHead(T("Before", "Vorher"), new TextBlock { Text = caption, Foreground = Dim, FontSize = 11 });
+            var cmp = new TextBlock { Text = "⇆ " + T("open in the VS compare", "im VS-Vergleich öffnen"), Foreground = Dim, FontSize = 11, Cursor = System.Windows.Input.Cursors.Hand,
+                                      ToolTip = T("The whole object side by side in the IDE's compare window", "Das ganze Objekt nebeneinander im Vergleichsfenster der IDE") };
+            cmp.MouseLeftButtonUp += (s, e) => Compare(path, group);
+            cmp.MouseEnter += (s, e) => cmp.TextDecorations = TextDecorations.Underline; cmp.MouseLeave += (s, e) => cmp.TextDecorations = null;
+            var hNew = PaneHead(T("By the agent (now in the project)", "Vom Agent (jetzt im Projekt)"), cmp);
+            Grid.SetColumn(hOld, CNoOld); Grid.SetColumnSpan(hOld, 3); g.Children.Add(hOld);
+            Grid.SetColumn(hNew, CNoNew); Grid.SetColumnSpan(hNew, 3); g.Children.Add(hNew);
+            var midHead = new Border { Background = GutterBack }; Grid.SetColumn(midHead, CMid); g.Children.Add(midHead);
+
+            for (int r = 1; r <= rows.Count; r++)
             {
                 g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var row = rows[r];
+                var row = rows[r - 1];
                 if (row.FoldKey != null)
                 {
                     var fk = row.FoldKey;
@@ -592,63 +618,149 @@ namespace TcAgentBridge
                         Child = new TextBlock { Text = "⋯ " + T($"{row.Folded} unchanged lines (click to show)", $"{row.Folded} unveränderte Zeilen (Klick zeigt sie)"), Foreground = Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center },
                     };
                     fold.MouseLeftButtonDown += (s, e) => { unfolded.Add(fk); RenderContent(); };
-                    Grid.SetRow(fold, r); Grid.SetColumnSpan(fold, 5); g.Children.Add(fold);
+                    Grid.SetRow(fold, r); Grid.SetColumnSpan(fold, 7); g.Children.Add(fold);
                     continue;
                 }
                 var state = row.Block != null ? Str(row.Block, "state") ?? "open" : null;
                 bool done = state == "kept" || state == "reverted";
                 Brush oldBack = row.Block == null ? null : row.OldText != null ? RemovedBack : FillerBack;
                 Brush newBack = row.Block == null ? null : row.NewText != null ? (state == "conflict" ? ConflictBack : AddedBack) : FillerBack;
-                Cell(g, r, 0, row.OldNo?.ToString(), null, true, TextAlignment.Right, done);
-                Cell(g, r, 1, row.OldText, oldBack, row.Block == null, TextAlignment.Left, done);
-                Cell(g, r, 3, row.NewNo?.ToString(), null, true, TextAlignment.Right, done);
-                Cell(g, r, 4, row.NewText, newBack, row.Block == null, TextAlignment.Left, done);
+                Brush oldBar = row.Block != null && row.OldText != null ? RemovedBar : null;
+                Brush newBar = row.Block != null && row.NewText != null ? (state == "conflict" ? ConflictBar : AddedBar) : null;
+                NumberCell(g, r, CNoOld, row.OldNo, oldBack, done);
+                Fill(g, r, CBarOld, oldBar ?? oldBack, done);
+                CodeCell(g, r, COld, row.OldText, oldBack, done, dark, ref inOld);
+                NumberCell(g, r, CNoNew, row.NewNo, newBack, done);
+                Fill(g, r, CBarNew, newBar ?? newBack, done);
+                CodeCell(g, r, CNew, row.NewText, newBack, done, dark, ref inNew);
                 if (row.Block != null && row.First)
                 {
                     var mid = MiddleButtons(row.Block, path, group, perBlock, state);
-                    Grid.SetRow(mid, r); Grid.SetColumn(mid, 2); Grid.SetRowSpan(mid, row.Span); g.Children.Add(mid);
+                    Grid.SetRow(mid, r); Grid.SetColumn(mid, CMid); Grid.SetRowSpan(mid, row.Span); g.Children.Add(mid);
                 }
             }
-            var border = new Border { Child = g, BorderThickness = new Thickness(1), Padding = new Thickness(0, 2, 0, 2) };
+            var gutter = new Border { Background = GutterBack };
+            Grid.SetRow(gutter, 1); Grid.SetRowSpan(gutter, Math.Max(1, rows.Count)); Grid.SetColumn(gutter, CMid);
+            g.Children.Insert(0, gutter);
+            var border = new Border { Child = g, BorderThickness = new Thickness(1), Padding = new Thickness(0, 0, 0, 2) };
             border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             return border;
         }
 
-        static void Cell(Grid g, int row, int col, string text, Brush back, bool dim, TextAlignment align, bool done)
+        static FrameworkElement PaneHead(string title, FrameworkElement right)
         {
-            var t = new TextBlock { Text = (text ?? "").Replace("\t", "  "), FontFamily = Mono, FontSize = 12, TextAlignment = align, Padding = new Thickness(3, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis };
-            if (dim) t.Foreground = Dim; else t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            var d = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 0) };
+            var t = new TextBlock { Text = title, FontSize = 11.5, Margin = new Thickness(8, 4, 8, 4) };
+            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            right.Margin = new Thickness(8, 4, 8, 4); right.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); d.Children.Add(t);
+            var b = new Border { Child = d, BorderThickness = new Thickness(0, 0, 0, 1), Background = GutterBack };
+            b.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            return b;
+        }
+
+        static void Fill(Grid g, int row, int col, Brush back, bool done)
+        {
+            var b = new Border { Background = back, Opacity = done ? 0.55 : 1 };
+            Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
+        }
+
+        static void NumberCell(Grid g, int row, int col, int? no, Brush back, bool done)
+        {
+            var t = new TextBlock { Text = no?.ToString() ?? "", FontFamily = Mono, FontSize = 12, TextAlignment = TextAlignment.Right, Padding = new Thickness(0, 1, 8, 1), Foreground = Dim };
+            var b = new Border { Background = back, Child = t, Opacity = done ? 0.55 : 1 };
+            Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
+        }
+
+        static void CodeCell(Grid g, int row, int col, string text, Brush back, bool done, bool dark, ref bool inComment)
+        {
+            var t = new TextBlock { FontFamily = Mono, FontSize = 12, Padding = new Thickness(6, 1, 4, 1), TextTrimming = TextTrimming.CharacterEllipsis };
+            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            if (text != null) Highlight(t, text.Replace("\t", "  "), dark, ref inComment);
             if (!string.IsNullOrEmpty(text) && text.Length > 60) t.ToolTip = text;
             var b = new Border { Background = back, Child = t, Opacity = done ? 0.55 : 1 };
             Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
         }
 
+        // ------------------------------------------------------------ ST colours (like the TwinCAT editor: keywords blue, comments green)
+
+        static readonly HashSet<string> Keywords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "IF", "THEN", "ELSE", "ELSIF", "END_IF", "CASE", "OF", "END_CASE", "FOR", "TO", "BY", "DO", "END_FOR", "WHILE", "END_WHILE", "REPEAT", "UNTIL",
+            "END_REPEAT", "RETURN", "EXIT", "CONTINUE", "AND", "OR", "XOR", "NOT", "MOD", "AND_THEN", "OR_ELSE", "TRUE", "FALSE", "VAR", "VAR_INPUT", "VAR_OUTPUT",
+            "VAR_IN_OUT", "VAR_GLOBAL", "VAR_TEMP", "VAR_STAT", "VAR_INST", "VAR_EXTERNAL", "VAR_CONFIG", "CONSTANT", "RETAIN", "PERSISTENT", "END_VAR",
+            "FUNCTION_BLOCK", "END_FUNCTION_BLOCK", "FUNCTION", "END_FUNCTION", "PROGRAM", "END_PROGRAM", "METHOD", "END_METHOD", "PROPERTY", "END_PROPERTY",
+            "INTERFACE", "END_INTERFACE", "ACTION", "END_ACTION", "EXTENDS", "IMPLEMENTS", "ABSTRACT", "FINAL", "PUBLIC", "PRIVATE", "PROTECTED", "INTERNAL",
+            "TYPE", "END_TYPE", "STRUCT", "END_STRUCT", "UNION", "END_UNION", "ARRAY", "POINTER", "REFERENCE", "REF", "ADR", "SIZEOF", "THIS", "SUPER",
+            "BOOL", "BYTE", "WORD", "DWORD", "LWORD", "SINT", "USINT", "INT", "UINT", "DINT", "UDINT", "LINT", "ULINT", "REAL", "LREAL", "STRING", "WSTRING",
+            "TIME", "LTIME", "DATE", "TOD", "DT", "TIME_OF_DAY", "DATE_AND_TIME", "ANY", "__NEW", "__DELETE", "__QUERYINTERFACE", "__QUERYPOINTER",
+        };
+
+        static void Highlight(TextBlock t, string line, bool dark, ref bool inComment)
+        {
+            var kw = Frozen(dark ? Color.FromRgb(86, 156, 214) : Color.FromRgb(0, 0, 230));
+            var cm = Frozen(dark ? Color.FromRgb(87, 166, 74) : Color.FromRgb(0, 128, 0));
+            var st = Frozen(dark ? Color.FromRgb(214, 157, 133) : Color.FromRgb(163, 21, 21));
+            int i = 0, n = line.Length;
+            var plain = new StringBuilder();
+            void Flush() { if (plain.Length > 0) { t.Inlines.Add(new System.Windows.Documents.Run(plain.ToString())); plain.Clear(); } }
+            void Add(string s, Brush b, bool italic = false) { Flush(); t.Inlines.Add(new System.Windows.Documents.Run(s) { Foreground = b, FontStyle = italic ? FontStyles.Italic : FontStyles.Normal }); }
+            while (i < n)
+            {
+                if (inComment)
+                {
+                    int end = line.IndexOf("*)", i, StringComparison.Ordinal);
+                    if (end < 0) { Add(line.Substring(i), cm, true); return; }
+                    Add(line.Substring(i, end + 2 - i), cm, true); i = end + 2; inComment = false; continue;
+                }
+                if (i + 1 < n && line[i] == '/' && line[i + 1] == '/') { Add(line.Substring(i), cm, true); return; }
+                if (i + 1 < n && line[i] == '(' && line[i + 1] == '*') { inComment = true; continue; }
+                if (line[i] == '\'' || line[i] == '"')
+                {
+                    char q = line[i]; int end = line.IndexOf(q, i + 1);
+                    end = end < 0 ? n - 1 : end;
+                    Add(line.Substring(i, end + 1 - i), st); i = end + 1; continue;
+                }
+                if (char.IsLetter(line[i]) || line[i] == '_')
+                {
+                    int s0 = i;
+                    while (i < n && (char.IsLetterOrDigit(line[i]) || line[i] == '_')) i++;
+                    var word = line.Substring(s0, i - s0);
+                    bool typed = i < n && line[i] == '#';                      // 16#FF, T#1S: not a keyword
+                    if (Keywords.Contains(word) && !typed) Add(word, kw); else plain.Append(word);
+                    continue;
+                }
+                plain.Append(line[i]); i++;
+            }
+            Flush();
+        }
+
+        bool IsDark()
+        {
+            var c = (TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color ?? Colors.White;
+            return c.R * 0.299 + c.G * 0.587 + c.B * 0.114 < 128;
+        }
+
         UIElement MiddleButtons(Dictionary<string, object> b, string path, string group, bool perBlock, string state)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
+            var p = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 2) };
             if (!perBlock) return p;
             var id = Str(b, "id");
             if (state == "open" || state == "conflict")
             {
-                p.Children.Add(Small("✓", T("Accept this change (the code stays)", "Diese Änderung übernehmen (der Code bleibt)"), Frozen(Color.FromRgb(60, 170, 75)), () => Decide(path, id, group, keep: true)));
+                p.Children.Add(Small("✓", T("Accept this change (the code stays)", "Diese Änderung übernehmen (der Code bleibt)"), ChipKind.Accept, () => Decide(path, id, group, keep: true)));
                 if (state != "conflict")
-                    p.Children.Add(Small("✕", T("Reject this change: the old lines come back", "Diese Änderung ablehnen: die alten Zeilen kommen zurück"), Frozen(Color.FromRgb(210, 70, 60)), () => Decide(path, id, group, keep: false)));
+                    p.Children.Add(Small("✕", T("Reject this change: the old lines come back", "Diese Änderung ablehnen: die alten Zeilen kommen zurück"), ChipKind.Reject, () => Decide(path, id, group, keep: false)));
                 else p.Children.Add(new TextBlock { Text = "⚠", Foreground = Brushes.DarkOrange, ToolTip = T("Changed after the agent - reject refused", "Nach dem Agent geändert - Ablehnen nicht möglich"), Margin = new Thickness(3, 0, 0, 0) });
             }
             else if (state == "reverted")
-                p.Children.Add(Small("↷", T("Rejected - put the agent's lines back", "Abgelehnt - die Zeilen des Agents wieder einsetzen"), Dim, () => Undo(path, id, group)));
+                p.Children.Add(Small("↷", T("Rejected - put the agent's lines back", "Abgelehnt - die Zeilen des Agents wieder einsetzen"), ChipKind.Neutral, () => Undo(path, id, group)));
             else p.Children.Add(new TextBlock { Text = "✓", Foreground = Dim, ToolTip = StateText(state) });
             return p;
         }
 
-        static Button Small(string text, string tip, Brush fore, Action click)
-        {
-            var b = new Button { Content = text, ToolTip = tip, Width = 22, Height = 20, Padding = new Thickness(0), Margin = new Thickness(1, 1, 1, 1), Foreground = fore, FontWeight = FontWeights.Bold };
-            b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowButtonInactiveBrushKey);
-            b.SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            b.Click += (s, e) => click();
-            return b;
-        }
+        static Chip Small(string text, string tip, ChipKind kind, Action click) =>
+            new Chip(text, tip, kind, click) { Width = 26, Height = 22, Margin = new Thickness(0, 1, 0, 3), Padding = new Thickness(0) };
 
         UIElement Notice(string kind, string change) => new TextBlock
         {
@@ -694,7 +806,7 @@ namespace TcAgentBridge
             DockPanel.SetDock(toggle, Dock.Left); head.Children.Add(toggle);
 
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
-            if (kind == "st")
+            if (kind == "st" && !sideBySide)   // side by side: "open in the VS compare" sits in the pane header
                 buttons.Children.Add(Btn("⇆ " + T("Compare", "Vergleichen"), T("Open the whole object side by side in the IDE's compare window: before the agent / now",
                                                                               "Das ganze Objekt nebeneinander im Vergleichsfenster der IDE: vor dem Agent / jetzt"),
                                          () => Compare(path, group)));
@@ -842,14 +954,47 @@ namespace TcAgentBridge
             return b;
         }
 
-        static Button Btn(string text, string tip, Action click)
+        /// <summary>A flat button like in the mockup: ✓ … green filled, ✕ … red outlined, the rest neutral.</summary>
+        static Chip Btn(string text, string tip, Action click) =>
+            new Chip(text, tip, text.StartsWith("✓", StringComparison.Ordinal) ? ChipKind.Accept : text.StartsWith("✕", StringComparison.Ordinal) ? ChipKind.Reject : ChipKind.Neutral, click)
+            { Margin = new Thickness(3, 1, 3, 1) };
+
+        internal enum ChipKind { Neutral, Accept, Reject }
+
+        internal sealed class Chip : Border
         {
-            var b = new Button { Content = text, ToolTip = tip, Margin = new Thickness(3, 1, 3, 1), Padding = new Thickness(8, 1, 8, 1), MinHeight = 22 };
-            b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowButtonInactiveBrushKey);
-            b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            b.SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            b.Click += (s, e) => click();
-            return b;
+            static readonly Brush Green = Frozen(Color.FromRgb(47, 125, 67)), GreenHover = Frozen(Color.FromRgb(38, 104, 55));
+            static readonly Brush Red = Frozen(Color.FromRgb(200, 55, 45)), RedBorder = Frozen(Color.FromArgb(150, 200, 55, 45)), RedHover = Frozen(Color.FromArgb(30, 200, 55, 45));
+            static readonly Brush Navy = Frozen(Color.FromRgb(52, 65, 90)), Hover = Frozen(Color.FromArgb(30, 128, 128, 128));
+            readonly ChipKind kind;
+            readonly TextBlock label;
+            bool selected, over;
+
+            public Chip(string text, string tip, ChipKind kind, Action click)
+            {
+                this.kind = kind;
+                label = new TextBlock { Text = text, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                Child = label; ToolTip = tip;
+                CornerRadius = new CornerRadius(3); BorderThickness = new Thickness(1); Padding = new Thickness(10, 2, 10, 2); MinHeight = 22;
+                Cursor = System.Windows.Input.Cursors.Hand;
+                MouseEnter += (s, e) => { over = true; Paint(); };
+                MouseLeave += (s, e) => { over = false; Paint(); };
+                MouseLeftButtonUp += (s, e) => { e.Handled = true; if (IsEnabled) click(); };
+                IsEnabledChanged += (s, e) => Opacity = IsEnabled ? 1 : 0.5;
+                Paint();
+            }
+
+            public bool Selected { get => selected; set { selected = value; Paint(); } }
+
+            void Paint()
+            {
+                if (kind == ChipKind.Accept) { Background = over ? GreenHover : Green; BorderBrush = Green; label.Foreground = Brushes.White; return; }
+                if (selected) { Background = Navy; BorderBrush = Navy; label.Foreground = Brushes.White; return; }
+                SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+                if (kind == ChipKind.Reject) { Background = over ? RedHover : Brushes.Transparent; BorderBrush = RedBorder; label.Foreground = Red; return; }
+                Background = over ? Hover : Brushes.Transparent;
+                label.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            }
         }
 
         // ------------------------------------------------------------ helpers
