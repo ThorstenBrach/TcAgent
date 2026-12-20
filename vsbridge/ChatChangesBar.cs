@@ -54,13 +54,11 @@ namespace TcAgentBridge
             bar.Child = dock;
 
             bool busy = false;
-            Button Btn(string text, string tip, bool keep)
+            // the buttons of the window TcAgent Changes (ChangesWindow.cs: box, green ✓ / red ✕), same look here
+            FrameworkElement Btn(string text, string tip, bool keep)
             {
-                var b = new Button { Content = text, ToolTip = tip, Margin = new Thickness(3, 1, 3, 1), Padding = new Thickness(8, 1, 8, 1) };
-                b.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
-                b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                b.SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-                b.Click += async (s, e) =>
+                ChangesControl.Chip b = null;
+                b = new ChangesControl.Chip(text, tip, keep ? ChangesControl.ChipKind.Accept : ChangesControl.ChipKind.Reject, async () =>
                 {
                     var sln = BridgePackage.ChangesSolution;
                     if (busy || string.IsNullOrEmpty(sln)) return;
@@ -76,7 +74,7 @@ namespace TcAgentBridge
                     }
                     catch (Exception ex) { MessageBox.Show(ex.Message, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Error); }
                     finally { busy = false; buttons.IsEnabled = true; }
-                };
+                }) { Margin = new Thickness(3, 1, 3, 1) };
                 return b;
             }
             buttons.Children.Add(Btn("✓ " + T("Accept all", "Alle übernehmen"), T("Keep every open agent change (the code stays)", "Alle offenen Agent-Änderungen behalten (der Code bleibt)"), true));
