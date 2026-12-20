@@ -606,8 +606,10 @@ public sealed partial class ToolRegistry
     static string SchemaRef(string type)
     {
         type = (type ?? "").Trim().ToUpperInvariant();
+        // tchmi:general defines only the default length (STRING(80), WSTRING(80)); a reference to any other length does not
+        // resolve in the client and its bindings are silently ignored - the plain String schema fits every length (#632)
         var m = Regex.Match(type, @"^(W?STRING)\s*\(\s*(\d+)\s*\)$");
-        if (m.Success) return $"tchmi:general#/definitions/{m.Groups[1].Value}%28{m.Groups[2].Value}%29";
+        if (m.Success) return m.Groups[2].Value == "80" ? $"tchmi:general#/definitions/{m.Groups[1].Value}%2880%29" : "tchmi:general#/definitions/String";
         if (type is "STRING" or "WSTRING") return $"tchmi:general#/definitions/{type}%2880%29";
         return "tchmi:general#/definitions/" + type;
     }
