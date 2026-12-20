@@ -74,7 +74,7 @@ namespace TcAgentBridge
 
             void HideAll() { foreach (var l in layers) l.Hide(); }
 
-            string lastTrace;
+            string lastTrace, lastEditors;
             int lastCount = -1, shownCount = -1;
             /// <summary>Logs a state of the overlay once when it changes (bridge.log) - to see why nothing is shown.</summary>
             void Trace(string state) { if (state != lastTrace) { lastTrace = state; pkg.Log("Change overlay: " + state); } }
@@ -102,11 +102,20 @@ namespace TcAgentBridge
                 Trace(objects.Count == 0 ? "no open changes" : view == null ? "no TwinCAT editor active" : entry == null ? $"no change for '{caption}'" : $"overlay for '{caption}'");
                 if (entry == null) { HideAll(); return; }
                 var parts = new[] { "InterfaceEditorView", "ImplementationEditorView" };
-                for (int i = 0; i < 2; i++)
+                var syns = new System.Windows.Forms.Control[2];
+                for (int i = 0; i < 2; i++) syns[i] = Syn(SafeGet(view, parts[i]) as System.Windows.Forms.Control);
+                // DUT, GVL, action, transition: one text editor without the two halves - it gets the part the change has
+                // (a new enum showed the buttons in the window but nothing in the editor - Thorsten 2026-12-20)
+                if (syns[0] == null && syns[1] == null && SafeCall(dv, "GetActiveSynEdControl", SafeGet(dv, "EditorView")) is System.Windows.Forms.Control only)
                 {
-                    var syn = Syn(SafeGet(view, parts[i]) as System.Windows.Forms.Control);
-                    layers[i].Update(syn, entry);
+                    bool decl = entry.TryGetValue("blocks", out var bl) && bl is object[] ba &&
+                                ba.OfType<Dictionary<string, object>>().Any(x => Str(x, "part") == "decl") &&
+                                !ba.OfType<Dictionary<string, object>>().Any(x => Str(x, "part") == "impl");
+                    syns[decl ? 0 : 1] = only;
                 }
+                var editors = $"editors for '{caption}': decl={(syns[0] != null ? syns[0].GetType().Name : "-")} impl={(syns[1] != null ? syns[1].GetType().Name : "-")} view={view?.GetType().Name}";
+                if (editors != lastEditors) { lastEditors = editors; pkg.Log("Change overlay: " + editors); }
+                for (int i = 0; i < 2; i++) layers[i].Update(syns[i], entry);
             }
 
             // ------------------------------------------------------------ data
