@@ -748,6 +748,8 @@ namespace TcAgentBridge
                                      : $"{objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")} · {open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")}"
                                        + (csShown > 1 ? $" · {csShown} Changesets" : "");
             acceptAll.Visibility = rejectAll.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // the line of the last check no longer fits once new changes are open
+            if (open > 0 && (status.Text ?? "").StartsWith(T("All changes decided", "Alle Änderungen bearbeitet"), StringComparison.Ordinal)) status.Text = "";
             RenderTree(all);
             RenderActions();
             RenderContent();
