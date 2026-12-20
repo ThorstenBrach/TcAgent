@@ -109,6 +109,9 @@ namespace TcAgentBridge
         readonly Dictionary<string, TreeViewItem> treeItems = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
         TreeViewItem inViewItem;
         bool checkNeeded, checking;
+        // the heads of objects and blocks with their buttons: kept at the visible right edge while the code scrolls sideways
+        // (Thorsten 2026-12-20)
+        readonly List<FrameworkElement> pinned = new List<FrameworkElement>();
         System.Windows.Shapes.Rectangle inViewBar;
         readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
@@ -174,6 +177,7 @@ namespace TcAgentBridge
             scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
             tree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler((s, e) => Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded)));
             tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler((s, e) => Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded)));
+            scroll.ScrollChanged += (s, e) => { if (e.HorizontalChange != 0 || e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0) UpdatePins(); };
             scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0 || e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) MarkInView(); };
             var split = new Grid();
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230), MinWidth = 120 });
@@ -775,6 +779,7 @@ namespace TcAgentBridge
         {
             list.Children.Clear();
             contentViews.Clear();
+            pinned.Clear();
             // side by side: both halves share the width (long lines are cut, the tooltip of the editor has them); list: scrolls sideways
             if (scroll != null) scroll.HorizontalScrollBarVisibility = sideBySide ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             var all = Entries();
@@ -801,6 +806,7 @@ namespace TcAgentBridge
                 if (view is FrameworkElement fe) contentViews.Add((fe, "obj|" + group + "|" + Str(o, "path")));
             }
             Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(UpdatePins), DispatcherPriority.Loaded);
             if (list.Children.Count == 0)
                 list.Children.Add(new TextBlock
                 {
@@ -809,6 +815,24 @@ namespace TcAgentBridge
                          : T("When an agent changes code, the changes appear here as a diff (old / new) to accept or reject.",
                              "Wenn ein Agent Code ändert, erscheinen die Änderungen hier als Diff (alt / neu) zum Übernehmen oder Ablehnen."),
                 });
+        }
+
+        /// <summary>Moves the pinned heads along with the horizontal scroll and makes them as wide as the visible part, so their
+        /// buttons stay at the visible right edge.</summary>
+        void UpdatePins()
+        {
+            if (scroll == null) return;
+            foreach (var h in pinned)
+            {
+                if (!h.IsLoaded) continue;
+                if (!(h.RenderTransform is TranslateTransform t)) { t = new TranslateTransform(); h.RenderTransform = t; }
+                if (sideBySide) { t.X = 0; h.Width = double.NaN; continue; }
+                double x0;
+                try { x0 = h.TranslatePoint(new Point(0, 0), list).X - t.X; } catch { continue; }
+                t.X = scroll.HorizontalOffset;
+                h.HorizontalAlignment = HorizontalAlignment.Left;
+                h.Width = Math.Max(120, scroll.ViewportWidth - x0 - 8);
+            }
         }
 
         /// <summary>Marks the tree entry of the object at the top of the code (the first one whose bottom is below the top edge).</summary>
@@ -1247,6 +1271,7 @@ namespace TcAgentBridge
             title.Inlines.Add(new System.Windows.Documents.Bold(name));
             title.Inlines.Add(new System.Windows.Documents.Run("  " + ChangeText(change, kind) + (Str(o, "summary") is string sm ? " · " + sm : "")) { Foreground = Dim });
             head.Children.Add(title);
+            pinned.Add(head);
             return head;
         }
 
@@ -1280,6 +1305,7 @@ namespace TcAgentBridge
                 Foreground = conflict ? Brushes.DarkOrange : Dim, VerticalAlignment = VerticalAlignment.Center, FontSize = 11,
             });
             panel.Children.Add(head);
+            pinned.Add(head);
 
             var code = new StackPanel();
             int oldNo = Int(b, "oldStart"), newNo = Int(b, "newStart");
