@@ -267,12 +267,13 @@ public sealed class ChangeLogTests : IDisposable
         {
             Environment.SetEnvironmentVariable("TCAGENT_QUESTION_FILE", file);
             Assert.Null(ChangeLog.CurrentQuestion());                       // no question yet: one changeset per session
-            File.WriteAllText(file, "{\"id\":\"638700000000000000\",\"title\":\"Add the power supply FB\",\"at\":\"2026-12-20T15:10:00\"}");
+            File.WriteAllText(file, "{\"id\":\"638700000000000000\",\"title\":\"Add the power supply FB\",\"n\":3,\"at\":\"2026-12-20T15:10:00\"}");
             var q = ChangeLog.CurrentQuestion();
             Assert.NotNull(q);
             Assert.Equal("638700000000000000", q!.Value.Id);
             Assert.Equal("Add the power supply FB", q.Value.Title);
             Assert.Equal(new DateTime(2026, 12, 20, 15, 10, 0), q.Value.At);
+            Assert.Equal(3, q.Value.N);
             // the group keeps number and title through the storage
             var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "20261220-150000-1-q1", Client = "chat", Started = q.Value.At, Question = 1, Title = q.Value.Title });
             ChangeLog.Record(sln, g.Id, "PLC^P Project^POUs^PowerSupplyFB", "st", null, St("FUNCTION_BLOCK PowerSupplyFB", ""), "tc_plc_create", DateTime.Now);

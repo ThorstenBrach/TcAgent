@@ -326,7 +326,7 @@ namespace TcAgentBridge
             {
                 history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
                 ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
-                KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); UpdateContextChip(); status.Text = "New conversation."; WarmUp();
+                KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); questionNo = 0; UpdateContextChip(); status.Text = "New conversation."; WarmUp();
             };
             // Pre-start the Claude session as soon as the window becomes visible or the backend changes
             IsVisibleChanged += (s, e) => { if (IsVisible) { WarmUp(); StartChecks(); } };
@@ -858,8 +858,11 @@ namespace TcAgentBridge
         /// the window TcAgent Changes (#625). TcAgent.exe reads it before each recorded change (TCAGENT_QUESTION_FILE).</summary>
         internal static readonly string QuestionFile = Path.Combine(Dir, "bridge", "questions", Process.GetCurrentProcess().Id + ".json");
 
+        static int questionNo;                                   // questions of this conversation (0 again for a new chat)
+
         static void StartQuestion(string text)
         {
+            questionNo++;
             try
             {
                 var title = Regex.Replace(text ?? "", @"\s+", " ").Trim();
@@ -867,7 +870,7 @@ namespace TcAgentBridge
                 Directory.CreateDirectory(Path.GetDirectoryName(QuestionFile));
                 var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object>
                 {
-                    ["id"] = DateTime.Now.Ticks.ToString(CultureInfo.InvariantCulture), ["title"] = title, ["at"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
+                    ["id"] = DateTime.Now.Ticks.ToString(CultureInfo.InvariantCulture), ["title"] = title, ["n"] = questionNo, ["at"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
                 });
                 var tmp = QuestionFile + ".tmp";
                 File.WriteAllText(tmp, json);

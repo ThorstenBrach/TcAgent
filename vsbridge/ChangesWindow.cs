@@ -121,6 +121,7 @@ namespace TcAgentBridge
         string selected;                                           // "obj|<group>|<path>", "dir|<group>|<prefix>", "cs|<group>" or null = everything
         // the changesets shown, oldest first: one per question of the TcAgent chat, one per session of other clients (#625)
         readonly Dictionary<string, int> csNo = new Dictionary<string, int>();
+        readonly Dictionary<string, int> csOrd = new Dictionary<string, int>();     // every group, oldest first (tree order, cascade)
         bool building;
         readonly TextBlock status = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock counter = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
@@ -382,9 +383,9 @@ namespace TcAgentBridge
             if (busy || string.IsNullOrEmpty(sln)) return;
             var all = Entries();
             var mine = all.Where(x => x.Group == group).Select(x => (Str(x.O, "path") ?? "").ToLowerInvariant()).ToHashSet();
-            int no = csNo.TryGetValue(group, out var n0) ? n0 : 0;
+            int no = csOrd.TryGetValue(group, out var n0) ? n0 : 0;
             var later = keep ? new List<string>() :
-                csNo.Where(p => p.Value > no && all.Any(x => x.Group == p.Key && Int(x.O, "open") > 0 && mine.Contains((Str(x.O, "path") ?? "").ToLowerInvariant())))
+                csOrd.Where(p => p.Value > no && all.Any(x => x.Group == p.Key && Int(x.O, "open") > 0 && mine.Contains((Str(x.O, "path") ?? "").ToLowerInvariant())))
                     .OrderByDescending(p => p.Value).Select(p => p.Key).ToList();
             if (!keep)
             {
@@ -725,10 +726,15 @@ namespace TcAgentBridge
         {
             var all = Entries();
             csNo.Clear();
-            // numbered over every changeset of the log, so ② stays ② when ① is done (the Actions tab still names it)
+            // the number of a changeset = the number of its question in that chat: a new chat starts at 1 again (Thorsten
+            // 2026-12-20). Sessions of other clients have no questions and no number.
+            csOrd.Clear();
             foreach (var g in groups.OrderBy(g => Str(g, "started"), StringComparer.Ordinal))
-                csNo[Str(g, "id")] = csNo.Count + 1;
-            int csShown = csNo.Keys.Count(id => all.Any(x => x.Group == id));
+            {
+                csOrd[Str(g, "id")] = csOrd.Count + 1;
+                if (int.TryParse(Str(g, "question"), out var q) && q > 0) csNo[Str(g, "id")] = q;
+            }
+            int csShown = groups.Select(g => Str(g, "id")).Count(id => all.Any(x => x.Group == id));
             if (selected != null && selected.StartsWith("path|", StringComparison.Ordinal))
             {
                 var p = selected.Substring(5);
@@ -810,7 +816,7 @@ namespace TcAgentBridge
                 treeItems.Clear(); inViewItem = null; inViewBar = null; csTitles.Clear();
                 TreeViewItem selItem = null;
                 // the changesets as top nodes, the oldest first, each with its own project structure below (Thorsten 2026-12-20, #625)
-                foreach (var group in csNo.OrderBy(p => p.Value).Select(p => p.Key))
+                foreach (var group in csOrd.OrderBy(p => p.Value).Select(p => p.Key))
                 {
                     var mine = all.Where(x => x.Group == group).ToList();
                     if (mine.Count == 0) continue;
@@ -1036,12 +1042,12 @@ namespace TcAgentBridge
             else shown = all;
             // the same order as the tree (project structure), so the in-view mark moves down the tree while scrolling instead of
             // jumping (Thorsten 2026-12-20); a group line where the agent session changes
-            shown = shown.OrderBy(x => csNo.TryGetValue(x.Group, out var n) ? n : 0)
+            shown = shown.OrderBy(x => csOrd.TryGetValue(x.Group, out var n) ? n : 0)
                          .ThenBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase).ToList();
             string lastGroup = null;
             foreach (var (o, group) in shown)
             {
-                if (group != lastGroup && csNo.Count > 1)
+                if (group != lastGroup && shown.Select(x => x.Group).Distinct().Count() > 1)
                 {
                     var g = GroupOf(group);
                     var head = CsLine(group, 12, true);

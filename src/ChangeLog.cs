@@ -64,8 +64,9 @@ public static partial class ChangeLog
     }
 
     /// <summary>The question the TcAgent chat is working on now (#625): the chat writes {id, title, at} to the file named in
-    /// TCAGENT_QUESTION_FILE when a question starts. Null without that file (other clients).</summary>
-    public static (string Id, string Title, DateTime At)? CurrentQuestion()
+    /// TCAGENT_QUESTION_FILE when a question starts (n: its number in the
+    /// conversation, 1 again in a new chat). Null without that file (other clients).</summary>
+    public static (string Id, string Title, DateTime At, int N)? CurrentQuestion()
     {
         var file = Environment.GetEnvironmentVariable("TCAGENT_QUESTION_FILE");
         if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
@@ -75,7 +76,9 @@ public static partial class ChangeLog
             var id = j?["id"]?.GetValue<string>();
             if (string.IsNullOrEmpty(id)) return null;
             DateTime.TryParse(j?["at"]?.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at);
-            return (id, j?["title"]?.GetValue<string>() ?? "", at == default ? DateTime.Now : at);
+            int n = 0;
+            try { n = j?["n"]?.GetValue<int>() ?? 0; } catch { }                // the question's number in the chat conversation
+            return (id, j?["title"]?.GetValue<string>() ?? "", at == default ? DateTime.Now : at, n);
         }
         catch (Exception ex) { Log.Info("Change log question: " + ex.Message); return null; }
     }

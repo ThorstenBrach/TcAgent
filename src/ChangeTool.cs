@@ -123,8 +123,9 @@ public sealed partial class ToolRegistry
         if (q is { } qq)
         {
             changeQuestions++;
-            g.Id += "-q" + changeQuestions;
-            g.Question = changeQuestions;
+            var no = qq.N > 0 ? qq.N : changeQuestions;                      // the chat's own count (a new chat starts at 1)
+            g.Id += "-q" + no;
+            g.Question = no;
             g.Title = qq.Title;
             g.Started = qq.At;
         }
