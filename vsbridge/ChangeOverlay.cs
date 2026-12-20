@@ -166,7 +166,7 @@ namespace TcAgentBridge
                                 try { pkg.ShowChanges(false); } catch (Exception ex) { pkg.Log("Changes window: " + ex.Message); }
                             shownCount = list.Count;
                             objects = list;
-                            ChangedObjects = list.Count; OpenChanges = list.Sum(o => Int(o, "open")); ChangesSolution = sln;
+                            ChangedObjects = list.Select(o => (Str(o, "path") ?? "").ToLowerInvariant()).Distinct().Count(); OpenChanges = list.Sum(o => Int(o, "open")); ChangesSolution = sln;
                             try { ChangesUpdated?.Invoke(ChangedObjects, OpenChanges, sln); } catch (Exception ex) { pkg.Log("Changes bar: " + ex.Message); }
                         }
                         loading = false;

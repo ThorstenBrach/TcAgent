@@ -258,5 +258,30 @@ public sealed class ChangeLogTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(ChangeLog.Root(sln), "old")));
     }
 
+    [Fact]
+    public void The_question_of_the_chat_names_the_changeset()
+    {
+        var file = Path.Combine(sln, "question.json");
+        var old = Environment.GetEnvironmentVariable("TCAGENT_QUESTION_FILE");
+        try
+        {
+            Environment.SetEnvironmentVariable("TCAGENT_QUESTION_FILE", file);
+            Assert.Null(ChangeLog.CurrentQuestion());                       // no question yet: one changeset per session
+            File.WriteAllText(file, "{\"id\":\"638700000000000000\",\"title\":\"Add the power supply FB\",\"at\":\"2026-12-20T15:10:00\"}");
+            var q = ChangeLog.CurrentQuestion();
+            Assert.NotNull(q);
+            Assert.Equal("638700000000000000", q!.Value.Id);
+            Assert.Equal("Add the power supply FB", q.Value.Title);
+            Assert.Equal(new DateTime(2026, 12, 20, 15, 10, 0), q.Value.At);
+            // the group keeps number and title through the storage
+            var g = ChangeLog.EnsureGroup(sln, new ChangeLog.Group { Id = "20261220-150000-1-q1", Client = "chat", Started = q.Value.At, Question = 1, Title = q.Value.Title });
+            ChangeLog.Record(sln, g.Id, "PLC^P Project^POUs^PowerSupplyFB", "st", null, St("FUNCTION_BLOCK PowerSupplyFB", ""), "tc_plc_create", DateTime.Now);
+            var view = Assert.Single(ChangeLog.List(sln));
+            Assert.Equal(1, view.Group.Question);
+            Assert.Equal("Add the power supply FB", view.Group.Title);
+        }
+        finally { Environment.SetEnvironmentVariable("TCAGENT_QUESTION_FILE", old); }
+    }
+
     static Dictionary<string, string> St(string decl, string impl) => new() { ["decl"] = decl, ["impl"] = impl };
 }

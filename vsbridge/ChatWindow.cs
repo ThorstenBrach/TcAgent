@@ -563,6 +563,7 @@ namespace TcAgentBridge
             psi.EnvironmentVariables["NO_COLOR"] = "1";
             // TcAgent always works in THIS IDE - no project name needed, even when several instances are open
             psi.EnvironmentVariables["TCAGENT_VS_PID"] = Process.GetCurrentProcess().Id.ToString();
+            psi.EnvironmentVariables["TCAGENT_QUESTION_FILE"] = QuestionFile;     // one changeset per question (#625)
             psi.EnvironmentVariables.Remove("TCAGENT_SOLUTION");
             // Otherwise Claude Code loads MCP tools lazily via ToolSearch (one extra round each); TcAgent has few tools
             if (!psi.EnvironmentVariables.ContainsKey("ENABLE_TOOL_SEARCH")) psi.EnvironmentVariables["ENABLE_TOOL_SEARCH"] = "false";
@@ -853,6 +854,29 @@ namespace TcAgentBridge
 
         // regen: a question sent again by Regenerate (its context and attachments as before, #579)
         // compact: "/compact" goes to the agent's own session as it is (no prompt around it, no question bubble, no answer bar) - #599
+        /// <summary>The question the agent works on now, for the change log: every question of this chat is its own changeset in
+        /// the window TcAgent Changes (#625). TcAgent.exe reads it before each recorded change (TCAGENT_QUESTION_FILE).</summary>
+        internal static readonly string QuestionFile = Path.Combine(Dir, "bridge", "questions", Process.GetCurrentProcess().Id + ".json");
+
+        static void StartQuestion(string text)
+        {
+            try
+            {
+                var title = Regex.Replace(text ?? "", @"\s+", " ").Trim();
+                if (title.Length > 60) title = title.Substring(0, 59).TrimEnd() + "…";
+                Directory.CreateDirectory(Path.GetDirectoryName(QuestionFile));
+                var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object>
+                {
+                    ["id"] = DateTime.Now.Ticks.ToString(CultureInfo.InvariantCulture), ["title"] = title, ["at"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
+                });
+                var tmp = QuestionFile + ".tmp";
+                File.WriteAllText(tmp, json);
+                if (File.Exists(QuestionFile)) File.Delete(QuestionFile);
+                File.Move(tmp, QuestionFile);
+            }
+            catch { }
+        }
+
         async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false)
         {
             if (busy) return;
@@ -876,6 +900,7 @@ namespace TcAgentBridge
             var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
             if (!compact && firstElement != null) turnQuestions[turn.Id] = firstElement;                            // for the Ratings tab (#597)
             if (!compact) RecordQuestion(text, ctx, att, turn.Id);
+            if (!compact) StartQuestion(text);
             var before = ContextPercent();
             TokensTurnStart(text);
             var answered = history.Count;

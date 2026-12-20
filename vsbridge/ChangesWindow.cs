@@ -117,7 +117,9 @@ namespace TcAgentBridge
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
         readonly Chip sideButton, listButton;
         ScrollViewer scroll;
-        string selected;                                           // "obj|<group>|<path>", "dir|<prefix>" or null = everything
+        string selected;                                           // "obj|<group>|<path>", "dir|<group>|<prefix>", "cs|<group>" or null = everything
+        // the changesets shown, oldest first: one per question of the TcAgent chat, one per session of other clients (#625)
+        readonly Dictionary<string, int> csNo = new Dictionary<string, int>();
         bool building;
         readonly TextBlock status = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock counter = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
@@ -173,6 +175,7 @@ namespace TcAgentBridge
                 if (building) return;
                 selected = (tree.SelectedItem as TreeViewItem)?.Tag as string;
                 RenderContent();
+                RenderActions();
             };
             scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
             tree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler((s, e) => Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded)));
@@ -334,10 +337,10 @@ namespace TcAgentBridge
         }
 
         /// <summary>Accept / reject every open object below a folder of the tree, object by object.</summary>
-        async void DecideFolder(string prefix, bool keep)
+        async void DecideFolder(string group, string prefix, bool keep)
         {
             if (busy || string.IsNullOrEmpty(sln)) return;
-            var targets = Entries().Where(x => Int(x.O, "open") > 0 && InFolder(Str(x.O, "path"), prefix)).ToList();
+            var targets = Entries().Where(x => x.Group == group && Int(x.O, "open") > 0 && InFolder(Str(x.O, "path"), prefix)).ToList();
             if (targets.Count == 0) return;
             if (!keep && MessageBox.Show(T($"Reject the open changes of {targets.Count} object(s) in this folder? The old code comes back, object by object.",
                                            $"Die offenen Änderungen von {targets.Count} Objekt(en) in diesem Ordner ablehnen? Der alte Code kommt zurück, Objekt für Objekt."),
@@ -348,7 +351,7 @@ namespace TcAgentBridge
             var folderOpt = $" --folder \"{prefix}\" --batch {batch}";
             try
             {
-                foreach (var (o, group) in targets)
+                foreach (var (o, _) in targets)
                 {
                     var path = Str(o, "path");
                     status.Text = (keep ? T("Accepting ", "Übernehme ") : T("Rejecting ", "Lehne ab: ")) + path.Split('^').Last() + " …";
@@ -359,6 +362,48 @@ namespace TcAgentBridge
                     bool bad = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
                     failed |= bad;
                     report.AppendLine((bad ? "✕ " : "✓ ") + path.Split('^').Last() + ": " + FirstLine((Str(r, "text") ?? output).Trim()));
+                }
+                status.Text = report.ToString().Trim();
+                if (failed) MessageBox.Show(report.ToString(), "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            catch (Exception ex) { status.Text = ex.Message; MessageBox.Show(ex.Message, "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Error); }
+            finally { busy = false; dirty = true; SetEnabled(true); }
+        }
+
+        /// <summary>Accept / reject a whole changeset. Rejecting an earlier one while a later changeset changed the same objects
+        /// rejects the later ones first, after asking (like undo with later actions, #625).</summary>
+        async void DecideChangeset(string group, bool keep)
+        {
+            if (busy || string.IsNullOrEmpty(sln)) return;
+            var all = Entries();
+            var mine = all.Where(x => x.Group == group).Select(x => (Str(x.O, "path") ?? "").ToLowerInvariant()).ToHashSet();
+            int no = csNo.TryGetValue(group, out var n0) ? n0 : 0;
+            var later = keep ? new List<string>() :
+                csNo.Where(p => p.Value > no && all.Any(x => x.Group == p.Key && Int(x.O, "open") > 0 && mine.Contains((Str(x.O, "path") ?? "").ToLowerInvariant())))
+                    .OrderByDescending(p => p.Value).Select(p => p.Key).ToList();
+            if (!keep)
+            {
+                var q = later.Count == 0
+                    ? T($"Reject changeset {CsLabel(group)}? The old code comes back, object by object.", $"Changeset {CsLabel(group)} ablehnen? Der alte Code kommt zurück, Objekt für Objekt.")
+                    : T($"The later changeset(s) {string.Join(", ", later.Select(CsLabel))} changed the same objects. Reject them first, then {CsLabel(group)}?",
+                        $"Die späteren Changesets {string.Join(", ", later.Select(CsLabel))} haben dieselben Objekte geändert. Diese zuerst ablehnen, danach {CsLabel(group)}?");
+                if (MessageBox.Show(q, "TcAgent Changes", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            }
+            busy = true; SetEnabled(false);
+            var report = new StringBuilder(); bool failed = false;
+            try
+            {
+                foreach (var g in later.Concat(new[] { group }))
+                {
+                    status.Text = (keep ? T("Accepting ", "Übernehme ") : T("Rejecting ", "Lehne ab: ")) + CsLabel(g) + " …";
+                    var args = keep ? $"changes keep --solution \"{sln}\" --group {g}"
+                                    : $"changes revert --no-check --attach {Process.GetCurrentProcess().Id} --group {g}";
+                    var (code, output) = await System.Threading.Tasks.Task.Run(() => RunCli(args, 900000));
+                    var r = new JavaScriptSerializer().DeserializeObject(output) as Dictionary<string, object>;
+                    bool bad = code != 0 || (r != null && r.TryGetValue("ok", out var ok) && ok is bool b && !b);
+                    failed |= bad;
+                    report.AppendLine((bad ? "✕ " : "✓ ") + CsLabel(g) + ": " + FirstLine((Str(r, "text") ?? output).Trim()));
+                    if (bad) break;
                 }
                 status.Text = report.ToString().Trim();
                 if (failed) MessageBox.Show(report.ToString(), "TcAgent Changes", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -411,11 +456,27 @@ namespace TcAgentBridge
         {
             actionsList.Children.Clear();
             bool dark = IsDark();
+            // a changeset selected in the tree: its actions stay as they are, the others fade (the order stays, #625)
+            string filter = selected != null && selected.StartsWith("cs|", StringComparison.Ordinal) ? selected.Substring(3) : null;
+            if (filter != null)
+            {
+                var bar = new DockPanel { Background = Frozen(dark ? Color.FromRgb(0x4A, 0x3F, 0x12) : Color.FromRgb(0xFF, 0xF4, 0xCE)) };
+                var clear = new TextBlock { Text = "✕ " + T("Filter off", "Filter aus"), Margin = new Thickness(6, 3, 8, 3), Cursor = System.Windows.Input.Cursors.Hand,
+                                            Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x06, 0x45, 0xAD)) };
+                clear.MouseLeftButtonUp += (s, e) => { e.Handled = true; selected = null; Render(); };
+                DockPanel.SetDock(clear, Dock.Right); bar.Children.Add(clear);
+                var lbl = new TextBlock { Text = T("Filtered: ", "Gefiltert: ") + CsLabel(filter), Margin = new Thickness(8, 3, 4, 3), TextTrimming = TextTrimming.CharacterEllipsis };
+                lbl.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                bar.Children.Add(lbl);
+                actionsList.Children.Add(bar);
+            }
             foreach (var a in actions)
             {
+                var actGroups = Lines(a, "groups");
                 bool undone = Bool(a, "undone"), keep = Str(a, "action") == "keep";
                 var row = new Grid { Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 0) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -431,12 +492,14 @@ namespace TcAgentBridge
                 var sub = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, FontSize = 12 };
                 var path = Str(a, "path");
                 var scope = Str(a, "scope");
-                var where = scope == "all" ? $"{Int(a, "objects")} {T("objects", "Objekte")}" : ShortName(path);
+                var where = scope == "all" ? $"{Int(a, "objects")} {T("objects", "Objekte")}"
+                          : scope == "changeset" ? $"{Str(a, "detail")} · {Int(a, "objects")} {T(Int(a, "objects") == 1 ? "object" : "objects", Int(a, "objects") == 1 ? "Objekt" : "Objekte")}"
+                          : ShortName(path);
                 var link = new System.Windows.Documents.Run(where) { Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x06, 0x45, 0xAD)) };
                 sub.Inlines.Add(link);
-                var detail = DetailText(a);
+                var detail = scope == "changeset" ? null : DetailText(a);
                 if (detail != null) sub.Inlines.Add(new System.Windows.Documents.Run(" · " + detail) { Foreground = Dim });
-                if (path != null && scope != "all" && scope != "folder")
+                if (path != null && scope != "all" && scope != "folder" && scope != "changeset")
                 {
                     sub.Cursor = System.Windows.Input.Cursors.Hand;
                     sub.ToolTip = path.Replace("^", " › ");
@@ -444,13 +507,18 @@ namespace TcAgentBridge
                 }
                 else sub.ToolTip = string.Join("\n", Lines(a, "paths").Select(x => x.Split('^').Last()));
                 text.Children.Add(sub);
-                Grid.SetColumn(time, 0); Grid.SetColumn(sign, 1); Grid.SetColumn(text, 2);
-                row.Children.Add(time); row.Children.Add(sign); row.Children.Add(text);
+                // the changeset of the action: ① ② ... (several for "accept all" over more than one)
+                var badge = new TextBlock { Text = string.Concat(actGroups.Where(csNo.ContainsKey).Select(g => Circled(csNo[g]))), FontSize = 14, Margin = new Thickness(0, 3, 5, 3),
+                                            Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x0A, 0x5A, 0x9C)),
+                                            ToolTip = string.Join("\n", actGroups.Where(csNo.ContainsKey).Select(CsLabel)) };
+                if (badge.Text.Length == 0) badge.ToolTip = null;
+                Grid.SetColumn(time, 0); Grid.SetColumn(badge, 1); Grid.SetColumn(sign, 2); Grid.SetColumn(text, 3);
+                row.Children.Add(time); row.Children.Add(badge); row.Children.Add(sign); row.Children.Add(text);
                 if (undone)
                 {
                     row.Opacity = 0.5;
                     var tag = new TextBlock { Text = T("undone", "rückgängig gemacht"), Foreground = Dim, FontSize = 10.5, Margin = new Thickness(4, 6, 8, 0) };
-                    Grid.SetColumn(tag, 3); row.Children.Add(tag);
+                    Grid.SetColumn(tag, 4); row.Children.Add(tag);
                 }
                 else
                 {
@@ -461,7 +529,7 @@ namespace TcAgentBridge
                                    ChipKind.Neutral, () => Back(id, later));
                     btn.Width = 22; btn.Height = 20; btn.Margin = new Thickness(4, 5, 8, 0); btn.VerticalAlignment = VerticalAlignment.Top;
                     btn.Visibility = Visibility.Hidden;
-                    Grid.SetColumn(btn, 3); row.Children.Add(btn);
+                    Grid.SetColumn(btn, 4); row.Children.Add(btn);
                     var hover = Frozen(dark ? Color.FromRgb(0x2A, 0x36, 0x44) : Color.FromRgb(0xE5, 0xF1, 0xFB));
                     void Update() => row.Dispatcher.BeginInvoke(new Action(() =>
                     {
@@ -471,6 +539,7 @@ namespace TcAgentBridge
                     }), DispatcherPriority.Input);
                     row.MouseEnter += (s, e) => Update(); row.MouseLeave += (s, e) => Update();
                 }
+                if (filter != null && !actGroups.Contains(filter)) row.Opacity = Math.Min(row.Opacity, 0.38);
                 var line = new Border { Child = row, BorderThickness = new Thickness(0, 0, 0, 1) };
                 line.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
                 actionsList.Children.Add(line);
@@ -482,7 +551,8 @@ namespace TcAgentBridge
             var lastOpen = actions.FirstOrDefault(a => !Bool(a, "undone"));
             undoLast.IsEnabled = !busy && lastOpen != null;
             undoLast.ToolTip = lastOpen == null ? T("Undo - nothing to undo", "Rückgängig - nichts rückgängig zu machen")
-                                                : T("Undo: ", "Rückgängig: ") + Describe(lastOpen) + " · " + (Str(lastOpen, "scope") == "all" ? $"{Int(lastOpen, "objects")} {T("objects", "Objekte")}" : ShortName(Str(lastOpen, "path")));
+                                                : T("Undo: ", "Rückgängig: ") + Describe(lastOpen) + " · " + (Str(lastOpen, "scope") == "all" ? $"{Int(lastOpen, "objects")} {T("objects", "Objekte")}"
+                                                    : Str(lastOpen, "scope") == "changeset" ? Str(lastOpen, "detail") : ShortName(Str(lastOpen, "path")));
             PaintTabs();
         }
 
@@ -504,6 +574,7 @@ namespace TcAgentBridge
                 case "block": return T("Block ", "Block ") + verb;
                 case "folder": return T("Folder ", "Ordner ") + verb + $" ({Int(a, "objects")})";
                 case "all": return T("All ", "Alle ") + verb;
+                case "changeset": return "Changeset " + verb;
                 default: return T("Object ", "Objekt ") + verb;
             }
         }
@@ -593,6 +664,9 @@ namespace TcAgentBridge
         void Render()
         {
             var all = Entries();
+            csNo.Clear();
+            foreach (var g in groups.Where(g => all.Any(x => x.Group == Str(g, "id"))).OrderBy(g => Str(g, "started"), StringComparer.Ordinal))
+                csNo[Str(g, "id")] = csNo.Count + 1;
             if (selected != null && selected.StartsWith("path|", StringComparison.Ordinal))
             {
                 var p = selected.Substring(5);
@@ -601,7 +675,8 @@ namespace TcAgentBridge
             }
             int open = all.Sum(x => Int(x.O, "open")), objects = all.Count(x => Int(x.O, "open") > 0);
             counter.Text = open == 0 ? T("No open agent changes", "Keine offenen Agent-Änderungen")
-                                     : $"{objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")} · {open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")}";
+                                     : $"{objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")} · {open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")}"
+                                       + (csNo.Count > 1 ? $" · {csNo.Count} Changesets" : "");
             acceptAll.Visibility = rejectAll.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderTree(all);
             RenderActions();
@@ -628,6 +703,21 @@ namespace TcAgentBridge
 
         static bool InFolder(string path, string prefix) => path != null && path.StartsWith(prefix + "^", StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>①, ②, ... for changeset n.</summary>
+        static string Circled(int n) => n >= 1 && n <= 20 ? ((char)(0x2460 + n - 1)).ToString() : "(" + n + ")";
+
+        Dictionary<string, object> GroupOf(string id) => groups.FirstOrDefault(x => Str(x, "id") == id);
+
+        /// <summary>The name of a changeset: the start of the chat question, else the client (Claude Desktop, ...).</summary>
+        string CsTitle(string id)
+        {
+            var g = GroupOf(id);
+            var t = Str(g, "title");
+            return !string.IsNullOrEmpty(t) ? t : (Str(g, "client") is string c && c.Length > 0 ? c : T("Agent session", "Agent-Sitzung"));
+        }
+
+        string CsLabel(string id) => (csNo.TryGetValue(id, out var n) ? Circled(n) + " " : "") + CsTitle(id);
+
         void RenderTree(List<(Dictionary<string, object> O, string Group)> all)
         {
             building = true;
@@ -635,75 +725,123 @@ namespace TcAgentBridge
             {
                 tree.Items.Clear();
                 treeItems.Clear(); inViewItem = null; inViewBar = null;
-                var folders = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
-                var objectItems = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);   // path -> entry (first group)
                 TreeViewItem selItem = null;
-                ItemCollection Parent(string path, int depth)
+                // the changesets as top nodes, the oldest first, each with its own project structure below (Thorsten 2026-12-20, #625)
+                foreach (var group in csNo.OrderBy(p => p.Value).Select(p => p.Key))
                 {
-                    if (depth == 0) return tree.Items;
-                    var key = Prefix(path, depth);
-                    if (folders.TryGetValue(key, out var f)) return f.Items;
-                    // a changed FB with changed methods: the methods go below the FB's own entry, not below a second "PowerSupplyFB"
-                    // folder (Thorsten 2026-12-20)
-                    if (objectItems.TryGetValue(key, out var owner))
+                    var mine = all.Where(x => x.Group == group).ToList();
+                    int csOpen = mine.Sum(x => Int(x.O, "open"));
+                    var csKey = "cs|" + group;
+                    var cs = new TreeViewItem { Header = ChangesetHeader(group, mine.Count, csOpen), Tag = csKey, IsExpanded = !closedFolders.Contains(csKey) };
+                    cs.Expanded += (s, e) => { if (e.OriginalSource == cs) closedFolders.Remove(csKey); };
+                    cs.Collapsed += (s, e) => { if (e.OriginalSource == cs) closedFolders.Add(csKey); };
+                    var ccm = new ContextMenu();
+                    void CsItem(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); ccm.Items.Add(mi); }
+                    if (csOpen > 0)
                     {
-                        owner.IsExpanded = !closedFolders.Contains(key);
-                        owner.Expanded += (s, e) => { if (e.OriginalSource == owner) closedFolders.Remove(key); };
-                        owner.Collapsed += (s, e) => { if (e.OriginalSource == owner) closedFolders.Add(key); };
-                        folders[key] = owner;
-                        return owner.Items;
+                        CsItem("✓ " + T("Accept changeset", "Changeset übernehmen"), () => DecideChangeset(group, true));
+                        CsItem("✕ " + T("Reject changeset", "Changeset ablehnen"), () => DecideChangeset(group, false));
+                        cs.ContextMenu = ccm;
+                        TreeActions(cs, () => DecideChangeset(group, true), () => DecideChangeset(group, false),
+                                    T("Accept every open change of this changeset", "Alle offenen Änderungen dieses Changesets übernehmen"),
+                                    T("Reject every open change of this changeset: the old code comes back", "Alle offenen Änderungen dieses Changesets ablehnen: der alte Code kommt zurück"));
                     }
-                    var parent = Parent(path, depth - 1);
-                    var openCount = all.Where(x => InFolder(Str(x.O, "path"), key)).Sum(x => Int(x.O, "open"));
-                    f = new TreeViewItem
-                    {
-                        Header = ItemHeader("📁", key.Split('^').Last(), openCount, false, null, key), Tag = "dir|" + key,
-                        IsExpanded = !closedFolders.Contains(key),
-                    };
-                    f.Expanded += (s, e) => { if (e.OriginalSource == f) closedFolders.Remove(key); };
-                    f.Collapsed += (s, e) => { if (e.OriginalSource == f) closedFolders.Add(key); };
-                    var cm = new ContextMenu();
-                    void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
-                    Item("✓ " + T("Accept folder", "Ordner übernehmen"), () => DecideFolder(key, true));
-                    Item("✕ " + T("Reject folder", "Ordner ablehnen"), () => DecideFolder(key, false));
-                    f.ContextMenu = cm;
-                    if (openCount > 0) TreeActions(f, () => DecideFolder(key, true), () => DecideFolder(key, false),
-                                                   T("Accept the whole folder", "Ganzen Ordner übernehmen"), T("Reject the whole folder", "Ganzen Ordner ablehnen"));
-                    if (selected == "dir|" + key) selItem = f;
-                    folders[key] = f;
-                    treeItems["dir|" + key] = f;
-                    parent.Add(f);
-                    return f.Items;
-                }
-                foreach (var (o, group) in all.OrderBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase))
-                {
-                    var path = Str(o, "path") ?? "";
-                    var segs = TreeSegments(path);
-                    var items = Parent(path, segs.Length - 1);
-                    var tag = "obj|" + group + "|" + path;
-                    var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true, o, path), Tag = tag, ToolTip = path };
-                    var cm = new ContextMenu();
-                    void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e) => act(); cm.Items.Add(mi); }
-                    if (Int(o, "open") > 0)
-                    {
-                        Item("✓ " + T("Accept", "Übernehmen"), () => Decide(path, "all", group, keep: true));
-                        Item("✕ " + T("Reject", "Ablehnen"), () => Decide(path, "all", group, keep: false));
-                        cm.Items.Add(new Separator());
-                    }
-                    Item(T("Open in the editor", "Im Editor öffnen"), () => { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch (Exception ex) { status.Text = ex.Message; } });
-                    leaf.ContextMenu = cm;
-                    if (Int(o, "open") > 0) TreeActions(leaf, () => Decide(path, "all", group, keep: true), () => Decide(path, "all", group, keep: false),
-                                                        T("Accept every open change of this object", "Alle offenen Änderungen dieses Objekts übernehmen"), RejectTip(Str(o, "change")));
-                    leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
-                    if (selected == tag) selItem = leaf;
-                    treeItems[tag] = leaf;
-                    if (!objectItems.ContainsKey(path)) objectItems[path] = leaf;
-                    items.Add(leaf);
+                    if (selected == csKey) selItem = cs;
+                    treeItems[csKey] = cs;
+                    tree.Items.Add(cs);
+                    selItem = RenderStructure(cs.Items, group, mine) ?? selItem;
                 }
                 if (selItem != null) { selItem.IsSelected = true; selItem.BringIntoView(); }
                 else if (selected != null && !selected.StartsWith("path|", StringComparison.Ordinal)) selected = null;
             }
             finally { building = false; }
+        }
+
+        /// <summary>A changeset node: "① Question …" bold, time and object count dim.</summary>
+        UIElement ChangesetHeader(string group, int objects, int open)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 4, 4), Background = Brushes.Transparent };
+            TextElement.SetFontSize(p, 13);
+            var t = new TextBlock { FontWeight = FontWeights.SemiBold, MaxWidth = 340, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = CsTitle(group) };
+            t.Text = CsLabel(group);
+            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            if (open == 0) t.Foreground = Dim;
+            p.Children.Add(t);
+            p.Children.Add(new TextBlock { Text = $"  {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
+                                           Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            return p;
+        }
+
+        /// <summary>The project structure of one changeset below its node. Returns the selected entry, if it is here.</summary>
+        TreeViewItem RenderStructure(ItemCollection top, string group, List<(Dictionary<string, object> O, string Group)> all)
+        {
+            var folders = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
+            var objectItems = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);   // path -> entry
+            TreeViewItem selItem = null;
+            ItemCollection Parent(string path, int depth)
+            {
+                if (depth == 0) return top;
+                var key = Prefix(path, depth);
+                var gkey = group + "|" + key;
+                if (folders.TryGetValue(key, out var f)) return f.Items;
+                // a changed FB with changed methods: the methods go below the FB's own entry, not below a second "PowerSupplyFB"
+                // folder (Thorsten 2026-12-20)
+                if (objectItems.TryGetValue(key, out var owner))
+                {
+                    owner.IsExpanded = !closedFolders.Contains(gkey);
+                    owner.Expanded += (s, e) => { if (e.OriginalSource == owner) closedFolders.Remove(gkey); };
+                    owner.Collapsed += (s, e) => { if (e.OriginalSource == owner) closedFolders.Add(gkey); };
+                    folders[key] = owner;
+                    return owner.Items;
+                }
+                var parent = Parent(path, depth - 1);
+                var openCount = all.Where(x => InFolder(Str(x.O, "path"), key)).Sum(x => Int(x.O, "open"));
+                f = new TreeViewItem
+                {
+                    Header = ItemHeader("📁", key.Split('^').Last(), openCount, false, null, key), Tag = "dir|" + gkey,
+                    IsExpanded = !closedFolders.Contains(gkey),
+                };
+                f.Expanded += (s, e) => { if (e.OriginalSource == f) closedFolders.Remove(gkey); };
+                f.Collapsed += (s, e) => { if (e.OriginalSource == f) closedFolders.Add(gkey); };
+                var cm = new ContextMenu();
+                void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
+                Item("✓ " + T("Accept folder", "Ordner übernehmen"), () => DecideFolder(group, key, true));
+                Item("✕ " + T("Reject folder", "Ordner ablehnen"), () => DecideFolder(group, key, false));
+                f.ContextMenu = cm;
+                if (openCount > 0) TreeActions(f, () => DecideFolder(group, key, true), () => DecideFolder(group, key, false),
+                                               T("Accept the whole folder", "Ganzen Ordner übernehmen"), T("Reject the whole folder", "Ganzen Ordner ablehnen"));
+                if (selected == "dir|" + gkey) selItem = f;
+                folders[key] = f;
+                treeItems["dir|" + gkey] = f;
+                parent.Add(f);
+                return f.Items;
+            }
+            foreach (var (o, _) in all.OrderBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase))
+            {
+                var path = Str(o, "path") ?? "";
+                var segs = TreeSegments(path);
+                var items = Parent(path, segs.Length - 1);
+                var tag = "obj|" + group + "|" + path;
+                var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true, o, path), Tag = tag, ToolTip = path };
+                var cm = new ContextMenu();
+                void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e) => act(); cm.Items.Add(mi); }
+                if (Int(o, "open") > 0)
+                {
+                    Item("✓ " + T("Accept", "Übernehmen"), () => Decide(path, "all", group, keep: true));
+                    Item("✕ " + T("Reject", "Ablehnen"), () => Decide(path, "all", group, keep: false));
+                    cm.Items.Add(new Separator());
+                }
+                Item(T("Open in the editor", "Im Editor öffnen"), () => { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch (Exception ex) { status.Text = ex.Message; } });
+                leaf.ContextMenu = cm;
+                if (Int(o, "open") > 0) TreeActions(leaf, () => Decide(path, "all", group, keep: true), () => Decide(path, "all", group, keep: false),
+                                                    T("Accept every open change of this object", "Alle offenen Änderungen dieses Objekts übernehmen"), RejectTip(Str(o, "change")));
+                leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
+                if (selected == tag) selItem = leaf;
+                treeItems[tag] = leaf;
+                if (!objectItems.ContainsKey(path)) objectItems[path] = leaf;
+                items.Add(leaf);
+            }
+            return selItem;
         }
 
         /// <summary>✓ / ✕ right of a tree entry, shown while the mouse is on it or while it is selected.</summary>
@@ -787,18 +925,25 @@ namespace TcAgentBridge
             if (selected != null && selected.StartsWith("obj|", StringComparison.Ordinal))
                 shown = all.Where(x => "obj|" + x.Group + "|" + Str(x.O, "path") == selected).ToList();
             else if (selected != null && selected.StartsWith("dir|", StringComparison.Ordinal))
-                shown = all.Where(x => InFolder(Str(x.O, "path"), selected.Substring(4))).ToList();
+            {
+                var rest = selected.Substring(4); var bar = rest.IndexOf('|');
+                string g0 = rest.Substring(0, bar), prefix = rest.Substring(bar + 1);
+                shown = all.Where(x => x.Group == g0 && InFolder(Str(x.O, "path"), prefix)).ToList();
+            }
+            else if (selected != null && selected.StartsWith("cs|", StringComparison.Ordinal))
+                shown = all.Where(x => x.Group == selected.Substring(3)).ToList();
             else shown = all;
             // the same order as the tree (project structure), so the in-view mark moves down the tree while scrolling instead of
             // jumping (Thorsten 2026-12-20); a group line where the agent session changes
-            shown = shown.OrderBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase).ToList();
+            shown = shown.OrderBy(x => csNo.TryGetValue(x.Group, out var n) ? n : 0)
+                         .ThenBy(x => string.Join("^", TreeSegments(Str(x.O, "path"))), StringComparer.OrdinalIgnoreCase).ToList();
             string lastGroup = null;
             foreach (var (o, group) in shown)
             {
-                if (group != lastGroup && groups.Count > 1)
+                if (group != lastGroup && csNo.Count > 1)
                 {
-                    var g = groups.FirstOrDefault(x => Str(x, "id") == group);
-                    list.Children.Add(new TextBlock { Text = $"{Str(g, "client")} · {T("since", "seit")} {Time(Str(g, "started"))}", Foreground = Dim, Margin = new Thickness(8, 10, 8, 2), FontSize = 11 });
+                    var g = GroupOf(group);
+                    list.Children.Add(new TextBlock { Text = $"{CsLabel(group)} · {Time(Str(g, "started"))}", Foreground = Dim, Margin = new Thickness(8, 10, 8, 2), FontSize = 11.5, FontWeight = FontWeights.SemiBold });
                 }
                 lastGroup = group;
                 var view = sideBySide ? SideView(o, group) : ObjectView(o, group);

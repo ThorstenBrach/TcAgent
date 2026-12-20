@@ -36,7 +36,7 @@ public static partial class ChangeLog
         public string Id { get; set; } = "";
         public DateTime At { get; set; }
         public string Action { get; set; } = "keep";          // keep | revert
-        public string Scope { get; set; } = "block";          // line | block | object | folder | all
+        public string Scope { get; set; } = "block";          // line | block | object | folder | changeset | all
         public string? Path { get; set; }                     // the object (or folder) when it is one
         public string? Detail { get; set; }                   // block title or the line
         public string? Batch { get; set; }                    // one folder decision made of several calls

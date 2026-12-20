@@ -96,7 +96,7 @@ public sealed partial class ToolRegistry
         if (changeGroup == null || changeGroupSolution == null) return "";
         try
         {
-            var events = ChangeLog.TakeEvents(changeGroupSolution, changeGroup.Id);
+            var events = myGroups.DefaultIfEmpty(changeGroup.Id).SelectMany(id => ChangeLog.TakeEvents(changeGroupSolution, id)).ToList();
             return events.Count == 0 ? "" :
                 "\n\nREVIEW (TcAgent Changes window) - the user decided about your changes; do NOT apply reverted code again unless the user asks:\n- " +
                 string.Join("\n- ", events);
@@ -104,16 +104,39 @@ public sealed partial class ToolRegistry
         catch (Exception ex) { Log.Info("Change log (events): " + ex.Message); return ""; }
     }
 
+    string changeQuestion;                                   // the chat question of changeGroup (#625)
+    int changeQuestions;                                     // questions of this process with changes so far
+    string processCheckpoint;                                // one checkpoint per process, also with several changesets
+    readonly List<string> myGroups = new();                  // every group of this process (events of earlier changesets too)
+
     void EnsureChangeGroup(string sol, string anyPath)
     {
-        if (changeGroup != null && string.Equals(changeGroupSolution, sol, StringComparison.OrdinalIgnoreCase)) return;
+        // the TcAgent chat starts a new changeset with every question (#625); other clients: one per agent session
+        var q = ChangeLog.CurrentQuestion();
+        if (changeGroup != null && string.Equals(changeGroupSolution, sol, StringComparison.OrdinalIgnoreCase) && q?.Id == changeQuestion) return;
+        if (!string.Equals(changeGroupSolution, sol, StringComparison.OrdinalIgnoreCase)) { processCheckpoint = null; myGroups.Clear(); }
         var started = System.Diagnostics.Process.GetCurrentProcess().StartTime;
         var g = new ChangeLog.Group
         {
             Id = ChangeLog.NewGroupId(started, Environment.ProcessId), Client = Program.ClientName, Pid = Environment.ProcessId, Started = started,
         };
+        if (q is { } qq)
+        {
+            changeQuestions++;
+            g.Id += "-q" + changeQuestions;
+            g.Question = changeQuestions;
+            g.Title = qq.Title;
+            g.Started = qq.At;
+        }
         changeGroup = ChangeLog.EnsureGroup(sol, g);
         changeGroupSolution = sol;
+        changeQuestion = q?.Id;
+        if (!myGroups.Contains(changeGroup.Id)) myGroups.Add(changeGroup.Id);
+        if (changeGroup.Checkpoint == null && processCheckpoint != null)
+        {
+            changeGroup.Checkpoint = processCheckpoint;                      // the project export before the first changeset
+            ChangeLog.SaveGroup(sol, changeGroup);
+        }
         if (changeGroup.Checkpoint == null && CheckpointOn && anyPath != null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -126,6 +149,7 @@ public sealed partial class ToolRegistry
             }
             catch (Exception ex) { Log.Info("Change log: no checkpoint - " + ex.Message); }
         }
+        processCheckpoint ??= changeGroup.Checkpoint;
     }
 
     /// <summary>PLCopen export of the whole PLC project the path belongs to (every top-level folder and object). STA.</summary>
@@ -239,7 +263,7 @@ public sealed partial class ToolRegistry
                 {
                     var shown = g.Entries.Where(e => Bool(a, "history", false) || ChangeLog.OpenCount(e) > 0).ToList();
                     if (shown.Count == 0) continue;
-                    sb.AppendLine($"## {g.Group.Client} · since {g.Group.Started:yyyy-MM-dd HH:mm} · group {g.Group.Id} · {g.Open} open");
+                    sb.AppendLine($"## {(g.Group.Title != null ? "\"" + g.Group.Title + "\" · " : "")}{g.Group.Client} · since {g.Group.Started:yyyy-MM-dd HH:mm} · group {g.Group.Id} · {g.Open} open");
                     foreach (var e in shown)
                         sb.AppendLine($"- {e.Change} {e.Path} ({e.Kind}): " +
                                       string.Join(", ", ChangeLog.Units(e).Select(u => $"{u}={ChangeLog.StateOf(e, u)}")) + (e.Summary != null ? " · " + e.Summary : ""));
@@ -484,7 +508,7 @@ public sealed partial class ToolRegistry
     {
         string block = Str(a, "block"), line = Str(a, "line"), folder = Str(a, "folder");
         bool one = targets.Count == 1 && !string.IsNullOrEmpty(Str(a, "path"));
-        string scope = !string.IsNullOrEmpty(folder) ? "folder" : !one ? "all" : !string.IsNullOrEmpty(line) ? "line"
+        string scope = !string.IsNullOrEmpty(folder) ? "folder" : !one ? (string.IsNullOrEmpty(Str(a, "group")) ? "all" : "changeset") : !string.IsNullOrEmpty(line) ? "line"
                      : string.IsNullOrEmpty(block) || block == "all" || block == "object" ? "object" : "block";
         string detail = null;
         if (scope is "line" or "block")
@@ -497,6 +521,7 @@ public sealed partial class ToolRegistry
                 detail = (side == '-' ? "- " : "+ ") + ((side == '-' ? b.Old : b.New).ElementAtOrDefault(i) ?? "").Trim();
             }
         }
+        if (scope == "changeset") detail = targets[0].G.Group.Title ?? targets[0].G.Group.Client;
         var step = ChangeLog.BeginAction(sol, action, scope, scope == "folder" ? folder : one ? targets[0].E.Path : null, detail,
                                          targets.Select(t => (t.G.Group.Id, t.E.Path, t.E.Kind)), Str(a, "batch"));
         if (action == "revert")
@@ -580,6 +605,7 @@ public sealed partial class ToolRegistry
                 ["objects"] = s.Items.Count, ["undone"] = s.Undone, ["code"] = s.Items.Any(i => i.Code),
                 ["later"] = s.Undone ? 0 : ChangeLog.LaterOnSameObjects(steps, s).Count,
                 ["paths"] = new JsonArray(s.Items.Take(20).Select(i => (JsonNode)JsonValue.Create(i.Path)).ToArray()),
+                ["groups"] = new JsonArray(s.Items.Select(i => i.Group).Distinct().Select(g => (JsonNode)JsonValue.Create(g)).ToArray()),
             });
         return arr;
     }
@@ -589,7 +615,7 @@ public sealed partial class ToolRegistry
         ["groups"] = new JsonArray(groups.Select(g => (JsonNode)new JsonObject
         {
             ["id"] = g.Group.Id, ["client"] = g.Group.Client, ["started"] = g.Group.Started.ToString("s"), ["open"] = g.Open,
-            ["checkpoint"] = g.Group.Checkpoint,
+            ["checkpoint"] = g.Group.Checkpoint, ["title"] = g.Group.Title, ["question"] = g.Group.Question,
             ["objects"] = new JsonArray(g.Entries.Where(e => history || ChangeLog.OpenCount(e) > 0).Select(e => (JsonNode)EntryJson(e, g.Group.Id, full)).ToArray()),
         }).ToArray()),
     };

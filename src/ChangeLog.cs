@@ -57,6 +57,27 @@ public static partial class ChangeLog
         public int Pid { get; set; }
         public DateTime Started { get; set; }
         public string? Checkpoint { get; set; }
+        /// <summary>One changeset per question of the TcAgent chat (#625): the question's number in this agent process and the
+        /// start of its text. Null for other clients: one changeset per agent session.</summary>
+        public int? Question { get; set; }
+        public string? Title { get; set; }
+    }
+
+    /// <summary>The question the TcAgent chat is working on now (#625): the chat writes {id, title, at} to the file named in
+    /// TCAGENT_QUESTION_FILE when a question starts. Null without that file (other clients).</summary>
+    public static (string Id, string Title, DateTime At)? CurrentQuestion()
+    {
+        var file = Environment.GetEnvironmentVariable("TCAGENT_QUESTION_FILE");
+        if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
+        try
+        {
+            var j = JsonNode.Parse(File.ReadAllText(file));
+            var id = j?["id"]?.GetValue<string>();
+            if (string.IsNullOrEmpty(id)) return null;
+            DateTime.TryParse(j?["at"]?.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at);
+            return (id, j?["title"]?.GetValue<string>() ?? "", at == default ? DateTime.Now : at);
+        }
+        catch (Exception ex) { Log.Info("Change log question: " + ex.Message); return null; }
     }
 
     /// <summary>One block of a ST diff: lines [OldStart, OldStart+Old.Count) of Before became [NewStart, NewStart+New.Count) of After.</summary>

@@ -54,7 +54,8 @@ public static class CliChanges
                     // "Keep all": every open block of every object (of --group, if given)
                     int n = 0;
                     var groups = ChangeLog.List(Need(dir), prune: false).Where(x => Opt("group") == null || x.Group.Id == Opt("group")).ToList();
-                    var step = ChangeLog.BeginAction(dir, "keep", "all", null, null,
+                    var cs = Opt("group") != null ? groups.FirstOrDefault() : null;     // one changeset (#625)
+                    var step = ChangeLog.BeginAction(dir, "keep", cs != null ? "changeset" : "all", null, cs != null ? cs.Group.Title ?? cs.Group.Client : null,
                                                      groups.SelectMany(g => g.Entries.Where(e => ChangeLog.OpenCount(e) > 0).Select(e => (g.Group.Id, e.Path, e.Kind))));
                     foreach (var g in groups)
                         foreach (var e in g.Entries)
