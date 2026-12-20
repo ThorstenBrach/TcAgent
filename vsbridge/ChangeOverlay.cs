@@ -259,6 +259,7 @@ namespace TcAgentBridge
                 public Layer(ChangeOverlay o, string part) { owner = o; this.part = part; }
 
                 public void Hide() { tint?.Hide(); buttons?.Hide(); lastKey = null; }
+                DateTime nextGeometryLog;
 
                 public void Update(System.Windows.Forms.Control syn, Dictionary<string, object> entry)
                 {
@@ -279,12 +280,34 @@ namespace TcAgentBridge
                     var offsets = new int[lines.Length + 1];
                     for (int i = 0; i < lines.Length; i++) offsets[i + 1] = offsets[i] + lines[i].Length + nl;
                     var find = syn.GetType().GetMethod("FindScreenLineByOffset", new[] { typeof(int) });
-                    int Y(int line)                                       // pixel top of a physical line, relative to the area
+                    int Screen(int line)
                     {
                         int screen = line;
                         if (find != null) try { screen = (int)find.Invoke(syn, new object[] { offsets[Math.Min(line, lines.Length)] }); } catch { }
-                        return (screen - first) * lh;
+                        return screen;
                     }
+                    // the physical line at the top of the editor, from the text under its top left corner: FindScreenLineByOffset counts
+                    // from there in the editor seen in the IDE, not from FirstLine - with FirstLine the green ended half-way after
+                    // scrolling (Thorsten 2026-12-20). FirstLine stays the fallback.
+                    int topLine = -1;
+                    try
+                    {
+                        var xy2off = syn.GetType().GetMethod("XYToOffset", new[] { typeof(int), typeof(int) });
+                        if (xy2off != null && xy2off.Invoke(syn, new object[] { 40, lh / 2 }) is int topOff && topOff >= 0)
+                        {
+                            topLine = Array.BinarySearch(offsets, topOff);
+                            if (topLine < 0) topLine = ~topLine - 1;
+                            topLine = Math.Max(0, Math.Min(topLine, lines.Length - 1));
+                        }
+                    }
+                    catch { }
+                    int origin = topLine >= 0 ? Screen(topLine) : first;
+                    if (DateTime.Now > nextGeometryLog)
+                    {
+                        nextGeometryLog = DateTime.Now.AddSeconds(3);
+                        owner.pkg.Log($"Change overlay geometry: first={first} topLine={topLine} origin={origin} screen(0)={Screen(0)} screen(top)={(topLine >= 0 ? Screen(topLine) : -9)} lh={lh} h={rect.Height}");
+                    }
+                    int Y(int line) => (Screen(line) - origin) * lh;     // pixel top of a physical line, relative to the area
 
                     tint = tint ?? new OverlayWindow(clickThrough: true);
                     buttons = buttons ?? new OverlayWindow(clickThrough: false);
