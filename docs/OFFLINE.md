@@ -105,11 +105,6 @@ needs good tool calling and a context window of at least 32k tokens.
 - Reasoning models (Qwen3, DeepSeek-R1) write their thoughts between `<think>` and `</think>`; the chat leaves them out
   and shows only the answer.
 
-### TwinCAT CoAgent as an offline path
-
-Beckhoff's TwinCAT CoAgent (TE1700) can use a local model too. TcAgent and CoAgent do not exclude each other: CoAgent's
-own agent can work alongside, and TcAgent's command line (`TcAgent.exe check`, `tcunit`, `ci`) needs no model at all.
-
 ## What TcAgent sends over the network
 
 | What | When | Switch |
