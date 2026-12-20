@@ -551,7 +551,7 @@ namespace TcAgentBridge
                 var path = Str(a, "path");
                 var scope = Str(a, "scope");
                 var where = scope == "all" ? $"{Int(a, "objects")} {T("objects", "Objekte")}"
-                          : scope == "changeset" ? $"{Str(a, "detail")} · {Int(a, "objects")} {T(Int(a, "objects") == 1 ? "object" : "objects", Int(a, "objects") == 1 ? "Objekt" : "Objekte")}"
+                          : scope == "changeset" ? $"{Cap(Str(a, "detail"))} · {Int(a, "objects")} {T(Int(a, "objects") == 1 ? "object" : "objects", Int(a, "objects") == 1 ? "Objekt" : "Objekte")}"
                           : ShortName(path);
                 var link = new System.Windows.Documents.Run(where) { Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x06, 0x45, 0xAD)) };
                 sub.Inlines.Add(link);
@@ -613,7 +613,7 @@ namespace TcAgentBridge
             undoLast.IsEnabled = !busy && lastOpen != null;
             undoLast.ToolTip = lastOpen == null ? T("Undo - nothing to undo", "Rückgängig - nichts rückgängig zu machen")
                                                 : T("Undo: ", "Rückgängig: ") + Describe(lastOpen) + " · " + (Str(lastOpen, "scope") == "all" ? $"{Int(lastOpen, "objects")} {T("objects", "Objekte")}"
-                                                    : Str(lastOpen, "scope") == "changeset" ? Str(lastOpen, "detail") : ShortName(Str(lastOpen, "path")));
+                                                    : Str(lastOpen, "scope") == "changeset" ? Cap(Str(lastOpen, "detail")) : ShortName(Str(lastOpen, "path")));
             PaintTabs();
         }
 
@@ -648,6 +648,8 @@ namespace TcAgentBridge
                 d = d.Replace("declaration", "Deklaration").Replace("implementation", "Implementierung").Replace("lines", "Zeilen").Replace("removed", "entfernt");
             return d;
         }
+
+        static string Cap(string t) => string.IsNullOrEmpty(t) ? t : char.ToUpper(t[0]) + t.Substring(1);
 
         static bool Bool(Dictionary<string, object> d, string k) => d != null && d.TryGetValue(k, out var v) && v is bool b && b;
 
