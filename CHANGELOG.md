@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.64.0] – 2026-12-20
+
+The built-in knowledge in this version is TcAgent_Knowledge 1.2.0 plus the skills `plc-st-semantics` and `plc-sfc-step-chain` and examples without type prefixes. Agent changes are reviewed like in VS Code: the ST editor shows what an agent changed and the new window TcAgent Changes lists every change per chat question, with accept, reject and undo. The TcAgent Chat gets voice input, @ references to the Solution Explorer and a keyboard shortcut overview; the ST editor gets AI inline completion; a naming style setting decides about type prefixes.
+
 ### Added
 
 - Change log for the review of agent changes: every change of an agent with `tc_plc_write`, `tc_plc_create`, `tc_delete`, `tc_sfc` and `tc_xml_set` is recorded per object (state before the first change of the agent session and after the latest one) in `<solution>\.tcagent\changes`, excluded from Git. New tool `tc_changes` (list, diff, keep, revert, undo, checkpoints): ST text is reverted per block and only while its lines still read as the agent left them - lines edited afterwards are a conflict and are never overwritten; added objects are deleted again with a backup, deleted ones come back from their backup, SFC chains and configuration go back as a whole. Before the first change of an agent session the whole PLC project is exported as a checkpoint (the last 10 kept). The agent learns about reverts with its next tool result. Settings `TCAGENT_CHANGES`, `TCAGENT_CHANGES_CHECKPOINT`. (TcAgent-internal#434)
@@ -1775,7 +1779,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.61.0...v0.62.0
 [0.61.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.60.0...v0.61.0

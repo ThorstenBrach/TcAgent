@@ -8,7 +8,7 @@ namespace TcAgent;
 
 public static class Program
 {
-    public const string ServerVersion = "0.63.0";
+    public const string ServerVersion = "0.64.0";
     public static string ClientName = "unknown";
 
     public static int Main(string[] args)
