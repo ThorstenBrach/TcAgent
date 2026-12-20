@@ -317,6 +317,9 @@ namespace TcAgentBridge
                         int at = Locate(lines, newLines, Str(b, "before"), Int(b, "newStart") - 1);
                         if (at < 0) continue;                              // not found as the agent left it (edited meanwhile)
                         int top = Y(at), bottom = newLines.Count > 0 ? Y(at + newLines.Count - 1) + lh : top;
+                        // a line below the visible area has no screen line (-1): then the block runs to the bottom of the editor
+                        // (seen on a new object, all its lines one block: the buttons came, the green did not - Thorsten 2026-12-20)
+                        if (newLines.Count > 0 && bottom <= top) bottom = (int)rect.Height + lh;
                         if (bottom < 0 || top > rect.Height) continue;
                         bool conflict = state == "conflict";
                         var id = Str(b, "id");
