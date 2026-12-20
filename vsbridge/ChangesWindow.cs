@@ -99,8 +99,9 @@ namespace TcAgentBridge
         // "Aktionen": the user's decisions in order, each can be taken back (Thorsten 2026-12-20, tab beside "Struktur")
         readonly StackPanel actionsList = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
         ScrollViewer actionsScroll;
-        TextBlock structureTab, actionsTab;
-        bool showActions;
+        TextBlock structureTab, actionsTab, gitTab;
+        bool showActions, showGit;
+        ScrollViewer gitScroll;
         Chip undoLast;
         List<Dictionary<string, object>> actions = new List<Dictionary<string, object>>();
         // which object is at the top of the code while scrolling: marked in the tree (blue bar + tint), not selected - a selection
@@ -184,7 +185,7 @@ namespace TcAgentBridge
             scroll.ScrollChanged += (s, e) => { if (e.HorizontalChange != 0 || e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0) UpdatePins(); };
             scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0 || e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) MarkInView(); };
             var split = new Grid();
-            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230), MinWidth = 120 });
+            split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280), MinWidth = 120 });
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 });
             var splitter = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
@@ -192,15 +193,18 @@ namespace TcAgentBridge
             // left: the tabs "Struktur" (the tree) and "Aktionen" (the decisions in order)
             actionsScroll = new ScrollViewer { Content = actionsList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
             actionsScroll.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal };
+            var tabs = new WrapPanel { Orientation = Orientation.Horizontal };          // wraps in a narrow pane
             structureTab = LeftTab(T("Structure", "Struktur"), () => ShowActions(false));
             actionsTab = LeftTab(T("Actions", "Aktionen"), () => ShowActions(true));
-            tabs.Children.Add(structureTab); tabs.Children.Add(actionsTab);
+            gitTab = LeftTab("Git", () => ShowGit());
+            tabs.Children.Add(structureTab); tabs.Children.Add(actionsTab); tabs.Children.Add(gitTab);
+            gitScroll = new ScrollViewer { Content = GitPreview(), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
+            gitScroll.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             var tabLine = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
             tabLine.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             var left = new DockPanel();
             DockPanel.SetDock(tabLine, Dock.Top); left.Children.Add(tabLine);
-            var leftBody = new Grid(); leftBody.Children.Add(tree); leftBody.Children.Add(actionsScroll);
+            var leftBody = new Grid(); leftBody.Children.Add(tree); leftBody.Children.Add(actionsScroll); leftBody.Children.Add(gitScroll);
             left.Children.Add(leftBody);
             Grid.SetColumn(left, 0); Grid.SetColumn(splitter, 1); Grid.SetColumn(scroll, 2);
             split.Children.Add(left); split.Children.Add(splitter); split.Children.Add(scroll);
@@ -430,20 +434,70 @@ namespace TcAgentBridge
 
         void ShowActions(bool on)
         {
-            showActions = on;
+            showActions = on; showGit = false;
             tree.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
             actionsScroll.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            gitScroll.Visibility = Visibility.Collapsed;
             PaintTabs();
+        }
+
+        void ShowGit()
+        {
+            showActions = false; showGit = true;
+            tree.Visibility = Visibility.Collapsed; actionsScroll.Visibility = Visibility.Collapsed; gitScroll.Visibility = Visibility.Visible;
+            PaintTabs();
+        }
+
+        /// <summary>The tab "Git" for now: what it is going to do (TcAgent-internal#627, Thorsten 2026-12-20: tab with a
+        /// "Coming soon" pill only, the function comes after the merge of the change review).</summary>
+        UIElement GitPreview()
+        {
+            var p = new StackPanel { Margin = new Thickness(10, 10, 10, 10) };
+            var head = new TextBlock { Text = T("Commit agent changes with Git", "Agent-Änderungen mit Git committen"), FontWeight = FontWeights.SemiBold, FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
+            head.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            p.Children.Add(head);
+            p.Children.Add(new TextBlock { Text = T("Coming soon. This tab is going to:", "Kommt bald. Dieser Tab soll:"), Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) });
+            foreach (var line in new[]
+            {
+                T("list the changesets that are fully decided, to tick one or several", "die fertig entschiedenen Changesets auflisten, eins oder mehrere zum Anhaken"),
+                T("stage only their files, then commit - never push", "nur deren Dateien stagen und committen - nie pushen"),
+                T("propose the commit message: a draft from the questions at once, worded by the chat agent on request, always editable",
+                  "die Commit-Nachricht vorschlagen: sofort ein Entwurf aus den Fragen, auf Wunsch vom Chat-Agent formuliert, immer editierbar"),
+                T("show changes made by hand: files the changesets do not explain are marked, hand-only files in a changeset \"By hand\"",
+                  "Änderungen von Hand zeigen: Dateien, die die Changesets nicht erklären, werden markiert, reine Hand-Änderungen kommen in ein Changeset „Von Hand“"),
+                T("let you move changes between changesets or into new ones (the agent can suggest where they belong)",
+                  "Änderungen in andere oder neue Changesets verschieben lassen (der Agent kann vorschlagen, wohin sie gehören)"),
+            })
+            {
+                var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+                var dot = new TextBlock { Text = "•", Margin = new Thickness(2, 0, 6, 0), Foreground = Dim };
+                DockPanel.SetDock(dot, Dock.Left); row.Children.Add(dot);
+                var t = new TextBlock { Text = line, TextWrapping = TextWrapping.Wrap };
+                t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                row.Children.Add(t);
+                p.Children.Add(row);
+            }
+            p.Children.Add(new TextBlock { Text = T("Only shown when the solution is in a Git repository.", "Nur, wenn die Solution in einem Git-Repository liegt."), Foreground = Dim, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) });
+            return p;
         }
 
         void PaintTabs()
         {
             var accent = Frozen(IsDark() ? Color.FromRgb(0x37, 0x94, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4));
             int n = actions.Count(a => !Bool(a, "undone"));
-            foreach (var (t, on, text, count) in new[] { (structureTab, !showActions, T("Structure", "Struktur"), 0), (actionsTab, showActions, T("Actions", "Aktionen"), n) })
+            foreach (var (t, on, text, count) in new[] { (structureTab, !showActions && !showGit, T("Structure", "Struktur"), 0), (actionsTab, showActions, T("Actions", "Aktionen"), n), (gitTab, showGit, "Git", 0) })
             {
                 t.Inlines.Clear();
                 t.Inlines.Add(new System.Windows.Documents.Run(text));
+                if (t == gitTab)
+                {
+                    // "Coming soon" pill (#627)
+                    var pill = new Border { CornerRadius = new CornerRadius(7), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(5, 0, 0, -2),
+                                            Background = Frozen(IsDark() ? Color.FromRgb(0x4A, 0x3F, 0x12) : Color.FromRgb(0xFF, 0xF4, 0xCE)),
+                                            Child = new TextBlock { Text = "Coming soon", FontSize = 10, FontWeight = FontWeights.Normal,
+                                                                    Foreground = Frozen(IsDark() ? Color.FromRgb(0xF0, 0xD5, 0x8C) : Color.FromRgb(0x8A, 0x60, 0x00)) } };
+                    t.Inlines.Add(new System.Windows.Documents.InlineUIContainer(pill) { BaselineAlignment = BaselineAlignment.Center });
+                }
                 if (count > 0) t.Inlines.Add(new System.Windows.Documents.Run("  " + count) { Foreground = Dim, FontWeight = FontWeights.Normal });
                 t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
                 t.Opacity = on ? 1 : 0.75;
