@@ -789,21 +789,30 @@ namespace TcAgentBridge
 
         readonly List<TextBlock> csTitles = new List<TextBlock>();
 
-        /// <summary>Room for a changeset title: the tree width minus badge, time, object count and ✓ / ✕.</summary>
-        void FitTitle(TextBlock t) => t.MaxWidth = Math.Max(60, (tree.ActualWidth > 0 ? tree.ActualWidth : 300) - 245);
+        /// <summary>Width of a changeset's question: the tree width minus indent and badge (it wraps to two lines).</summary>
+        void FitTitle(TextBlock t) => t.Width = Math.Max(80, (tree.ActualWidth > 0 ? tree.ActualWidth : 300) - 70);
 
         /// <summary>A changeset node: "① Question …" bold, time and object count dim.</summary>
         UIElement ChangesetHeader(string group, int objects, int open)
         {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 4, 4), Background = Brushes.Transparent };
-            TextElement.SetFontSize(p, 13);
-            var line = CsLine(group, 13, true, open == 0 ? Dim : null);
-            // the title gives way, so ✓ / ✕ behind it stay inside the tree (Thorsten 2026-12-20)
-            if (line.Children[line.Children.Count - 1] is TextBlock title) { csTitles.Add(title); FitTitle(title); }
-            p.Children.Add(line);
-            p.Children.Add(new TextBlock { Text = $"  {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
-                                           Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            return p;
+            // two lines (Thorsten 2026-12-20): number, "Changeset", time, objects and ✓ / ✕ on top, the question below in up to two lines
+            var outer = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 4, 4, 4), Background = Brushes.Transparent };
+            var top = new StackPanel { Orientation = Orientation.Horizontal };
+            outer.Tag = top;                                                   // TreeActions and the in-view mark use the top line
+            if (csNo.TryGetValue(group, out var n)) top.Children.Add(Badge(n, IsDark()));
+            var cs = new TextBlock { Text = "Changeset", FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            if (open == 0) cs.Foreground = Dim; else cs.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            top.Children.Add(cs);
+            top.Children.Add(new TextBlock { Text = $" · {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
+                                             Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            outer.Children.Add(top);
+            var q = new TextBlock { Text = CsTitle(group), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
+                                    LineHeight = 17, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxHeight = 34,
+                                    Margin = new Thickness(23, 1, 0, 0), ToolTip = CsTitle(group) };
+            q.Foreground = open == 0 ? Dim : Frozen(IsDark() ? Color.FromRgb(0xBB, 0xBB, 0xBB) : Color.FromRgb(0x44, 0x44, 0x44));
+            csTitles.Add(q); FitTitle(q);
+            outer.Children.Add(q);
+            return outer;
         }
 
         /// <summary>The project structure of one changeset below its node. Returns the selected entry, if it is here.</summary>
@@ -879,17 +888,21 @@ namespace TcAgentBridge
         }
 
         /// <summary>✓ / ✕ right of a tree entry, shown while the mouse is on it or while it is selected.</summary>
+        /// <summary>The panel of a tree entry's header line (a changeset node: its top line).</summary>
+        static Panel HeadOf(TreeViewItem i) => i?.Header is Panel h ? (h.Tag as Panel ?? h) : null;
+
         static void TreeActions(TreeViewItem item, Action keep, Action reject, string keepTip, string rejectTip)
         {
-            if (!(item.Header is StackPanel head)) return;
+            if (!(item.Header is StackPanel outer)) return;
+            var head = outer.Tag as StackPanel ?? outer;                     // a changeset node: the buttons go on its top line
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Hidden, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
             p.Children.Add(Mini("✓", keepTip, ChipKind.Accept, keep));
             p.Children.Add(Mini("✕", rejectTip, ChipKind.Reject, reject));
             head.Children.Add(p);
             // hidden again only once the mouse has really left the row (checked a moment later, not on every edge crossed)
             void Update() => head.Dispatcher.BeginInvoke(new Action(() =>
-                p.Visibility = item.IsSelected || head.IsMouseOver || p.IsMouseOver ? Visibility.Visible : Visibility.Hidden), DispatcherPriority.Input);
-            head.MouseEnter += (s, e) => Update(); head.MouseLeave += (s, e) => Update();
+                p.Visibility = item.IsSelected || outer.IsMouseOver || p.IsMouseOver ? Visibility.Visible : Visibility.Hidden), DispatcherPriority.Input);
+            outer.MouseEnter += (s, e) => Update(); outer.MouseLeave += (s, e) => Update();
             item.Selected += (s, e) => { if (e.OriginalSource == item) Update(); };
             item.Unselected += (s, e) => { if (e.OriginalSource == item) Update(); };
         }
@@ -1047,13 +1060,13 @@ namespace TcAgentBridge
                     if (!p.IsExpanded) hit = p;
             }
             if (hit == inViewItem) return;
-            if (inViewItem?.Header is Panel old)
+            if (HeadOf(inViewItem) is Panel old)
             {
                 old.Background = Brushes.Transparent;
                 if (inViewBar != null) old.Children.Remove(inViewBar);
             }
             inViewItem = hit; inViewBar = null;
-            if (hit?.Header is Panel head)
+            if (HeadOf(hit) is Panel head)
             {
                 bool dark = IsDark();
                 head.Background = Frozen(dark ? Color.FromRgb(0x2A, 0x36, 0x44) : Color.FromRgb(0xE8, 0xF1, 0xFB));
