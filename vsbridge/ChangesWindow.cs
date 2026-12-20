@@ -457,11 +457,13 @@ namespace TcAgentBridge
         static void TreeActions(TreeViewItem item, Action keep, Action reject, string keepTip, string rejectTip)
         {
             if (!(item.Header is StackPanel head)) return;
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Hidden, VerticalAlignment = VerticalAlignment.Center };
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Hidden, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
             p.Children.Add(Mini("✓", keepTip, ChipKind.Accept, keep));
             p.Children.Add(Mini("✕", rejectTip, ChipKind.Reject, reject));
             head.Children.Add(p);
-            void Update() => p.Visibility = item.IsSelected || head.IsMouseOver ? Visibility.Visible : Visibility.Hidden;
+            // hidden again only once the mouse has really left the row (checked a moment later, not on every edge crossed)
+            void Update() => head.Dispatcher.BeginInvoke(new Action(() =>
+                p.Visibility = item.IsSelected || head.IsMouseOver || p.IsMouseOver ? Visibility.Visible : Visibility.Hidden), DispatcherPriority.Input);
             head.MouseEnter += (s, e) => Update(); head.MouseLeave += (s, e) => Update();
             item.Selected += (s, e) => { if (e.OriginalSource == item) Update(); };
             item.Unselected += (s, e) => { if (e.OriginalSource == item) Update(); };
@@ -470,7 +472,8 @@ namespace TcAgentBridge
         UIElement ItemHeader(string icon, string name, int open, bool leaf, Dictionary<string, object> o)
         {
             // not squeezed: 13 pt with room above and below, like the code (Thorsten 2026-12-20)
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 4, 3) };
+            // transparent background: the whole row is under the mouse, also the gaps on the way to ✓ / ✕ (TreeActions)
+            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 4, 3), Background = Brushes.Transparent };
             TextElement.SetFontSize(p, 13);
             var i = new TextBlock { Text = icon, Width = 20, Foreground = icon == "+" ? AddedBar : icon == "−" ? RemovedBar : null };
             if (i.Foreground == null) i.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -716,7 +719,7 @@ namespace TcAgentBridge
             foreach (var el in new[] { number, code, (FrameworkElement)p })
             {
                 el.MouseEnter += (s, e) => Show(true);
-                el.MouseLeave += (s, e) => Show(number.IsMouseOver || code.IsMouseOver || p.IsMouseOver);
+                el.MouseLeave += (s, e) => el.Dispatcher.BeginInvoke(new Action(() => Show(number.IsMouseOver || code.IsMouseOver || p.IsMouseOver)), DispatcherPriority.Input);
             }
         }
 
