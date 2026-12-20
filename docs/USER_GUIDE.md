@@ -608,6 +608,8 @@ the number of lines can be set under *Display*, as well as the layout - at the c
 of the code - and the length: whole blocks or only to the end of the line) also have the buttons ✓ / ↻ / ✕.
 Suggestions follow the formatter rules (THEN on its own line) and the naming style of the project.
 
+<p><img src="img/inline-suggestion.png" width="1000" alt="Inline completion in the ST editor: the green suggestion right of the typed text with the buttons accept, another and dismiss"></p>
+
 **Off by default**: switch it on in **Settings > Inline completion** and choose
 
 - **Built-in** (on this PC, offline): the model server (llama.cpp's `llama-server`, 30 MB) and a code model
