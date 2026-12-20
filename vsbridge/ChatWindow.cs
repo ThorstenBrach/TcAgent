@@ -863,7 +863,7 @@ namespace TcAgentBridge
             try
             {
                 var title = Regex.Replace(text ?? "", @"\s+", " ").Trim();
-                if (title.Length > 60) title = title.Substring(0, 59).TrimEnd() + "…";
+                if (title.Length > 120) title = title.Substring(0, 119).TrimEnd() + "…";
                 Directory.CreateDirectory(Path.GetDirectoryName(QuestionFile));
                 var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object>
                 {

@@ -465,8 +465,10 @@ namespace TcAgentBridge
                                             Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x06, 0x45, 0xAD)) };
                 clear.MouseLeftButtonUp += (s, e) => { e.Handled = true; selected = null; Render(); };
                 DockPanel.SetDock(clear, Dock.Right); bar.Children.Add(clear);
-                var lbl = new TextBlock { Text = T("Filtered: ", "Gefiltert: ") + CsLabel(filter), Margin = new Thickness(8, 3, 4, 3), TextTrimming = TextTrimming.CharacterEllipsis };
-                lbl.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                var lbl = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 3, 4, 3) };
+                var lt = new TextBlock { Text = T("Filtered: ", "Gefiltert: "), VerticalAlignment = VerticalAlignment.Center };
+                lt.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                lbl.Children.Add(lt); lbl.Children.Add(CsLine(filter, 12, false));
                 bar.Children.Add(lbl);
                 actionsList.Children.Add(bar);
             }
@@ -508,10 +510,13 @@ namespace TcAgentBridge
                 else sub.ToolTip = string.Join("\n", Lines(a, "paths").Select(x => x.Split('^').Last()));
                 text.Children.Add(sub);
                 // the changeset of the action: ① ② ... (several for "accept all" over more than one)
-                var badge = new TextBlock { Text = string.Concat(actGroups.Where(csNo.ContainsKey).Select(g => Circled(csNo[g]))), FontSize = 14, Margin = new Thickness(0, 3, 5, 3),
-                                            Foreground = Frozen(dark ? Color.FromRgb(0x6C, 0xB6, 0xFF) : Color.FromRgb(0x0A, 0x5A, 0x9C)),
-                                            ToolTip = string.Join("\n", actGroups.Where(csNo.ContainsKey).Select(CsLabel)) };
-                if (badge.Text.Length == 0) badge.ToolTip = null;
+                var badge = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0) };
+                foreach (var g in actGroups.Where(csNo.ContainsKey).OrderBy(g => csNo[g]).Take(3))
+                {
+                    var bd = Badge(csNo[g], dark); bd.Margin = new Thickness(0, 0, 3, 0); bd.ToolTip = CsLabel(g);
+                    badge.Children.Add(bd);
+                }
+                if (badge.Children.Count > 0) badge.Margin = new Thickness(0, 6, 4, 0);
                 Grid.SetColumn(time, 0); Grid.SetColumn(badge, 1); Grid.SetColumn(sign, 2); Grid.SetColumn(text, 3);
                 row.Children.Add(time); row.Children.Add(badge); row.Children.Add(sign); row.Children.Add(text);
                 if (undone)
@@ -665,8 +670,10 @@ namespace TcAgentBridge
         {
             var all = Entries();
             csNo.Clear();
-            foreach (var g in groups.Where(g => all.Any(x => x.Group == Str(g, "id"))).OrderBy(g => Str(g, "started"), StringComparer.Ordinal))
+            // numbered over every changeset of the log, so ② stays ② when ① is done (the Actions tab still names it)
+            foreach (var g in groups.OrderBy(g => Str(g, "started"), StringComparer.Ordinal))
                 csNo[Str(g, "id")] = csNo.Count + 1;
+            int csShown = csNo.Keys.Count(id => all.Any(x => x.Group == id));
             if (selected != null && selected.StartsWith("path|", StringComparison.Ordinal))
             {
                 var p = selected.Substring(5);
@@ -676,7 +683,7 @@ namespace TcAgentBridge
             int open = all.Sum(x => Int(x.O, "open")), objects = all.Count(x => Int(x.O, "open") > 0);
             counter.Text = open == 0 ? T("No open agent changes", "Keine offenen Agent-Änderungen")
                                      : $"{objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")} · {open} {T(open == 1 ? "open change" : "open changes", open == 1 ? "offene Änderung" : "offene Änderungen")}"
-                                       + (csNo.Count > 1 ? $" · {csNo.Count} Changesets" : "");
+                                       + (csShown > 1 ? $" · {csShown} Changesets" : "");
             acceptAll.Visibility = rejectAll.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
             RenderTree(all);
             RenderActions();
@@ -703,8 +710,27 @@ namespace TcAgentBridge
 
         static bool InFolder(string path, string prefix) => path != null && path.StartsWith(prefix + "^", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>①, ②, ... for changeset n.</summary>
-        static string Circled(int n) => n >= 1 && n <= 20 ? ((char)(0x2460 + n - 1)).ToString() : "(" + n + ")";
+        /// <summary>The number of a changeset as a small filled circle (the ① character is tiny in the IDE font).</summary>
+        static Border Badge(int n, bool dark)
+        {
+            var t = new TextBlock { Text = n.ToString(), FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
+                                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            return new Border { Child = t, MinWidth = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Padding = new Thickness(4, 0, 4, 0),
+                                Background = Frozen(dark ? Color.FromRgb(0x37, 0x94, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4)),
+                                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        }
+
+        /// <summary>Badge + title on one line.</summary>
+        StackPanel CsLine(string group, double size, bool bold, Brush fore = null)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (csNo.TryGetValue(group, out var n)) p.Children.Add(Badge(n, IsDark()));
+            var t = new TextBlock { Text = CsTitle(group), FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 320,
+                                    TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = CsTitle(group) };
+            if (fore != null) t.Foreground = fore; else t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            p.Children.Add(t);
+            return p;
+        }
 
         Dictionary<string, object> GroupOf(string id) => groups.FirstOrDefault(x => Str(x, "id") == id);
 
@@ -713,10 +739,12 @@ namespace TcAgentBridge
         {
             var g = GroupOf(id);
             var t = Str(g, "title");
-            return !string.IsNullOrEmpty(t) ? t : (Str(g, "client") is string c && c.Length > 0 ? c : T("Agent session", "Agent-Sitzung"));
+            if (!string.IsNullOrEmpty(t)) return char.ToUpper(t[0]) + t.Substring(1);         // "leg mal ..." -> "Leg mal ..."
+            return (Str(g, "client") is string c && c.Length > 0 ? c : T("Agent session", "Agent-Sitzung"));
         }
 
-        string CsLabel(string id) => (csNo.TryGetValue(id, out var n) ? Circled(n) + " " : "") + CsTitle(id);
+        /// <summary>Plain text (message boxes, status line): "Changeset 2 «title»".</summary>
+        string CsLabel(string id) => "Changeset " + (csNo.TryGetValue(id, out var n) ? n + " " : "") + "«" + CsTitle(id) + "»";
 
         void RenderTree(List<(Dictionary<string, object> O, string Group)> all)
         {
@@ -730,6 +758,7 @@ namespace TcAgentBridge
                 foreach (var group in csNo.OrderBy(p => p.Value).Select(p => p.Key))
                 {
                     var mine = all.Where(x => x.Group == group).ToList();
+                    if (mine.Count == 0) continue;
                     int csOpen = mine.Sum(x => Int(x.O, "open"));
                     var csKey = "cs|" + group;
                     var cs = new TreeViewItem { Header = ChangesetHeader(group, mine.Count, csOpen), Tag = csKey, IsExpanded = !closedFolders.Contains(csKey) };
@@ -762,11 +791,7 @@ namespace TcAgentBridge
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 4, 4), Background = Brushes.Transparent };
             TextElement.SetFontSize(p, 13);
-            var t = new TextBlock { FontWeight = FontWeights.SemiBold, MaxWidth = 340, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = CsTitle(group) };
-            t.Text = CsLabel(group);
-            t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            if (open == 0) t.Foreground = Dim;
-            p.Children.Add(t);
+            p.Children.Add(CsLine(group, 13, true, open == 0 ? Dim : null));
             p.Children.Add(new TextBlock { Text = $"  {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
                                            Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             return p;
@@ -943,7 +968,10 @@ namespace TcAgentBridge
                 if (group != lastGroup && csNo.Count > 1)
                 {
                     var g = GroupOf(group);
-                    list.Children.Add(new TextBlock { Text = $"{CsLabel(group)} · {Time(Str(g, "started"))}", Foreground = Dim, Margin = new Thickness(8, 10, 8, 2), FontSize = 11.5, FontWeight = FontWeights.SemiBold });
+                    var head = CsLine(group, 12, true);
+                    head.Margin = new Thickness(8, 12, 8, 3);
+                    head.Children.Add(new TextBlock { Text = "  " + Time(Str(g, "started")), Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+                    list.Children.Add(head);
                 }
                 lastGroup = group;
                 var view = sideBySide ? SideView(o, group) : ObjectView(o, group);
