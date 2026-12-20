@@ -407,7 +407,7 @@ namespace TcAgentBridge
                     var openCount = all.Where(x => InFolder(Str(x.O, "path"), key)).Sum(x => Int(x.O, "open"));
                     f = new TreeViewItem
                     {
-                        Header = ItemHeader("📁", key.Split('^').Last(), openCount, false, null), Tag = "dir|" + key,
+                        Header = ItemHeader("📁", key.Split('^').Last(), openCount, false, null, key), Tag = "dir|" + key,
                         IsExpanded = !closedFolders.Contains(key),
                     };
                     f.Expanded += (s, e) => { if (e.OriginalSource == f) closedFolders.Remove(key); };
@@ -430,7 +430,7 @@ namespace TcAgentBridge
                     var segs = TreeSegments(path);
                     var items = Parent(path, segs.Length - 1);
                     var tag = "obj|" + group + "|" + path;
-                    var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true, o), Tag = tag, ToolTip = path };
+                    var leaf = new TreeViewItem { Header = ItemHeader(Icon(Str(o, "change")), segs.Last(), Int(o, "open"), true, o, path), Tag = tag, ToolTip = path };
                     var cm = new ContextMenu();
                     void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e) => act(); cm.Items.Add(mi); }
                     if (Int(o, "open") > 0)
@@ -469,7 +469,7 @@ namespace TcAgentBridge
             item.Unselected += (s, e) => { if (e.OriginalSource == item) Update(); };
         }
 
-        UIElement ItemHeader(string icon, string name, int open, bool leaf, Dictionary<string, object> o)
+        UIElement ItemHeader(string icon, string name, int open, bool leaf, Dictionary<string, object> o, string raw)
         {
             // not squeezed: 13 pt with room above and below, like the code (Thorsten 2026-12-20)
             // transparent background: the whole row is under the mouse, also the gaps on the way to ✓ / ✕ (TreeActions)
@@ -480,7 +480,16 @@ namespace TcAgentBridge
             var n = new TextBlock { Text = name };
             n.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             if (leaf && open == 0) n.Foreground = Dim;
-            p.Children.Add(i); p.Children.Add(n);
+            // the icon the object has in the Solution Explorer (read from the IDE at run time), then our change mark
+            ImageSource se = null;
+            try { se = SolutionIcons.For(raw); } catch { }
+            if (se != null)
+            {
+                p.Children.Add(new Image { Source = se, Width = 16, Height = 16, Margin = new Thickness(0, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center });
+                if (!leaf) i = null;                                                    // folders: the Solution Explorer icon alone
+            }
+            if (i != null) { i.Width = leaf && se != null ? 16 : 20; p.Children.Add(i); }
+            p.Children.Add(n);
             var count = new TextBlock { Margin = new Thickness(10, 0, 0, 0), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             if (leaf && open > 0)
             {
