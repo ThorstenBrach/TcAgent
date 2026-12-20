@@ -122,6 +122,7 @@ namespace TcAgentBridge
         // the changesets shown, oldest first: one per question of the TcAgent chat, one per session of other clients (#625)
         readonly Dictionary<string, int> csNo = new Dictionary<string, int>();
         readonly Dictionary<string, int> csOrd = new Dictionary<string, int>();     // every group, oldest first (tree order, cascade)
+        readonly HashSet<string> csEarlier = new HashSet<string>();                 // changesets of earlier chats (their number repeats): grey badge
         bool building;
         readonly TextBlock status = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock counter = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
@@ -527,6 +528,10 @@ namespace TcAgentBridge
                 lbl.Children.Add(lt); lbl.Children.Add(CsLine(filter, 12, false));
                 bar.Children.Add(lbl);
                 actionsList.Children.Add(bar);
+                // nothing decided in this changeset yet: say so, else every faded row looks like a mistake
+                if (!actions.Any(a => Lines(a, "groups").Contains(filter)))
+                    actionsList.Children.Add(new TextBlock { Text = T("No decisions in this changeset yet.", "In diesem Changeset ist noch nichts entschieden."),
+                                                             Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 6, 10, 6) });
             }
             foreach (var a in actions)
             {
@@ -569,7 +574,8 @@ namespace TcAgentBridge
                 var badge = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 0, 0) };
                 foreach (var g in actGroups.Where(csNo.ContainsKey).OrderBy(g => csNo[g]).Take(3))
                 {
-                    var bd = Badge(csNo[g], dark); bd.Margin = new Thickness(0, 0, 3, 0); bd.ToolTip = CsLabel(g);
+                    var bd = Badge(csNo[g], dark, csEarlier.Contains(g)); bd.Margin = new Thickness(0, 0, 3, 0);
+                    bd.ToolTip = CsLabel(g) + (csEarlier.Contains(g) ? "\n" + T("from an earlier chat", "aus einem früheren Chat") : "");
                     badge.Children.Add(bd);
                 }
                 if (badge.Children.Count > 0) badge.Margin = new Thickness(0, 6, 4, 0);
@@ -736,6 +742,11 @@ namespace TcAgentBridge
                 csOrd[Str(g, "id")] = csOrd.Count + 1;
                 if (int.TryParse(Str(g, "question"), out var q) && q > 0) csNo[Str(g, "id")] = q;
             }
+            // the current chat starts with its question 1: changesets started before it belong to earlier chats and get a grey
+            // badge, so a "2" of an earlier chat does not look like the "2" of this one
+            csEarlier.Clear();
+            var chatStart = csNo.Where(p => p.Value == 1).Select(p => csOrd[p.Key]).DefaultIfEmpty(0).Max();
+            foreach (var p in csOrd) if (p.Value < chatStart && csNo.ContainsKey(p.Key)) csEarlier.Add(p.Key);
             int csShown = groups.Select(g => Str(g, "id")).Count(id => all.Any(x => x.Group == id));
             if (selected != null && selected.StartsWith("path|", StringComparison.Ordinal))
             {
@@ -776,12 +787,13 @@ namespace TcAgentBridge
         static bool InFolder(string path, string prefix) => path != null && path.StartsWith(prefix + "^", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The number of a changeset as a small filled circle (the ① character is tiny in the IDE font).</summary>
-        static Border Badge(int n, bool dark)
+        static Border Badge(int n, bool dark, bool earlier = false)
         {
             var t = new TextBlock { Text = n.ToString(), FontSize = 10.5, FontWeight = FontWeights.Bold, Foreground = Brushes.White,
                                     HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             return new Border { Child = t, MinWidth = 17, Height = 17, CornerRadius = new CornerRadius(8.5), Padding = new Thickness(4, 0, 4, 0),
-                                Background = Frozen(dark ? Color.FromRgb(0x37, 0x94, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4)),
+                                Background = earlier ? Frozen(dark ? Color.FromRgb(0x5A, 0x5A, 0x5A) : Color.FromRgb(0x9E, 0x9E, 0x9E))
+                                                     : Frozen(dark ? Color.FromRgb(0x37, 0x94, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4)),
                                 VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
         }
 
@@ -789,7 +801,7 @@ namespace TcAgentBridge
         StackPanel CsLine(string group, double size, bool bold, Brush fore = null)
         {
             var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            if (csNo.TryGetValue(group, out var n)) p.Children.Add(Badge(n, IsDark()));
+            if (csNo.TryGetValue(group, out var n)) p.Children.Add(Badge(n, IsDark(), csEarlier.Contains(group)));
             var t = new TextBlock { Text = CsTitle(group), FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, MaxWidth = 320,
                                     TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, ToolTip = CsTitle(group) };
             if (fore != null) t.Foreground = fore; else t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -863,7 +875,7 @@ namespace TcAgentBridge
             var outer = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 4, 4, 4), Background = Brushes.Transparent };
             var top = new StackPanel { Orientation = Orientation.Horizontal };
             outer.Tag = top;                                                   // TreeActions and the in-view mark use the top line
-            if (csNo.TryGetValue(group, out var n)) top.Children.Add(Badge(n, IsDark()));
+            if (csNo.TryGetValue(group, out var n)) top.Children.Add(Badge(n, IsDark(), csEarlier.Contains(group)));
             var cs = new TextBlock { Text = "Changeset", FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             if (open == 0) cs.Foreground = Dim; else cs.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             top.Children.Add(cs);
