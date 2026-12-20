@@ -83,6 +83,7 @@ namespace TcAgentBridge
         static readonly Brush ConflictBack = Frozen(Color.FromArgb(70, 230, 140, 30));
         static readonly Brush Dim = Frozen(Color.FromRgb(128, 128, 128));
         static readonly FontFamily Mono = new FontFamily("Consolas");
+        const double CodeSize = 13, CodeLine = 21;   // like the TwinCAT editor, not squeezed (Thorsten 2026-12-20)
 
         static readonly Brush FillerBack = Frozen(Color.FromArgb(14, 128, 128, 128));
         static readonly Brush GutterBack = Frozen(Color.FromArgb(18, 128, 128, 128));
@@ -669,14 +670,14 @@ namespace TcAgentBridge
 
         static void NumberCell(Grid g, int row, int col, int? no, Brush back, bool done)
         {
-            var t = new TextBlock { Text = no?.ToString() ?? "", FontFamily = Mono, FontSize = 12, TextAlignment = TextAlignment.Right, Padding = new Thickness(0, 1, 8, 1), Foreground = Dim };
+            var t = new TextBlock { Text = no?.ToString() ?? "", FontFamily = Mono, FontSize = CodeSize, LineHeight = CodeLine, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = TextAlignment.Right, Padding = new Thickness(0, 0, 8, 0), Foreground = Dim };
             var b = new Border { Background = back, Child = t, Opacity = done ? 0.55 : 1 };
             Grid.SetRow(b, row); Grid.SetColumn(b, col); g.Children.Add(b);
         }
 
         static void CodeCell(Grid g, int row, int col, string text, Brush back, bool done, bool dark, ref bool inComment)
         {
-            var t = new TextBlock { FontFamily = Mono, FontSize = 12, Padding = new Thickness(6, 1, 4, 1), TextTrimming = TextTrimming.CharacterEllipsis };
+            var t = new TextBlock { FontFamily = Mono, FontSize = CodeSize, LineHeight = CodeLine, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Padding = new Thickness(6, 0, 4, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             if (text != null) Highlight(t, text.Replace("\t", "  "), dark, ref inComment);
             if (!string.IsNullOrEmpty(text) && text.Length > 60) t.ToolTip = text;
@@ -784,7 +785,16 @@ namespace TcAgentBridge
             var box = new StackPanel { Margin = new Thickness(6, 2, 6, 6) };
             box.Children.Add(ObjectHead(o, group));
             if (collapsed.Contains(path)) return Frame(box);
-            foreach (var b in blocks) box.Children.Add(BlockView(b, path, group, perBlock));
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                if (i > 0)   // a line between the blocks of an object
+                {
+                    var sep = new Border { Height = 1, Margin = new Thickness(22, 10, 0, 4) };
+                    sep.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+                    box.Children.Add(sep);
+                }
+                box.Children.Add(BlockView(blocks[i], path, group, perBlock));
+            }
             if (blocks.Count == 0) box.Children.Add(Notice(kind, change));
             return Frame(box);
         }
@@ -938,7 +948,7 @@ namespace TcAgentBridge
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             void Cell(int col, string s, bool dim, TextAlignment align = TextAlignment.Left)
             {
-                var t = new TextBlock { Text = s, FontFamily = Mono, FontSize = 12, TextAlignment = align, Margin = new Thickness(2, 0, 4, 0) };
+                var t = new TextBlock { Text = s, FontFamily = Mono, FontSize = CodeSize, LineHeight = CodeLine, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, TextAlignment = align, Margin = new Thickness(2, 0, 4, 0) };
                 if (dim) t.Foreground = Dim; else t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 Grid.SetColumn(t, col); g.Children.Add(t);
             }
