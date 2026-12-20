@@ -340,7 +340,7 @@ namespace TcAgentBridge
                         bool conflict = state == "conflict";
                         var id = Str(b, "id");
                         var altKey = Str(current, "path") + "|" + id;
-                        bool alt = owner.alt.Contains(altKey);
+                        bool alt = owner.alt.Contains(altKey) && Arr(b, "old").Count > 0;
                         var color = conflict ? Color.FromArgb(70, 230, 140, 0) : Color.FromArgb(55, 60, 180, 75);
                         if (!alt)
                         {
@@ -391,9 +391,12 @@ namespace TcAgentBridge
                                                  BorderBrush = new SolidColorBrush(Color.FromRgb(185, 192, 203)) };
                         tabs.Children.Add(Tab(T("New", "Neu"), !alt, Color.FromRgb(47, 125, 67), T("The agent's code (as it is in the project now)", "Der Code des Agents (so steht er jetzt im Projekt)"),
                                               () => { owner.alt.Remove(altKey); lastKey = null; }));
-                        tabs.Children.Add(Tab(T("Old", "Alt") + (oldLines.Count > 0 ? " −" + oldLines.Count : ""), alt, Color.FromRgb(192, 57, 43),
-                                              T("Show the code before the agent's change at this place (nothing changes)", "Den Code vor der Änderung des Agents an dieser Stelle zeigen (es ändert sich nichts)"),
-                                              () => { owner.alt.Add(altKey); lastKey = null; }));
+                        // no old lines (new object, or lines only added): nothing to show, so "Alt" is greyed out (Thorsten 2026-12-20)
+                        bool hasOld = oldLines.Count > 0;
+                        tabs.Children.Add(Tab(T("Old", "Alt") + (hasOld ? " −" + oldLines.Count : ""), alt && hasOld, Color.FromRgb(192, 57, 43),
+                                              hasOld ? T("Show the code before the agent's change at this place (nothing changes)", "Den Code vor der Änderung des Agents an dieser Stelle zeigen (es ändert sich nichts)")
+                                                     : T("Nothing here before - the agent added these lines", "Vorher stand hier nichts - der Agent hat die Zeilen eingefügt"),
+                                              () => { owner.alt.Add(altKey); lastKey = null; }, enabled: hasOld));
                         tabs.Children.Add(Tab("⇆", false, Colors.Gray, T("Compare old and new side by side (window TcAgent Changes)", "Alt und neu nebeneinander vergleichen (Fenster TcAgent Changes)"),
                                               () => { try { owner.pkg.ShowChanges(true); ChangesControl.Select(Str(current, "path"), sideBySide: true); } catch (Exception ex) { owner.pkg.Log("Changes window: " + ex.Message); } }, null));
                         if (conflict)
@@ -433,10 +436,17 @@ namespace TcAgentBridge
                 }
 
                 /// <summary>One cell of the block's tabs: selected = filled in its colour; otherwise flat, the text in fore (or the editor's grey).</summary>
-                static Border Tab(string text, bool selected, Color color, string tip, Action click, Color? fore = null, bool last = false)
+                static Border Tab(string text, bool selected, Color color, string tip, Action click, Color? fore = null, bool last = false, bool enabled = true)
                 {
                     var t = new TextBlock { Text = text, FontSize = 11, FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal, Margin = new Thickness(7, 1, 7, 1),
-                                            Foreground = selected ? Brushes.White : new SolidColorBrush(fore ?? Color.FromRgb(60, 60, 60)) };
+                                            Foreground = selected ? Brushes.White : new SolidColorBrush(enabled ? fore ?? Color.FromRgb(60, 60, 60) : Color.FromRgb(175, 180, 188)) };
+                    if (!enabled)                                         // greyed out, the tooltip says why (shown although disabled)
+                    {
+                        var off = new Border { Child = t, ToolTip = tip, Background = Brushes.White,
+                                               BorderThickness = new Thickness(0, 0, last ? 0 : 1, 0), BorderBrush = new SolidColorBrush(Color.FromRgb(214, 218, 225)) };
+                        off.MouseLeftButtonUp += (s, e) => e.Handled = true;
+                        return off;
+                    }
                     var cell = new Border { Child = t, ToolTip = tip, Cursor = System.Windows.Input.Cursors.Hand,
                                             Background = selected ? new SolidColorBrush(color) : Brushes.White,
                                             BorderThickness = new Thickness(0, 0, last ? 0 : 1, 0), BorderBrush = new SolidColorBrush(Color.FromRgb(214, 218, 225)) };
@@ -482,7 +492,11 @@ namespace TcAgentBridge
                     var r = area.RectangleToScreen(area.ClientRectangle);
                     if (r.Width < 20 || r.Height < 10) return false;
                     var h = WindowFromPoint(new POINT { X = r.Left + r.Width / 2, Y = r.Top + r.Height / 2 });
-                    return h == area.Handle || IsChild(area.Handle, h);
+                    // our own overlay over the middle (e.g. "Alt" of a new object covers the whole editor) is not another window
+                    // in front: treating it as one hid the overlay, which uncovered the editor and showed it again - it blinked
+                    // (Thorsten 2026-12-20)
+                    bool ours; lock (OverlayWindow.Handles) ours = OverlayWindow.Handles.Contains(h);
+                    return ours || h == area.Handle || IsChild(area.Handle, h);
                 }
             }
 
@@ -499,6 +513,7 @@ namespace TcAgentBridge
                 readonly bool clickThrough;
                 public readonly Canvas Canvas = new Canvas();
                 IntPtr hwnd;
+                public static readonly HashSet<IntPtr> Handles = new HashSet<IntPtr>();   // our own overlays (see Visible)
 
                 public OverlayWindow(bool clickThrough)
                 {
@@ -516,6 +531,7 @@ namespace TcAgentBridge
                     catch { }
                     var helper = new WindowInteropHelper(this) { Owner = main };
                     hwnd = helper.EnsureHandle();
+                    lock (Handles) Handles.Add(hwnd);
                     var ex = GetWindowLong(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED;
                     if (clickThrough) ex |= WS_EX_TRANSPARENT;
                     SetWindowLong(hwnd, GWL_EXSTYLE, ex);
