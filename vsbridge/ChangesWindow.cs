@@ -1042,8 +1042,9 @@ namespace TcAgentBridge
             finally { busy = false; dirty = true; SetEnabled(true); }
         }
 
-        static UIElement Line(int? oldNo, int? newNo, string sign, string text, Brush back, StackPanel actions = null)
+        UIElement Line(int? oldNo, int? newNo, string sign, string text, Brush back, StackPanel actions = null)
         {
+            bool dark = IsDark();
             var g = new Grid { Background = back ?? Brushes.Transparent };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(38) });
@@ -1058,7 +1059,12 @@ namespace TcAgentBridge
             Cell(0, oldNo?.ToString() ?? "", true, TextAlignment.Right);
             Cell(1, newNo?.ToString() ?? "", true, TextAlignment.Right);
             Cell(2, sign, back == null);
-            Cell(3, (text ?? "").Replace("\t", "  "), back == null);
+            // the code in the ST colours, as in the side-by-side view (context lines too)
+            var code = new TextBlock { FontFamily = Mono, FontSize = CodeSize, LineHeight = CodeLine, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, Margin = new Thickness(2, 0, 4, 0) };
+            code.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            bool inComment = false;
+            Highlight(code, (text ?? "").Replace("\t", "  "), dark, ref inComment);
+            Grid.SetColumn(code, 3); g.Children.Add(code);
             if (actions != null)
             {
                 // ✓ / ✕ for this line over the line numbers while the mouse is on it
