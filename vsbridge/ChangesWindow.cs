@@ -101,6 +101,12 @@ namespace TcAgentBridge
         bool showActions;
         Chip undoLast;
         List<Dictionary<string, object>> actions = new List<Dictionary<string, object>>();
+        // which object is at the top of the code while scrolling: marked in the tree (blue bar + tint), not selected - a selection
+        // would filter the code (Thorsten 2026-12-20, variant A)
+        readonly List<(FrameworkElement View, string Tag)> contentViews = new List<(FrameworkElement, string)>();
+        readonly Dictionary<string, TreeViewItem> treeItems = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
+        TreeViewItem inViewItem;
+        System.Windows.Shapes.Rectangle inViewBar;
         readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
         readonly Chip sideButton, listButton;
@@ -163,6 +169,9 @@ namespace TcAgentBridge
                 RenderContent();
             };
             scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            tree.AddHandler(TreeViewItem.ExpandedEvent, new RoutedEventHandler((s, e) => Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded)));
+            tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler((s, e) => Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded)));
+            scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0 || e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) MarkInView(); };
             var split = new Grid();
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230), MinWidth = 120 });
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -596,6 +605,7 @@ namespace TcAgentBridge
             try
             {
                 tree.Items.Clear();
+                treeItems.Clear(); inViewItem = null; inViewBar = null;
                 var folders = new Dictionary<string, TreeViewItem>(StringComparer.OrdinalIgnoreCase);
                 TreeViewItem selItem = null;
                 ItemCollection Parent(string path, int depth)
@@ -621,6 +631,7 @@ namespace TcAgentBridge
                                                    T("Accept the whole folder", "Ganzen Ordner übernehmen"), T("Reject the whole folder", "Ganzen Ordner ablehnen"));
                     if (selected == "dir|" + key) selItem = f;
                     folders[key] = f;
+                    treeItems["dir|" + key] = f;
                     parent.Add(f);
                     return f.Items;
                 }
@@ -645,6 +656,7 @@ namespace TcAgentBridge
                                                         T("Accept every open change of this object", "Alle offenen Änderungen dieses Objekts übernehmen"), RejectTip(Str(o, "change")));
                     leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
                     if (selected == tag) selItem = leaf;
+                    treeItems[tag] = leaf;
                     items.Add(leaf);
                 }
                 if (selItem != null) { selItem.IsSelected = true; selItem.BringIntoView(); }
@@ -725,6 +737,7 @@ namespace TcAgentBridge
         void RenderContent()
         {
             list.Children.Clear();
+            contentViews.Clear();
             // side by side: both halves share the width (long lines are cut, the tooltip of the editor has them); list: scrolls sideways
             if (scroll != null) scroll.HorizontalScrollBarVisibility = sideBySide ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             var all = Entries();
@@ -743,8 +756,11 @@ namespace TcAgentBridge
                     list.Children.Add(new TextBlock { Text = $"{Str(g, "client")} · {T("since", "seit")} {Time(Str(g, "started"))}", Foreground = Dim, Margin = new Thickness(8, 10, 8, 2), FontSize = 11 });
                 }
                 lastGroup = group;
-                list.Children.Add(sideBySide ? SideView(o, group) : ObjectView(o, group));
+                var view = sideBySide ? SideView(o, group) : ObjectView(o, group);
+                list.Children.Add(view);
+                if (view is FrameworkElement fe) contentViews.Add((fe, "obj|" + group + "|" + Str(o, "path")));
             }
+            Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded);
             if (list.Children.Count == 0)
                 list.Children.Add(new TextBlock
                 {
@@ -753,6 +769,44 @@ namespace TcAgentBridge
                          : T("When an agent changes code, the changes appear here as a diff (old / new) to accept or reject.",
                              "Wenn ein Agent Code ändert, erscheinen die Änderungen hier als Diff (alt / neu) zum Übernehmen oder Ablehnen."),
                 });
+        }
+
+        /// <summary>Marks the tree entry of the object at the top of the code (the first one whose bottom is below the top edge).</summary>
+        void MarkInView()
+        {
+            TreeViewItem hit = null;
+            if (contentViews.Count > 1 && scroll != null && scroll.ViewportHeight > 0)
+            {
+                foreach (var (view, tag) in contentViews)
+                {
+                    if (!view.IsVisible) continue;
+                    double top;
+                    try { top = view.TranslatePoint(new Point(0, 0), scroll).Y; } catch { continue; }
+                    if (top + view.ActualHeight <= 4) continue;            // scrolled past
+                    treeItems.TryGetValue(tag, out hit);
+                    break;
+                }
+                // inside a collapsed folder: the outermost collapsed folder gets the mark
+                for (var p = hit != null ? ItemsControl.ItemsControlFromItemContainer(hit) as TreeViewItem : null; p != null; p = ItemsControl.ItemsControlFromItemContainer(p) as TreeViewItem)
+                    if (!p.IsExpanded) hit = p;
+            }
+            if (hit == inViewItem) return;
+            if (inViewItem?.Header is Panel old)
+            {
+                old.Background = Brushes.Transparent;
+                if (inViewBar != null) old.Children.Remove(inViewBar);
+            }
+            inViewItem = hit; inViewBar = null;
+            if (hit?.Header is Panel head)
+            {
+                bool dark = IsDark();
+                head.Background = Frozen(dark ? Color.FromRgb(0x2A, 0x36, 0x44) : Color.FromRgb(0xE8, 0xF1, 0xFB));
+                // a 3 px accent bar at the left edge; its margins make it take no room, so nothing moves
+                inViewBar = new System.Windows.Shapes.Rectangle { Width = 3, Fill = Frozen(dark ? Color.FromRgb(0x37, 0x94, 0xFF) : Color.FromRgb(0x00, 0x78, 0xD4)),
+                                                                  Margin = new Thickness(-6, -2, 3, -2), RadiusX = 1.5, RadiusY = 1.5, IsHitTestVisible = false };
+                head.Children.Insert(0, inViewBar);
+                try { hit.BringIntoView(); } catch { }
+            }
         }
 
         // ------------------------------------------------------------ side by side (merge view)
