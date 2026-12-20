@@ -173,6 +173,8 @@ namespace TcAgentBridge
             };
             input.GotKeyboardFocus += (s, e) => UpdateContextChip();
             attach.Click += (s, e) => ShowAttachMenu();
+            // a line icon like the other symbols, not the paper clip emoji (Thorsten 2026-12-20)
+            attach.Content = GlyphText("\uE723", "Attach …");
             // the input row flat like the input of current IDE chats: text and symbols without frames, a frame only on hover
             foreach (var b in new[] { promptsButton, attach, stop, send })
             {
@@ -245,6 +247,15 @@ namespace TcAgentBridge
             status.TextTrimming = TextTrimming.CharacterEllipsis;
             row.Children.Add(status);
             return row;
+        }
+
+        /// <summary>A Segoe MDL2 symbol in front of a text, in one line.</summary>
+        static StackPanel GlyphText(string glyph, string text)
+        {
+            var p = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            p.Children.Add(new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 5, 0) });
+            p.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+            return p;
         }
 
         static void Symbol(Button b, string glyph, string tip)
@@ -1120,7 +1131,8 @@ namespace TcAgentBridge
             attachments.Add(a);
             var close = new Button { Content = "×", Padding = new Thickness(4, 0, 4, 0), Margin = new Thickness(4, 0, 0, 0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Cursor = Cursors.Hand };
             close.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            var label = new TextBlock { Text = "📎 " + a.Name, VerticalAlignment = VerticalAlignment.Center, ToolTip = a.Path };
+            var label = GlyphText("\uE723", a.Name);
+            label.ToolTip = a.Path;
             label.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(label); sp.Children.Add(close);
