@@ -546,15 +546,20 @@ gets `METHOD <name> : <returnType>` with an empty `VAR_INPUT`. `dut_alias` needs
 
 ### `tc_changes`
 
-The review of the agents' project changes, the data of the window **TcAgent Changes**. TcAgent records every change an agent makes with `tc_plc_write`, `tc_plc_create`, `tc_delete`, `tc_sfc` and `tc_xml_set`: per object the state before the first change of the agent session and after the latest one, in `<solution>\.tcagent\changes` (excluded from Git). ST text is split into blocks: each block can be kept (marked as reviewed - the code is already in the project) or reverted. A revert changes only the lines of that block and only while they still read as the agent left them; lines edited afterwards are a conflict and stay as they are. Added objects are deleted again (with a backup), deleted ones come back from their `tc_delete` backup, SFC chains, tasks and other configuration go back as a whole. Before the first change of an agent session the whole PLC project is exported as PLCopen XML (`.tcagent\changes\checkpoints`, the last 10 kept; `TCAGENT_CHANGES_CHECKPOINT=0` turns it off). Calls that change many objects at once (`tc_plaintext import`, `tc_refactor apply`, `tc_import`) are covered by that checkpoint only. When the user reverts something, the agent of that session reads it with its next tool result. `TCAGENT_CHANGES=0` stops the log. `list`, `diff` and `checkpoints` only read; `keep`, `revert` and `undo` are the user's decisions - an agent calls them only when asked to.
+The review of the agents' project changes, the data of the window **TcAgent Changes**. TcAgent records every change an agent makes with `tc_plc_write`, `tc_plc_create`, `tc_delete`, `tc_sfc` and `tc_xml_set`: per object the state before the first change of the agent session and after the latest one, in `<solution>\.tcagent\changes` (excluded from Git). ST text is split into blocks: each block can be kept (marked as reviewed - the code is already in the project) or reverted. A revert changes only the lines of that block and only while they still read as the agent left them; lines edited afterwards are a conflict and stay as they are. Added objects are deleted again (with a backup), deleted ones come back from their `tc_delete` backup, SFC chains, tasks and other configuration go back as a whole. Before the first change of an agent session the whole PLC project is exported as PLCopen XML (`.tcagent\changes\checkpoints`, the last 10 kept; `TCAGENT_CHANGES_CHECKPOINT=0` turns it off). Calls that change many objects at once (`tc_plaintext import`, `tc_refactor apply`, `tc_import`) are covered by that checkpoint only. When the user reverts something, the agent of that session reads it with its next tool result. `TCAGENT_CHANGES=0` stops the log. `list`, `diff` and `checkpoints` only read; `keep`, `revert`, `undo` and `back` are the user's decisions - an agent calls them only when asked to.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `action` | string | no | `list` (default), `diff`, `keep`, `revert`, `undo`, `checkpoints` |
+| `action` | string | no | `list` (default), `diff`, `keep`, `revert`, `undo`, `back` (take back a keep/revert decision), `check` (one `tc_check` after the review), `checkpoints` |
 | `path` | string | diff | tree path of the changed object; `keep`/`revert`/`undo` without `path` act on ALL open objects (of `group`, if given): Accept all / Reject all. Reject all goes object by object and is not atomic - failures are listed per object, the checkpoint stays as safety net |
 | `block` | string | no | block id from `list`/`diff`, `object` or `all` (default) |
-| `group` | string | no | the agent session (id from `list`); default: the newest one that changed the object |
+| `line` | string | no | `keep`/`revert` with a block id: only one line of the block - `-n` old line n, `+n` new line n (from 0) |
+| `group` | string | no | the changeset (id from `list`; one per chat question in the TcAgent Chat, one per session for other clients); default: the newest one that changed the object |
 | `history` | boolean | no | `list`: also reviewed objects of the last 7 days |
+| `step` | string | no | `back`: the action id from `list` (json: `actions`); default the newest |
+| `cascade` | boolean | no | `back`: also take back later actions on the same objects |
+| `folder` | string | no | `keep`/`revert`: the folder these per-object calls decide (one action in the list) |
+| `batch` | string | no | `keep`/`revert`: calls with the same batch are one action in the list |
 | `json` | boolean | no | machine-readable answer (review window) |
 
 ### `tc_save`

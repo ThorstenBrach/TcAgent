@@ -37,6 +37,7 @@ least one AI client is signed in.
 - [Library APIs](#library-apis)
 - [SFC step chains](#sfc-step-chains)
 - [Refactoring names and comments](#refactoring-names-and-comments)
+- [Reviewing agent changes](#reviewing-agent-changes)
 - [Tests with TcUnit](#tests-with-tcunit)
 - [Program documentation](#program-documentation)
 - [Risk analysis and your own risk rules](#risk-analysis-and-your-own-risk-rules)
@@ -376,7 +377,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (`@POUs/Reset`, `@Axis1/Reset`).
 - **TcAgent Knowledge** – a tool window with everything the agent knows about your work and where it comes
   from: see [The knowledge window](#the-knowledge-window).
-- **Documents in the chat** – paste (Ctrl+V), drop or attach (**📎 Attach …**) manuals, data sheets, screenshots and long texts. Text files
+- **Documents in the chat** – paste (Ctrl+V), drop or attach (**Attach …**) manuals, data sheets, screenshots and long texts. Text files
   and Word documents go into the prompt; PDFs and images are read by the agent from the attachments folder.
 - **GitHub Copilot over ACP** – the Copilot backend runs as a persistent session over the open Agent Client Protocol
   (`copilot --acp`): follow-up questions keep Copilot's own history, tool calls appear live as lines, **Stop** ends only the
@@ -1561,19 +1562,87 @@ call `apply` again for the same changes.
 
 ## Reviewing agent changes
 
-When an agent changes code, you decide what stays - like agent edits in VS Code:
+When an agent changes code, you decide what stays - like agent edits in VS Code. The code is already in the project:
+**Accept** keeps it and marks it as reviewed, **Reject** takes it out again and puts the old code back.
 
-- **In the ST editor**: the lines the agent changed are green, removed lines have a red mark (the old text is in its
-  tooltip). Each block has **✓ Accept** (the code stays) and **✕ Reject** (the old lines come back, then `tc_check` runs).
-- **View > Other Windows > TcAgent Changes**: every open change as a diff block - old lines red with `-`, new lines green
-  with `+`, three context lines around - grouped by agent session. Accept / Reject per change, per object, or
-  **Accept all** / **Reject all**. A rejected change can be applied again; a click on the object name opens it.
+### In the ST editor
 
-Lines you edited after the agent are orange: Reject is refused for them so your edit is never overwritten. New objects
-are deleted again on Reject (with a backup), deleted objects come back from their backup, SFC chains and configuration go
-back as a whole. Reject all works object by object; TwinCAT has no transactions, so if one object fails the others are
-still done - before the first change of each agent session TcAgent exports the whole PLC project as a checkpoint
-(`.tcagent\changes\checkpoints`). The agent learns what you rejected with its next tool result.
+The lines the agent changed are tinted green. Each changed block has a small bar at its top right:
+
+| Button | What it does |
+|---|---|
+| **New** | The code as the agent left it (the default). |
+| **Old** | Shows the code before the agent in its place, in red (display only). Greyed out when there was nothing before. |
+| **⇆** | Opens the block side by side in the window **TcAgent Changes**. |
+| **✓** | Accept: the code stays. |
+| **✕** | Reject: the old lines come back. |
+
+<p><img src="img/changes/editor-overlay.png" width="820" alt="ST editor: an agent change tinted green with the bar New, Old, compare, accept, reject"></p>
+
+`TCAGENT_CHANGES_OVERLAY=0` (Settings > Gates and confirmations) switches the editor part off; the window stays.
+
+### The window TcAgent Changes
+
+**View > Other Windows > TcAgent Changes**, the **Agent changes** icon in the chat's status row, or the **Overview** pill
+in the bar above the chat input. The window opens by itself (without taking the focus) when an agent changes another
+object (`TCAGENT_CHANGES_WINDOW`).
+
+<p><img src="img/changes/window-side.png" width="1000" alt="TcAgent Changes: the tree with two changesets on the left, the old and the new code side by side on the right"></p>
+
+- **Structure** (left): the changed objects in the project structure, with the Solution Explorer icons and the open
+  changes per object and folder (`-5 +10`, *new*). Methods appear below their function block. Clicking an object or a
+  folder shows only that; clicking it again shows everything. While you scroll the code, the object in view is marked
+  in the tree (a bar on the left), without selecting it. ✓ / ✕ appear on the row under the mouse or the selected row;
+  right-click a folder to accept or reject it as a whole.
+- **The code** (right), in two views (the switch top right):
+  - **Side by side**: old code left, new code right, rows aligned like a merge tool, ✓ / ✕ per change in the middle,
+    long unchanged parts folded.
+  - **Below each other**: diff blocks, old lines red with `-`, new lines green with `+`, three context lines around.
+  The object head (**Compare**, **Accept**, **Reject**) and the block buttons stay at the visible right edge when you
+  scroll sideways. **Compare** shows the whole object before the agent and now in the compare window of the IDE; the
+  object name opens it in the editor.
+- **Single lines**: the mouse on a changed line shows ✓ / ✕ over its line number - accept or reject only that line.
+  Right-click a line for the same and for copying the line, the old lines or the changed lines of the block.
+- **Accept all** / **Reject all** in the toolbar decide every open change; **Show reviewed** also shows what was
+  decided in the last 7 days, and a rejected change can be applied again from there.
+
+<p><img src="img/changes/window-list.png" width="1000" alt="TcAgent Changes in the view Below each other: diff blocks with old lines red and new lines green"></p>
+
+### Changesets: one per question
+
+Every question you send in the TcAgent Chat is its own **changeset**. When you ask two things one after the other
+without accepting in between, the tree shows two nodes at the top: the number of the question in the chat (a new chat
+starts at 1 again), the time, the number of objects, ✓ / ✕ for the whole changeset, and your question below. Each
+has its own project structure, and the second one shows only what the second question changed. Rejecting an earlier
+changeset while a later one changed the same objects rejects the later one first, after asking. Badges of earlier
+chats are grey. Other clients (Claude Desktop, Claude Code in a terminal, Copilot) get one changeset per session,
+without a number.
+
+### Actions: every decision, and undo
+
+The tab **Actions** beside **Structure** lists every accept and reject in order - line, block, object, folder,
+changeset or all, also the ones made in the editor and in the chat bar - each with the badge of its changeset. The
+mouse on a row shows **↶**: it takes that decision back; **↶** in the toolbar takes back the newest one. Undoing a
+reject puts the agent's code back in. Undo is refused when the code or the change was edited since; later decisions on
+the same objects go back with it, after asking. Selecting a changeset in the tree fades the rows of the others.
+
+<p><img src="img/changes/actions-tab.png" width="560" alt="Tab Actions: decisions with time, changeset badge and the undone ones struck through"></p>
+
+The tab **Git** (*Coming soon*) only says what it is going to do: prepare a commit from the decided changesets.
+
+### What a reject does, and the safety net
+
+- **ST text** goes back per block (or per line), and only while those lines still read as the agent left them. Lines
+  you edited after the agent are orange: Reject is refused there, so your edit is never overwritten.
+- **New objects** are deleted again (with a backup), **deleted objects** come back from their backup, **SFC chains and
+  configuration** go back as a whole.
+- Reject all works object by object; TwinCAT has no transactions, so if one object fails the others are still done.
+  Before the first change of each agent session TcAgent exports the whole PLC project as a checkpoint
+  (`.tcagent\changes\checkpoints`, the last 10 kept; `TCAGENT_CHANGES_CHECKPOINT`).
+- The decisions do not run `tc_check` each: once every change is decided, the window runs one `tc_check` and shows its
+  result in the status line.
+- The agent learns what you rejected with its next tool result. Everything is stored in `<solution>\.tcagent\changes`
+  (excluded from Git); `TCAGENT_CHANGES=0` stops recording. From the command line: `TcAgent.exe changes`.
 
 ## Tests with TcUnit
 
@@ -2755,7 +2824,7 @@ client.
 | `TCAGENT_TEAM` | – | Team level(s) of the knowledge: shared folder or Git repository per team, `;`-separated – between your user level and the platform |
 | `TCAGENT_LESSONS_RECALL` | on | `0` turns off the automatic recall of lessons on errors |
 | `TCAGENT_CHANGES` | on | `0` stops the change log of the review window (`<solution>\.tcagent\changes`, tool `tc_changes`) |
-| `TCAGENT_CHANGES_OVERLAY` | on | `0` hides the tints, old lines and Accept / Reject buttons of agent changes in the ST editor (restart the IDE) |
+| `TCAGENT_CHANGES_OVERLAY` | on | `0` hides the green tint and the bar New / Old / ✓ / ✕ of agent changes in the ST editor (restart the IDE) |
 | `TCAGENT_CHANGES_WINDOW` | on | `0`: the window TcAgent Changes no longer opens by itself when an agent changes another object (restart the IDE) |
 | `TCAGENT_CHANGES_CHECKPOINT` | on | `0` skips the whole-project PLCopen export before the first change of an agent session |
 | `TCAGENT_DOC_TEMPLATES` | – | Additional example manuals for `tc_userdoc` (`;`-separated files/folders) |
@@ -2778,7 +2847,7 @@ client.
 
 Tools > **TcAgent settings …** (also ⋯ in the TcAgent Chat and in the Knowledge window) shows every variable above in
 plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Knowledge and levels*, *Local model*, *Proxy* and
-*Advanced*, followed by the pages *Sounds* and *Voice input* of the TcAgent Chat (a page that does not fit scrolls) and a
+*Advanced*, followed by the pages *Sounds*, *Voice input* and *Inline completion* of the TcAgent Chat (a page that does not fit scrolls) and a
 link to the Formatter settings, which keep a window of their own. Search with Ctrl+F.
 
 <p><img src="img/settings/general.png" width="820" alt="TcAgent settings, page General and mode: each setting with value and origin, the details of the selected one"></p>
