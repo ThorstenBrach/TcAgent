@@ -1605,7 +1605,7 @@ The lines the agent changed are tinted green. Each changed block has a small bar
 | **✓** | Accept: the code stays. |
 | **✕** | Reject: the old lines come back. |
 
-<p><img src="img/changes/editor-overlay.png" width="820" alt="ST editor: an agent change tinted green with the bar New, Old, compare, accept, reject"></p>
+<p><img src="img/changes/editor-overlay.png" width="1000" alt="ST editor: an agent change tinted green with the bar New, Old, compare, accept, reject"></p>
 
 `TCAGENT_CHANGES_OVERLAY=0` (Settings > Gates and confirmations) switches the editor part off; the window stays.
 
@@ -1654,7 +1654,7 @@ mouse on a row shows **↶**: it takes that decision back; **↶** in the toolba
 reject puts the agent's code back in. Undo is refused when the code or the change was edited since; later decisions on
 the same objects go back with it, after asking. Selecting a changeset in the tree fades the rows of the others.
 
-<p><img src="img/changes/actions-tab.png" width="560" alt="Tab Actions: decisions with time, changeset badge and the undone ones struck through"></p>
+<p><img src="img/changes/actions-tab.png" width="1000" alt="Tab Actions: decisions with time, changeset badge and the undone ones struck through"></p>
 
 The tab **Git** (*Coming soon*) only says what it is going to do: prepare a commit from the decided changesets.
 
