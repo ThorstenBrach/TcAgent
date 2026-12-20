@@ -820,6 +820,11 @@ namespace TcAgentBridge
                 // the object under a reading line a third down the view (at most 160 px), not the one whose last lines are left at
                 // the top edge - with the top edge the FB stayed marked while its method filled the view (Thorsten 2026-12-20)
                 double readAt = scroll.VerticalOffset < 1 ? 0 : Math.Min(scroll.ViewportHeight / 3, 160);
+                // in the last screen the reading line slides down to the bottom edge, so the last objects get their turn too -
+                // fully scrolled down the last one is marked (Thorsten 2026-12-20: the bottom entry was never marked)
+                double remaining = scroll.ScrollableHeight - scroll.VerticalOffset;
+                if (scroll.VerticalOffset >= 1 && remaining < scroll.ViewportHeight)
+                    readAt += (scroll.ViewportHeight - 2 - readAt) * (1 - Math.Max(0, remaining) / scroll.ViewportHeight);
                 string last = null;
                 foreach (var (view, tag) in contentViews)
                 {
