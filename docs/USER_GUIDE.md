@@ -1658,6 +1658,8 @@ the same objects go back with it, after asking. Selecting a changeset in the tre
 
 The tab **Git** (*Coming soon*) only says what it is going to do: prepare a commit from the decided changesets.
 
+<p><img src="img/changes/git-tab.png" width="400" alt="Tab Git with the Coming soon pill and what the tab is going to do"></p>
+
 ### What a reject does, and the safety net
 
 - **ST text** goes back per block (or per line), and only while those lines still read as the agent left them. Lines
