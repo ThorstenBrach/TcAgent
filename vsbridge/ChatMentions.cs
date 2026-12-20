@@ -69,6 +69,10 @@ namespace TcAgentBridge
                 if ((e.OriginalSource as DependencyObject) is DependencyObject d && ItemsControl.ContainerFromElement(mentionList, d) is ListBoxItem i && i.Tag is string raw)
                 { e.Handled = true; InsertMention(raw, false); }
             };
+            // flat like Prompts and Attach: a frame only on hover
+            mentionButton.Template = TcUnitControl.FlatButton;
+            mentionButton.Focusable = false;
+            mentionButton.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             mentionButton.Click += (s, e) =>
             {
                 if (MentionsOpen) { CloseMentions(); input.Focus(); return; }

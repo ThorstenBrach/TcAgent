@@ -53,7 +53,7 @@ namespace TcAgentBridge
 
         static readonly PickOption[] ClaudeModels =
         {
-            new PickOption { Value = "", Name = "Default model", Short = "Default", Description = "The model Claude Code uses without --model (its own settings)" },
+            new PickOption { Value = "", Name = "Default", Short = "Default", Description = "The model Claude Code uses without --model (its own settings)" },
             new PickOption { Value = "fable", Name = "Fable", Description = "--model fable" },
             new PickOption { Value = "opus", Name = "Opus", Description = "--model opus" },
             new PickOption { Value = "sonnet", Name = "Sonnet", Description = "--model sonnet" },
@@ -61,7 +61,7 @@ namespace TcAgentBridge
         };
         static readonly PickOption[] ClaudeEfforts =
         {
-            new PickOption { Value = "", Name = "Default effort", Short = "Default", Description = "The effort Claude Code uses without --effort" },
+            new PickOption { Value = "", Name = "Default", Short = "Default", Description = "The effort Claude Code uses without --effort" },
             new PickOption { Value = "low", Name = "Low", Description = "--effort low" },
             new PickOption { Value = "medium", Name = "Medium", Description = "--effort medium" },
             new PickOption { Value = "high", Name = "High", Description = "--effort high" },
@@ -132,7 +132,7 @@ namespace TcAgentBridge
             pickFilling = true;
             try
             {
-                modelBox.Set(models, model, "Model for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --model)" : ""), null);
+                modelBox.Set(models, model, "Model for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --model)" : ""), "Model");
                 effortBox.Set(efforts, effort, "Reasoning effort for the next question" + (be?.Format == "claude-stream" ? " (Claude Code --effort)" : ""), "Reasoning effort");
             }
             finally { pickFilling = false; }
@@ -360,19 +360,24 @@ namespace TcAgentBridge
                 finally { opening = false; }
             }
             var menu = new ContextMenu { PlacementTarget = this, Placement = PlacementMode.Top };
-            MenuItem Heading(string text) => new MenuItem { Header = text, IsEnabled = false, FontSize = 11 };
-            if (heading != null) menu.Items.Add(Heading(heading));
+            // headings: small, semibold, in capitals, not clickable (the menu's first one with a line under it)
+            MenuItem Heading(string text)
+            {
+                var t = new TextBlock { Text = text.ToUpperInvariant(), FontSize = 10.5, FontWeight = FontWeights.SemiBold, Opacity = 0.65, Margin = new Thickness(-2, 2, 0, 1) };
+                return new MenuItem { Header = t, IsEnabled = false, IsHitTestVisible = false, Focusable = false };
+            }
+            if (heading != null) { menu.Items.Add(Heading(heading)); menu.Items.Add(new Separator()); }
             string group = null;
             foreach (var o in options)
             {
                 if (o.Group != group)
                 {
-                    if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+                    if (menu.Items.Count > 0 && !(menu.Items[menu.Items.Count - 1] is Separator)) menu.Items.Add(new Separator());
                     group = o.Group;
                     if (group != null) menu.Items.Add(Heading(group));
                 }
                 // the details right-aligned and grey, in the column of the shortcut keys
-                var mi = new MenuItem { Header = o.Name, IsCheckable = true, IsChecked = o == Selected, InputGestureText = o.Detail ?? "",
+                var mi = new MenuItem { Header = o.Name, IsCheckable = true, Padding = new Thickness(2, 3, 2, 3), IsChecked = o == Selected, InputGestureText = o.Detail ?? "",
                                         ToolTip = string.IsNullOrEmpty(o.Description) || o.Description == o.Name ? null : o.Description };
                 var pick = o;
                 mi.Click += (s, e) =>

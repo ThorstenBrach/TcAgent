@@ -237,6 +237,7 @@ namespace TcAgentBridge
             }
             Add("\uE713", "Settings", "Settings: every setting of TcAgent and the target systems the agent may write to", () => BridgePackage.Instance?.ShowSettings());
             Add("\uE8F1", "Knowledge", "Knowledge: the rules, skills, workflows and lessons the agent gets, the ratings and the feedback", () => BridgePackage.Instance?.ShowKnowledge(true));
+            Add("\uE8AB", "Agent changes", "Agent changes: every object an agent changed, old and new side by side - accept or reject (window TcAgent Changes)", () => BridgePackage.Instance?.ShowChanges(true));   // ChangesWindow.cs, #434
             Add("\uE765", "Keyboard shortcuts", "Keyboard shortcuts: every TcAgent function with its key", () => BridgePackage.Instance?.ShowShortcuts());   // ShortcutsWindow.cs, #618
             status.Margin = new Thickness(8, 2, 8, 2);
             status.VerticalAlignment = VerticalAlignment.Center;
