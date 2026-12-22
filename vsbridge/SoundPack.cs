@@ -40,7 +40,7 @@ namespace TcAgentBridge
     internal sealed class SoundEntry
     {
         public string File, Text;
-        /// <summary>What the figure leaves in the conversation after a hover quip (sounds.json "chat", optional, #635).</summary>
+        /// <summary>What the figure leaves in the input box after a hover quip (sounds.json "chat", optional, #635).</summary>
         public string Chat;
         /// <summary>What it says in other languages (sounds.json "texts": { "de": "..." }), neutral language -> text.</summary>
         public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

@@ -53,7 +53,7 @@ namespace TcAgentBridge
                 quipTimer.Tick += (s, e) =>
                 {
                     // an exception in a timer would end the IDE
-                    try { var left = quipLeaves; CloseQuip(); if (!string.IsNullOrEmpty(left)) LeaveInChat(left); }
+                    try { var left = quipLeaves; CloseQuip(); if (!string.IsNullOrEmpty(left)) LeaveInInput(left); }
                     catch (Exception ex) { quipTimer.Stop(); BridgePackage.Instance?.LogLine("Chat: hover quip: " + ex); }
                 };
             }
@@ -68,16 +68,13 @@ namespace TcAgentBridge
             return true;
         }
 
-        void LeaveInChat(string text)
+        // behind a question that is being typed: AppendText keeps the caret, the selection and Ctrl+Z
+        void LeaveInInput(string text)
         {
-            var t = new TextBlock { Text = text, FontSize = 26, FontFamily = new FontFamily("Segoe UI Emoji"), Margin = new Thickness(4, 4, 20, 4),
-                                    Foreground = LeftBehind, HorizontalAlignment = HorizontalAlignment.Left };
-            AddMessage(t);
+            var empty = input.Text.Length == 0;
+            input.AppendText(empty || char.IsWhiteSpace(input.Text[input.Text.Length - 1]) ? text : " " + text);
+            if (empty) input.CaretIndex = input.Text.Length;
         }
-
-        // WPF draws emojis in one colour: a brown that can be read on the light and the dark theme. Frozen: the static fields can
-        // be created on another thread, and a brush that is not frozen then throws on the UI thread
-        static readonly Brush LeftBehind = Freeze(new SolidColorBrush(Color.FromRgb(0xA0, 0x6A, 0x3C)));
 
         void CloseQuip()
         {
