@@ -420,7 +420,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   effort, tokens, cost, time, the first 80 characters of the question - no answers, no code) and stay when conversations are
   removed. Conversations saved before are taken over once. The cost is what the backend reports: Claude Code reports the API price
   of the tokens, which with a Pro/Max subscription is the value of the usage, not what was paid; backends without a cost show
-  only tokens. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
+  only tokens. Below the table, **Web searches** counts the requests of `tc_docs` to a web search service per service, with
+  this month's count next to the free searches of its plan where known - only the searches TcAgent made on this PC, not other
+  uses of the same API key. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
 
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud

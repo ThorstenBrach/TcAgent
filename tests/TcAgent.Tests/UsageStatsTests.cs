@@ -176,4 +176,29 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Equal(new DateTime(2026, 12, 16), UsageStats.Period("7d", now).From);
         Assert.Equal(((DateTime?)null, (DateTime?)null), UsageStats.Period("all", now));
     }
+    [Fact]
+    public void Web_searches_per_service_with_the_month_and_the_free_quota()
+    {
+        Directory.CreateDirectory(UsageStats.Root);
+        File.WriteAllLines(Path.Combine(UsageStats.Root, "searches-2026-12.jsonl"), new[]
+        {
+            "{\"t\":\"2026-12-02T10:00:00\",\"provider\":\"Own-A\",\"ok\":true,\"results\":8}",
+            "{\"t\":\"2026-12-21T10:00:00\",\"provider\":\"own-a\",\"ok\":false,\"error\":\"quota\"}",
+            "{\"t\":\"2026-12-21T11:00:00\",\"provider\":\"own-a\",\"ok\":true,\"cached\":true}",
+            "{\"t\":\"2026-12-21T12:00:00\",\"provider\":\"own-b\",\"ok\":true}",
+            "not json",
+        });
+        File.WriteAllLines(Path.Combine(UsageStats.Root, "searches-2026-11.jsonl"), new[] { "{\"t\":\"2026-11-30T10:00:00\",\"provider\":\"own-a\",\"ok\":true}" });
+        var all = UsageStats.ReadSearches();
+        Assert.Equal(4, all.Count);                                // the cached one and the broken line are left out
+        var inRange = UsageStats.ReadSearches(new DateTime(2026, 12, 20), null);
+        var rows = UsageStats.SearchRows(inRange, all, new DateTime(2026, 12, 22), new Dictionary<string, int> { ["own-a"] = 2000 });
+        Assert.Equal("own-a", rows[0].Provider);
+        Assert.Equal(1, rows[0].Count);
+        Assert.Equal(1, rows[0].Failed);
+        Assert.Equal(2, rows[0].ThisMonth);                        // 2 Dec and 21 Dec, not 30 Nov
+        Assert.Equal(0.001, rows[0].QuotaUsed!.Value, 6);
+        Assert.Null(rows[1].FreePerMonth);
+        Assert.Contains("2 of 2000 free", UsageStats.FormatSearches(rows));
+    }
 }

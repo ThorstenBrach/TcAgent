@@ -1237,6 +1237,11 @@ Without arguments TcAgent.exe runs as MCP server for AI clients.";
                 Console.WriteLine(UsageStats.Format(rows, total, by, $"TcAgent Chat usage - {range}, by {by}" + (o.Project != null ? $", project {o.Project}" : "")));
                 var m = UsageStats.Month(all, DateTime.Now);
                 Console.WriteLine($"This month so far: {UsageStats.Money(m.SoFar)} - at this pace {UsageStats.Money(m.Forecast)} by the end of the month.");
+                var searches = UsageStats.ReadSearches();
+                var sIn = searches.Where(x => (from == null || x.Time >= from.Value) && (to == null || x.Time < to.Value)
+                                              && (o.Project == null || string.Equals(x.Solution, o.Project, StringComparison.OrdinalIgnoreCase))).ToList();
+                Console.WriteLine();
+                Console.Write(UsageStats.FormatSearches(UsageStats.SearchRows(sIn, searches, DateTime.Now)));
                 Console.WriteLine("Records: " + UsageStats.Root);
                 break;
         }

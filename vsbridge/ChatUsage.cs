@@ -69,6 +69,10 @@ namespace TcAgentBridge
             body.Children.Add(tableHead);
             var tableHost = new ContentControl();
             body.Children.Add(tableHost);
+            var searchHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3), Text = "WEB SEARCHES (tc_docs)" };
+            body.Children.Add(searchHead);
+            var searchHost = new ContentControl();
+            body.Children.Add(searchHost);
             var hint = new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                                        Text = "Cost as the backend reports it. Claude Code reports the API price of the tokens: with a Pro/Max subscription that is the value " +
                                               "of the usage, not what was paid. Backends without a cost show only tokens. A question is one changeset in TcAgent Changes. " +
@@ -77,6 +81,8 @@ namespace TcAgentBridge
 
             // ---- data: read in the background (the import of saved conversations runs once)
             List<UsageStats.Usage> all = null;
+            List<UsageStats.Search> searches = null;
+            Dictionary<string, int> searchFree = null; Dictionary<string, string> searchNames = null;
             List<UsageStats.Row> shownRows = null;
             string shownBy = "day";
             bool filling = false;
@@ -135,6 +141,22 @@ namespace TcAgentBridge
                 var month = UsageStats.Month(all.Where(u => string.IsNullOrEmpty((project.SelectedItem as UsagePick)?.Value) || u.SolutionKey == (project.SelectedItem as UsagePick)?.Value), DateTime.Now);
                 Tile("This month", UsageStats.Money(month.SoFar), "≈ " + UsageStats.Money(month.Forecast) + " at this pace",
                      "Cost of this calendar month so far (project filter applies, model filter not) and the same pace to the end of the month");
+
+                // web searches of tc_docs per search service, with the free searches of this month where known
+                var projectName = string.IsNullOrEmpty((project.SelectedItem as UsagePick)?.Value) ? null : (project.SelectedItem as UsagePick)?.Name;
+                var inRange = searches.Where(x => (f == null || x.Time >= f.Value) && (t == null || x.Time < t.Value)
+                                                  && (projectName == null || string.Equals(x.Solution, projectName, StringComparison.OrdinalIgnoreCase))).ToList();
+                var sRows = UsageStats.SearchRows(inRange, searches, DateTime.Now, searchFree);
+                Tile("Web searches", inRange.Count.ToString(CultureInfo.CurrentCulture), inRange.Count(x => !x.Ok) is int bad && bad > 0 ? $"{bad} failed" : null,
+                     "Requests of tc_docs to a web search service (API) in this range, made by TcAgent on this PC - other uses of the same API key are not counted. Free plans have a monthly limit.");
+                if (sRows.Count == 0)
+                    searchHost.Content = new TextBlock { Text = "No web searches in this range.", Opacity = 0.7 };
+                else
+                    searchHost.Content = Table(sRows.Select(r => new TokenTableRow(searchNames != null && searchNames.TryGetValue(r.Provider, out var sn) ? sn : r.Provider, r.Count.ToString(CultureInfo.CurrentCulture), r.Failed.ToString(CultureInfo.CurrentCulture),
+                                                   r.ThisMonth.ToString(CultureInfo.CurrentCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString("N0", CultureInfo.CurrentCulture) : ""),
+                                                   UsageStats.Pct(r.QuotaUsed))).ToList(), 0,
+                                               ("Search service", 200, false), ("Searches", 70, true), ("Failed", 60, true), ("This month", 120, true), ("Of the free quota", 110, true));
+                searchHead.ToolTip = "Counted: the searches TcAgent made on this PC. Other uses of the same API key (other PCs, other tools) are not in it.";
 
                 // chart: cost per row (time: in order; others: the 30 largest)
                 chart.Children.Clear();
@@ -228,6 +250,8 @@ namespace TcAgentBridge
                     all = await Task.Run(() =>
                     {
                         try { UsageStats.ImportChats(); } catch { }          // once: the conversations saved before this version
+                        searches = UsageStats.ReadSearches();
+                        if (searches.Count > 0) (searchFree, searchNames) = SearchServices();
                         var list = UsageStats.Read();
                         try { UsageStats.JoinRatings(list, UsageStats.Ratings(UsageStats.FeedbackLines(UsageStats.FeedbackFiles()))); } catch { }
                         return list;
@@ -239,6 +263,28 @@ namespace TcAgentBridge
                 catch (Exception ex) { status.Text = "Not readable: " + ex.Message; }
             };
             w.ShowDialog();
+        }
+
+        /// <summary>The free searches per month and the display name of each search service: TcAgent.exe search list --json
+        /// (the shipped list merged with the user's own). Nulls when TcAgent.exe is too old or not found.</summary>
+        static (Dictionary<string, int> Free, Dictionary<string, string> Names) SearchServices()
+        {
+            try
+            {
+                var exe = TcUnitControl.TcAgentExe();
+                if (exe == null) return (null, null);
+                var root = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(PromptsCli(exe, "search list --json", null)) as Dictionary<string, object>;
+                var free = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var d in Dicts(root != null && root.TryGetValue("services", out var sv) ? sv : null))
+                {
+                    var id = (d.TryGetValue("id", out var i) ? i as string : null)?.ToLowerInvariant();
+                    if (string.IsNullOrEmpty(id)) continue;
+                    if (d.TryGetValue("name", out var n) && n is string ns && ns.Length > 0) names[id] = ns;
+                    if (d.TryGetValue("freePerMonth", out var fp) && fp != null) try { var v = Convert.ToInt32(fp, CultureInfo.InvariantCulture); if (v > 0) free[id] = v; } catch { }
+                }
+                return (free, names);
+            }
+            catch { return (null, null); }
         }
 
         static double? MedianCost(List<UsageStats.Usage> items)

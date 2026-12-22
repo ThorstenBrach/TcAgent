@@ -411,6 +411,72 @@ namespace TcAgent
             }
         }
 
+        // ------------------------------------------------------------------ web searches (tc_docs search services)
+        // tc_docs writes one line per real request to a search API: searches-<yyyy-MM>.jsonl in the same folder,
+        // {t, provider, ok, error?, results?, client?, solution?, cached?} - cached answers are no requests and are left out.
+        public sealed class Search
+        {
+            public DateTime Time;
+            public string Provider, Error, Client, Solution;
+            public bool Ok = true, Cached;
+        }
+
+        public static List<Search> ReadSearches(DateTime? from = null, DateTime? to = null)
+        {
+            var list = new List<Search>();
+            if (!Directory.Exists(Root)) return list;
+            foreach (var f in Directory.GetFiles(Root, "searches-*.jsonl").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                foreach (var line in ReadLines(f))
+                {
+                    if (line.Trim().Length == 0) continue;
+                    Dictionary<string, object> d;
+                    try { d = ChatHistory.FromJson(line); } catch { continue; }
+                    if (d == null || !DateTime.TryParse(Str(d, "t"), CultureInfo.InvariantCulture, DateTimeStyles.None, out var t)) continue;
+                    if (from != null && t < from.Value || to != null && t >= to.Value) continue;
+                    var s = new Search
+                    {
+                        Time = t, Provider = (Str(d, "provider") ?? "unknown").ToLowerInvariant(), Error = Str(d, "error"), Client = Str(d, "client"), Solution = Str(d, "solution"),
+                        Ok = !(d.TryGetValue("ok", out var ok) && ok is bool b && !b), Cached = d.TryGetValue("cached", out var c) && c is bool cb && cb
+                    };
+                    if (!s.Cached) list.Add(s);
+                }
+            return list;
+        }
+
+        /// <summary>The searches of one provider: in the range, failed, in the calendar month of <c>today</c>, and its free monthly quota if known.</summary>
+        public sealed class SearchRow
+        {
+            public string Provider;
+            public int Count, Failed, ThisMonth;
+            public int? FreePerMonth;
+            public double? QuotaUsed => FreePerMonth > 0 ? (double)ThisMonth / FreePerMonth.Value : (double?)null;
+        }
+
+        /// <summary>Per provider, most used first. <paramref name="allSearches"/>: every search (for the month count);
+        /// <paramref name="free"/>: the free searches per month of a provider (from the list of search services), may be null.</summary>
+        public static List<SearchRow> SearchRows(IEnumerable<Search> inRange, IEnumerable<Search> allSearches, DateTime today, IDictionary<string, int> free = null)
+        {
+            var start = new DateTime(today.Year, today.Month, 1);
+            var month = allSearches.Where(s => s.Time >= start && s.Time < start.AddMonths(1)).GroupBy(s => s.Provider).ToDictionary(g => g.Key, g => g.Count());
+            return inRange.GroupBy(s => s.Provider).Select(g => new SearchRow
+            {
+                Provider = g.Key, Count = g.Count(), Failed = g.Count(s => !s.Ok),
+                ThisMonth = month.TryGetValue(g.Key, out var m) ? m : 0,
+                FreePerMonth = free != null && free.TryGetValue(g.Key, out var f) ? f : (int?)null
+            }).OrderByDescending(r => r.Count).ThenBy(r => r.Provider, StringComparer.Ordinal).ToList();
+        }
+
+        public static string FormatSearches(List<SearchRow> rows)
+        {
+            if (rows.Count == 0) return "Web searches (tc_docs): none in this range.\n";
+            var sb = new StringBuilder("Web searches (tc_docs)\n  Service            Searches  Failed  This month\n");
+            foreach (var r in rows)
+                sb.Append("  ").Append(r.Provider.PadRight(18)).Append(r.Count.ToString(CultureInfo.InvariantCulture).PadLeft(9))
+                  .Append(r.Failed.ToString(CultureInfo.InvariantCulture).PadLeft(8))
+                  .Append((r.ThisMonth.ToString(CultureInfo.InvariantCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString(CultureInfo.InvariantCulture) + " free" : "")).PadLeft(12)).Append('\n');
+            return sb.ToString();
+        }
+
         // ------------------------------------------------------------------ text, CSV
         public static string Money(double v) => "$" + v.ToString(v >= 100 ? "0" : v >= 1 ? "0.00" : "0.000", CultureInfo.InvariantCulture);
         public static string Tok(long n) => n >= 1000000 ? (n / 1000000.0).ToString("0.0", CultureInfo.InvariantCulture) + "M"
