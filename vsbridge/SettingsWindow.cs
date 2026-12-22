@@ -635,7 +635,13 @@ namespace TcAgentBridge
                 rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
                 TcUnitControl.ThemedSelection(rowStyle, true);
                 lv.ItemContainerStyle = rowStyle;
+                KnowledgeControl.WithHeaderRow(lv);                    // the themed dialog styles leave the column headers out (#601)
                 var gv = new GridView();
+                var header = new Style(typeof(GridViewColumnHeader));
+                header.Setters.Add(new Setter(Control.TemplateProperty, TcUnitControl.HeaderTemplate()));
+                header.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowBackgroundBrushKey)));
+                header.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
+                gv.ColumnHeaderContainerStyle = header;
                 GridViewColumn Col(string h, double wd, Func<Dictionary<string, object>, string> text, Func<Dictionary<string, object>, Brush> color = null, bool mono = false)
                 {
                     var f = new FrameworkElementFactory(typeof(TextBlock));

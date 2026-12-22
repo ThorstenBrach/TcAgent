@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - `tc_docs`: the search service `google:` of `TCAGENT_SEARCH`. Google ends its Custom Search JSON API on 2027-01-01; with the old setting the tool says so. Without a search service the AI client searches the web itself, as before. (TcAgent-internal#592)
 
 ### Fixed
+- TcAgent settings, Target systems: the list has its column headers again (Status, Name, AMS Net ID, May, Until, From). (TcAgent-internal#639)
 - Review of agent changes: code an agent writes with `tc_plaintext` import now shows in TcAgent Changes (every object the import changes or creates); before, only the checkpoint covered it. The checkpoint export no longer fails on the project's `.tmc` file.
 - `tc_plc_create` kind `interface_property` creates the Get and Set accessors again (interface properties use their own accessor subtypes); the same for GET/SET and for new methods of an existing interface in a `tc_plaintext` import.
 - `tc_hmi_symbol` map: STRING(n) and WSTRING(n) with a length other than 80 get the schema `String`, which the HMI client resolves (bindings to such symbols were silently ignored).
