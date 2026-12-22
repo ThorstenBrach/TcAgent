@@ -479,7 +479,8 @@ namespace TcAgent
         }
 
         // ------------------------------------------------------------------ text, CSV
-        public static string Money(double v) => "$" + v.ToString(v >= 100 ? "0" : v >= 1 ? "0.00" : "0.000", CultureInfo.InvariantCulture);
+        /// <summary>An amount always with two decimals and thousands separators, so the column lines up ($1,234.50, $0.95).</summary>
+        public static string Money(double v) => "$" + v.ToString("#,##0.00", CultureInfo.InvariantCulture);
         public static string Tok(long n) => n >= 1000000 ? (n / 1000000.0).ToString("0.0", CultureInfo.InvariantCulture) + "M"
                                           : n >= 10000 ? (n / 1000.0).ToString("0", CultureInfo.InvariantCulture) + "k"
                                           : n >= 1000 ? (n / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + "k" : n.ToString(CultureInfo.InvariantCulture);

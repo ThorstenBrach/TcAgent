@@ -80,7 +80,7 @@ namespace TcAgentBridge
             compactItem.Click += (s, e) => CompactConversation();
             var details = new MenuItem { Header = "Details …" };
             details.Click += (s, e) => ShowTokens();
-            var usage = new MenuItem { Header = "Usage and cost …", ToolTip = "Tokens and cost over time, per project, per model and per question (#620)" };
+            var usage = new MenuItem { Header = "Usage and cost …", ToolTip = "Tokens and cost over time, per project, per model and per question", Icon = CatalogIcon(545) };     // ColumnChart
             usage.Click += (s, e) => ShowUsage();
             menu.Items.Add(compactItem); menu.Items.Add(details); menu.Items.Add(usage);
             menu.Opened += (s, e) =>

@@ -400,7 +400,7 @@ namespace TcAgentBridge
             menu.Items.Add(Item("New chat", () => clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), clear.ToolTip as string, icon: 47));
             menu.Items.Add(Item("Copy conversation", CopyConversation, "The questions and answers of this chat as text", icon: 645));
             menu.Items.Add(Item("Usage and cost …", ShowUsage,
-                                "Tokens and cost of the TcAgent Chat over time, per project, per model and reasoning, per question (changeset) - local statistics, export as CSV"));
+                                "Tokens and cost of the TcAgent Chat over time, per project, per model and reasoning, per question (changeset) - local statistics, export as CSV", icon: 545));     // ColumnChart
             menu.Items.Add(Item("Earlier conversations …", ShowEarlierConversations,
                                 "The saved conversations of this solution: read one, continue one (with the agent's own session if it is still there), delete one", icon: 1499));
             menu.Items.Add(Item("Delete chat history of this solution …", DeleteProjectHistory,

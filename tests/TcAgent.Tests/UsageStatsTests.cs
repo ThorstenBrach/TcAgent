@@ -168,6 +168,15 @@ public sealed class UsageStatsTests : IDisposable
     }
 
     [Fact]
+    public void Amounts_always_have_two_decimals()
+    {
+        Assert.Equal("$0.95", UsageStats.Money(0.952));
+        Assert.Equal("$0.18", UsageStats.Money(0.178));
+        Assert.Equal("$248.00", UsageStats.Money(248));
+        Assert.Equal("$1,234.50", UsageStats.Money(1234.5));
+    }
+
+    [Fact]
     public void Periods()
     {
         var now = new DateTime(2026, 12, 22, 21, 0, 0);
