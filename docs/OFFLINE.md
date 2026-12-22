@@ -4,7 +4,8 @@ TcAgent itself runs on your PC and needs no internet: it talks to TwinCAT throug
 needs a cloud model is the AI agent in front of it. This page shows how to run the TcAgent Chat with a **local model**
 instead, and what TcAgent still sends over the network when you let it.
 
-> Status: the backend preset, the model picker and the settings are built; no setup has been tested end to end yet.
+> Status: the backend preset, the model picker and the settings are built. Tested so far: Qwen3 8B in LM Studio, with a
+> question that needed one TcAgent tool call (see [Which models work](#which-models-work)); other setups may differ.
 > Report what works and what does not with `tc_feedback` or an issue.
 
 ## The local backend: OpenCode over ACP
