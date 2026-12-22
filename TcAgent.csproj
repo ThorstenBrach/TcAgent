@@ -34,6 +34,8 @@
     <!-- unit tests are a project of their own (tests\TcAgent.Tests) -->
     <Compile Remove="tests\**" />
     <None Remove="tests\**" />
+    <!-- the suggested web search services of tc_docs (SearchServices.cs) -->
+    <EmbeddedResource Include="src\search-services.json" LogicalName="search-services.json" />
     <!-- the content below is read from AppContext.BaseDirectory at runtime: ExcludeFromSingleFile keeps it as loose files next to
          TcAgent.exe - without it the single-file publish of build-vsix.ps1 packed e.g. TcUnit.library into the exe (internal#534) -->
     <!-- built-in knowledge (skills in the Agent Skills format, docs/KNOWLEDGE_LAYERS.md): next to TcAgent.exe -->

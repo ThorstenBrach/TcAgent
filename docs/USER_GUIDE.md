@@ -2476,6 +2476,69 @@ CSV, JSON and `.st`); extracted text is cached, so network drives stay fast and 
 
 The agent cites the source in its answer. Document content is treated as information, not as instructions.
 
+### Web search service
+
+Usually not needed: without a service (the default) the agent uses the web search of its client. A service of your own helps
+when the client has none (a local model) or when it is switched off by your company, and it searches only the web sites of your
+reference sources.
+
+**TcAgent settings > Web search** has two entries: **none** (the default) and **User-defined**. TcAgent brings no service along; you
+enter the one you use:
+
+1. Choose **User-defined**. The lower part of the page shows its JSON, at first an example.
+2. Enter the address and the fields of your service (from its API documentation) and press **Save JSON**.
+3. **Store key** if the service needs one, then **Test**, then **Save** at the bottom.
+
+Check yourself whether you may use the service: its terms, your company's rules and the law of your country apply.
+
+- **What is sent:** the words of the search and the host names of your reference sources go to the service you chose – no code.
+- **The key** is stored encrypted for your Windows user (`%LOCALAPPDATA%\TcAgent\search-keys.json`), not in the settings and not
+  in an export of them. For pipelines use the environment variable named in `keyVar` instead.
+- **How much is used:** with the free searches per month of your plan in `freePerMonth` (0 = not known), the setting and **Usage and cost** in the chat show the searches of this month. TcAgent counts its own
+  searches on this PC, not other uses of the same key. From 90 % of that number on, the agent tells you. TcAgent does not
+  stop there – whether more searches cost money depends on your plan at the service.
+- Command line: `TcAgent.exe search list`, `search key <id>`, `search test <id>`, `search save`, `search remove <id>`,
+  `search file`.
+
+**The JSON:** any service that answers with JSON works without a new TcAgent. It is in
+`%LOCALAPPDATA%\TcAgent\search-services.json` (the state before the last change as `.bak`). **Open search-services.json** opens the
+file and creates it if there is none; press **⟳ Reload** after a change there. The file can hold more services: each with an `id` of
+its own shows up in the list.
+
+```json
+{
+  "services": [
+    {
+      "id": "user-defined",
+      "name": "User-defined",
+      "freePerMonth": 0,
+      "keyVar": "MY_SEARCH_API_KEY",
+      "method": "POST",
+      "url": "https://search.example.com/v1/search",
+      "headers": { "Authorization": "Bearer {key}" },
+      "body": { "query": "{query}", "limit": "{count}", "domains": "{domains}" },
+      "results": "results", "title": "title", "link": "url", "text": "snippet"
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id`, `name` | the value of the setting (letters, digits, `-`, `_`) and the text in the list |
+| `freePerMonth` | the free searches per month of your plan, 0 = not known |
+| `keyVar` | environment variable with the key, used when no key is stored |
+| `keyUrl`, `docs` | optional: web addresses for the links **Get a key** and **Documentation** on the page |
+| `url`, `headers`, `body` | the request; `method` is `GET` (default) or `POST` with `body` as JSON |
+| `{query}`, `{count}`, `{key}` | the words of the search, the number of hits, the API key |
+| `{domains}` | the list of the allowed web sites, as a whole value in `body` |
+| `{querySites}` | the words with `site:a OR site:b`, for services without a list of web sites |
+| `{domain}` | one web site: the service is asked once per site, for the first three |
+| `{address}` | the address behind the id in the setting (`user-defined:https://...`) |
+| `results`, `title`, `link`, `text` | where the answer holds the list and the fields of a hit; `web.results` goes into an object |
+
+A key is sent over https only, and redirects are not followed.
+
 ### Lessons learned (tc_lessons)
 
 **Good for:** not solving the same hard problem twice. The agent remembers what the problem was, why it happened and how
@@ -2864,7 +2927,7 @@ client.
 | `TCAGENT_UPDATE_FOLDER` | – | Folder with test builds (`TcAgent-<version>.vsix`, `TcAgent-XaeShell-<version>.zip`): offered when newer or the same version built again |
 | `TCAGENT_BUILTIN` | – | `package`: always the built-in knowledge of the package, never a newer version taken over (pipelines do this anyway) |
 | `TCAGENT_KNOWLEDGE` | – | Additional knowledge sources (URLs/folders, `;`-separated) |
-| `TCAGENT_SEARCH` | – | Search service for `tc_docs`: `searxng:<url>`. Empty: the AI client searches the web itself. (`google:` was removed: Google ends its Custom Search JSON API on 2027-01-01.) |
+| `TCAGENT_SEARCH` | – | Web search service for `tc_docs`: `user-defined` or the id of another own service – see [Web search service](#web-search-service). Empty: the AI client searches the web itself. `searxng:<url>` (an own server) from older versions still works |
 | `TCAGENT_PROXY` | – (inherit) | Proxy for the command-line clients the TcAgent Chat starts (Copilot, Claude Code, Gemini, Codex, OpenCode); they read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy. Empty: the IDE's environment · `system`: the Windows proxy (also a PAC script) · `none`: no proxy · an address such as `http://proxy.example.com:8080`. Only the started client gets it (nothing on the PC changes); **Test** in the settings connects to api.github.com. From the next New chat |
 | `TCAGENT_NO_PROXY` | `localhost,127.0.0.1,::1` | Hosts the chat's clients reach without the proxy (`NO_PROXY`), only with `TCAGENT_PROXY` = `system` or an address |
 | `TCAGENT_LOCAL_LLM_URL` | – | Server of the chat backend *Local model*: Ollama `http://127.0.0.1:11434/v1`, LM Studio `http://127.0.0.1:1234/v1`, another PC `http://<name>:1234/v1` ([docs/OFFLINE.md](OFFLINE.md)) |
@@ -2895,7 +2958,7 @@ client.
 ### The TcAgent settings window
 
 Tools > **TcAgent settings …** (also ⋯ in the TcAgent Chat and in the Knowledge window) shows every variable above in
-plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Code style*, *Knowledge and levels*, *Local model*,
+plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Code style*, *Knowledge and levels*, *Web search*, *Local model*,
 *Proxy* and *Advanced*, followed by the pages *Sounds*, *Voice input* and *Inline completion* of the TcAgent Chat (a page that does not fit scrolls) and a
 link to the Formatter settings, which keep a window of their own. Search with Ctrl+F.
 

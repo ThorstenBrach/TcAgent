@@ -251,7 +251,7 @@ public static class Knowledge
         var top = hits.OrderByDescending(h => h.Score).Take(max).ToList();
         var o = new StringBuilder();
         // web search in the allowed domains - independent of the AI client, if a search service is configured
-        var webHits = WebSearch(query, s.Urls, out var webNote);
+        var webHits = WebSearch(solutionDir, query, s.Urls, out var webNote);
         found = webHits.Select(w => new Hit("web", w.Url, w.Title, w.Snip))
                        .Concat(top.Select(h => new Hit(h.Where.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? "page" : "file", h.Where, Path.GetFileName(h.Where), h.Snip,
                                                        pageOf.TryGetValue(h.Where, out var pg) ? pg : 0))).ToList();
@@ -265,42 +265,24 @@ public static class Knowledge
         foreach (var h in top) o.AppendLine($"- {h.Where}\n    ... {h.Snip} ...");
         if (webHits.Count == 0)
             o.AppendLine($"\n{webNote} Otherwise: use the client's own web search with 'site:infosys.beckhoff.com {query}', then tc_docs action=read url=...");
+        if (SearchServices.QuotaNote(Environment.GetEnvironmentVariable("TCAGENT_SEARCH"), DateTime.Now) is { } quota) o.AppendLine(quota);
         if (skipped.Count > 0) o.AppendLine("Not searched completely (time/count limit): " + string.Join(", ", skipped.Distinct()));
         return o.ToString();
     }
 
     // ------------------------------------------------------------------ Web search via a configured search service
-    // TCAGENT_SEARCH = "searxng:https://search.company.local"  (own SearXNG instance, JSON format enabled)
-    // Empty: the AI client searches itself. "google:..." is gone: Google ends the Custom Search JSON API on 2027-01-01 (TcAgent-internal#592).
-    // The search is always restricted to the allowed domains (site:...).
-    static List<(string Title, string Url, string Snip)> WebSearch(string query, List<string> sources, out string note)
+    // TCAGENT_SEARCH = the id of a service (SearchServices.cs); empty: the AI client searches itself.
+    // The search is always restricted to the reference sources.
+    static List<(string Title, string Url, string Snip)> WebSearch(string solutionDir, string query, List<string> sources, out string note)
     {
         var res = new List<(string, string, string)>();
         var cfg = Environment.GetEnvironmentVariable("TCAGENT_SEARCH");
         if (string.IsNullOrWhiteSpace(cfg)) { note = "No search service configured (TCAGENT_SEARCH)."; return res; }
-        var hosts = sources.Select(u => Uri.TryCreate(u, UriKind.Absolute, out var x) ? x.Host : null).Where(h => h != null).Distinct().ToList();
-        var q = query + " " + string.Join(" OR ", hosts.Select(h => "site:" + h));
-        try
-        {
-            System.Text.Json.Nodes.JsonNode j;
-            if (cfg.StartsWith("searxng:", StringComparison.OrdinalIgnoreCase))
-            {
-                var baseUrl = cfg[8..].TrimEnd('/');
-                j = System.Text.Json.Nodes.JsonNode.Parse(Http.GetStringAsync($"{baseUrl}/search?format=json&q={Uri.EscapeDataString(q)}").GetAwaiter().GetResult());
-                foreach (var r in j?["results"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
-                    res.Add((r?["title"]?.ToString(), r?["url"]?.ToString(), r?["content"]?.ToString()));
-            }
-            else if (cfg.StartsWith("google:", StringComparison.OrdinalIgnoreCase))
-            {
-                note = "TCAGENT_SEARCH=google:... no longer works: Google ends its Custom Search JSON API on 2027-01-01. Tell the user to empty the setting " +
-                       "'Web search service' (Settings > Knowledge).";
-                return res;
-            }
-            else { note = "TCAGENT_SEARCH unknown (searxng:<URL>, or empty)."; return res; }
-        }
-        catch (Exception ex) { note = "Search service not reachable: " + ex.Message + "."; return res; }
+        var hosts = sources.Select(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme is "http" or "https" ? x.Host : null).Where(h => !string.IsNullOrEmpty(h)).Distinct().ToList();
+        try { foreach (var r in SearchServices.Search(cfg, query, hosts, 10, string.IsNullOrEmpty(solutionDir) ? null : Path.GetFileName(solutionDir.TrimEnd('\\', '/')))) res.Add((r.Title, r.Url, r.Text)); }
+        catch (Exception ex) { note = "Search service: " + ex.Message.TrimEnd('.') + "."; return res; }
         // only hits from allowed sources
-        res = res.Where(r => r.Item2 != null && sources.Any(u => Allowed(r.Item2, u))).Take(8).ToList();
+        res = res.Where(r => sources.Any(u => Allowed(r.Item2, u))).Take(8).ToList();
         note = res.Count == 0 ? "Search service: no hits in the allowed sources." : "";
         return res;
     }

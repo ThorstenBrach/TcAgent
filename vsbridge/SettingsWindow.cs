@@ -199,6 +199,8 @@ namespace TcAgentBridge
 
             // ---- state
             var rows = new List<SettingRow>();
+            Border searchPreview = null;                                 // page Web search: the JSON of the service (SearchServiceEditor.cs)
+            var searchDrafts = new Dictionary<string, string>();         // ... edited there and not saved yet, by id
             Dictionary<string, object> schema = null, targets = null;
             string current = page ?? "general";
             bool busy = false;
@@ -248,6 +250,7 @@ namespace TcAgentBridge
             FrameworkElement Editor(SettingRow r)
             {
                 if (r.Key == "TCAGENT_PROXY") return ProxyEditor(r);
+                if (r.Key == "TCAGENT_SEARCH") return SearchServiceEditor(w, exe, r.Value, search.Text.Trim().Length == 0 ? searchPreview : null, searchDrafts, v => { r.Value = v.Length == 0 && string.IsNullOrEmpty(r.Original) ? r.Original : v; Changed(); });
                 var d = r.Def;
                 var type = SStr(d, "type");
                 if (type == "choice" || type == "onoff")
@@ -464,6 +467,7 @@ namespace TcAgentBridge
                 "general" => T("what the agent may do and where it writes down what it did", "was der Agent darf und wo er festhält, was er getan hat"),
                 "gates" => T("when the agent stops and asks you", "wann der Agent anhält und dich fragt"),
                 "knowledge" => T("where the agent's rules and knowledge come from", "woher Regeln und Wissen des Agenten kommen"),
+                "search" => T("the service tc_docs asks, only for the web sites of the reference sources", "der Dienst, den tc_docs fragt, nur für die Webseiten der Referenzquellen"),
                 "localmodel" => T("the model server of the chat backend 'Local model' (OpenCode)", "der Modellserver des Chat-Backends „Local model“ (OpenCode)"),
                 "proxy" => T("how the AI clients the TcAgent Chat starts reach the internet", "wie die KI-Clients, die der TcAgent Chat startet, ins Internet kommen"),
                 "advanced" => T("for finding problems - normally not needed", "zur Fehlersuche - normalerweise nicht nötig"),
@@ -524,6 +528,16 @@ namespace TcAgentBridge
                     var links = new TextBlock { Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Right };
                     links.Inlines.Add(Link(T("Export …", "Exportieren …"), Export)); links.Inlines.Add(new Run(" · ")); links.Inlines.Add(Link(T("Import …", "Importieren …"), Import));
                     DockPanel.SetDock(links, Dock.Top); panel.Children.Add(links);
+                }
+                if (current == "search")
+                {
+                    // the setting above, below it the JSON of the chosen service - it takes the rest of the page
+                    searchPreview = SetFrame(null, new Thickness(0, 8, 0, 0));
+                    var up = SettingsList(mine, SetFrame(null, new Thickness(0)));
+                    DockPanel.SetDock(up, Dock.Top); panel.Children.Add(up);
+                    panel.Children.Add(searchPreview);
+                    content.Content = panel;
+                    return;
                 }
                 panel.Children.Add(SplitWithDetail(new ScrollViewer { Content = SettingsList(mine, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, detail));
                 content.Content = panel;
@@ -976,13 +990,14 @@ namespace TcAgentBridge
             reload.Click += async (s, e) =>
             {
                 if (busy) return;
-                if (AnyChanged() && MessageBox.Show(w, T("Reload discards the changes that are not saved. Go on?", "Neu laden verwirft die nicht gespeicherten Änderungen. Weiter?"), T("TcAgent settings", "TcAgent-Einstellungen"),
+                if ((AnyChanged() || searchDrafts.Count > 0) && MessageBox.Show(w, T("Reload discards the changes that are not saved. Go on?", "Neu laden verwirft die nicht gespeicherten Änderungen. Weiter?"), T("TcAgent settings", "TcAgent-Einstellungen"),
                                                                  MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 busy = true; reload.IsEnabled = false; progress.Visibility = Visibility.Visible;
                 statusLeft.Text = T("Reading the settings again …", "Lese die Einstellungen neu …");
                 try
                 {
                     ChatControl.Instance?.ReloadChatSettings();
+                    searchDrafts.Clear();
                     DropChatPages();                                     // built again from the settings just read
                     content.Content = null;
                     var lines = await ChatControl.ReloadServers();
@@ -1039,7 +1054,7 @@ namespace TcAgentBridge
             };
             w.Closing += (s, e) =>
             {
-                if (AnyChanged() && MessageBox.Show(w, T("Close without saving the changes?", "Ohne Speichern der Änderungen schließen?"), T("TcAgent settings", "TcAgent-Einstellungen"),
+                if ((AnyChanged() || searchDrafts.Count > 0) && MessageBox.Show(w, T("Close without saving the changes?", "Ohne Speichern der Änderungen schließen?"), T("TcAgent settings", "TcAgent-Einstellungen"),
                                                                  MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) e.Cancel = true;
             };
             w.Loaded += async (s, e) =>

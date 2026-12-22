@@ -217,7 +217,7 @@ apply to **every** client:
 | `TCAGENT_RULES` | additional coding rules (files/folders, `;`-separated); `TCAGENT_RULES_GATE=0` disables the one-time gate |
 | `TCAGENT_RISK_RULES` | additional risk rules for `tc_doc action=risks` (files/folders, `;`-separated) |
 | `TCAGENT_KNOWLEDGE` | additional knowledge sources (URLs/folders, `;`-separated) |
-| `TCAGENT_SEARCH` | search service for `tc_docs` (`searxng:<url>`; empty = the AI client searches itself) |
+| `TCAGENT_SEARCH` | search service for `tc_docs` (`user-defined` = the one you describe in the settings; empty = the AI client searches itself) |
 
 **Never allow targets with real machines without agreement.** Safety projects (TwinSAFE) are never downloaded or
 activated by the agent. See [SECURITY.md](SECURITY.md).

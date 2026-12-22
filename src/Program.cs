@@ -86,6 +86,7 @@ public static class Program
                 {
                     case "initialize":
                         ClientName = $"{prm["clientInfo"]?["name"]} {prm["clientInfo"]?["version"]}".Trim();
+                        SearchServices.ClientName = ClientName;
                         Mcp.CanElicit = prm["capabilities"]?["elicitation"] != null;
                         result = new JsonObject
                         {

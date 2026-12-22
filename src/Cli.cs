@@ -32,7 +32,7 @@ public static partial class Cli
     public const int Ok = 0, Failed = 1, Usage = 2, Infra = 3;
 
     public static bool IsCommand(string[] args) =>
-        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" or "stt" or "complete" or "naming" || args.Length > 0 && args[0] == "tcpkg-elevated";
+        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" or "stt" or "complete" or "naming" or "search" || args.Length > 0 && args[0] == "tcpkg-elevated";
 
     sealed class Options
     {
@@ -78,6 +78,8 @@ public static partial class Cli
         if (args[0].Equals("reload", StringComparison.OrdinalIgnoreCase))                                  // Reload.cs - running servers read their settings again
         { Console.WriteLine("Asked every running TcAgent server to read its settings again (" + Reload.Request() + ")."); return Ok; }
         if (args[0].Equals("settings", StringComparison.OrdinalIgnoreCase)) return CliSettings.Settings(args);
+        if (args[0].Equals("search", StringComparison.OrdinalIgnoreCase))                                  // SearchServices.cs - web search services of tc_docs, no IDE
+        { SearchServices.ClientName = "cli:search"; return SearchServices.RunCli(args, Environment.GetEnvironmentVariable("TCAGENT_SEARCH")); }
         if (args[0].Equals("naming", StringComparison.OrdinalIgnoreCase)) return NamingStyle.RunCli(args);       // NamingStyle.cs - the effective naming style, files only
         if (args[0].Equals("condition", StringComparison.OrdinalIgnoreCase)) return CliCondition.Run(args);
         if (args[0].Equals("changes", StringComparison.OrdinalIgnoreCase)) return CliChanges.Run(args);           // CliChanges.cs - the review window (#434)
@@ -960,6 +962,12 @@ public static partial class Cli
       month, project, model + reasoning effort, backend, question (= changeset), conversation or workflow. Default: this
       month by day. Cost as the backend reports it (Claude Code: API price of the tokens). csv: the rows; answers-csv:
       every answer. --import takes over the saved conversations again (done once automatically). --until is inclusive.
+
+  TcAgent.exe search list [--json] | key <id> [--remove] | test [<id>[:<address>]] | save | remove <id> | file
+      The web search services of tc_docs (setting TCAGENT_SEARCH): list with the free searches per month (as
+      entered there) and how many TcAgent used on this PC; key reads the API key from the console or stdin and stores it encrypted for this Windows
+      user; test makes one real search (it counts); save reads the JSON of one own service from stdin, remove deletes
+      it; file creates and names the file for own services. No IDE needed.
 
   TcAgent.exe diag [--solution <sln>]
       Versions and environment for an issue report as a Markdown list: TcAgent, the registered extension, TwinCAT,
