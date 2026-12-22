@@ -635,23 +635,30 @@ public sealed partial class ToolRegistry
                 return $"{Format(current)} -> {Format(sym.ReadValue())}";
             }));
 
-        Add("ads_symbols", "Lists runtime symbols via ADS (optionally filtered).",
-            Schema(P("filter", "string", "Substring, e.g. MAIN."), P("netId", "string", "AmsNetId"), P("port", "integer", "ADS port (851)")),
+        Add("ads_symbols", "Lists runtime symbols via ADS (optionally filtered). Arrays with more than 100 elements are listed as one symbol; name an element in the filter to look inside.",
+            Schema(P("filter", "string", "Substring, e.g. MAIN. or MAIN.aUnits[3]"), P("netId", "string", "AmsNetId"), P("port", "integer", "ADS port (851)")),
             a =>
             {
                 using var c = Connect(a);
                 var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree));
                 var f = Str(a, "filter") ?? "";
                 var sb = new StringBuilder();
+                int closed = 0;
                 void Walk(ISymbol s, int lvl)
                 {
                     if (lvl > 3) return;
                     if (s.InstancePath.Contains(f, StringComparison.OrdinalIgnoreCase))
                         sb.AppendLine($"{s.InstancePath}\t{s.TypeName}");
-                    foreach (ISymbol sub in s.SubSymbols) Walk(sub, lvl + 1);
+                    // the elements of a large array only when the filter names one (SymbolFilter.cs)
+                    long elements = lvl < 3 && s is IArrayInstance arr ? arr.Dimensions.ElementCount : 0;
+                    if (!SymbolFilter.Expand(s.InstancePath, elements, f)) { closed++; return; }
+                    foreach (ISymbol sub in s.SubSymbols)
+                        if (elements <= SymbolFilter.MaxElements || SymbolFilter.Wanted(sub.InstancePath, f)) Walk(sub, lvl + 1);
                 }
                 foreach (ISymbol s in loader.Symbols) Walk(s, 0);
-                return sb.Length > 0 ? sb.ToString() : "no symbols";
+                if (sb.Length == 0) sb.AppendLine("no symbols");
+                if (closed > 0) sb.AppendLine($"({closed} array(s) with more than {SymbolFilter.MaxElements} elements not searched inside - filter with the element, e.g. MAIN.aUnits[3])");
+                return sb.ToString();
             });
 
         // runtime data: persistent/retain variables and recipes (RuntimeBackup.cs)

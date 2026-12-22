@@ -1448,6 +1448,7 @@ symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual
 
 ### `ads_symbols`
 
+Lists runtime symbols via ADS (optionally filtered). An array with more than 100 elements is listed as one symbol; name an element in the filter (`MAIN.aUnits[3]`) to look inside.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

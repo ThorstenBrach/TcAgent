@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Changed
 
 - `tc_sfc action=renumber`: the targets of jumps keep a prefix of their own (`J020` among `N000`, `N010`, `N030`); `jumpPrefix` sets it. Before, every step got the same prefix. (TcAgent-internal#554)
+- `ads_symbols` lists an array with more than 100 elements as one symbol and reads its elements only when the filter names one (`MAIN.aUnits[3]`); one very large array no longer makes the call take minutes. (TcAgent-internal#5)
 - TcAgent Chat with Claude Code: a missing or expired login is shown as an error with a **Sign in** button (opens a terminal with `claude auth login`); the next question continues the conversation. Other errors of Claude Code (limit reached, server error) are error lines too, no longer an answer to rate. ([#12](https://github.com/ThorstenBrach/TcAgent/issues/12))
 
 ### Removed
