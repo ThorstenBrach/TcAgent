@@ -426,6 +426,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   search), and this month's count next to the free searches of a plan where known (without guarantee: plans change) - only
   the searches TcAgent made on this PC, not other uses of the same API key; answers from the cache are not counted. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
 
+  <img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by project">
+
   <img src="img/chat/usage-searches.png" width="700" alt="Usage and cost, tab Web searches: filters, tiles, chart, searches per day and the free searches of this month">
 
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
