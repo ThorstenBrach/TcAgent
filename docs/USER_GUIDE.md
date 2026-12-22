@@ -128,7 +128,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
   afterwards "✓ Done in 14 s · 6 tool calls"; the three symbols at its right end open the **Keyboard shortcuts**, the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
-  New chat, Copy conversation, Earlier conversations, Delete chat history of this solution), *Actions* for the active editor (Format ST code, Condition at the cursor, Inline-Scope at the cursor,
+  New chat, Copy conversation, **Usage and cost**, Earlier conversations, Delete chat history of this solution), *Actions* for the active editor (Format ST code, Condition at the cursor, Inline-Scope at the cursor,
   Rewrite condition), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics, **Logs**,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
@@ -248,9 +248,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   done), a ▶ button with the line in each cell. **Play all** plays all of them one after the other (click again to stop).
   **Save** of the window saves, **Discard** changes nothing.
 
-  <img src="img/chat/sound-settings.png" width="560" alt="The Sound settings dialog: language, mode, taskbar flash, the two pauses, character, the listen grid with a row per character, work sound and the agent quips">
+  <img src="img/chat/sound-settings.png" width="820" alt="Settings page Sounds: language, mode, taskbar flash, the two pauses, the character and the start of the listen grid; work sound and agent quips follow below">
 
-  **Language of the dialog and the voice** – at the top, *Sprache / Language* picks the language with the same choices
+  **Language of the page and the voice** – at the top, *Sprache / Language* picks the language with the same choices
   as **⋯ > Answer language** (language of Windows, language of the question, the installed languages). The dialog
   follows it at once: its texts (German for German, English for every other language), the lines in the grid, the
   tooltips, the quips and the previews; the Custom row shows *"<character>: <line>"* in that language too
@@ -2969,6 +2969,7 @@ link to the Formatter settings, which keep a window of their own. Search with Ct
 <details><summary>The other pages</summary>
 
 <p><img src="img/settings/gates.png" width="820" alt="Page Gates and confirmations"></p>
+<p><img src="img/settings/code-style.png" width="820" alt="Page Code style: naming style of new names, with or without prefixes"></p>
 <p><img src="img/settings/knowledge.png" width="820" alt="Page Knowledge and levels: company, team and platform folders, additional rules and sources"></p>
 <p><img src="img/settings/local-model.png" width="820" alt="Page Local model: server address, model and key variable of the chat backend Local model"></p>
 <p><img src="img/settings/proxy.png" width="820" alt="Page Proxy: proxy for the AI clients the chat starts (choice list with Test) and the no-proxy list"></p>
