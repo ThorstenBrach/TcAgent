@@ -33,6 +33,11 @@ public static class PlcCreateInfo
         _ => new List<object> { null }
     };
 
+    /// <summary>The subtype of a Get/Set accessor (613/614) for the ItemType of the property: below an interface property (612)
+    /// they are 654/655, TwinCAT refuses 613/614 there.</summary>
+    public static int AccessorSubType(int subType, int parentItemType) =>
+        subType is 613 or 614 && parentItemType == 612 ? subType + 41 : subType;
+
     static readonly Regex AliasDecl = new(@"^\s*TYPE\s+\w+\s*:\s*(?<t>[^;]+?)\s*;", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     /// <summary>The base type of an alias declaration "TYPE T_X : INT;" (null = not an alias declaration, e.g. a STRUCT).</summary>

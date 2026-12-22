@@ -46,6 +46,27 @@ public sealed class PlcCreateInfoTests
     public void TheBaseTypeComesFromAnAliasDeclaration(string decl, string expected) =>
         Assert.Equal(expected, PlcCreateInfo.AliasBaseType(decl));
 
+    [Theory]
+    [InlineData(613, 612, 654)]     // Get/Set below an interface property
+    [InlineData(614, 612, 655)]
+    [InlineData(613, 611, 613)]     // below the property of a function block
+    [InlineData(614, 611, 614)]
+    [InlineData(610, 612, 610)]     // no accessor
+    [InlineData(613, 0, 613)]
+    public void AccessorsOfAnInterfacePropertyHaveTheirOwnSubTypes(int subType, int parentItemType, int expected) =>
+        Assert.Equal(expected, PlcCreateInfo.AccessorSubType(subType, parentItemType));
+
+    /// <summary>TwinCAT reports the type of a PLC object in ItemType; a comparison of ItemSubType never matches (#630).</summary>
+    [Fact]
+    public void PlcObjectTypesAreNotComparedWithItemSubType()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "TcAgent.csproj"))) dir = Path.GetDirectoryName(dir);
+        Assert.NotNull(dir);
+        foreach (var f in Directory.GetFiles(Path.Combine(dir!, "src"), "*.cs"))
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"\.ItemSubType\s*(==|is)\s*\(?6\d\d"), Path.GetFileName(f));
+    }
+
     [Fact]
     public void DefaultDeclarations()
     {

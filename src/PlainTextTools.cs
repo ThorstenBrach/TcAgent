@@ -215,7 +215,7 @@ public sealed partial class ToolRegistry
 
     bool IsInterface(string path)
     {
-        try { return tc.Item(path).ItemSubType == 618; } catch { return false; }
+        try { return tc.Item(path).ItemType == 618; } catch { return false; }
     }
 
     /// <summary>Tree path of the PLC project (nested project item) that belongs to a .plcproj.</summary>

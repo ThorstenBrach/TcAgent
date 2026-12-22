@@ -1547,6 +1547,7 @@ public sealed partial class ToolRegistry
             w += "; " + acc;
         }
         else w = PlcWrite(item, decl, Str(a, "implementation"));
+        if (decl == null && w.StartsWith("nothing changed")) w = "text as TwinCAT creates it" + w["nothing changed".Length..];
         var o = new StringBuilder($"created: {item.PathName}; {w}");
         // Stubs for the interface members
         var existing = TwinCatSession.Children(item).Select(c => c.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -1586,7 +1587,7 @@ public sealed partial class ToolRegistry
                 first ??= ex;
                 if (candidates.Count == 1) throw;
                 Log.Info($"CreateChild {name} (subtype {sub}) with vInfo {(vInfo is object[] arr ? "{" + string.Join(", ", arr) + "}" : vInfo ?? "null")}: {ex.Message}");
-                var made = TwinCatSession.Children(parent).FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && c.ItemSubType == sub);
+                var made = TwinCatSession.Children(parent).FirstOrDefault(c => c.Name.Equals(name, StringComparison.OrdinalIgnoreCase) && c.ItemType == sub);
                 if (made != null) return made;
             }
         }
@@ -1598,17 +1599,17 @@ public sealed partial class ToolRegistry
     /// TREEITEMTYPE_PLCITFPROP", #630).</summary>
     static int AccessorSubType(int sub, ITcSmTreeItem parent)
     {
-        if (sub is not (613 or 614)) return sub;
-        try { return parent.ItemSubType == 612 ? sub + 41 : sub; } catch { return sub; }
+        // PLC objects carry their type (601 folder ... 655) in ItemType, not in ItemSubType
+        try { return PlcCreateInfo.AccessorSubType(sub, parent.ItemType); } catch { return sub; }
     }
 
     // Ensure Get/Set below a property (TwinCAT subtypes 613/614; 654/655 below an interface property)
     static string EnsureAccessors(ITcSmTreeItem prop, int lang, string getImpl, string setImpl)
     {
         var notes = new List<string>();
-        bool itf = false;
-        try { itf = prop.ItemSubType == 612; } catch { }
-        foreach (var (nm, st, impl) in new[] { ("Get", itf ? 654 : 613, getImpl), ("Set", itf ? 655 : 614, setImpl) })
+        int getSub = AccessorSubType(613, prop), setSub = AccessorSubType(614, prop);
+        bool itf = getSub != 613;
+        foreach (var (nm, st, impl) in new[] { ("Get", getSub, getImpl), ("Set", setSub, setImpl) })
         {
             var child = TwinCatSession.Children(prop).FirstOrDefault(c => c.Name.Equals(nm, StringComparison.OrdinalIgnoreCase));
             if (child == null)
