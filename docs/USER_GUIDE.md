@@ -2495,6 +2495,8 @@ enter the one you use:
 2. Enter the address and the fields of your service (from its API documentation) and press **Save JSON**.
 3. **Store key** if the service needs one, then **Test**, then **Save** at the bottom.
 
+<p><img src="img/settings/web-search.png" width="820" alt="Settings page Web search: the entry User-defined and below it the JSON of the example"></p>
+
 Check yourself whether you may use the service: its terms, your company's rules and the law of your country apply.
 
 - **What is sent:** the words of the search and the host names of your reference sources go to the service you chose – no code.
