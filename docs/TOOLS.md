@@ -637,6 +637,7 @@ JUMP Init
 | `force` | boolean |  | write: also when embedded step actions would lose their step; renumber: also when code outside the POU references renamed steps; comments: also when they do not look like the language the guidelines require (only after asking the user) |
 | `duplicate` | string |  | write: `new` (default) = new steps get "Duplicate on copy", `all` = also existing steps, `none` = TwinCAT default |
 | `prefix` | string |  | renumber: name prefix (default: the existing prefix, e.g. `N`) |
+| `jumpPrefix` | string |  | renumber: prefix of the steps a JUMP goes to, in the same number range (default: their own prefix if the chart has one, e.g. `J`; with `prefix` given alone every step gets that prefix) |
 | `start` | integer |  | renumber: first number (default: number of the first selected step, e.g. N000 -> 0; otherwise 10) |
 | `step` | integer |  | renumber: increment (default 10) |
 | `digits` | integer |  | renumber: minimum digits, zero-padded (default 3 → `N010`) |
@@ -1447,7 +1448,6 @@ symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual
 
 ### `ads_symbols`
 
-Lists runtime symbols via ADS (optionally filtered).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

@@ -56,7 +56,7 @@ public sealed partial class ToolRegistry
                       "(Move, Error, Done ...) - use S_Init, S_Move ... Read before writing; check with tc_check afterwards. " +
                       "New steps get 'Duplicate on copy' (embedded actions are copied, not referenced, when the step is copied in the editor; duplicate=all " +
                       "also for existing steps, duplicate=none = TwinCAT default). " +
-                      "action=renumber renames steps systematically (prefix + number: start, step, digits; default keeps the prefix, e.g. N010, N020 ...), " +
+                      "action=renumber renames steps systematically (prefix + number: start, step, digits; default keeps the prefix, e.g. N010, N020 ...; jump targets keep a prefix of their own like J020, jumpPrefix sets it), " +
                       "optionally only 'steps' (list or range N020..N070), order=main (main sequence first, then the branches) or chain; it updates " +
                       "JUMP targets, step references in conditions and in the POU's action/transition code (N010.t), keeps embedded actions and comments " +
                       "and renames embedded actions _aN010_active -> _aN020_active (renameActions=false keeps them); always dryRun=true first and show the user the table. " +
@@ -74,6 +74,8 @@ public sealed partial class ToolRegistry
                    P("actionCode", "object", "write: ST code of embedded step actions this write creates, {\"_aN010_active\": \"Motor := TRUE;\"} (existing actions: tc_plc_write)"),
                    P("duplicate", "string", "write: new (default) = new steps get 'Duplicate on copy', all = also existing steps, none = TwinCAT default"),
                    P("prefix", "string", "renumber: name prefix (default: the existing prefix of the steps, e.g. N)"),
+                   P("jumpPrefix", "string", "renumber: prefix of the steps a JUMP goes to, same number range (default: their own prefix if the chart has one, " +
+                                             "e.g. J; with prefix given alone every step gets that prefix)"),
                    P("start", "integer", "renumber: first number (default: number of the first selected step, e.g. N000 -> 0; otherwise 10)"),
                    P("step", "integer", "renumber: increment (default 10)"),
                    P("digits", "integer", "renumber: minimum digits, zero-padded (default 3 -> N010)"),

@@ -70,10 +70,6 @@ public sealed partial class ToolRegistry
         return all.Where(picked.Contains).ToList();        // always in the chosen order
     }
 
-    static string CommonStepPrefix(IEnumerable<string> steps) =>
-        steps.Select(s => Regex.Match(s, @"^([A-Za-z_][A-Za-z0-9_]*?)(\d+)$")).Where(m => m.Success).Select(m => m.Groups[1].Value)
-             .GroupBy(p => p).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
-
     static HashSet<string> PouVariables(XElement pou) =>
         new(pou.Elements().Where(e => e.Name.LocalName == "interface").Descendants()
                .Where(e => e.Name.LocalName == "variable").Select(e => (string)e.Attribute("name")).Where(n => n != null),
@@ -96,17 +92,15 @@ public sealed partial class ToolRegistry
         var firstNo = Regex.Match(sel[0], @"(\d+)$");
         int start = Int(a, "start", firstNo.Success && int.TryParse(firstNo.Groups[1].Value, out var fn) ? fn : 10), inc = Int(a, "step", 10), digits = Int(a, "digits", 3);
         if (start < 0 || inc < 1 || digits < 1 || digits > 9) throw new Exception("start >= 0, step >= 1, digits 1..9");
-        var prefix = Str(a, "prefix");
-        if (string.IsNullOrEmpty(prefix))
-            prefix = CommonStepPrefix(sel) ?? throw new Exception("the steps are not named <prefix><number> - give prefix, e.g. prefix=S_ or prefix=N");
-        if (!Regex.IsMatch(prefix, @"^[A-Za-z_][A-Za-z0-9_]*$")) throw new Exception($"prefix '{prefix}' is not a valid identifier start");
+        // the targets of jumps can have a prefix of their own (J020 among N000, N010 ...)
+        var targets = c.Sfc.Elements().Where(e => e.Name.LocalName == "jumpStep").Select(e => (string)e.Attribute("targetName")).Where(n => n != null)
+                       .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var (prefix, jumpPrefix) = SfcNames.Prefixes(sel, targets, Str(a, "prefix"), Str(a, "jumpPrefix"));
+        if (prefix == null) throw new Exception("the steps are not named <prefix><number> - give prefix, e.g. prefix=S_ or prefix=N");
+        foreach (var x in new[] { prefix, jumpPrefix })
+            if (x != null && !Regex.IsMatch(x, @"^[A-Za-z_][A-Za-z0-9_]*$")) throw new Exception($"prefix '{x}' is not a valid identifier start");
 
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < sel.Count; i++)
-        {
-            var nn = prefix + (start + (long)i * inc).ToString("D" + digits);
-            if (!nn.Equals(sel[i], StringComparison.Ordinal)) map[sel[i]] = nn;
-        }
+        var map = SfcNames.Map(sel, targets, prefix, jumpPrefix, start, inc, digits);
         if (map.Count == 0) return "Nothing to rename: the steps already have these names.";
 
         // collisions: steps that keep their names, variables, action/transition objects, keywords
@@ -192,7 +186,7 @@ public sealed partial class ToolRegistry
         }
 
         var r = new StringBuilder();
-        r.AppendLine($"Renumber {c.PouName} (order: {(order == "main" ? "main sequence first, then the branches" : "chain")}{(orderNote != null ? "; " + orderNote : "")}):");
+        r.AppendLine($"Renumber {c.PouName} (order: {(order == "main" ? "main sequence first, then the branches" : "chain")}{(orderNote != null ? "; " + orderNote : "")}{(jumpPrefix != null ? $"; jump targets: prefix {jumpPrefix}" : "")}):");
         foreach (var s in sel) r.AppendLine(map.TryGetValue(s, out var nw) ? $"  {s,-16} -> {nw}" : $"  {s,-16}    (unchanged)");
         if (actMap.Count > 0) r.AppendLine("Embedded step actions: " + string.Join(", ", actMap.Select(kv => $"{kv.Key} -> {kv.Value}")));
         foreach (var n in notes) r.AppendLine("  " + n);
