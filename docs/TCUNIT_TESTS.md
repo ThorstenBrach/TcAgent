@@ -411,6 +411,7 @@ results\tcunit.xml`.
 | The window stays empty, "PLC project … file … not found" | The PLC project points to a `.plcproj` that is not there (in the `.tsproj` or its own `.xti` in `_Config\PLC`, path relative to that file) – check the path, or open and save the project once in TwinCAT. |
 | A suite instance is missing | Instances are found in `PROGRAM`s and GVLs (also `ARRAY[..] OF`), not inside other function blocks. |
 | "Writing … failed" at the start | The runtime runs an older program than the code – run once with download (`--download`) or build and activate. |
+| "No PLC task calls …, the program with TcUnit.RUN" | The run stops at once, because the tests would never start. Call the program in a task (the message names the `tc_task` call), then run again. |
 | Progress only "n of N finished" | `TcUnit.RUN()` runs all suites at the same time; `TcUnit.RUN_IN_SEQUENCE()` gives the test names. |
 | A remote test PLC is refused | It must be in `TCAGENT_ALLOW_TARGETS` (user environment variable for the window, `--allow` is only for `hil`). |
 | Report not created | No run yet, or the `report` command failed – the status line of the window shows its output. |

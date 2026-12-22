@@ -252,7 +252,7 @@ treat them like project rules for that library.
   code with `actionCode={"_aN010_active": "..."}` or afterwards with `tc_plc_write`. One new embedded action per step, not
   named like a step. All SFC structure and step-action changes go through `tc_sfc`: never export/patch/import PLCopen
   XML or write scripts for it.
-- Renumber steps: `tc_sfc action=renumber path=<POU> start=10 step=10 digits=3 dryRun=true` (prefix kept, e.g. N010, N020 ...;
+- Renumber steps: `tc_sfc action=renumber path=<POU> start=10 step=10 digits=3 dryRun=true` (prefix kept, e.g. N010, N020 ...; jump targets keep their own, e.g. J020, `jumpPrefix` sets it;
   `steps=N020..N070` or a list for marked steps, `order=main|chain`), show the old -> new table, then without dryRun. Jumps,
   `N010.t` references in the POU, comments and embedded actions (`_aN010_active` -> `_aN020_active`) follow; references from
   outside the POU block the write (`force=true` only after asking).

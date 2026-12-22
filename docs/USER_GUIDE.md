@@ -3183,7 +3183,7 @@ the Codex CLI. ChatGPT in the browser cannot reach TcAgent, because TcAgent deli
 
 ## Tool index
 
-All 100 tools and the section of this guide that covers them. Parameters: [TOOLS.md](TOOLS.md).
+All 101 tools and the section of this guide that covers them. Parameters: [TOOLS.md](TOOLS.md).
 
 | Tool | Section |
 |---|---|
@@ -3198,6 +3198,7 @@ All 100 tools and the section of this guide that covers them. Parameters: [TOOLS
 | `tc_refactor` | [Refactoring names and comments](#refactoring-names-and-comments) |
 | `tc_condition` | [Inline-Logic-View](#inline-logic-view-conditions-as-a-logic-diagram) |
 | `tc_test_run`, `tc_test_results`, `tc_test_skeleton` | [Tests with TcUnit](#tests-with-tcunit) |
+| `tc_changes` | [Reviewing agent changes](#reviewing-agent-changes) |
 | `tc_doc` | [Program documentation](#program-documentation) |
 | `tc_risk_rules` | [Risk analysis and your own risk rules](#risk-analysis-and-your-own-risk-rules) |
 | `tc_userdoc` | [User manuals](#user-manuals) |
@@ -3207,7 +3208,7 @@ All 100 tools and the section of this guide that covers them. Parameters: [TOOLS
 | `tc_scope_new`, `tc_scope` | [Scope](#scope) |
 | `tc_hmi`, `tc_hmi_page`, `tc_hmi_control`, `tc_hmi_symbol` | [HMI](#hmi) |
 | `tc_safety` | [TwinSAFE (read only)](#twinsafe-read-only) |
-| `tc_activate`, `tc_plc_online`, `tc_runtime_mode`, `tc_plc_state`, `ads_symbols`, `ads_read`, `ads_write` | [Runtime: activate, online, ADS](#runtime-activate-online-ads) |
+| `tc_activate`, `tc_plc_online`, `tc_runtime_mode`, `tc_plc_state`, `ads_symbols`, `ads_read`, `ads_write`, `tc_backup` | [Runtime: activate, online, ADS](#runtime-activate-online-ads) |
 | `tc_new_solution`, `tc_plc_project_add`, `tc_export`, `tc_import`, `tc_library`, `tc_library_save`, `tc_sbom`, `tc_library_lock`, `tc_twincat_version`, `tc_platform`, `tc_variant`, `tc_archive`, `tc_static_analysis`, `tc_packages`, `tc_packages_change` | [Projects, files, libraries and packages](#projects-files-libraries-and-packages) |
 | `tc_route_search`, `tc_route_add`, `tc_tccom` | [Network: routes and TcCOM](#network-routes-and-tccom) |
 | `tc_docs`, `tc_docs_add`, `tc_lessons` | [Knowledge: documentation and lessons learned](#knowledge-documentation-and-lessons-learned) |
