@@ -191,7 +191,7 @@ public sealed partial class ToolRegistry
                     ITcSmTreeItem item = null;
                     if (n.Kind is "GET" or "SET")           // TwinCAT may have created the accessor with the property
                         try { item = tc.Item(parentPath + "^" + n.Path[^1]); } catch { }
-                    if (item != null) { before = Before(parentPath + "^" + n.Path[^1]); return "exists; " + PlcWrite(item, n.Decl, n.Impl); }
+                    if (item != null) { before = Before(parentPath + "^" + n.Path[^1]); return IsInterfaceAccessor(item) ? "exists" : "exists; " + PlcWrite(item, n.Decl, n.Impl); }
                     // the same CreateChild arguments as tc_plc_create (ST; the declaration written afterwards sets the real return
                     // type) - an interface method takes { return type } only (#631)
                     var candidates = PlcCreateInfo.Candidates(sub, 1, null, null);
@@ -200,7 +200,8 @@ public sealed partial class ToolRegistry
                     if (item == null) try { item = tc.Item(parentPath + "^" + n.Path[^1]); } catch (TreeItemNotFoundException) { }
                     if (item == null)
                         throw new Exception("the IDE did not create it (no error from TwinCAT, but it is not in the tree) - logged in to the PLC? Log out, then import again.");
-                    return "created; " + PlcWrite(item, n.Decl, n.Impl);
+                    // Get/Set of an interface property keep the text TwinCAT creates (#630)
+                    return IsInterfaceAccessor(item) ? "created" : "created; " + PlcWrite(item, n.Decl, n.Impl);
                 })) cap?.Items.Add((parentPath + "^" + n.Path[^1], "st", before));
             }
         }

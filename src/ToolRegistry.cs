@@ -850,6 +850,9 @@ public sealed partial class ToolRegistry
     static string PlcWrite(ITcSmTreeItem item, string decl, string impl)
     {
         var done = new List<string>();
+        if ((decl != null || impl != null) && IsInterfaceAccessor(item))
+            throw new Exception("NOT written: Get/Set of an interface property have no code and no declaration of their own (writing one can hang " +
+                                "the IDE). Write the declaration of the property itself; the code belongs to the function block that implements the interface.");
         if (decl != null)
         {
             if (item is not ITcPlcDeclaration d) throw new Exception("Object has no declaration part");
@@ -865,6 +868,11 @@ public sealed partial class ToolRegistry
             done.Add(PlcText.SetAndVerify("implementation", () => i.ImplementationText, t => i.ImplementationText = t, impl));
         }
         return done.Count == 0 ? "nothing changed" : string.Join(" + ", done);
+    }
+
+    static bool IsInterfaceAccessor(ITcSmTreeItem item)
+    {
+        try { return PlcCreateInfo.IsInterfaceAccessor(item.ItemType); } catch { return false; }
     }
 
     static string Pretty(JsonObject o) => o.ToJsonString(new System.Text.Json.JsonSerializerOptions
@@ -1625,7 +1633,7 @@ public sealed partial class ToolRegistry
             }
             if (impl != null)
             {
-                if (child is ITcPlcImplementation ci) notes.Add(nm + " " + PlcText.SetAndVerify("code", () => ci.ImplementationText, t => ci.ImplementationText = t, impl));
+                if (!itf && child is ITcPlcImplementation ci) notes.Add(nm + " " + PlcText.SetAndVerify("code", () => ci.ImplementationText, t => ci.ImplementationText = t, impl));
                 else notes.Add(nm + " has no implementation part");
             }
         }

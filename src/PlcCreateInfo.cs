@@ -38,6 +38,10 @@ public static class PlcCreateInfo
     public static int AccessorSubType(int subType, int parentItemType) =>
         subType is 613 or 614 && parentItemType == 612 ? subType + 41 : subType;
 
+    /// <summary>Get/Set below an interface property: no code and no declaration of their own. TwinCAT creates their text;
+    /// writing DeclarationText there hung the IDE until it ended (4026, #630).</summary>
+    public static bool IsInterfaceAccessor(int itemType) => itemType is 654 or 655;
+
     static readonly Regex AliasDecl = new(@"^\s*TYPE\s+\w+\s*:\s*(?<t>[^;]+?)\s*;", RegexOptions.IgnoreCase | RegexOptions.Multiline);
 
     /// <summary>The base type of an alias declaration "TYPE T_X : INT;" (null = not an alias declaration, e.g. a STRUCT).</summary>

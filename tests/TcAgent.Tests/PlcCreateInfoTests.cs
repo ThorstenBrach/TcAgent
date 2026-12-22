@@ -56,6 +56,14 @@ public sealed class PlcCreateInfoTests
     public void AccessorsOfAnInterfacePropertyHaveTheirOwnSubTypes(int subType, int parentItemType, int expected) =>
         Assert.Equal(expected, PlcCreateInfo.AccessorSubType(subType, parentItemType));
 
+    [Fact]
+    public void OnlyTheAccessorsOfAnInterfacePropertyAreNeverWritten()
+    {
+        Assert.True(PlcCreateInfo.IsInterfaceAccessor(654));
+        Assert.True(PlcCreateInfo.IsInterfaceAccessor(655));
+        foreach (var t in new[] { 0, 610, 611, 612, 613, 614, 618 }) Assert.False(PlcCreateInfo.IsInterfaceAccessor(t));
+    }
+
     /// <summary>TwinCAT reports the type of a PLC object in ItemType; a comparison of ItemSubType never matches (#630).</summary>
     [Fact]
     public void PlcObjectTypesAreNotComparedWithItemSubType()
