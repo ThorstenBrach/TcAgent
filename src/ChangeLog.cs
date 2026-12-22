@@ -61,6 +61,9 @@ public static partial class ChangeLog
         /// start of its text. Null for other clients: one changeset per agent session.</summary>
         public int? Question { get; set; }
         public string? Title { get; set; }
+        /// <summary>The id of the chat question (TCAGENT_QUESTION_FILE "id"): the usage statistics name it, so the window shows
+        /// the cost of the changeset (#620). Null for other clients.</summary>
+        public string? QuestionId { get; set; }
     }
 
     /// <summary>The question the TcAgent chat is working on now (#625): the chat writes {id, title, at} to the file named in

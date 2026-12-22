@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- TcAgent Chat: **Usage and cost** (⋯ menu, right-click on the context ring, token details) - tokens and cost of all chat answers over a period, per project, per model and reasoning effort, per question (= changeset), conversation, backend or workflow, with cost per answer, cache hit rate, 👍 rate, the month so far with a forecast, a chart and CSV export. One record per answer is kept locally in `%LOCALAPPDATA%\TcAgent\usage` and stays when conversations are removed; saved conversations are taken over once. `TcAgent.exe stats usage` shows the same on the command line (`--period`, `--since`/`--until`, `--by`, `--project`, `--model`, `--format table|csv|answers-csv|json`). (TcAgent-internal#620)
 - TcAgent Chat: the figure keeps its word. After its sarcastic quip about the chat window (mouse back for the third time within 10 seconds) it leaves 💩💩💩 in the input box, behind a question that is being typed; nothing is sent by itself. Own quips can do the same with `"chat"` in `sounds.json`. (TcAgent-internal#635)
 
 ### Changed

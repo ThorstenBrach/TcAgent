@@ -408,6 +408,19 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/ring-tooltip.png" width="300" alt="The tooltip of the ring: context fill, tokens of the last question and of the conversation, cost">
 
   <img src="img/chat/tokens.png" width="520" alt="The tokens of a conversation: Compact conversation, per question, a chart and the tools with the largest results">
+- **Usage and cost** – **⋯ > Usage and cost …** (also right-click the ring, or the button in the token details) shows the tokens
+  and the cost of all answers of the TcAgent Chat, not only of this conversation: for a period (today, last 7 / 30 / 90 days,
+  this or last month, this year, all, or from … to …), for one project or all, for one model or all, grouped by day, week, month,
+  project, **model + reasoning effort**, backend, **question** (one question is one changeset in TcAgent Changes), conversation or
+  workflow. Tiles above the chart: cost, answers, cost per answer (average and median), tokens read and written, the cache hit
+  rate (the share of input from the prompt cache, cheaper; it drops after a model change or a long pause), the 👍 rate of the rated
+  answers and the cost of this month with the same pace to its end. A double-click on a question shows it with its answer while
+  its conversation is still saved. **Export CSV** saves the rows of the table (e.g. per project, for an invoice) or every answer.
+  The numbers are kept on this PC in `%LOCALAPPDATA%\TcAgent\usage` (one file per month, one line per answer: project, model,
+  effort, tokens, cost, time, the first 80 characters of the question - no answers, no code) and stay when conversations are
+  removed. Conversations saved before are taken over once. The cost is what the backend reports: Claude Code reports the API price
+  of the tokens, which with a Pro/Max subscription is the value of the usage, not what was paid; backends without a cost show
+  only tokens. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
 
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud

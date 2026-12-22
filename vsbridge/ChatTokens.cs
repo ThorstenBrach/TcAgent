@@ -28,6 +28,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using Microsoft.VisualStudio.PlatformUI;
+using TcAgent;
 
 namespace TcAgentBridge
 {
@@ -38,6 +39,7 @@ namespace TcAgentBridge
             public int Number; public string Question;
             public long? In, Out, CacheRead, CacheWrite;         // null: not reported
             public double? Cost;
+            public string Models;                                // the models the backend names in its result (Claude Code: modelUsage), for the usage statistics (#620)
             public readonly List<KeyValuePair<string, int>> Tools = new List<KeyValuePair<string, int>>();   // tool, result characters
         }
 
@@ -78,7 +80,9 @@ namespace TcAgentBridge
             compactItem.Click += (s, e) => CompactConversation();
             var details = new MenuItem { Header = "Details …" };
             details.Click += (s, e) => ShowTokens();
-            menu.Items.Add(compactItem); menu.Items.Add(details);
+            var usage = new MenuItem { Header = "Usage and cost …", ToolTip = "Tokens and cost over time, per project, per model and per question (#620)" };
+            usage.Click += (s, e) => ShowUsage();
+            menu.Items.Add(compactItem); menu.Items.Add(details); menu.Items.Add(usage);
             menu.Opened += (s, e) =>
             {
                 var why = CompactBlocked();
@@ -150,8 +154,11 @@ namespace TcAgentBridge
                     }
                     catch { }
                 if (e.TryGetValue("modelUsage", out var mu) && mu is Dictionary<string, object> models)
+                {
                     foreach (var m in models.Values.OfType<Dictionary<string, object>>())
                         if (L(m, "contextWindow") is long w && w > 0) contextSize = Math.Max(contextSize ?? 0, w);
+                    if (t != null && models.Count > 0) t.Models = string.Join(", ", models.Keys.OrderBy(k => k, StringComparer.Ordinal));
+                }
             }
             Dispatcher.BeginInvoke(new Action(UpdateTokens));
         }
@@ -203,6 +210,36 @@ namespace TcAgentBridge
                     d["tools"] = t.Tools.Select(x => (object)new Dictionary<string, object> { ["name"] = x.Key, ["chars"] = x.Value }).ToList();
             }
             Record("tokens", d);
+        }
+
+        /// <summary>At the end of a question: one record for the usage statistics (src/UsageStats.cs, #620) - kept apart from the
+        /// conversation, so the numbers stay when conversations are removed. Nothing if the backend reported nothing.</summary>
+        void RecordUsage(string turnId, string question, bool compact, double seconds)
+        {
+            UsageStats.Usage u;
+            lock (tokenLock)
+            {
+                var t = CurrentTokens();
+                if (t == null || !tokensReported || t.In == null && t.Out == null && t.CacheRead == null && t.CacheWrite == null && t.Cost == null) return;
+                u = new UsageStats.Usage
+                {
+                    Time = DateTime.Now, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost, Models = t.Models,
+                    Context = contextUsed, Window = contextSize, Question = t.Number
+                };
+            }
+            string dir, conv;
+            lock (writesLock) { dir = convDir; conv = convFile != null ? System.IO.Path.GetFileNameWithoutExtension(convFile) : null; }
+            if (dir == null) try { dir = SolutionDir(); } catch { }
+            var project = UsageStats.Project(dir);
+            u.Solution = project.Name; u.SolutionKey = project.Key; u.Conversation = conv;
+            u.Turn = compact ? null : turnId; u.Changeset = compact ? null : questionId;
+            if (compact) { u.Source = "compact"; u.Title = "/compact"; u.Turn = "compact-" + DateTime.Now.Ticks.ToString(CultureInfo.InvariantCulture); }
+            else u.Title = TcAgent.ChatHistory.Short(question, 80);
+            u.Backend = workingName; u.Workflow = turnWorkflow ?? workflowName; u.Seconds = seconds; u.Tools = turnTools; u.Fails = turnFails; u.Stopped = stoppedByUser;
+            u.Model = modelBox.Visibility == Visibility.Visible ? modelBox.Selected?.Name : null;
+            u.Effort = effortBox.Visibility == Visibility.Visible ? effortBox.Selected?.Name : null;
+            if (string.IsNullOrEmpty(u.Model) && !string.IsNullOrEmpty(u.Models)) u.Model = u.Models.Split(',')[0].Trim();
+            Task.Run(() => UsageStats.Append(u));
         }
 
         /// <summary>A saved conversation is shown again: its token lines become the statistics, the last one the context fill.</summary>
@@ -622,6 +659,10 @@ namespace TcAgentBridge
 
             var bottom = new DockPanel { Margin = new Thickness(14, 6, 14, 12) };
             var ok = OkButton(w); DockPanel.SetDock(ok, Dock.Right); bottom.Children.Add(ok);
+            var usageButton = new Button { Content = "Usage and cost …", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0),
+                                           ToolTip = "All conversations: tokens and cost over time, per project, per model and per question" };
+            usageButton.Click += (s, e) => { w.Close(); ShowUsage(); };
+            DockPanel.SetDock(usageButton, Dock.Right); bottom.Children.Add(usageButton);
             bottom.Children.Add(new TextBlock { Text = "Only what the backend reports; tool results as characters received.", Opacity = 0.6, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             var root = new DockPanel();
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);

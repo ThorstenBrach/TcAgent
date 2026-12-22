@@ -20,6 +20,7 @@
 //
 // SPDX-License-Identifier: MIT
 using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using TCatSysManagerLib;
@@ -38,6 +39,7 @@ public static partial class Cli
         public string Command, Solution, Attach, Junit, Target, ProgId, Out, Sarif, Settings, ScopePath, FailOn;
         public int Seconds = 10;
         public int Days = 7;                                                                                 // stats (ToolStats.cs)
+        public string Period, Since, Until, By, Project, Model, Format; public bool Import;                    // stats usage (UsageStats.cs, #620)
         public bool Install, Risks, CheckLock, TcAgentLib, Yes, Reference;
         public readonly List<string> Plc = new();
         public readonly List<string> Allow = new();
@@ -89,7 +91,7 @@ public static partial class Cli
         if (o.Command is "help") { Console.WriteLine(Help); return Ok; }
         if (o.Command is "version") { Console.WriteLine($"TcAgent {Program.ServerVersion}"); return Ok; }
         if (o.Command is "diag") return Diag(o);
-        if (o.Command is "stats") return Stats(o);              // ToolStats.cs - daily logs only, no IDE
+        if (o.Command is "stats") return o.Sub == "usage" ? StatsUsage(o) : Stats(o);     // ToolStats.cs / UsageStats.cs - no IDE
         if (o.Command is "backup" or "restore") { Program.ClientName = "cli:" + o.Command; return BackupCli(o); }   // CliBackup.cs - ADS only, no IDE                // CliDiag.cs - versions for issue reports, no IDE needed
         if (o.Command is "install") return Install(o);          // CliDoctor.cs - no IDE needed
         if (o.Command is "doctor") { Program.ClientName = "cli:doctor"; return Doctor(o); }
@@ -814,7 +816,16 @@ public static partial class Cli
                 case "--while-running": o.WhileRunning = true; break;
                 case "--json": o.Json = true; break;
                 case "--days": o.Days = int.Parse(Val()); break;
+                case "--period": o.Period = Val().Trim().ToLowerInvariant(); break;
+                case "--since": o.Since = Val(); break;
+                case "--until": o.Until = Val(); break;
+                case "--by": o.By = Val().Trim().ToLowerInvariant(); break;
+                case "--project": o.Project = Val(); break;
+                case "--model": o.Model = Val(); break;
+                case "--format": o.Format = Val().Trim().ToLowerInvariant(); break;
+                case "--import": o.Import = true; break;
                 default:
+                    if (o.Command is "stats" && o.Sub == null && !a.StartsWith("-")) { o.Sub = a.ToLowerInvariant(); break; }
                     // st: the sub-command (export, check, import) is the first argument that is not an option
                     if (o.Command is "st" or "tcunit" or "skills" or "sources" or "knowledge" or "knowledgebase" && o.Sub == null && !a.StartsWith("-")) { o.Sub = a.ToLowerInvariant(); break; }
                     throw new Exception("Unknown option " + a);
@@ -867,7 +878,18 @@ public static partial class Cli
             if (o.Command == "restore" && o.From == null) throw new Exception("restore needs --from <backup file>");
             return o;
         }
-        if (o.Command is "stats") return o;                     // daily logs only (ToolStats.cs)
+        if (o.Command is "stats")                               // daily logs only (ToolStats.cs); stats usage: the usage records (#620)
+        {
+            if (o.Sub != null && o.Sub != "usage") throw new Exception("stats knows only the sub-command usage (TcAgent.exe stats usage --help)");
+            if (o.Sub == null && (o.Period ?? o.Since ?? o.Until ?? o.By ?? o.Project ?? o.Model ?? o.Format) != null)
+                throw new Exception("--period, --since, --until, --by, --project, --model and --format are for stats usage");
+            if (o.By != null && !UsageStats.Groupings.Any(g => g[0] == o.By))
+                throw new Exception("--by must be one of " + string.Join(", ", UsageStats.Groupings.Select(g => g[0])));
+            if (o.Format is not (null or "table" or "csv" or "answers-csv" or "json")) throw new Exception("--format must be table, csv, answers-csv or json");
+            if (o.Period is not (null or "today" or "7d" or "30d" or "month" or "lastmonth" or "90d" or "year" or "all"))
+                throw new Exception("--period must be today, 7d, 30d, month, lastmonth, 90d, year or all");
+            return o;
+        }
         if (o.Command is "doctor" or "diag")
         {
             if (o.Solution != null && !File.Exists(o.Solution)) throw new Exception(SolutionNotFound(o.Solution));
@@ -930,6 +952,14 @@ public static partial class Cli
   TcAgent.exe stats [--days <N>]
       Per tool from the daily logs of the last N days (default 7): calls, failures, median/max duration and median/max
       size of the result the client got (chars, about 4 per token). Sorted by result size in total.
+
+  TcAgent.exe stats usage [--period today|7d|30d|month|lastmonth|90d|year|all] [--since <yyyy-MM-dd>] [--until <yyyy-MM-dd>]
+                          [--by day|week|month|project|model|backend|question|conversation|workflow] [--project <name>]
+                          [--model <model · effort>] [--format table|csv|answers-csv|json] [--import]
+      Tokens and cost of the TcAgent Chat answers (%LOCALAPPDATA%\TcAgent\usage, one record per answer): per day, week,
+      month, project, model + reasoning effort, backend, question (= changeset), conversation or workflow. Default: this
+      month by day. Cost as the backend reports it (Claude Code: API price of the tokens). csv: the rows; answers-csv:
+      every answer. --import takes over the saved conversations again (done once automatically). --until is inclusive.
 
   TcAgent.exe diag [--solution <sln>]
       Versions and environment for an issue report as a Markdown list: TcAgent, the registered extension, TwinCAT,
@@ -1164,6 +1194,54 @@ Exit codes: 0 OK, 1 compiler errors, failed tests, lock or st check differences,
             (test/sil/hil: target not allowed; st import: solution open in an IDE) or no lock file (lock --check),
             3 infrastructure problem (IDE, route, activation, Run mode, timeout).
 Without arguments TcAgent.exe runs as MCP server for AI clients.";
+
+    /// <summary>TcAgent.exe stats usage: tokens and cost of the chat answers by period, project, model, question ... (#620).</summary>
+    static int StatsUsage(Options o)
+    {
+        UsageStats.ImportChats(o.Import);
+        DateTime? from, to;
+        if (o.Since != null || o.Until != null)
+        {
+            DateTime? D(string s) => s == null ? null : DateTime.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d
+                                     : throw new Exception("dates as yyyy-MM-dd: " + s);
+            from = D(o.Since); to = D(o.Until)?.AddDays(1);
+        }
+        else (from, to) = UsageStats.Period(o.Period ?? "month", DateTime.Now);
+        var all = UsageStats.Read();
+        try { UsageStats.JoinRatings(all, UsageStats.Ratings(Feedback.AllLines())); } catch { }
+        var list = UsageStats.Filter(all, from, to, o.Project, o.Model);
+        var by = o.By ?? "day";
+        var rows = UsageStats.Group(list, by);
+        var total = UsageStats.Total(list);
+        switch (o.Json ? "json" : o.Format ?? "table")
+        {
+            case "csv": Console.Write(UsageStats.RowsCsv(rows, by)); break;
+            case "answers-csv": Console.Write(UsageStats.RecordsCsv(list)); break;
+            case "json":
+                object Row(UsageStats.Row r) => new Dictionary<string, object>
+                {
+                    ["key"] = r.Key, ["label"] = r.Label, ["answers"] = r.Answers, ["cost"] = Math.Round(r.Cost, 6), ["answersWithCost"] = r.WithCost,
+                    ["tokensIn"] = r.In, ["tokensOut"] = r.Out, ["cacheRead"] = r.CacheRead, ["cacheWrite"] = r.CacheWrite, ["cacheHit"] = r.CacheHit,
+                    ["seconds"] = Math.Round(r.Seconds), ["good"] = r.Up, ["bad"] = r.Down
+                };
+                var month = UsageStats.Month(all, DateTime.Now);
+                Console.WriteLine(ChatHistory.ToJson(new Dictionary<string, object>
+                {
+                    ["from"] = from?.ToString("yyyy-MM-dd"), ["to"] = to?.AddDays(-1).ToString("yyyy-MM-dd"), ["by"] = by,
+                    ["total"] = Row(total), ["rows"] = rows.Select(Row).ToList(),
+                    ["monthSoFar"] = Math.Round(month.SoFar, 4), ["monthForecast"] = Math.Round(month.Forecast, 4)
+                }));
+                break;
+            default:
+                var range = from == null ? "all recorded answers" : $"{from:yyyy-MM-dd} to {(to ?? DateTime.Today.AddDays(1)).AddDays(-1):yyyy-MM-dd}";
+                Console.WriteLine(UsageStats.Format(rows, total, by, $"TcAgent Chat usage - {range}, by {by}" + (o.Project != null ? $", project {o.Project}" : "")));
+                var m = UsageStats.Month(all, DateTime.Now);
+                Console.WriteLine($"This month so far: {UsageStats.Money(m.SoFar)} - at this pace {UsageStats.Money(m.Forecast)} by the end of the month.");
+                Console.WriteLine("Records: " + UsageStats.Root);
+                break;
+        }
+        return Ok;
+    }
 
     /// <summary>TcAgent.exe stats [--days N]: per-tool calls, duration and result size from the daily logs (TcAgent-internal#424).</summary>
     static int Stats(Options o)

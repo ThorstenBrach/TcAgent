@@ -1,0 +1,179 @@
+// Tests for the usage statistics of the TcAgent Chat (UsageStats.cs, TcAgent-internal#620): records per answer, the months,
+// the import of saved conversations, grouping by period / project / model + effort / question, ratings, CSV.
+//
+// SPDX-License-Identifier: MIT
+using Xunit;
+
+namespace TcAgent.Tests;
+
+[Collection("chat-history")]
+public sealed class UsageStatsTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "tcagent-usage-" + Guid.NewGuid().ToString("N"));
+    static readonly DateTime T0 = new(2026, 12, 21, 10, 0, 0);       // a Monday
+
+    public UsageStatsTests()
+    {
+        UsageStats.RootOverride = Path.Combine(dir, "usage");
+        ChatHistory.RootOverride = Path.Combine(dir, "chats");
+    }
+
+    public void Dispose()
+    {
+        UsageStats.RootOverride = null;
+        ChatHistory.RootOverride = null;
+        try { Directory.Delete(dir, true); } catch { }
+    }
+
+    static UsageStats.Usage U(DateTime t, string project, string model, string effort, double? cost, long inTok = 1000, long outTok = 100, long read = 0,
+                              string turn = null, string changeset = null, string title = "q") =>
+        new() { Time = t, Solution = project, SolutionKey = project + "-00000000", Model = model, Effort = effort, Cost = cost, In = inTok, Out = outTok,
+                CacheRead = read, CacheWrite = 0, Turn = turn ?? Guid.NewGuid().ToString("N"), Changeset = changeset, Title = title, Backend = "Claude", Conversation = "c1" };
+
+    [Fact]
+    public void Records_go_into_one_file_per_month_and_come_back()
+    {
+        Assert.True(UsageStats.Append(U(T0, "Line1", "Opus", "high", 0.5)));
+        Assert.True(UsageStats.Append(U(T0.AddMonths(-1), "Line1", "Sonnet", null, 0.1)));
+        Assert.True(File.Exists(Path.Combine(dir, "usage", "usage-2026-12.jsonl")));
+        Assert.True(File.Exists(Path.Combine(dir, "usage", "usage-2026-11.jsonl")));
+        var all = UsageStats.Read();
+        Assert.Equal(2, all.Count);
+        Assert.Equal("Sonnet", all[0].Model);                     // oldest first
+        Assert.Equal(0.5, all[1].Cost);
+        Assert.Equal("Opus · high", all[1].ModelEffort);
+        Assert.Single(UsageStats.Read(new DateTime(2026, 12, 1), null));
+    }
+
+    [Fact]
+    public void A_broken_line_is_skipped()
+    {
+        UsageStats.Append(U(T0, "Line1", "Opus", "high", 0.5));
+        File.AppendAllText(UsageStats.FileFor(T0), "{\"t\":\"2026-12-21T10:0\n");
+        Assert.Single(UsageStats.Read());
+    }
+
+    [Fact]
+    public void Grouping_by_project_model_and_period()
+    {
+        var list = new List<UsageStats.Usage>
+        {
+            U(T0, "Line1", "Opus", "high", 1.0), U(T0.AddHours(1), "Line1", "Opus", "high", 0.5), U(T0.AddDays(1), "Line2", "Sonnet", "low", 0.25),
+            U(T0.AddDays(-1), "Line2", "Opus", "high", null),
+        };
+        var byProject = UsageStats.Group(list, "project");
+        Assert.Equal("Line1", byProject[0].Label);                // most expensive first
+        Assert.Equal(1.5, byProject[0].Cost, 6);
+        Assert.Equal(2, byProject[1].Answers);
+        Assert.Equal(1, byProject[1].WithCost);
+        var byModel = UsageStats.Group(list, "model");
+        Assert.Equal("Opus · high", byModel[0].Label);
+        Assert.Equal(3, byModel[0].Answers);
+        var byDay = UsageStats.Group(list, "day");
+        Assert.Equal(new[] { "2026-12-20", "2026-12-21", "2026-12-22" }, byDay.Select(r => r.Key));
+        var byWeek = UsageStats.Group(list, "week");
+        Assert.Equal(2, byWeek.Count);                             // Sunday 20th is the week before Monday 21st
+        Assert.StartsWith("2026-W52", byWeek[1].Label);
+        Assert.Single(UsageStats.Group(list, "month"));
+        Assert.Equal(2, UsageStats.Filter(list, null, null, "Line2").Count);
+        Assert.Equal(2, UsageStats.Filter(list, null, null, null, "Opus · high").Count - 1);
+        Assert.Single(UsageStats.Filter(list, T0.Date.AddDays(1), null));
+    }
+
+    [Fact]
+    public void A_question_is_its_changeset()
+    {
+        var list = new List<UsageStats.Usage> { U(T0, "Line1", "Opus", "high", 0.3, changeset: "638", title: "Add a motor FB"), U(T0.AddMinutes(5), "Line1", "Opus", "high", 0.2, changeset: "639", title: "Build it") };
+        var rows = UsageStats.Group(list, "question");
+        Assert.Equal("Build it", rows[0].Label);                   // newest first
+        Assert.Equal("639", rows[0].Key);
+    }
+
+    [Fact]
+    public void Cache_hit_rate_and_cost_per_answer()
+    {
+        var total = UsageStats.Total(new[] { U(T0, "A", "Opus", null, 0.2, inTok: 100, read: 900), U(T0, "A", "Opus", null, null, inTok: 0, read: 0) });
+        Assert.Equal(0.9, total.CacheHit!.Value, 6);
+        Assert.Equal(0.2, total.CostPerAnswer!.Value, 6);
+    }
+
+    [Fact]
+    public void Month_so_far_and_forecast()
+    {
+        var list = new[] { U(new DateTime(2026, 12, 2), "A", "Opus", null, 3.0), U(new DateTime(2026, 11, 30), "A", "Opus", null, 100.0) };
+        var (soFar, forecast) = UsageStats.Month(list, new DateTime(2026, 12, 11));
+        Assert.Equal(3.0, soFar, 6);
+        Assert.Equal(3.0 / 10 * 31, forecast, 6);
+    }
+
+    [Fact]
+    public void Saved_conversations_are_taken_over_once_and_not_twice()
+    {
+        var sln = Path.Combine(dir, "work", "Plant");
+        Directory.CreateDirectory(sln);
+        File.WriteAllText(Path.Combine(sln, "Plant.sln"), "");
+        var f = ChatHistory.NewFile(sln, T0);
+        ChatHistory.Append(f, "start", new() { ["backend"] = "Claude" }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "Write a conveyor FB", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "answer", new() { ["text"] = "Done", ["model"] = "Opus", ["effort"] = "high", ["seconds"] = 42 }, T0);
+        ChatHistory.Append(f, "tokens", new() { ["n"] = 1, ["in"] = 10, ["out"] = 20, ["cacheRead"] = 300, ["cost"] = 0.12 }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "No numbers here" }, T0);
+        ChatHistory.Append(f, "answer", new() { ["text"] = "ok" }, T0);
+
+        // the live record of the same answer is already there: the import does not add it again
+        UsageStats.Append(new UsageStats.Usage { Time = T0, Turn = "t1", Cost = 0.12, In = 10, Solution = "Plant" });
+        Assert.Equal(0, UsageStats.ImportChats());
+        File.Delete(Path.Combine(UsageStats.Root, "imported-chats.done"));
+        foreach (var m in Directory.GetFiles(UsageStats.Root, "usage-*.jsonl")) File.Delete(m);
+        Assert.Equal(1, UsageStats.ImportChats());
+        Assert.Equal(0, UsageStats.ImportChats());                 // once
+        Assert.Equal(0, UsageStats.ImportChats(force: true));      // forced: nothing new
+        var u = Assert.Single(UsageStats.Read());
+        Assert.Equal("Plant", u.Solution);
+        Assert.Equal("Opus · high", u.ModelEffort);
+        Assert.Equal("imported", u.Source);
+        Assert.Equal(42, u.Seconds);
+        Assert.Equal(0.12, u.Cost);
+    }
+
+    [Fact]
+    public void Ratings_join_by_turn_newest_wins()
+    {
+        var lines = new[]
+        {
+            "{\"kind\":\"rating\",\"id\":\"RT-1\",\"turn\":\"a\",\"value\":\"up\"}",
+            "{\"kind\":\"rating\",\"id\":\"RT-2\",\"turn\":\"b\",\"value\":\"down\"}",
+            "{\"kind\":\"rating\",\"id\":\"RT-3\",\"turn\":\"a\",\"value\":\"clear\"}",
+            "{\"id\":\"FB-1\",\"summary\":\"not a rating\"}",
+        };
+        var r = UsageStats.Ratings(lines);
+        Assert.False(r.ContainsKey("a"));
+        Assert.Equal("down", r["b"]);
+        var list = new List<UsageStats.Usage> { U(T0, "A", "Opus", null, 1, turn: "b") };
+        UsageStats.JoinRatings(list, r);
+        var total = UsageStats.Total(list);
+        Assert.Equal(1, total.Down);
+        Assert.Equal(0.0, total.GoodShare);
+    }
+
+    [Fact]
+    public void Csv_quotes_text_and_uses_invariant_numbers()
+    {
+        var list = new List<UsageStats.Usage> { U(T0, "Line, 1", "Opus", "high", 0.125, title: "Say \"hi\"") };
+        var rows = UsageStats.RowsCsv(UsageStats.Group(list, "project"), "project");
+        Assert.Contains("\"Line, 1\"", rows);
+        Assert.Contains(",0.125,", rows);
+        var answers = UsageStats.RecordsCsv(list);
+        Assert.Contains("\"Say \"\"hi\"\"\"", answers);
+    }
+
+    [Fact]
+    public void Periods()
+    {
+        var now = new DateTime(2026, 12, 22, 21, 0, 0);
+        Assert.Equal((new DateTime(2026, 12, 1), (DateTime?)null), UsageStats.Period("month", now));
+        Assert.Equal((new DateTime(2026, 11, 1), new DateTime(2026, 12, 1)), UsageStats.Period("lastmonth", now));
+        Assert.Equal(new DateTime(2026, 12, 16), UsageStats.Period("7d", now).From);
+        Assert.Equal(((DateTime?)null, (DateTime?)null), UsageStats.Period("all", now));
+    }
+}

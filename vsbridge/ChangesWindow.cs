@@ -31,6 +31,7 @@ using System.Windows.Threading;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
+using TcAgent;
 
 namespace TcAgentBridge
 {
@@ -865,6 +866,29 @@ namespace TcAgentBridge
 
         readonly List<TextBlock> csTitles = new List<TextBlock>();
 
+        // ---- cost per changeset (#620): the usage records of the last 60 days by question id, read again when a file changed
+        static Dictionary<string, UsageStats.Usage> costByQuestion;
+        static DateTime costRead;
+
+        static UsageStats.Usage ChangesetCost(string questionId)
+        {
+            if (string.IsNullOrEmpty(questionId)) return null;
+            try
+            {
+                var dir = UsageStats.Root;
+                var newest = Directory.Exists(dir) ? Directory.GetFiles(dir, "usage-*.jsonl").Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max() : DateTime.MinValue;
+                if (costByQuestion == null || newest > costRead)
+                {
+                    var map = new Dictionary<string, UsageStats.Usage>(StringComparer.Ordinal);
+                    foreach (var u in UsageStats.Read(DateTime.Today.AddDays(-60)))
+                        if (!string.IsNullOrEmpty(u.Changeset)) map[u.Changeset] = u;
+                    costByQuestion = map; costRead = newest;
+                }
+                return costByQuestion.TryGetValue(questionId, out var r) ? r : null;
+            }
+            catch { return null; }
+        }
+
         /// <summary>Width of a changeset's question: the tree width minus indent and badge (it wraps to two lines).</summary>
         void FitTitle(TextBlock t) => t.Width = Math.Max(80, (tree.ActualWidth > 0 ? tree.ActualWidth : 300) - 70);
 
@@ -881,6 +905,17 @@ namespace TcAgentBridge
             top.Children.Add(cs);
             top.Children.Add(new TextBlock { Text = $" · {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
                                              Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            // the cost of the question as the usage statistics have it (#620) - known once its answer is finished
+            if (ChangesetCost(Str(GroupOf(group), "questionId")) is UsageStats.Usage u && (u.Cost != null || u.HasTokens))
+                top.Children.Add(new TextBlock
+                {
+                    Text = " · " + (u.Cost != null ? UsageStats.Money(u.Cost.Value) : UsageStats.Tok(u.Input + (u.Out ?? 0)) + " tokens"), Foreground = Dim, FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = T($"Cost of this question: {UsageStats.Tok(u.Input)} tokens read, {UsageStats.Tok(u.Out ?? 0)} written, {u.ModelEffort}. As the backend reports it " +
+                                "(Claude Code: API price - with a Pro/Max subscription not what was paid). ⋯ > Usage and cost in the chat has all questions.",
+                                $"Kosten dieser Frage: {UsageStats.Tok(u.Input)} Tokens gelesen, {UsageStats.Tok(u.Out ?? 0)} geschrieben, {u.ModelEffort}. So wie das Backend sie meldet " +
+                                "(Claude Code: API-Preis - mit einem Pro/Max-Abo nicht der bezahlte Betrag). ⋯ > Usage and cost im Chat zeigt alle Fragen.")
+                });
             outer.Children.Add(top);
             var q = new TextBlock { Text = CsTitle(group), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
                                     LineHeight = 17, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxHeight = 34,

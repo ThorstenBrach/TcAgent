@@ -872,10 +872,12 @@ namespace TcAgentBridge
         internal static readonly string QuestionFile = Path.Combine(Dir, "bridge", "questions", Process.GetCurrentProcess().Id + ".json");
 
         static int questionNo;                                   // questions of this conversation (0 again for a new chat)
+        static string questionId;                                // the id of the question now = its changeset (usage statistics, #620)
 
         static void StartQuestion(string text)
         {
             questionNo++;
+            questionId = DateTime.Now.Ticks.ToString(CultureInfo.InvariantCulture);
             try
             {
                 var title = Regex.Replace(text ?? "", @"\s+", " ").Trim();
@@ -883,7 +885,7 @@ namespace TcAgentBridge
                 Directory.CreateDirectory(Path.GetDirectoryName(QuestionFile));
                 var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object>
                 {
-                    ["id"] = DateTime.Now.Ticks.ToString(CultureInfo.InvariantCulture), ["title"] = title, ["n"] = questionNo, ["at"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
+                    ["id"] = questionId, ["title"] = title, ["n"] = questionNo, ["at"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
                 });
                 var tmp = QuestionFile + ".tmp";
                 File.WriteAllText(tmp, json);
@@ -954,6 +956,7 @@ namespace TcAgentBridge
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
+                try { RecordUsage(turn.Id, text, compact, (DateTime.Now - turnStart).TotalSeconds); } catch { }    // and for the usage statistics (#620)
                 var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
                 if (!compact)
                     try { EndKnowledge(turn, text, history.Count > answered ? history[history.Count - 1].Value : null); }       // the skills and lessons it used (#603)

@@ -158,6 +158,7 @@ public sealed partial class ToolRegistry
             g.Question = no;
             g.Title = qq.Title;
             g.Started = qq.At;
+            g.QuestionId = qq.Id;
         }
         changeGroup = ChangeLog.EnsureGroup(sol, g);
         changeGroupSolution = sol;
@@ -658,7 +659,7 @@ public sealed partial class ToolRegistry
         ["groups"] = new JsonArray(groups.Select(g => (JsonNode)new JsonObject
         {
             ["id"] = g.Group.Id, ["client"] = g.Group.Client, ["started"] = g.Group.Started.ToString("s"), ["open"] = g.Open,
-            ["checkpoint"] = g.Group.Checkpoint, ["title"] = g.Group.Title, ["question"] = g.Group.Question,
+            ["checkpoint"] = g.Group.Checkpoint, ["title"] = g.Group.Title, ["question"] = g.Group.Question, ["questionId"] = g.Group.QuestionId,
             ["objects"] = new JsonArray(g.Entries.Where(e => history || ChangeLog.OpenCount(e) > 0).Select(e => (JsonNode)EntryJson(e, g.Group.Id, full)).ToArray()),
         }).ToArray()),
     };
