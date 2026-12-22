@@ -184,8 +184,10 @@ or a CLI in your terminal use the very same tools.
 | Gemini CLI | `~\.gemini\settings.json` + skill in `~\.agents\skills` |
 | ChatGPT / OpenAI Codex CLI | `~\.codex\config.toml` + skill in `~\.agents\skills` |
 
-The ChatGPT desktop app only connects to MCP servers by URL. TcAgent deliberately stays local (stdio): a tool that
-changes PLC code and starts and stops controllers does not belong on the network.
+According to the [OpenAI documentation](https://learn.chatgpt.com/docs/extend/mcp), the ChatGPT desktop app uses the same
+`config.toml` as the Codex CLI and starts local MCP servers from it; this has not been tested with TcAgent yet. ChatGPT in
+the browser cannot reach local servers. TcAgent deliberately stays local (stdio): a tool that changes PLC code and starts
+and stops controllers does not belong on the network.
 
 The VS extension looks for new versions once a day (an anonymous request to GitHub, nothing about your solution). It can be
 switched off in **⋯ > About**, or for everybody on the company level: [SECURITY.md](SECURITY.md).

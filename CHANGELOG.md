@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - `ads_symbols` lists an array with more than 100 elements as one symbol and reads its elements only when the filter names one (`MAIN.aUnits[3]`); one very large array no longer makes the call take minutes. (TcAgent-internal#5)
 - TcAgent Chat with Claude Code: a missing or expired login is shown as an error with a **Sign in** button (opens a terminal with `claude auth login`); the next question continues the conversation. Other errors of Claude Code (limit reached, server error) are error lines too, no longer an answer to rate. ([#12](https://github.com/ThorstenBrach/TcAgent/issues/12))
 - docs/OFFLINE.md: the status of the local model names what was tested instead of saying that no setup was tested.
+- README and docs/USER_GUIDE.md: the ChatGPT desktop app can start local MCP servers according to the OpenAI documentation; the old text said it connects by URL only.
 
 ### Removed
 

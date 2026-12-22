@@ -3174,7 +3174,10 @@ SARIF export from 4026.20, the Package Manager from 4026).
 In the [CHANGELOG](../CHANGELOG.md). `tc_version` shows the running version.
 
 **Can I use the ChatGPT desktop app?**
-It only connects to MCP servers by URL. TcAgent deliberately stays local (stdio); use the Codex CLI instead.
+According to the [OpenAI documentation](https://learn.chatgpt.com/docs/extend/mcp), yes: the desktop app shares
+`~\.codex\config.toml` with the Codex CLI and starts local (stdio) MCP servers from it. TcAgent enters itself there; restart
+the app afterwards. This has not been tested with TcAgent yet; if the tools do not show up in a chat, use Codex in the app or
+the Codex CLI. ChatGPT in the browser cannot reach TcAgent, because TcAgent deliberately stays local.
 
 ---
 
