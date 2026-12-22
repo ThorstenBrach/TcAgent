@@ -1097,6 +1097,7 @@ namespace TcAgentBridge
             var err = claudeError;
             if (err == null || compacting && !err.SignIn) return;       // CompactDone reports it
             FlushAgent();
+            DropEmptyBubble();
             doneText = "The question was not answered.";
             if (!err.SignIn) { SystemLine($"{be.Name}: {err.Text}", true); SetState(be, "error", Tail(err.Text, 300)); return; }
             string id;

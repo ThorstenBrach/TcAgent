@@ -618,6 +618,16 @@ namespace TcAgentBridge
             cur = null;
         }
 
+        /// <summary>The answer never came (an error of the agent): its bubble with only "…" goes, the error line stays (TcAgent#12).</summary>
+        void DropEmptyBubble()
+        {
+            if (cur == null || cur.Raw.Length > 0) return;
+            var bubble = Bubbles().FirstOrDefault(b => b.DataContext == cur);
+            var row = msgs.Children.OfType<UIElement>().LastOrDefault(x => x == bubble || x is Panel p && p.Children.Contains(bubble));
+            if (bubble != null && row != null) msgs.Children.Remove(row);
+            cur = null;
+        }
+
         void FlushAgent()
         {
             string t;
