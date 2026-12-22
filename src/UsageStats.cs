@@ -35,6 +35,9 @@ namespace TcAgent
         public static string RootOverride;      // tests
         public static string Root => RootOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "usage");
         const string ImportMarker = "imported-chats.done";
+        const string RepairMarker = "cost-repair-1.done";
+        /// <summary>Corrected costs of records already written: {id, cost, was} - applied by Read (#620).</summary>
+        const string FixesFile = "cost-fixes.jsonl";
 
         static readonly object writeLock = new object();
 
@@ -48,6 +51,8 @@ namespace TcAgent
             public double? Cost, Seconds;
             public int? Tools, Fails;
             public bool Stopped;
+            /// <summary>The cost before ChatHistory.RepairCosts corrected it (not stored).</summary>
+            public double? CostWas;
             /// <summary>The rating of the answer: "up", "down" or null - joined from the feedback store (JoinRatings), not stored.</summary>
             public string Rating;
 
@@ -166,8 +171,31 @@ namespace TcAgent
                     list.Add(u);
                 }
             }
-            // the live record wins over an imported one of the same answer
-            return list.GroupBy(u => u.Id).Select(g => g.FirstOrDefault(u => u.Source != "imported") ?? g.First()).OrderBy(u => u.Time).ToList();
+            // the live record wins over an imported one of the same answer; then the corrected costs
+            var result = list.GroupBy(u => u.Id).Select(g => g.FirstOrDefault(u => u.Source != "imported") ?? g.First()).OrderBy(u => u.Time).ToList();
+            var fixes = CostFixes();
+            if (fixes.Count > 0)
+                foreach (var u in result)
+                    if (fixes.TryGetValue(u.Id, out var fix)) { u.CostWas = u.Cost; u.Cost = fix; }
+            return result;
+        }
+
+        static Dictionary<string, double> CostFixes()
+        {
+            var r = new Dictionary<string, double>(StringComparer.Ordinal);
+            var f = Path.Combine(Root, FixesFile);
+            if (!File.Exists(f)) return r;
+            foreach (var line in ReadLines(f))
+            {
+                if (line.Trim().Length == 0) continue;
+                try
+                {
+                    var d = ChatHistory.FromJson(line);
+                    if (Str(d, "id") is string id && Dbl(d, "cost") is double c) r[id] = c;
+                }
+                catch { }
+            }
+            return r;
         }
 
         static IEnumerable<string> ReadLines(string f)
@@ -194,10 +222,12 @@ namespace TcAgent
         public static int ImportChats(bool force = false, string chatsRoot = null)
         {
             var root = chatsRoot ?? ChatHistory.Root;
-            var marker = Path.Combine(Root, ImportMarker);
-            if (!force && File.Exists(marker)) return 0;
-            var known = new HashSet<string>(Read().Select(u => u.Id), StringComparer.Ordinal);
-            var n = 0;
+            var marker = Path.Combine(Root, ImportMarker); var repairMarker = Path.Combine(Root, RepairMarker);
+            var import = force || !File.Exists(marker); var repair = force || !File.Exists(repairMarker);
+            if (!import && !repair) return 0;
+
+            // every saved conversation, with the costs corrected where a continued agent session was counted twice (#620)
+            var chats = new List<(ChatHistory.Conversation Conv, string Name, string Key)>();
             if (Directory.Exists(root))
                 foreach (var dir in Directory.GetDirectories(root))
                 {
@@ -211,13 +241,41 @@ namespace TcAgent
                     var key = Path.GetFileName(dir);
                     if (string.IsNullOrEmpty(name)) name = key == ChatHistory.NoSolution ? "(no solution)" : Regex.Replace(key, @"-[0-9a-f]{8}$", "");
                     foreach (var file in Directory.GetFiles(dir, "*.jsonl"))
-                        foreach (var u in FromConversation(ChatHistory.Load(file), name, key))
-                        {
-                            if (!known.Add(u.Id)) continue;
-                            if (Append(u)) n++;
-                        }
+                        chats.Add((ChatHistory.Load(file), name, key));
                 }
-            try { Directory.CreateDirectory(Root); File.WriteAllText(marker, DateTime.Now.ToString("s", CultureInfo.InvariantCulture)); } catch { }
+            var totals = new ChatHistory.SessionTotals();
+            foreach (var c in chats) totals.Add(c.Conv);
+            foreach (var c in chats) ChatHistory.RepairCosts(c.Conv, totals);
+            var records = chats.SelectMany(c => FromConversation(c.Conv, c.Name, c.Key)).ToList();
+
+            var existing = Read();
+            var n = 0;
+            if (import)
+            {
+                var known = new HashSet<string>(existing.Select(u => u.Id), StringComparer.Ordinal);
+                foreach (var u in records)
+                {
+                    if (!known.Add(u.Id)) continue;
+                    if (Append(u)) n++;
+                }
+                try { Directory.CreateDirectory(Root); File.WriteAllText(marker, DateTime.Now.ToString("s", CultureInfo.InvariantCulture)); } catch { }
+            }
+            if (repair)
+            {
+                // records written before the correction (live or imported): their corrected cost goes into the fixes file
+                var corrected = records.Where(u => u.CostWas != null && u.Cost != null).GroupBy(u => u.Id).ToDictionary(g => g.Key, g => g.First().Cost.Value, StringComparer.Ordinal);
+                var sb = new StringBuilder();
+                foreach (var u in existing)
+                    if (u.Cost != null && corrected.TryGetValue(u.Id, out var c) && Math.Abs(u.Cost.Value - c) > 1e-6)
+                        sb.Append(ChatHistory.ToJson(new Dictionary<string, object> { ["id"] = u.Id, ["cost"] = c, ["was"] = Math.Round(u.Cost.Value, 6), ["t"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture) })).Append('\n');
+                try
+                {
+                    Directory.CreateDirectory(Root);
+                    if (sb.Length > 0) File.AppendAllText(Path.Combine(Root, FixesFile), sb.ToString(), new UTF8Encoding(false));
+                    File.WriteAllText(repairMarker, DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+                }
+                catch { }
+            }
             return n;
         }
 
@@ -245,7 +303,7 @@ namespace TcAgent
                     case "tokens":
                         if (cur == null || e.Data == null) break;
                         cur.In = Long(e.Data, "in"); cur.Out = Long(e.Data, "out"); cur.CacheRead = Long(e.Data, "cacheRead"); cur.CacheWrite = Long(e.Data, "cacheWrite");
-                        cur.Cost = Dbl(e.Data, "cost"); cur.Context = Long(e.Data, "context"); cur.Window = Long(e.Data, "window");
+                        cur.Cost = Dbl(e.Data, "cost"); cur.CostWas = Dbl(e.Data, "costWas"); cur.Context = Long(e.Data, "context"); cur.Window = Long(e.Data, "window");
                         if (cur.HasTokens || cur.Cost != null) list.Add(cur);
                         cur = null;         // one tokens line per question; a /compact afterwards has no question of its own
                         break;

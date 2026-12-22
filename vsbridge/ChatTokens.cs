@@ -247,9 +247,14 @@ namespace TcAgentBridge
         /// <summary>A saved conversation is shown again: its token lines become the statistics, the last one the context fill.</summary>
         void TokensRestore(TcAgent.ChatHistory.Conversation c)
         {
+            // the totals of the project's agent sessions: a session continued from another conversation goes on from its total
+            // there, and the costs saved before that was known are corrected for the display (#620)
+            var totals = new TcAgent.ChatHistory.SessionTotals();
+            try { foreach (var f in TcAgent.ChatHistory.Files(SolutionDir())) totals.Add(string.Equals(f, c.File, StringComparison.OrdinalIgnoreCase) ? c : TcAgent.ChatHistory.Load(f)); } catch { }
+            TcAgent.ChatHistory.RepairCosts(c, totals);
             lock (tokenLock)
             {
-                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Restore(c); compactBefore = null;
+                tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Restore(c, totals.Before); compactBefore = null;
                 string question = null;
                 foreach (var e in c.Entries)
                 {
@@ -313,7 +318,7 @@ namespace TcAgentBridge
             Line("Context", pct != null ? $"{pct.Value * 100:0} % full ({K(used)} of {K(size)} tokens)" : used != null ? $"{K(used)} tokens (window size not reported)" : "not reported");
             if (last != null) Line("Last question", $"{K(last.In)} in · {K(last.Out)} out · {K(last.CacheRead)} cache read");
             Line("Conversation", $"{K(sIn)} in · {K(sOut)} out · {K(sRead)} cache read");
-            if (cost != null) Line("Cost", "$" + cost.Value.ToString("0.00", CultureInfo.InvariantCulture));
+            if (cost != null) Line("Cost", "$" + cost.Value.ToString("#,##0.00", CultureInfo.InvariantCulture));
             if (pct >= 0.8) Line("Tip", "Compact recommended - right-click the ring");
             FillCloud(TokenTip(), "Context window", lines, "Click: details · right-click: compact");
             tokenButton.Visibility = Visibility.Visible;
@@ -584,11 +589,11 @@ namespace TcAgentBridge
                 var rows = new List<TokenTableRow>();
                 foreach (var t in turns)
                     rows.Add(new TokenTableRow(t.Number.ToString(CultureInfo.InvariantCulture), Short(t.Question, 120), K(t.In), K(t.Out), K(t.CacheRead), K(t.CacheWrite),
-                                          t.Cost != null ? "$" + t.Cost.Value.ToString("0.000", CultureInfo.InvariantCulture) : "–"));
+                                          t.Cost != null ? "$" + t.Cost.Value.ToString("#,##0.00", CultureInfo.InvariantCulture) : "–"));
                 var costs = turns.Where(t => t.Cost != null).ToList();
                 rows.Add(new TokenTableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
                                       K(Sum(turns.Select(t => t.CacheWrite))),
-                                      costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("0.000", CultureInfo.InvariantCulture) : "–") { Bold = true });
+                                      costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("#,##0.00", CultureInfo.InvariantCulture) : "–") { Bold = true });
                 var table = Table(rows, 300, ("#", 28, false), ("Question", 190, false), ("In", 50, true), ("Out", 50, true),
                                   ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true));
                 body.Children.Add(table);

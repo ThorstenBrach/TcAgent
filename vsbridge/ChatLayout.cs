@@ -389,7 +389,7 @@ namespace TcAgentBridge
                 Line("Tokens", $"{K(st.In)} in · {K(st.Out)} out");
                 if (st.CacheRead != null || st.CacheWrite != null) Line("Cache", $"{K(st.CacheRead)} read · {K(st.CacheWrite)} written");
             }
-            if (st.Cost != null) Line("Cost", "$" + st.Cost.Value.ToString(st.Cost.Value < 0.1 ? "0.0000" : "0.00", CultureInfo.InvariantCulture));
+            if (st.Cost != null) Line("Cost", "$" + st.Cost.Value.ToString("#,##0.00", CultureInfo.InvariantCulture));
             if (st.Context != null)
                 Line("Context", (st.Window > 0 ? $"{Math.Min(100, 100.0 * st.Context.Value / st.Window.Value):0} % ({K(st.Context)} of {K(st.Window)} tokens)" : K(st.Context) + " tokens") + " at the end");
             var big = st.Results.GroupBy(r => r.Key).Select(x => new KeyValuePair<string, int>(x.Key, x.Sum(r => r.Value))).OrderByDescending(x => x.Value).Take(3).ToList();

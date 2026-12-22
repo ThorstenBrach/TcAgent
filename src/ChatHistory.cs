@@ -214,12 +214,14 @@ namespace TcAgent
             /// <summary>A process of the agent started: only a continued session keeps its total.</summary>
             public void Started(bool resumed) { if (!resumed) Total = 0; }
 
-            public void Restore(Conversation c)
+            /// <param name="before">The last known total of an agent session before a time, from the other conversations of the
+            /// project (SessionTotals): a session continued from another conversation starts with its total there, not at 0.</param>
+            public void Restore(Conversation c, Func<string, DateTime, double?> before = null)
             {
                 Total = 0;
                 foreach (var e in c.Entries)
                 {
-                    if (e.Type == "session") Total = 0;                // another session of the agent counts from 0
+                    if (e.Type == "session") Total = before?.Invoke(e.S("id"), e.Time) ?? 0;     // a new session counts from 0
                     else if (e.Type == "tokens")
                         Total = double.TryParse(e.S(Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var t) ? t : (double?)null;
                 }
@@ -232,6 +234,73 @@ namespace TcAgent
                 Total = total;
                 return own;
             }
+        }
+
+        /// <summary>The totals (costTotal) of the agent sessions in saved conversations: a session can go on in another
+        /// conversation (--resume), and Claude Code's total_cost_usd then still counts the cost of the session before (#620).</summary>
+        public sealed class SessionTotals
+        {
+            readonly Dictionary<string, List<KeyValuePair<DateTime, double>>> totals = new Dictionary<string, List<KeyValuePair<DateTime, double>>>(StringComparer.Ordinal);
+
+            public SessionTotals Add(Conversation c)
+            {
+                string session = null;
+                foreach (var e in c.Entries)
+                    if (e.Type == "session") session = e.S("id");
+                    else if (e.Type == "tokens" && session != null
+                             && double.TryParse(e.S(SessionCost.Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var t))
+                    {
+                        if (!totals.TryGetValue(session, out var l)) totals[session] = l = new List<KeyValuePair<DateTime, double>>();
+                        l.Add(new KeyValuePair<DateTime, double>(e.Time, t));
+                    }
+                return this;
+            }
+
+            /// <summary>The newest total of a session strictly before a time, null if none is known.</summary>
+            public double? Before(string session, DateTime time)
+            {
+                if (session == null || !totals.TryGetValue(session, out var l)) return null;
+                var best = l.Where(x => x.Key < time).OrderBy(x => x.Key).LastOrDefault();
+                return best.Key == default(DateTime) ? (double?)null : best.Value;
+            }
+        }
+
+        /// <summary>Corrects the cost of the "tokens" lines of a conversation in memory (the file stays as it is) where the
+        /// cost of the agent session before was counted to the first answer of a continued session (#620):
+        /// <list type="bullet">
+        /// <item>a line with the session total (costTotal): its cost is the total minus the session's last total before it -
+        /// also from another conversation that ran the same session;</item>
+        /// <item>an older line without it: a cost at least as large as everything the session cost in this conversation so far,
+        /// after a pause of 10 minutes or more (the agent was started again and continued the session), is that sum plus its own.</item>
+        /// </list>
+        /// The old value stays in "costWas". Returns the number of corrected lines.</summary>
+        public static int RepairCosts(Conversation c, SessionTotals totals)
+        {
+            var n = 0;
+            string session = null; double sum = 0; DateTime? last = null;
+            foreach (var e in c.Entries)
+            {
+                if (e.Type == "session") { session = e.S("id"); sum = 0; continue; }
+                if (e.Type != "tokens" || e.Data == null) continue;
+                if (!double.TryParse(e.S("cost"), NumberStyles.Float, CultureInfo.InvariantCulture, out var cost)) { last = e.Time; continue; }
+                var own = cost;
+                if (double.TryParse(e.S(SessionCost.Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var total))
+                {
+                    if (totals?.Before(session, e.Time) is double before && total >= before - 1e-9 && cost > total - before + 0.0005) own = total - before;
+                    sum = total;
+                }
+                else
+                {
+                    if (sum > 0.0005 && cost >= sum - 1e-9 && last != null && (e.Time - last.Value).TotalMinutes >= 10) own = cost - sum;
+                    sum += own;
+                }
+                last = e.Time;
+                if (Math.Abs(own - cost) < 1e-9) continue;
+                if (!e.Data.ContainsKey("costWas")) e.Data["costWas"] = cost;
+                e.Data["cost"] = Math.Round(own, 6);
+                n++;
+            }
+            return n;
         }
 
         /// <summary>The conversation files of a project, newest first.</summary>

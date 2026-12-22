@@ -265,4 +265,67 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Equal("time,service,ok,error,results,client,project", lines[0]);
         Assert.Equal("2026-12-01T11:00:00,own-a,false,quota,,chat:claude,line1", lines[2]);
     }
+
+    [Fact]
+    public void A_continued_session_does_not_count_its_earlier_cost_again()
+    {
+        var sln = Path.Combine(dir, "work", "Plant");
+        Directory.CreateDirectory(sln);
+        File.WriteAllText(Path.Combine(sln, "Plant.sln"), "");
+        // conversation 1: session s1 costs 3.90 in two answers
+        var a = ChatHistory.NewFile(sln, T0);
+        ChatHistory.Append(a, "start", new() { ["backend"] = "Claude Code" }, T0);
+        ChatHistory.Append(a, "question", new() { ["text"] = "one", ["turn"] = "a1" }, T0);
+        ChatHistory.Append(a, "session", new() { ["id"] = "s1", ["backend"] = "claude" }, T0);
+        ChatHistory.Append(a, "answer", new() { ["text"] = "ok" }, T0);
+        ChatHistory.Append(a, "tokens", new() { ["n"] = 1, ["in"] = 5, ["cost"] = 1.5, ["costTotal"] = 1.5 }, T0);
+        ChatHistory.Append(a, "question", new() { ["text"] = "two", ["turn"] = "a2" }, T0.AddMinutes(1));
+        ChatHistory.Append(a, "answer", new() { ["text"] = "ok" }, T0.AddMinutes(1));
+        ChatHistory.Append(a, "tokens", new() { ["n"] = 2, ["in"] = 5, ["cost"] = 2.4, ["costTotal"] = 3.9 }, T0.AddMinutes(1));
+        // conversation 2 continues s1: the first answer was saved with the whole total
+        var b = ChatHistory.NewFile(sln, T0.AddHours(2));
+        ChatHistory.Append(b, "start", new() { ["backend"] = "Claude Code" }, T0.AddHours(2));
+        ChatHistory.Append(b, "session", new() { ["id"] = "s1", ["backend"] = "claude" }, T0.AddHours(2));
+        ChatHistory.Append(b, "question", new() { ["text"] = "three", ["turn"] = "b1" }, T0.AddHours(3));
+        ChatHistory.Append(b, "answer", new() { ["text"] = "ok" }, T0.AddHours(3));
+        ChatHistory.Append(b, "tokens", new() { ["n"] = 1, ["in"] = 5, ["cost"] = 4.0, ["costTotal"] = 4.0 }, T0.AddHours(3));
+        // an older conversation without costTotal: a new process continued the session after a pause and saved the sum
+        var c = ChatHistory.NewFile(sln, T0.AddDays(-1));
+        ChatHistory.Append(c, "start", new() { ["backend"] = "Claude Code" }, T0.AddDays(-1));
+        ChatHistory.Append(c, "session", new() { ["id"] = "s0", ["backend"] = "claude" }, T0.AddDays(-1));
+        foreach (var (n, minutes, price) in new[] { (1, 0, 1.6), (2, 120, 2.6), (3, 121, 0.05), (4, 122, 2.0) })
+        {
+            ChatHistory.Append(c, "question", new() { ["text"] = "q" + n, ["turn"] = "c" + n }, T0.AddDays(-1).AddMinutes(minutes));
+            ChatHistory.Append(c, "answer", new() { ["text"] = "ok" }, T0.AddDays(-1).AddMinutes(minutes));
+            ChatHistory.Append(c, "tokens", new() { ["n"] = n, ["in"] = 5, ["cost"] = price }, T0.AddDays(-1).AddMinutes(minutes));
+        }
+
+        // records written before the correction (live) - corrected through the fixes file, once
+        UsageStats.Append(new UsageStats.Usage { Time = T0.AddHours(3), Turn = "b1", Cost = 4.0, In = 5, Solution = "Plant" });
+        UsageStats.ImportChats();
+        var all = UsageStats.Read().ToDictionary(u => u.Turn);
+        Assert.Equal(0.1, all["b1"].Cost!.Value, 6);               // 4.0 - 3.9 of the session before, from conversation 1
+        Assert.Equal(4.0, all["b1"].CostWas);
+        Assert.Equal(1.5, all["a1"].Cost);
+        Assert.Equal(2.4, all["a2"].Cost);
+        Assert.Equal(1.6, all["c1"].Cost);
+        Assert.Equal(1.0, all["c2"].Cost!.Value, 6);               // 2.6 after the pause = 1.6 before + 1.0 own
+        Assert.Equal(0.05, all["c3"].Cost);                        // no pause: its own
+        Assert.Equal(2.0, all["c4"].Cost);                         // no pause: its own, although larger than the sum
+        Assert.Single(File.ReadAllLines(Path.Combine(UsageStats.Root, "cost-fixes.jsonl")));
+        UsageStats.ImportChats();
+        Assert.Single(File.ReadAllLines(Path.Combine(UsageStats.Root, "cost-fixes.jsonl")));
+
+        // reopening conversation 2: the session goes on from 4.0; a new conversation's session from 0
+        var cost = new ChatHistory.SessionCost();
+        var totals = new ChatHistory.SessionTotals().Add(ChatHistory.Load(a)).Add(ChatHistory.Load(b));
+        var conv = ChatHistory.Load(b);
+        cost.Restore(conv, totals.Before);
+        Assert.Equal(4.0, cost.Total);
+        Assert.Equal(0.3, cost.Next(4.3)!.Value, 6);
+        var fresh = new ChatHistory.Conversation();
+        fresh.Entries.Add(new ChatHistory.Entry { Type = "session", Time = T0.AddDays(1), Data = new() { ["id"] = "s9" } });
+        cost.Restore(fresh, totals.Before);
+        Assert.Equal(0, cost.Total);
+    }
 }
