@@ -342,18 +342,27 @@ namespace TcAgent
         /// <summary>Monday of the ISO week of a day.</summary>
         public static DateTime WeekStart(DateTime d) => d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7));
 
-        static (string Key, string Label) KeyOf(Usage u, string by)
+        /// <summary>The key (sorts in time order) and label of the day, ISO week or month of a time.</summary>
+        public static (string Key, string Label) TimeKey(DateTime t, string by)
         {
             switch (by)
             {
-                case "day": return (u.Time.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), u.Time.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture));
                 case "week":
-                    var ws = WeekStart(u.Time);
+                    var ws = WeekStart(t);
                     var cal = CultureInfo.InvariantCulture.Calendar;
                     var wk = cal.GetWeekOfYear(ws.AddDays(3), CalendarWeekRule.FirstFourDayWeek, DayOfWeek.Monday);     // ISO 8601: the week of its Thursday
                     return (ws.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ws.AddDays(3).Year.ToString(CultureInfo.InvariantCulture) + "-W" + wk.ToString("00", CultureInfo.InvariantCulture)
                                                                                     + " (from " + ws.ToString("MM-dd", CultureInfo.InvariantCulture) + ")");
-                case "month": return (u.Time.ToString("yyyy-MM", CultureInfo.InvariantCulture), u.Time.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+                case "month": return (t.ToString("yyyy-MM", CultureInfo.InvariantCulture), t.ToString("yyyy-MM", CultureInfo.InvariantCulture));
+                default: return (t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), t.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture));
+            }
+        }
+
+        static (string Key, string Label) KeyOf(Usage u, string by)
+        {
+            switch (by)
+            {
+                case "day": case "week": case "month": return TimeKey(u.Time, by);
                 case "project": return (u.SolutionKey ?? u.Solution ?? "", u.Solution ?? "(no solution)");
                 case "model": return (u.ModelEffort, u.ModelEffort);
                 case "backend": return (u.Backend ?? "", string.IsNullOrEmpty(u.Backend) ? "(not known)" : u.Backend);
@@ -422,6 +431,7 @@ namespace TcAgent
             public DateTime Time;
             public string Provider, Error, Client, Solution;
             public bool Ok = true, Cached;
+            public int? Results;
         }
 
         public static List<Search> ReadSearches(DateTime? from = null, DateTime? to = null)
@@ -439,7 +449,8 @@ namespace TcAgent
                     var s = new Search
                     {
                         Time = t, Provider = (Str(d, "provider") ?? "unknown").ToLowerInvariant(), Error = Str(d, "error"), Client = Str(d, "client"), Solution = Str(d, "solution"),
-                        Ok = !(d.TryGetValue("ok", out var ok) && ok is bool b && !b), Cached = d.TryGetValue("cached", out var c) && c is bool cb && cb
+                        Ok = !(d.TryGetValue("ok", out var ok) && ok is bool b && !b), Cached = d.TryGetValue("cached", out var c) && c is bool cb && cb,
+                        Results = d.TryGetValue("results", out var rv) && rv != null && int.TryParse(Convert.ToString(rv, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out var rn) ? rn : (int?)null
                     };
                     if (!s.Cached) list.Add(s);
                 }
@@ -467,6 +478,78 @@ namespace TcAgent
                 ThisMonth = month.TryGetValue(g.Key, out var m) ? m : 0,
                 FreePerMonth = free != null && free.TryGetValue(g.Key, out var f) ? f : (int?)null
             }).OrderByDescending(r => r.Count).ThenBy(r => r.Provider, StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The ways to group the web searches: the key of the CLI (--by) and the label of the window.</summary>
+        public static readonly string[][] SearchGroupings =
+        {
+            new[] { "day", "Day" }, new[] { "week", "Week" }, new[] { "month", "Month" }, new[] { "project", "Project" },
+            new[] { "service", "Search service" }, new[] { "client", "Client" },
+        };
+
+        /// <summary>The web searches in a range, of one project (solution name) and one search service; null or empty = all.</summary>
+        public static List<Search> FilterSearches(IEnumerable<Search> list, DateTime? from, DateTime? to, string solution, string provider)
+            => list.Where(x => (from == null || x.Time >= from.Value) && (to == null || x.Time < to.Value)
+                            && (string.IsNullOrEmpty(solution) || string.Equals(x.Solution, solution, StringComparison.OrdinalIgnoreCase))
+                            && (string.IsNullOrEmpty(provider) || x.Provider == provider)).ToList();
+
+        /// <summary>The numbers of a group of web searches.</summary>
+        public sealed class SearchGroupRow
+        {
+            public string Key, Label;
+            public int Count, Failed, WithResults, Results;
+            public DateTime First = DateTime.MaxValue, Last = DateTime.MinValue;
+            public List<Search> Items = new List<Search>();
+            public double? FailedShare => Count > 0 ? (double)Failed / Count : (double?)null;
+            public double? ResultsPerSearch => WithResults > 0 ? (double)Results / WithResults : (double?)null;
+        }
+
+        /// <summary>The web searches grouped. Time: oldest first, the others: most searches first.
+        /// <paramref name="names"/>: the display name of a search service id, may be null.</summary>
+        public static List<SearchGroupRow> GroupSearches(IEnumerable<Search> list, string by, IDictionary<string, string> names = null)
+        {
+            var rows = new Dictionary<string, SearchGroupRow>(StringComparer.Ordinal);
+            foreach (var x in list)
+            {
+                (string Key, string Label) k;
+                switch (by)
+                {
+                    case "project": k = ((x.Solution ?? "").ToLowerInvariant(), string.IsNullOrEmpty(x.Solution) ? "(no solution)" : x.Solution); break;
+                    case "service": k = (x.Provider ?? "", names != null && x.Provider != null && names.TryGetValue(x.Provider, out var n) ? n : x.Provider ?? "(not known)"); break;
+                    case "client": k = (x.Client ?? "", string.IsNullOrEmpty(x.Client) ? "(not known)" : x.Client); break;
+                    default: k = TimeKey(x.Time, by); break;
+                }
+                if (!rows.TryGetValue(k.Key, out var r)) rows[k.Key] = r = new SearchGroupRow { Key = k.Key, Label = k.Label };
+                r.Count++; if (!x.Ok) r.Failed++;
+                if (x.Results != null) { r.WithResults++; r.Results += x.Results.Value; }
+                if (x.Time < r.First) r.First = x.Time;
+                if (x.Time > r.Last) r.Last = x.Time;
+                r.Items.Add(x);
+            }
+            var all = rows.Values.ToList();
+            return IsTime(by) ? all.OrderBy(r => r.Key, StringComparer.Ordinal).ToList()
+                              : all.OrderByDescending(r => r.Count).ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>The rows of a grouping of web searches as CSV.</summary>
+        public static string SearchGroupsCsv(List<SearchGroupRow> rows, string by)
+        {
+            var sb = new StringBuilder(by).Append(",searches,failed,results_per_search,first,last\n");
+            foreach (var r in rows)
+                sb.Append(Csv(r.Label)).Append(',').Append(r.Count).Append(',').Append(r.Failed).Append(',').Append(Num(r.ResultsPerSearch, "0.##")).Append(',')
+                  .Append(r.Count > 0 ? r.First.ToString("s", CultureInfo.InvariantCulture) : "").Append(',')
+                  .Append(r.Count > 0 ? r.Last.ToString("s", CultureInfo.InvariantCulture) : "").Append('\n');
+            return sb.ToString();
+        }
+
+        /// <summary>Every web search as one CSV line.</summary>
+        public static string SearchRecordsCsv(IEnumerable<Search> list)
+        {
+            var sb = new StringBuilder("time,service,ok,error,results,client,project\n");
+            foreach (var x in list)
+                sb.Append(x.Time.ToString("s", CultureInfo.InvariantCulture)).Append(',').Append(Csv(x.Provider)).Append(',').Append(x.Ok ? "true" : "false").Append(',')
+                  .Append(Csv(x.Error)).Append(',').Append(x.Results?.ToString(CultureInfo.InvariantCulture) ?? "").Append(',').Append(Csv(x.Client)).Append(',').Append(Csv(x.Solution)).Append('\n');
+            return sb.ToString();
         }
 
         public static string FormatSearches(List<SearchRow> rows)

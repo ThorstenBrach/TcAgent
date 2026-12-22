@@ -51,38 +51,75 @@ namespace TcAgentBridge
             by.SelectedIndex = 0;                // per day
             var from = new DatePicker { Width = 115, Margin = new Thickness(0, 0, 4, 0), Visibility = Visibility.Collapsed, SelectedDate = DateTime.Today.AddDays(-29) };
             var to = new DatePicker { Width = 115, Margin = new Thickness(0, 0, 12, 0), Visibility = Visibility.Collapsed, SelectedDate = DateTime.Today };
+            // the filters of both tabs (period, project) above the tabs; model and grouping only in the cost tab
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             bar.Children.Add(Label("Period")); bar.Children.Add(period); bar.Children.Add(from); bar.Children.Add(to);
             bar.Children.Add(Label("Project")); bar.Children.Add(project);
-            bar.Children.Add(Label("Model")); bar.Children.Add(model);
-            bar.Children.Add(Label("Group by")); bar.Children.Add(by);
             body.Children.Add(bar);
+            var tabs = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0, 1, 0, 0) };
+            body.Children.Add(tabs);
+            StackPanel Page(string header, out TabItem item)
+            {
+                var sp = new StackPanel { Margin = new Thickness(2, 8, 2, 0) };
+                item = new TabItem { Header = header, Content = sp, Padding = new Thickness(10, 3, 10, 3) };
+                tabs.Items.Add(item);
+                return sp;
+            }
 
+            // ---- tab: cost and tokens
+            var costPage = Page("Cost and tokens", out var costTab);
+            var costBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            costBar.Children.Add(Label("Model")); costBar.Children.Add(model);
+            costBar.Children.Add(Label("Group by")); costBar.Children.Add(by);
+            costPage.Children.Add(costBar);
             var kpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
-            body.Children.Add(kpis);
+            costPage.Children.Add(kpis);
             var chartHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 10, 0, 3) };
-            body.Children.Add(chartHead);
+            costPage.Children.Add(chartHead);
             var chart = new StackPanel { Orientation = Orientation.Horizontal, Height = 70 };
-            var chartScroll = new ScrollViewer { Content = chart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            body.Children.Add(chartScroll);
+            costPage.Children.Add(new ScrollViewer { Content = chart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
             var tableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
-            body.Children.Add(tableHead);
+            costPage.Children.Add(tableHead);
             var tableHost = new ContentControl();
-            body.Children.Add(tableHost);
-            var searchHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3), Text = "WEB SEARCHES (tc_docs)" };
-            body.Children.Add(searchHead);
-            var searchHost = new ContentControl();
-            body.Children.Add(searchHost);
-            var hint = new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+            costPage.Children.Add(tableHost);
+            costPage.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                                        Text = "Cost as the backend reports it. Claude Code reports the API price of the tokens: with a Pro/Max subscription that is the value " +
                                               "of the usage, not what was paid. Backends without a cost show only tokens. A question is one changeset in TcAgent Changes. " +
-                                              "Only this PC, nothing leaves it. Double-click a question to read it." };
-            body.Children.Add(hint);
+                                              "Only this PC, nothing leaves it. Double-click a question to read it." });
+
+            // ---- tab: web searches of tc_docs (period and project from above, search service and grouping of its own)
+            var searchPage = Page("Web searches", out var searchTab);
+            var service = Combo(170); var sBy = Combo(150);
+            foreach (var g in UsageStats.SearchGroupings) sBy.Items.Add(new UsagePick { Value = g[0], Name = g[1] });
+            sBy.SelectedIndex = 0;               // per day
+            var searchBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            searchBar.Children.Add(Label("Search service")); searchBar.Children.Add(service);
+            searchBar.Children.Add(Label("Group by")); searchBar.Children.Add(sBy);
+            searchPage.Children.Add(searchBar);
+            var sKpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+            searchPage.Children.Add(sKpis);
+            var sChartHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 10, 0, 3) };
+            searchPage.Children.Add(sChartHead);
+            var sChart = new StackPanel { Orientation = Orientation.Horizontal, Height = 70 };
+            searchPage.Children.Add(new ScrollViewer { Content = sChart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            var sTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
+            searchPage.Children.Add(sTableHead);
+            var sTableHost = new ContentControl();
+            searchPage.Children.Add(sTableHost);
+            var searchHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3), Text = "FREE SEARCHES THIS MONTH" };
+            searchPage.Children.Add(searchHead);
+            var searchHost = new ContentControl();
+            searchPage.Children.Add(searchHost);
+            searchPage.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                                        Text = "Requests of tc_docs to the web search service set up in Settings > Web search. Counted are only the searches TcAgent made " +
+                                               "on this PC - other uses of the same API key (other PCs, other tools) are not in it, and neither are the searches an AI client makes itself. " +
+                                               "Answers from the cache are no requests and are not counted." });
 
             // ---- data: read in the background (the import of saved conversations runs once)
             List<UsageStats.Usage> all = null;
             List<UsageStats.Search> searches = null;
             Dictionary<string, int> searchFree = null; Dictionary<string, string> searchNames = null;
+            string Name(string provider) => searchNames != null && searchNames.TryGetValue(provider, out var sn) ? sn : provider;
             List<UsageStats.Row> shownRows = null;
             string shownBy = "day";
             bool filling = false;
@@ -95,12 +132,114 @@ namespace TcAgentBridge
                 project.Items.Clear(); project.Items.Add(new UsagePick { Value = "", Name = "All projects" });
                 foreach (var g in all.GroupBy(u => u.SolutionKey ?? "").OrderBy(g => g.First().Solution, StringComparer.OrdinalIgnoreCase))
                     project.Items.Add(new UsagePick { Value = g.Key, Name = g.Last().Solution ?? "(no solution)" });
+                foreach (var n in searches.Select(x => x.Solution).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase)
+                                          .Where(n => !project.Items.OfType<UsagePick>().Any(p => string.Equals(p.Name, n, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    project.Items.Add(new UsagePick { Value = "search:" + n, Name = n });     // only web searches, no answers
                 model.Items.Clear(); model.Items.Add(new UsagePick { Value = "", Name = "All models" });
                 foreach (var m in all.Select(u => u.ModelEffort).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     model.Items.Add(new UsagePick { Value = m, Name = m });
                 project.SelectedItem = project.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepProject ?? "")) ?? project.Items[0];
                 model.SelectedItem = model.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepModel ?? "")) ?? model.Items[0];
                 filling = false;
+            }
+
+            List<UsageStats.SearchGroupRow> shownSearchRows = null; List<UsageStats.Search> shownSearches = null;
+            string shownSearchBy = "day";
+
+            void FillServices()
+            {
+                filling = true;
+                var keep = (service.SelectedItem as UsagePick)?.Value;
+                service.Items.Clear(); service.Items.Add(new UsagePick { Value = "", Name = "All search services" });
+                foreach (var id in searches.Select(x => x.Provider).Distinct().OrderBy(x => Name(x), StringComparer.OrdinalIgnoreCase))
+                    service.Items.Add(new UsagePick { Value = id, Name = Name(id) });
+                service.SelectedItem = service.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keep ?? "")) ?? service.Items[0];
+                filling = false;
+            }
+
+            void RefreshSearches(DateTime? f, DateTime? t)
+            {
+                var projectName = string.IsNullOrEmpty((project.SelectedItem as UsagePick)?.Value) ? null : (project.SelectedItem as UsagePick)?.Name;
+                var serviceId = (service.SelectedItem as UsagePick)?.Value;
+                var inRange = UsageStats.FilterSearches(searches, f, t, projectName, serviceId);
+                shownSearches = inRange;
+                shownSearchBy = (sBy.SelectedItem as UsagePick)?.Value ?? "day";
+                shownSearchRows = UsageStats.GroupSearches(inRange, shownSearchBy, searchNames);
+                searchTab.Header = inRange.Count > 0 ? $"Web searches ({inRange.Count.ToString(CultureInfo.CurrentCulture)})" : "Web searches";
+                var byName = ((sBy.SelectedItem as UsagePick)?.Name ?? "").ToUpperInvariant();
+
+                // tiles
+                sKpis.Children.Clear();
+                void STile(string head, string value, string sub = null, string tip = null)
+                {
+                    var sp = new StackPanel { Margin = new Thickness(0, 0, 22, 4), ToolTip = tip };
+                    sp.Children.Add(new TextBlock { Text = head, FontSize = 11, Opacity = 0.65 });
+                    sp.Children.Add(new TextBlock { Text = value, FontSize = 18, FontWeight = FontWeights.SemiBold });
+                    if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Opacity = 0.65 });
+                    sKpis.Children.Add(sp);
+                }
+                var failed = inRange.Count(x => !x.Ok);
+                var days = f != null && t != null ? Math.Max(1, (Math.Min(t.Value.Ticks, DateTime.Now.Ticks) - f.Value.Ticks) / (double)TimeSpan.TicksPerDay)
+                         : inRange.Count > 0 ? Math.Max(1, (DateTime.Now - inRange.Min(x => x.Time)).TotalDays) : 1;
+                STile("Searches", inRange.Count.ToString(CultureInfo.CurrentCulture),
+                      inRange.Count > 0 ? "≈ " + (inRange.Count / days).ToString("0.#", CultureInfo.CurrentCulture) + " per day" : null,
+                      "Requests of tc_docs to a web search service in this range");
+                STile("Failed", failed.ToString(CultureInfo.CurrentCulture),
+                      failed > 0 ? string.Join(", ", inRange.Where(x => !x.Ok).GroupBy(x => x.Error ?? "other").OrderByDescending(g => g.Count()).Select(g => $"{g.Count()} {g.Key}")) : null,
+                      "Requests the service answered with an error (quota, key, network ...) - most plans count them too");
+                var withResults = inRange.Where(x => x.Results != null).ToList();
+                if (withResults.Count > 0)
+                    STile("Results per search", (withResults.Average(x => x.Results.Value)).ToString("0.#", CultureInfo.CurrentCulture),
+                          $"{withResults.Count(x => x.Results == 0)} without results", "Average number of hits a search returned");
+                STile("Projects", inRange.Select(x => (x.Solution ?? "").ToLowerInvariant()).Distinct().Count().ToString(CultureInfo.CurrentCulture), null, "Solutions the searches were made for");
+                var monthStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+                var month = UsageStats.FilterSearches(searches, monthStart, null, projectName, serviceId).Count;
+                var monthDays = (DateTime.Now - monthStart).TotalDays;
+                var monthForecast = monthDays >= 1 ? month / monthDays * DateTime.DaysInMonth(monthStart.Year, monthStart.Month) : month;
+                STile("This month", month.ToString(CultureInfo.CurrentCulture), "≈ " + monthForecast.ToString("0", CultureInfo.CurrentCulture) + " at this pace",
+                      "Searches of this calendar month so far (project and search service filters apply) and the same pace to the end of the month - free plans count per month");
+
+                // chart: searches per row (time: in order; others: the 30 largest)
+                sChart.Children.Clear();
+                var chartRows = UsageStats.IsTime(shownSearchBy) ? shownSearchRows : shownSearchRows.Take(30).ToList();
+                var sMax = chartRows.Select(r => r.Count).DefaultIfEmpty(0).Max();
+                sChartHead.Text = "SEARCHES PER " + byName + (UsageStats.IsTime(shownSearchBy) || shownSearchRows.Count <= 30 ? "" : " - THE 30 LARGEST");
+                if (sMax > 0)
+                    foreach (var r in chartRows)
+                    {
+                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0), Background = Brushes.Transparent,
+                                                   ToolTip = $"{r.Label}\n{r.Count} searches" + (r.Failed > 0 ? $", {r.Failed} failed" : "") };
+                        col.Children.Add(new Rectangle { Width = 14, Height = Math.Max(1, 66.0 * r.Count / sMax), Fill = AccentBrush });
+                        sChart.Children.Add(col);
+                    }
+
+                // table of the grouping
+                sTableHead.Text = byName + $" - {shownSearchRows.Count} rows";
+                if (shownSearchRows.Count == 0)
+                    sTableHost.Content = new TextBlock { Text = searches.Count == 0 ? "No web searches yet. They are counted when tc_docs uses the search service set up in Settings > Web search."
+                                                                                    : "No web searches in this range.", Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+                else
+                {
+                    var sRowsT = shownSearchRows.Select(r => new TokenTableRow(r.Label, r.Count.ToString(CultureInfo.CurrentCulture), r.Failed.ToString(CultureInfo.CurrentCulture),
+                                                         UsageStats.Pct(inRange.Count > 0 ? (double)r.Count / inRange.Count : (double?)null),
+                                                         r.ResultsPerSearch?.ToString("0.#", CultureInfo.CurrentCulture) ?? "–",
+                                                         r.Last.ToString("g", CultureInfo.CurrentCulture))).ToList();
+                    sRowsT.Add(new TokenTableRow("Total", inRange.Count.ToString(CultureInfo.CurrentCulture), failed.ToString(CultureInfo.CurrentCulture), "100 %",
+                                                 withResults.Count > 0 ? withResults.Average(x => x.Results.Value).ToString("0.#", CultureInfo.CurrentCulture) : "–", "") { Bold = true });
+                    sTableHost.Content = Table(sRowsT, 300, ((sBy.SelectedItem as UsagePick)?.Name ?? "", 220, false), ("Searches", 70, true), ("Failed", 60, true),
+                                               ("Share", 60, true), ("Results / search", 100, true), ("Last", 130, false));
+                }
+
+                // free searches of this month per search service (where the list of search services knows them)
+                var sRows = UsageStats.SearchRows(inRange, searches, DateTime.Now, searchFree);
+                var quota = sRows.Where(r => r.FreePerMonth > 0).ToList();
+                searchHead.Visibility = searchHost.Visibility = quota.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+                searchHead.Text = "FREE SEARCHES THIS MONTH - * without guarantee: plans change, check the service's own page";
+                searchHead.ToolTip = "Counted: the searches TcAgent made on this PC. Other uses of the same API key (other PCs, other tools) are not in it.";
+                if (quota.Count > 0)
+                    searchHost.Content = Table(quota.Select(r => new TokenTableRow(Name(r.Provider), r.ThisMonth.ToString(CultureInfo.CurrentCulture),
+                                                   r.FreePerMonth.Value.ToString("N0", CultureInfo.CurrentCulture) + "*", UsageStats.Pct(r.QuotaUsed))).ToList(), 0,
+                                               ("Search service", 220, false), ("This month", 80, true), ("Free per month", 100, true), ("Used", 60, true));
             }
 
             void Refresh()
@@ -142,24 +281,7 @@ namespace TcAgentBridge
                 Tile("This month", UsageStats.Money(month.SoFar), "≈ " + UsageStats.Money(month.Forecast) + " at this pace",
                      "Cost of this calendar month so far (project filter applies, model filter not) and the same pace to the end of the month");
 
-                // web searches of tc_docs per search service, with the free searches of this month where known
-                var projectName = string.IsNullOrEmpty((project.SelectedItem as UsagePick)?.Value) ? null : (project.SelectedItem as UsagePick)?.Name;
-                var inRange = searches.Where(x => (f == null || x.Time >= f.Value) && (t == null || x.Time < t.Value)
-                                                  && (projectName == null || string.Equals(x.Solution, projectName, StringComparison.OrdinalIgnoreCase))).ToList();
-                var sRows = UsageStats.SearchRows(inRange, searches, DateTime.Now, searchFree);
-                Tile("Web searches", inRange.Count.ToString(CultureInfo.CurrentCulture), inRange.Count(x => !x.Ok) is int bad && bad > 0 ? $"{bad} failed" : null,
-                     "Requests of tc_docs to a web search service (API) in this range, made by TcAgent on this PC - other uses of the same API key are not counted. Free plans have a monthly limit.");
-                if (sRows.Count == 0)
-                    searchHost.Content = new TextBlock { Text = "No web searches in this range.", Opacity = 0.7 };
-                else
-                    searchHost.Content = Table(sRows.Select(r => new TokenTableRow(searchNames != null && searchNames.TryGetValue(r.Provider, out var sn) ? sn : r.Provider, r.Count.ToString(CultureInfo.CurrentCulture), r.Failed.ToString(CultureInfo.CurrentCulture),
-                                                   r.ThisMonth.ToString(CultureInfo.CurrentCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString("N0", CultureInfo.CurrentCulture) + " free*" : ""),
-                                                   UsageStats.Pct(r.QuotaUsed))).ToList(), 0,
-                                               ("Search service", 200, false), ("Searches", 70, true), ("Failed", 60, true), ("This month", 120, true), ("Of the free quota", 110, true));
-                searchHead.ToolTip = "Counted: the searches TcAgent made on this PC. Other uses of the same API key (other PCs, other tools) are not in it.";
-                if (sRows.Any(r => r.FreePerMonth > 0))
-                    searchHead.Text = "WEB SEARCHES (tc_docs) - * free searches per month without guarantee: plans change, check the service's own page";
-                else searchHead.Text = "WEB SEARCHES (tc_docs)";
+                RefreshSearches(f, t);
 
                 // chart: cost per row (time: in order; others: the 30 largest)
                 chart.Children.Clear();
@@ -213,6 +335,8 @@ namespace TcAgentBridge
             project.SelectionChanged += (s, e) => Refresh();
             model.SelectionChanged += (s, e) => Refresh();
             by.SelectionChanged += (s, e) => Refresh();
+            service.SelectionChanged += (s, e) => Refresh();
+            sBy.SelectionChanged += (s, e) => Refresh();
             from.SelectedDateChanged += (s, e) => Refresh();
             to.SelectedDateChanged += (s, e) => Refresh();
 
@@ -223,7 +347,6 @@ namespace TcAgentBridge
                                       ToolTip = "The rows of the table (e.g. per project for an invoice) or every answer as a CSV file" };
             export.Click += (s, e) =>
             {
-                if (shownRows == null) return;
                 var menu = new ContextMenu { PlacementTarget = export, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
                 void Save(string name, Func<string> csv)
                 {
@@ -232,11 +355,19 @@ namespace TcAgentBridge
                     try { File.WriteAllText(dlg.FileName, csv(), new System.Text.UTF8Encoding(true)); status.Text = "Saved: " + dlg.FileName; }
                     catch (Exception ex) { status.Text = "Not saved: " + ex.Message; }
                 }
-                var rowsItem = new MenuItem { Header = "The rows of the table" };
-                rowsItem.Click += (s2, e2) => Save($"tcagent-usage-by-{shownBy}.csv", () => UsageStats.RowsCsv(shownRows, shownBy));
-                var allItem = new MenuItem { Header = "Every answer in this range" };
-                allItem.Click += (s2, e2) => Save("tcagent-usage-answers.csv", () => UsageStats.RecordsCsv(shownRows.SelectMany(r => r.Items).OrderBy(u => u.Time)));
-                menu.Items.Add(rowsItem); menu.Items.Add(allItem);
+                void Item(string header, Action click) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e2) => click(); menu.Items.Add(mi); }
+                if (tabs.SelectedItem == searchTab)
+                {
+                    if (shownSearchRows == null) return;
+                    Item("The rows of the table", () => Save($"tcagent-web-searches-by-{shownSearchBy}.csv", () => UsageStats.SearchGroupsCsv(shownSearchRows, shownSearchBy)));
+                    Item("Every web search in this range", () => Save("tcagent-web-searches.csv", () => UsageStats.SearchRecordsCsv(shownSearches.OrderBy(x => x.Time))));
+                }
+                else
+                {
+                    if (shownRows == null) return;
+                    Item("The rows of the table", () => Save($"tcagent-usage-by-{shownBy}.csv", () => UsageStats.RowsCsv(shownRows, shownBy)));
+                    Item("Every answer in this range", () => Save("tcagent-usage-answers.csv", () => UsageStats.RecordsCsv(shownRows.SelectMany(r => r.Items).OrderBy(u => u.Time))));
+                }
                 menu.IsOpen = true;
             };
             DockPanel.SetDock(export, Dock.Left); bottom.Children.Add(export);
@@ -260,6 +391,7 @@ namespace TcAgentBridge
                         return list;
                     });
                     FillChoices();
+                    FillServices();
                     export.IsEnabled = true;
                     Refresh();
                 }

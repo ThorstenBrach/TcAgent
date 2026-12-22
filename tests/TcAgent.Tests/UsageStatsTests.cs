@@ -219,4 +219,50 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Contains("2 of 2000 free*", UsageStats.FormatSearches(rows));
         Assert.Contains("without guarantee", UsageStats.FormatSearches(rows));
     }
+
+    [Fact]
+    public void Web_searches_filtered_grouped_and_as_csv()
+    {
+        Directory.CreateDirectory(UsageStats.Root);
+        File.WriteAllLines(Path.Combine(UsageStats.Root, "searches-2026-12.jsonl"), new[]
+        {
+            "{\"t\":\"2026-12-01T10:00:00\",\"provider\":\"own-a\",\"ok\":true,\"results\":8,\"client\":\"chat:claude\",\"solution\":\"Line1\"}",
+            "{\"t\":\"2026-12-01T11:00:00\",\"provider\":\"own-a\",\"ok\":false,\"error\":\"quota\",\"client\":\"chat:claude\",\"solution\":\"line1\"}",
+            "{\"t\":\"2026-12-08T10:00:00\",\"provider\":\"own-b\",\"ok\":true,\"results\":2,\"client\":\"codex\",\"solution\":\"Line2\"}",
+            "{\"t\":\"2026-12-09T10:00:00\",\"provider\":\"own-a\",\"ok\":true,\"results\":0,\"solution\":\"Line2\"}",
+        });
+        var all = UsageStats.ReadSearches();
+        Assert.Equal(8, all[0].Results);
+        Assert.Null(all[1].Results);
+
+        Assert.Equal(2, UsageStats.FilterSearches(all, null, null, "LINE1", null).Count);             // the project by name, case ignored
+        Assert.Single(UsageStats.FilterSearches(all, null, null, "Line2", "own-b"));
+        Assert.Equal(2, UsageStats.FilterSearches(all, new DateTime(2026, 12, 8), null, null, null).Count);
+
+        var days = UsageStats.GroupSearches(all, "day");
+        Assert.Equal(new[] { "2026-12-01", "2026-12-08", "2026-12-09" }, days.Select(r => r.Key).ToArray());
+        Assert.Equal(2, days[0].Count);
+        Assert.Equal(1, days[0].Failed);
+        Assert.Equal(8, days[0].ResultsPerSearch);                  // the failed one has no results and is left out of the average
+        var weeks = UsageStats.GroupSearches(all, "week");
+        Assert.Equal(2, weeks.Count);
+        Assert.StartsWith("2026-W49", weeks[0].Label);
+
+        var services = UsageStats.GroupSearches(all, "service", new Dictionary<string, string> { ["own-a"] = "Own service A" });
+        Assert.Equal("Own service A", services[0].Label);           // most searches first, with the display name
+        Assert.Equal(3, services[0].Count);
+        Assert.Equal("own-b", services[1].Label);
+        var projects = UsageStats.GroupSearches(all, "project");
+        Assert.Equal(2, projects.Count);                            // Line1 and line1 are one project
+        var clients = UsageStats.GroupSearches(all, "client");
+        Assert.Equal("chat:claude", clients[0].Label);
+        Assert.Contains(clients, r => r.Label == "(not known)");
+
+        var csv = UsageStats.SearchGroupsCsv(services, "service");
+        Assert.StartsWith("service,searches,failed,results_per_search,first,last\n", csv);
+        Assert.Contains("Own service A,3,1,4,2026-12-01T10:00:00,2026-12-09T10:00:00", csv);
+        var lines = UsageStats.SearchRecordsCsv(all).Split('\n');
+        Assert.Equal("time,service,ok,error,results,client,project", lines[0]);
+        Assert.Equal("2026-12-01T11:00:00,own-a,false,quota,,chat:claude,line1", lines[2]);
+    }
 }
