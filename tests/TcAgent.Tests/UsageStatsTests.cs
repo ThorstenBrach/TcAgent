@@ -177,6 +177,14 @@ public sealed class UsageStatsTests : IDisposable
     }
 
     [Fact]
+    public void Default_model_and_effort_are_one_group()
+    {
+        var list = new List<UsageStats.Usage> { U(T0, "A", "Default model", "Default effort", 1), U(T0, "A", "Default", "Default", 2) };
+        var row = Assert.Single(UsageStats.Group(list, "model"));
+        Assert.Equal("Default · Default", row.Label);
+    }
+
+    [Fact]
     public void Periods()
     {
         var now = new DateTime(2026, 12, 22, 21, 0, 0);

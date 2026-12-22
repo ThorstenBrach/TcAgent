@@ -238,7 +238,9 @@ namespace TcAgentBridge
             u.Backend = workingName; u.Workflow = turnWorkflow ?? workflowName; u.Seconds = seconds; u.Tools = turnTools; u.Fails = turnFails; u.Stopped = stoppedByUser;
             u.Model = modelBox.Visibility == Visibility.Visible ? modelBox.Selected?.Name : null;
             u.Effort = effortBox.Visibility == Visibility.Visible ? effortBox.Selected?.Name : null;
-            if (string.IsNullOrEmpty(u.Model) && !string.IsNullOrEmpty(u.Models)) u.Model = u.Models.Split(',')[0].Trim();
+            // "Default" in the picker says nothing about the model: the one the backend named in its result instead
+            if ((string.IsNullOrEmpty(u.Model) || u.Model.StartsWith("Default", StringComparison.OrdinalIgnoreCase)) && !string.IsNullOrEmpty(u.Models))
+                u.Model = u.Models.Split(',')[0].Trim();
             Task.Run(() => UsageStats.Append(u));
         }
 

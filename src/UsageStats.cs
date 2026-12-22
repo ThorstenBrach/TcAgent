@@ -57,7 +57,10 @@ namespace TcAgent
             /// <summary>The key that tells two records of the same answer apart (live record and import).</summary>
             public string Id => !string.IsNullOrEmpty(Turn) ? "turn:" + Turn : (Conversation ?? "") + "#" + Question.ToString(CultureInfo.InvariantCulture);
             /// <summary>Model and reasoning effort, as the chat bar shows them ("Opus · high").</summary>
-            public string ModelEffort => (string.IsNullOrEmpty(Model) ? "(model not known)" : Model) + (string.IsNullOrEmpty(Effort) ? "" : " · " + Effort);
+            public string ModelEffort => (string.IsNullOrEmpty(Model) ? "(model not known)" : Plain(Model)) + (string.IsNullOrEmpty(Effort) ? "" : " · " + Plain(Effort));
+
+            /// <summary>"Default model" and "Default effort" of older versions are the same as "Default".</summary>
+            static string Plain(string s) => s.StartsWith("Default", StringComparison.OrdinalIgnoreCase) ? "Default" : s;
 
             public Dictionary<string, object> ToDict()
             {
