@@ -153,10 +153,13 @@ namespace TcAgentBridge
                     searchHost.Content = new TextBlock { Text = "No web searches in this range.", Opacity = 0.7 };
                 else
                     searchHost.Content = Table(sRows.Select(r => new TokenTableRow(searchNames != null && searchNames.TryGetValue(r.Provider, out var sn) ? sn : r.Provider, r.Count.ToString(CultureInfo.CurrentCulture), r.Failed.ToString(CultureInfo.CurrentCulture),
-                                                   r.ThisMonth.ToString(CultureInfo.CurrentCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString("N0", CultureInfo.CurrentCulture) : ""),
+                                                   r.ThisMonth.ToString(CultureInfo.CurrentCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString("N0", CultureInfo.CurrentCulture) + " free*" : ""),
                                                    UsageStats.Pct(r.QuotaUsed))).ToList(), 0,
                                                ("Search service", 200, false), ("Searches", 70, true), ("Failed", 60, true), ("This month", 120, true), ("Of the free quota", 110, true));
                 searchHead.ToolTip = "Counted: the searches TcAgent made on this PC. Other uses of the same API key (other PCs, other tools) are not in it.";
+                if (sRows.Any(r => r.FreePerMonth > 0))
+                    searchHead.Text = "WEB SEARCHES (tc_docs) - * free searches per month without guarantee: plans change, check the service's own page";
+                else searchHead.Text = "WEB SEARCHES (tc_docs)";
 
                 // chart: cost per row (time: in order; others: the 30 largest)
                 chart.Children.Clear();

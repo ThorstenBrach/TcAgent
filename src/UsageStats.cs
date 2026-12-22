@@ -473,7 +473,8 @@ namespace TcAgent
             foreach (var r in rows)
                 sb.Append("  ").Append(r.Provider.PadRight(18)).Append(r.Count.ToString(CultureInfo.InvariantCulture).PadLeft(9))
                   .Append(r.Failed.ToString(CultureInfo.InvariantCulture).PadLeft(8))
-                  .Append((r.ThisMonth.ToString(CultureInfo.InvariantCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString(CultureInfo.InvariantCulture) + " free" : "")).PadLeft(12)).Append('\n');
+                  .Append((r.ThisMonth.ToString(CultureInfo.InvariantCulture) + (r.FreePerMonth > 0 ? " of " + r.FreePerMonth.Value.ToString(CultureInfo.InvariantCulture) + " free*" : "")).PadLeft(12)).Append('\n');
+            if (rows.Any(r => r.FreePerMonth > 0)) sb.Append("  * free searches per month without guarantee - plans change, check the service's own page.\n");
             return sb.ToString();
         }
 

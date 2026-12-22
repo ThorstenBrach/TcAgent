@@ -199,6 +199,7 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Equal(2, rows[0].ThisMonth);                        // 2 Dec and 21 Dec, not 30 Nov
         Assert.Equal(0.001, rows[0].QuotaUsed!.Value, 6);
         Assert.Null(rows[1].FreePerMonth);
-        Assert.Contains("2 of 2000 free", UsageStats.FormatSearches(rows));
+        Assert.Contains("2 of 2000 free*", UsageStats.FormatSearches(rows));
+        Assert.Contains("without guarantee", UsageStats.FormatSearches(rows));
     }
 }
