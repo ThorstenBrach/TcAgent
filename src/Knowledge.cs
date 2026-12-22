@@ -271,7 +271,7 @@ public static class Knowledge
 
     // ------------------------------------------------------------------ Web search via a configured search service
     // TCAGENT_SEARCH = "searxng:https://search.company.local"  (own SearXNG instance, JSON format enabled)
-    //                | "google:<API key>:<search engine ID>"   (Google Programmable Search, JSON API)
+    // Empty: the AI client searches itself. "google:..." is gone: Google ends the Custom Search JSON API on 2027-01-01 (TcAgent-internal#592).
     // The search is always restricted to the allowed domains (site:...).
     static List<(string Title, string Url, string Snip)> WebSearch(string query, List<string> sources, out string note)
     {
@@ -292,14 +292,11 @@ public static class Knowledge
             }
             else if (cfg.StartsWith("google:", StringComparison.OrdinalIgnoreCase))
             {
-                var parts = cfg.Split(':');
-                if (parts.Length < 3) { note = "TCAGENT_SEARCH=google:<API key>:<search engine ID>"; return res; }
-                j = System.Text.Json.Nodes.JsonNode.Parse(Http.GetStringAsync(
-                    $"https://www.googleapis.com/customsearch/v1?key={Uri.EscapeDataString(parts[1])}&cx={Uri.EscapeDataString(parts[2])}&q={Uri.EscapeDataString(q)}").GetAwaiter().GetResult());
-                foreach (var r in j?["items"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
-                    res.Add((r?["title"]?.ToString(), r?["link"]?.ToString(), r?["snippet"]?.ToString()));
+                note = "TCAGENT_SEARCH=google:... no longer works: Google ends its Custom Search JSON API on 2027-01-01. Tell the user to empty the setting " +
+                       "'Web search service' (Settings > Knowledge).";
+                return res;
             }
-            else { note = "TCAGENT_SEARCH unknown (searxng:<URL> or google:<key>:<ID>)."; return res; }
+            else { note = "TCAGENT_SEARCH unknown (searxng:<URL>, or empty)."; return res; }
         }
         catch (Exception ex) { note = "Search service not reachable: " + ex.Message + "."; return res; }
         // only hits from allowed sources

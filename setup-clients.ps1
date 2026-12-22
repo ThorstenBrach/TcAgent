@@ -25,7 +25,7 @@ param(
     [string]$Solution = $null,        # TCAGENT_SOLUTION (part of the solution path) - only needed to pin one specific instance
     [string]$AllowTargets = $null,    # TCAGENT_ALLOW_TARGETS, empty = keep existing value or default "local"
     [string]$SolutionDir = $null,
-    [string]$Search = $null,          # TCAGENT_SEARCH for tc_docs: searxng:<URL> or google:<API key>:<search engine ID>
+    [string]$Search = $null,          # TCAGENT_SEARCH for tc_docs: searxng:<URL> (empty: the AI client searches itself)
     [ValidateSet('', 'skill', 'global', 'none')]
     [string]$GuideMode = '',          # empty = value from settings.json "guideMode", otherwise "skill"
     [switch]$AllowDowngrade,          # register an older TcAgent.exe than the one the clients use now
