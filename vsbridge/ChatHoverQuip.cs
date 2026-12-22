@@ -50,7 +50,12 @@ namespace TcAgentBridge
                 quipCloud.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
                 quipCloud.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 quipTimer = new DispatcherTimer();
-                quipTimer.Tick += (s, e) => { var left = quipLeaves; CloseQuip(); if (!string.IsNullOrEmpty(left)) LeaveInChat(left); };
+                quipTimer.Tick += (s, e) =>
+                {
+                    // an exception in a timer would end the IDE
+                    try { var left = quipLeaves; CloseQuip(); if (!string.IsNullOrEmpty(left)) LeaveInChat(left); }
+                    catch (Exception ex) { quipTimer.Stop(); BridgePackage.Instance?.LogLine("Chat: hover quip: " + ex); }
+                };
             }
             quipCloud.Content = new TextBlock { Text = q.TextIn(ChatSounds.Language), TextWrapping = TextWrapping.Wrap, MaxWidth = 280 };
             quipLeaves = q.Chat;
@@ -70,8 +75,9 @@ namespace TcAgentBridge
             AddMessage(t);
         }
 
-        // WPF draws emojis in one colour: a brown that can be read on the light and the dark theme
-        static readonly Brush LeftBehind = new SolidColorBrush(Color.FromRgb(0xA0, 0x6A, 0x3C));
+        // WPF draws emojis in one colour: a brown that can be read on the light and the dark theme. Frozen: the static fields can
+        // be created on another thread, and a brush that is not frozen then throws on the UI thread
+        static readonly Brush LeftBehind = Freeze(new SolidColorBrush(Color.FromRgb(0xA0, 0x6A, 0x3C)));
 
         void CloseQuip()
         {
