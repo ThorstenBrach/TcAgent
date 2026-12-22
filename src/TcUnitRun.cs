@@ -132,6 +132,8 @@ public sealed class TcUnitRun
         var disc = TcUnitDiscovery.Discover(sln);
         var project = ChooseProject(disc, o.Plc ?? cfg.PlcProject, out var why, o.Plc == null && cfg.PlcProject != null);
         if (project == null) return Done("error", Cli.Usage, why);
+        // otherwise the run waits until the timeout with every test "not run"
+        if (project.NotCalled != null) return Done("error", Cli.Usage, project.NotCalled);
         List<string> tests;
         try { tests = TcUnitDiscovery.ExpandSelectionFiles(o.Tests, Path.GetDirectoryName(sln)); }
         catch (Exception ex) { return Done("error", Cli.Usage, Msg(ex)); }

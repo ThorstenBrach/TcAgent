@@ -52,6 +52,8 @@ public static class TcUnitDiscovery
         public readonly List<Suite> Suites = new();
         public readonly List<Instance> Instances = new();
         public readonly List<string> Notes = new();
+        /// <summary>Set when no PLC task calls the program with TcUnit.RUN: the tests would never start.</summary>
+        public string NotCalled;
         public int TestCount => Instances.Sum(i => i.Suite.Tests.Count);
     }
 
@@ -197,13 +199,51 @@ public static class TcUnitDiscovery
                         p.Instances.Add(new Instance { Path = $"{owner.Name}.{v.Name}[{i}]", Description = v.Description, File = owner.File, Line = v.Line, Suite = s });
             }
 
+        var runners = new List<string>();
         foreach (var prg in pous.Where(x => x.Kind == "PROGRAM"))
         {
             var code = StripComments(prg.Impl ?? "");
-            if (Regex.IsMatch(code, @"\bRUN_IN_SEQUENCE\s*\(", RegexOptions.IgnoreCase)) p.RunMode = "sequence";
-            else if (p.RunMode == null && Regex.IsMatch(code, @"\bTcUnit\s*\.\s*RUN\s*\(", RegexOptions.IgnoreCase)) p.RunMode = "parallel";
+            bool sequence = Regex.IsMatch(code, @"\bRUN_IN_SEQUENCE\s*\(", RegexOptions.IgnoreCase), parallel = Regex.IsMatch(code, @"\bTcUnit\s*\.\s*RUN\s*\(", RegexOptions.IgnoreCase);
+            if (sequence) p.RunMode = "sequence";
+            else if (p.RunMode == null && parallel) p.RunMode = "parallel";
+            if (sequence || parallel) runners.Add(prg.Name);
         }
+        p.NotCalled = NotCalled(proj, pdir, runners, p.TreePath);
         return p;
+    }
+
+    // ------------------------------------------------------------------ is the program with TcUnit.RUN called?
+    /// <summary>The text for the user when neither a task (.TcTTO, PouCall) nor other code of the project names a program with TcUnit.RUN,
+    /// else null. Only a sure case counts: without a readable task file, or when any other object mentions the program, it is null.</summary>
+    static string NotCalled(XDocument proj, string pdir, List<string> runners, string treePath)
+    {
+        if (runners.Count == 0) return null;
+        var files = proj.Descendants().Where(e => e.Name.LocalName == "Compile").Select(e => ((string)e.Attribute("Include") ?? "").Replace('/', '\\')).ToList();
+        var calls = new List<(string Task, string Program)>();
+        try
+        {
+            var tasks = files.Where(f => f.EndsWith(".TcTTO", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (tasks.Count == 0) return null;
+            foreach (var f in tasks)
+            {
+                var task = XDocument.Load(Path.Combine(pdir, f.Replace('\\', Path.DirectorySeparatorChar))).Descendants().FirstOrDefault(e => e.Name.LocalName == "Task");
+                if (task == null) return null;
+                calls.AddRange(task.Elements().Where(e => e.Name.LocalName == "PouCall")
+                    .Select(c => ((string)task.Attribute("Name"), c.Elements().FirstOrDefault(n => n.Name.LocalName == "Name")?.Value.Trim().Split('.').Last() ?? "")));
+            }
+            if (runners.Any(r => calls.Any(c => c.Program.Equals(r, StringComparison.OrdinalIgnoreCase)))) return null;
+            // named anywhere else (a call from another program, also in a graphical body): not sure, so no error
+            foreach (var f in files.Where(f => f.EndsWith(".TcPOU", StringComparison.OrdinalIgnoreCase)))
+            {
+                var name = f.Split('\\').Last()[..^6];
+                var text = File.ReadAllText(Path.Combine(pdir, f.Replace('\\', Path.DirectorySeparatorChar)));
+                if (runners.Any(r => !r.Equals(name, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(text, $@"\b{Regex.Escape(r)}\b", RegexOptions.IgnoreCase))) return null;
+            }
+        }
+        catch { return null; }
+        var called = calls.Count == 0 ? "the PLC tasks call no program" : "called are only " + string.Join(", ", calls.Select(c => $"{c.Program} ({c.Task})"));
+        return $"No PLC task calls {string.Join(" or ", runners)}, the program with TcUnit.RUN - the tests would never start ({called}). " +
+               $"Add the call with tc_task action=assign name={calls.Select(c => c.Task).FirstOrDefault() ?? "<task>"} program={runners[0]} plcProjectPath={treePath}, then run the tests again.";
     }
 
     static Suite BuildSuite(List<Pou> chain)

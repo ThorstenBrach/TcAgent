@@ -106,7 +106,7 @@ public sealed class TcUnitDiscoveryTests : IDisposable
                   </Implementation>
                 </Method>
             """));
-        File.WriteAllText(Path.Combine(dir, "Tests", file), $"""
+        File.WriteAllText(Path.Combine(dir, "Tests", file.Replace('\\', Path.DirectorySeparatorChar)), $"""
             <?xml version="1.0" encoding="utf-8"?>
             <TcPlcObject Version="1.1.0.1" ProductVersion="3.1.4024.16">
               <POU Name="{name}" Id="{Guid.NewGuid():B}" SpecialFunc="None">
@@ -404,4 +404,43 @@ public sealed class TcUnitDiscoveryTests : IDisposable
         Assert.Contains("TestPlc", n);
         Assert.Contains(Path.Combine(dir, "Missing", "Missing.plcproj"), n);
         Assert.Equal(n, TcUnitDiscovery.ToJson(r)["notes"]![0]!.ToString());
-    }}
+    }
+
+    // ------------------------------------------------------------------ is the program with TcUnit.RUN called by a task?
+    void Task(params string[] programs)
+    {
+        File.WriteAllText(Path.Combine(dir, "Tests", "PlcTask.TcTTO"), $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <TcPlcObject Version="1.1.0.1"><Task Name="PlcTask" Id="{1}"><CycleTime>10000</CycleTime>{string.Concat(programs.Select(p => $"<PouCall><Name>{p}</Name></PouCall>"))}</Task></TcPlcObject>
+            """);
+        var f = Path.Combine(dir, "Tests", "Tests.plcproj");
+        File.WriteAllText(f, File.ReadAllText(f).Replace("<ItemGroup>", "<ItemGroup><Compile Include=\"PlcTask.TcTTO\"><SubType>Code</SubType></Compile>"));
+    }
+
+    [Fact]
+    public void ProgramWithRunThatNoTaskCallsIsReported()
+    {
+        Task("PRG_Other");
+        var text = Project().NotCalled;
+        Assert.Contains("No PLC task calls MAIN", text);
+        Assert.Contains("PRG_Other (PlcTask)", text);
+        Assert.Contains("tc_task action=assign name=PlcTask program=MAIN plcProjectPath=TIPC^TestPlc^TestPlc Project", text);
+    }
+
+    [Fact]
+    public void TaskWithoutAnyCallIsReported() { Task(); Assert.Contains("call no program", Project().NotCalled); }
+
+    [Fact]
+    public void CalledProgramIsFine() { Task("PRG_Other", "main"); Assert.Null(Project().NotCalled); }
+
+    [Fact]
+    public void WithoutATaskFileNothingIsClaimed() => Assert.Null(Project().NotCalled);
+
+    [Fact]
+    public void MentionInAnotherObjectIsNotCertainEnough()
+    {
+        Task("FB_Helper");
+        Pou("FB_Helper.TcPOU", "FB_Helper", "PROGRAM FB_Helper\n", "MAIN();\n");
+        Assert.Null(Project().NotCalled);
+    }
+}
