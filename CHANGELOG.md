@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - Review of agent changes: code an agent writes with `tc_plaintext` import now shows in TcAgent Changes (every object the import changes or creates); before, only the checkpoint covered it. The checkpoint export no longer fails on the project's `.tmc` file.
 - `tc_plc_create` kind `interface_property` creates the Get and Set accessors again (interface properties use their own accessor subtypes); the same for GET/SET and for new methods of an existing interface in a `tc_plaintext` import.
 - `tc_hmi_symbol` map: STRING(n) and WSTRING(n) with a length other than 80 get the schema `String`, which the HMI client resolves (bindings to such symbols were silently ignored).
+- TcAgent Chat with ChatGPT (Codex CLI): tool calls such as `tc_activate` were cancelled with "interactive approval is unavailable in exec mode" before TcAgent was called. The chat now approves the tools of TcAgent for its own Codex runs; TcAgent's own confirmation before runtime actions stays. TcAgent now also learns which IDE and which chat question a call of Codex belongs to. ([#10](https://github.com/ThorstenBrach/TcAgent/issues/10))
 
 ## [0.64.0] – 2026-12-20
 

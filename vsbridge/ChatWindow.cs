@@ -544,10 +544,23 @@ namespace TcAgentBridge
                 // instead of being refused silently - only the persistent session can answer them (stdin stays open)
                 if (IsPersistent(be) && !a.Contains("--permission-prompt-tool")) a += " --permission-prompt-tool stdio";
             }
+            // Codex: its own approval cannot be shown in "codex exec"; TcAgent asks itself before runtime actions (CodexArgs.cs, TcAgent#10)
+            if ((be.Exe ?? "").IndexOf("codex", StringComparison.OrdinalIgnoreCase) >= 0) a = CodexArgs.ForChat(a, CodexConfig());
             a += SharedArgs(be, workDir);
             a += PickArgs(be);          // the chosen model and effort of Claude Code (ChatModels.cs)
             var (f, prefix) = Resolve(be.Exe);
             return (f, (prefix + " " + a).Trim());
+        }
+
+        static string CodexConfig()
+        {
+            try
+            {
+                var home = Environment.GetEnvironmentVariable("CODEX_HOME");
+                var f = Path.Combine(string.IsNullOrEmpty(home) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : home, "config.toml");
+                return File.Exists(f) ? File.ReadAllText(f) : null;
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: Codex config.toml not read: " + ex.Message); return null; }
         }
 
         static ProcessStartInfo Psi(string file, string args, Backend be, string workDir)

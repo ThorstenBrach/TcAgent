@@ -3053,6 +3053,7 @@ Logs are kept 30 days; a log over 5 MB is set aside as `.old` (the previous `.ol
 | First write rejected with "NOT executed: this project has coding guidelines…" | The rules gate. The agent reads the rules and repeats the call – nothing to do. |
 | Chat: attached PDFs/images are not read | The Claude backend needs `Read` in `--allowedTools`; TcAgent adds it automatically. Check a custom `chat-backends.json`. |
 | Chat: "… could not be started" | CLI not installed or not in PATH; enter the full path under `exe` in `chat-backends.json`. |
+| Chat with Codex: "interactive approval is unavailable in exec mode" | Fixed after 0.64.0. If it still appears: TcAgent is not registered in `~\.codex\config.toml` - run **⋯ > Set up clients**. |
 | Changing calls missing in the audit log | `tc_policy action=audit_check` lists them with the likely reason. |
 
 More: [INSTALLATION.md – troubleshooting](INSTALLATION.md#8-troubleshooting) and
