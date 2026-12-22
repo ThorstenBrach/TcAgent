@@ -358,6 +358,7 @@ namespace TcAgentBridge
         void UpdateMentionPills()
         {
             mentionPills.Children.Clear();
+            ColourLeftBehind();
             var hits = MentionHits(input.Text);
             if (hits.Count == 0) return;
             foreach (var (start, len, m) in hits)

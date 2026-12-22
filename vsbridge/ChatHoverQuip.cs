@@ -76,6 +76,26 @@ namespace TcAgentBridge
             if (empty) input.CaretIndex = input.Text.Length;
         }
 
+        const string LeftEmoji = "\U0001F4A9";
+        // frozen: a static field can be created on another thread, and a brush that is not frozen then throws on the UI thread
+        static readonly Brush LeftBehind = Freeze(new SolidColorBrush(Color.FromRgb(0xA0, 0x6A, 0x3C)));
+
+        // a TextBox has one text colour and WPF draws emojis in it: the same glyph in brown over every one in the input, on the
+        // layer of the @ pills (cleared and called by UpdateMentionPills after every change, resize and scroll)
+        void ColourLeftBehind()
+        {
+            var text = input.Text;
+            for (int i = text.IndexOf(LeftEmoji, StringComparison.Ordinal); i >= 0; i = text.IndexOf(LeftEmoji, i + LeftEmoji.Length, StringComparison.Ordinal))
+            {
+                Rect r;
+                try { r = input.GetRectFromCharacterIndex(i); } catch { continue; }
+                if (r.IsEmpty || r.Bottom < 0 || r.Top > input.ActualHeight) continue;
+                var t = new TextBlock { Text = LeftEmoji, FontFamily = input.FontFamily, FontSize = input.FontSize, Foreground = LeftBehind, IsHitTestVisible = false };
+                Canvas.SetLeft(t, r.Left); Canvas.SetTop(t, r.Top);
+                mentionPills.Children.Add(t);
+            }
+        }
+
         void CloseQuip()
         {
             quipTimer?.Stop();
