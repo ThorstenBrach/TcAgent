@@ -305,6 +305,7 @@ In addition, every client can require confirmation of individual tool calls – 
 | Cursor shows "declaration, line 1" | No click into the editor since VS was opened. Click into the code once. |
 | Chat window: attached PDF/images are not read | The Claude backend needs `Read` in `--allowedTools` - TcAgent adds it automatically together with `--add-dir` for the attachments folder; check a custom `chat-backends.json`. |
 | Chat window: "… could not be started" | CLI not installed or not in PATH; enter the full path under `exe` in `chat-backends.json`. |
+| Chat window: "Claude Code is not signed in or its login has expired" | Click **Sign in** below the message, or run `claude auth login` in a terminal; then ask again. `claude auth status` shows the current state. |
 | Chat window with Codex: "interactive approval is unavailable in exec mode" | Fixed after 0.64.0. If it still appears: TcAgent is not registered in `~\.codex\config.toml` - run **⋯ > Set up clients**. |
 | Setup message "TcAgent.exe … being used by another process" | An AI client (e.g. Claude Desktop) still runs the previous TcAgent.exe. Quit it (tray icon > Quit), then "⋯ > Set up clients" in the TcAgent Chat. |
 | `.tcscopex` shows a plain file icon, "Could not load file with the extension .tcscopex. Please upgrade your TwinCAT Measurement" | The Scope integration in VS and the installed Scope files have different versions. Update them together: `tcpkg upgrade TE1300.ScopeViewProfessional.XAE` (VS closed), then `devenv /updateconfiguration`. |

@@ -984,6 +984,7 @@ namespace TcAgentBridge
             var s = await EnsureSession(be);
             s.Answer.Clear(); s.Summary = null; s.Interrupted = false;
             s.TurnSw = Stopwatch.StartNew();
+            claudeNote = claudeError = null;
             s.Turn = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
             var prompt = compacting ? text : BuildPrompt(text, ctx, followUp: s.Greeted, askTool: true);
             if (!compacting) s.Greeted = true;
@@ -1016,8 +1017,9 @@ namespace TcAgentBridge
             }
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
-            if (!s.Interrupted) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
+            if (!s.Interrupted && claudeError == null) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
             if (answer.Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (!s.Interrupted) ClaudeFailed(be);
             if (compacting && !s.Interrupted && compactSeen && compactError == null) await AskContextUsage(s);     // the ring shows the new fill at once (#599)
         }
 
@@ -1028,6 +1030,7 @@ namespace TcAgentBridge
             var answer = new StringBuilder();
             var errors = new StringBuilder();
             var sw = Stopwatch.StartNew();
+            claudeNote = claudeError = null;
             status.Text = $"{be.Name} is starting ...";
             string file = null;
             proc = await Task.Run(() =>
@@ -1069,7 +1072,8 @@ namespace TcAgentBridge
                 await Task.Run(() => p.WaitForExit());
                 await Task.WhenAll(outTask, errTask);
                 var code = p.ExitCode;
-                if (code != 0 || answer.Length == 0)
+                if (claudeError != null) ClaudeFailed(be);
+                else if (code != 0 || answer.Length == 0)
                 {
                     var err = errors.ToString().Trim();
                     FlushAgent();
@@ -1083,6 +1087,51 @@ namespace TcAgentBridge
 
         // Evaluate one event from "claude -p --output-format stream-json --verbose".
         // Returns: text to display, answer text for the history, status line, summary, answer complete.
+        // the error of the running turn (reader thread; read when the turn has ended)
+        volatile ClaudeError claudeNote, claudeError;
+
+        /// <summary>The turn ended with an error of Claude Code: an error line, and for a missing or expired login the button
+        /// that signs in (TcAgent#12). The next question then starts a new process that continues the conversation.</summary>
+        void ClaudeFailed(Backend be)
+        {
+            var err = claudeError;
+            if (err == null || compacting && !err.SignIn) return;       // CompactDone reports it
+            FlushAgent();
+            doneText = "The question was not answered.";
+            if (!err.SignIn) { SystemLine($"{be.Name}: {err.Text}", true); SetState(be, "error", Tail(err.Text, 300)); return; }
+            string id;
+            lock (writesLock) id = agentSessionBackend == be.Key ? agentSession : null;
+            KillSession();
+            if (id != null) resumeSession = id;
+            SystemLine($"Claude Code is not signed in or its login has expired. Sign in (or run \"claude auth login\" in a terminal), then ask again.\n{err.Text}", true);
+            var b = CardButton("Sign in", primary: true);
+            b.HorizontalAlignment = HorizontalAlignment.Left;
+            b.Margin = new Thickness(4, 0, 0, 8);
+            b.ToolTip = "Opens a terminal with \"claude auth login\"";
+            b.Click += async (o, e) =>
+            {
+                b.IsEnabled = false;
+                try { await Task.Run(() => OpenClaudeLogin(be)); status.Text = "Sign in in the terminal and the browser, then ask again."; }
+                catch (Exception ex) { SystemLine("The terminal could not be opened: " + ex.Message, true); }
+                finally { b.IsEnabled = true; }
+            };
+            AddMessage(b);
+            SetState(be, "error", "not signed in");
+        }
+
+        static void OpenClaudeLogin(Backend be)
+        {
+            var (file, prefix) = Resolve(be.Exe);
+            // /k: the window stays open, so the result can be read; /s: only the outer quotes are removed
+            var psi = new ProcessStartInfo(Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe", $"/s /k \"{(Quote(file) + " " + prefix).Trim()} auth login\"")
+            {
+                UseShellExecute = false, CreateNoWindow = false,
+                WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+            };
+            ChatProxy.Apply(psi);       // the same way out as the chat's own Claude Code
+            Process.Start(psi)?.Dispose();
+        }
+
         (string show, string final, string stat, string sum, bool done) ClaudeEvent(string line, double t, bool haveText)
         {
             Dictionary<string, object> e;
@@ -1099,6 +1148,8 @@ namespace TcAgentBridge
             if (type == "assistant" && e.TryGetValue("message", out var mo) && mo is Dictionary<string, object> m
                 && m.TryGetValue("content", out var co) && co is IEnumerable items)
             {
+                // an error of the API or the sign-in is no answer (ClaudeErrors.cs, TcAgent#12): shown when the turn ends
+                if (ClaudeError.OfAssistant(e) is ClaudeError note) { claudeNote = note; return (null, null, null, null, false); }
                 TokensClaudeAssistant(m);       // the context of this model call (ChatTokens.cs)
                 var show = new StringBuilder(); var final = new StringBuilder(); string stat = null;
                 foreach (var it in items)
@@ -1142,6 +1193,8 @@ namespace TcAgentBridge
                     sum = $"{turns} steps, model time {api:0} s";
                 }
                 catch { }
+                claudeError = ClaudeError.OfResult(e, claudeNote);
+                if (claudeError != null) return (null, null, null, sum, true);
                 // answer text only if it did not already arrive via the assistant events
                 var res = e.TryGetValue("result", out var r) ? r as string : null;
                 if (!haveText && !string.IsNullOrWhiteSpace(res)) return (res.TrimEnd() + "\n", res, null, sum, true);

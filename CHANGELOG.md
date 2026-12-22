@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Changed
+
+- TcAgent Chat with Claude Code: a missing or expired login is shown as an error with a **Sign in** button (opens a terminal with `claude auth login`); the next question continues the conversation. Other errors of Claude Code (limit reached, server error) are error lines too, no longer an answer to rate. ([#12](https://github.com/ThorstenBrach/TcAgent/issues/12))
+
 ### Fixed
 - Review of agent changes: code an agent writes with `tc_plaintext` import now shows in TcAgent Changes (every object the import changes or creates); before, only the checkpoint covered it. The checkpoint export no longer fails on the project's `.tmc` file.
 - `tc_plc_create` kind `interface_property` creates the Get and Set accessors again (interface properties use their own accessor subtypes); the same for GET/SET and for new methods of an existing interface in a `tc_plaintext` import.

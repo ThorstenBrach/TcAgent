@@ -109,6 +109,7 @@
     <Compile Include="..\..\vsbridge\ScopeVariable.cs" Link="vsbridge\ScopeVariable.cs" />
     <!-- the arguments for "codex exec" and the errors of Claude Code in the chat (TcAgent#10, TcAgent#12) - pure, no WPF -->
     <Compile Include="..\..\vsbridge\CodexArgs.cs" Link="vsbridge\CodexArgs.cs" />
+    <Compile Include="..\..\vsbridge\ClaudeErrors.cs" Link="vsbridge\ClaudeErrors.cs" />
     <!-- voice input of the chat: settings, vocabulary prompt, inserting the text, level (#573) - pure, no WPF -->
     <Compile Include="..\..\vsbridge\VoiceCore.cs" Link="vsbridge\VoiceCore.cs" />
   </ItemGroup>

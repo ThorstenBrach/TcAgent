@@ -1,4 +1,6 @@
-// The arguments for "codex exec" (TcAgent#10)
+// The arguments for "codex exec" (TcAgent#10) and the errors of Claude Code in the chat (TcAgent#12)
+using System.Collections;
+using System.Text.Json;
 using TcAgentBridge;
 using Xunit;
 
@@ -34,4 +36,45 @@ public class ChatBackendsTests
     [InlineData("--exec")]
     [InlineData("")]
     public void Other_commands_stay(string args) => Assert.Equal(args, CodexArgs.ForChat(args, Config));
+
+    // what JavaScriptSerializer gives the chat: dictionaries, ArrayList, int, bool, string
+    static object? Plain(JsonElement e) => e.ValueKind switch
+    {
+        JsonValueKind.Object => e.EnumerateObject().ToDictionary(p => p.Name, p => Plain(p.Value)!),
+        JsonValueKind.Array => new ArrayList(e.EnumerateArray().Select(Plain).ToArray()),
+        JsonValueKind.String => e.GetString(),
+        JsonValueKind.Number => e.GetInt32(),
+        JsonValueKind.True => true,
+        JsonValueKind.False => false,
+        _ => null
+    };
+    static Dictionary<string, object> Event(string json) => (Dictionary<string, object>)Plain(JsonDocument.Parse(json).RootElement)!;
+
+    [Fact]
+    public void An_expired_login_is_an_error_with_sign_in()
+    {
+        var note = ClaudeError.OfAssistant(Event("""{"type":"assistant","error":"authentication_failed","message":{"model":"<synthetic>","content":[{"type":"text","text":"Failed to authenticate. API Error: 401"}]}}"""));
+        Assert.True(note.SignIn);
+        var err = ClaudeError.OfResult(Event("""{"type":"result","subtype":"success","is_error":true,"result":"Failed to authenticate. API Error: 401","api_error_status":401}"""), note);
+        Assert.Equal("Failed to authenticate. API Error: 401", err.Text);
+        Assert.True(err.SignIn);
+    }
+
+    [Fact]
+    public void Other_errors_have_no_sign_in()
+    {
+        var note = ClaudeError.OfAssistant(Event("""{"type":"assistant","error":"rate_limit","message":{"model":"<synthetic>","content":[{"type":"text","text":"Limit reached"}]}}"""));
+        Assert.False(note.SignIn);
+        var max = ClaudeError.OfResult(Event("""{"type":"result","subtype":"error_max_turns","is_error":true}"""), null);
+        Assert.Equal("error_max_turns", max.Text);
+        Assert.False(max.SignIn);
+    }
+
+    [Fact]
+    public void Answers_are_no_errors()
+    {
+        Assert.Null(ClaudeError.OfAssistant(Event("""{"type":"assistant","message":{"model":"claude","content":[{"type":"text","text":"Please run /login"}]}}""")));
+        Assert.Null(ClaudeError.OfAssistant(Event("""{"type":"assistant","error":"max_output_tokens","message":{"model":"claude","content":[{"type":"text","text":"half an answer"}]}}""")));
+        Assert.Null(ClaudeError.OfResult(Event("""{"type":"result","is_error":false,"result":"done"}"""), null));
+    }
 }
