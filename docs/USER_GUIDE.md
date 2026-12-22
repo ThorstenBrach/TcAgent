@@ -144,7 +144,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **when the mouse keeps coming back** (three tooltips within 10 seconds), the figure answers with the quip of the
     **Voice character** of the sounds in a cloud (at least 4 seconds; *Random* takes the quips of all characters in turn, in a new order each round); then it keeps quiet for a pause you set in the
     **Sound settings** (default 30 seconds, `0` = none; `"hoverQuipPauseSeconds"` in `chat-backends.json`).
-    It is also spoken, with the sound mode **Always** only.
+    It is also spoken, with the sound mode **Always** only. After the sarcastic quip about the chat window it keeps its word: 💩💩💩
+    in the chat (only shown, not saved and not sent to the agent).
 
   <img src="img/chat/figure-alone.png" width="46" alt="The TcAgent figure with thought bubbles while the agent works">&nbsp;&nbsp;
   <img src="img/chat/figure-think.png" width="350" alt="The thought cloud with the current data while the agent works">&nbsp;&nbsp;

@@ -2,6 +2,7 @@
 // opens for the 3rd time within 10 s - instead of the tooltip a cloud with a short quip of the sound character shows for
 // about 4 s, or as long as its voice (sounds.json "hoverQuips"), then nothing for the
 // pause of the Sound settings ("hoverQuipPauseSeconds", default 30 s). It is not a message of the conversation.
+// A quip with "chat" in sounds.json leaves that text in the chat when its cloud closes (#635): only shown, not saved, not sent.
 // When and which one: HoverQuipTrigger and SoundPack.PickHoverQuip (SoundPack.cs); the sound: ChatSounds.PlayHoverQuip.
 //
 // SPDX-License-Identifier: MIT
@@ -9,6 +10,7 @@ using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.VisualStudio.PlatformUI;
 
@@ -18,7 +20,7 @@ namespace TcAgentBridge
     {
         static readonly TimeSpan QuipShown = TimeSpan.FromSeconds(4);
         readonly HoverQuipTrigger hoverTrigger = new HoverQuipTrigger();   // all figures of this chat together
-        string lastHoverQuip;
+        string lastHoverQuip, quipLeaves;
         ToolTip quipCloud;
         DispatcherTimer quipTimer;
 
@@ -48,9 +50,10 @@ namespace TcAgentBridge
                 quipCloud.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
                 quipCloud.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 quipTimer = new DispatcherTimer();
-                quipTimer.Tick += (s, e) => CloseQuip();
+                quipTimer.Tick += (s, e) => { var left = quipLeaves; CloseQuip(); if (!string.IsNullOrEmpty(left)) LeaveInChat(left); };
             }
             quipCloud.Content = new TextBlock { Text = q.TextIn(ChatSounds.Language), TextWrapping = TextWrapping.Wrap, MaxWidth = 280 };
+            quipLeaves = q.Chat;
             quipCloud.PlacementTarget = avatar;
             quipCloud.IsOpen = true;
             var voice = ChatSounds.PlayHoverQuip(q) + TimeSpan.FromSeconds(0.5);      // the cloud stays until it is said
@@ -60,9 +63,20 @@ namespace TcAgentBridge
             return true;
         }
 
+        void LeaveInChat(string text)
+        {
+            var t = new TextBlock { Text = text, FontSize = 26, FontFamily = new FontFamily("Segoe UI Emoji"), Margin = new Thickness(4, 4, 20, 4),
+                                    Foreground = LeftBehind, HorizontalAlignment = HorizontalAlignment.Left };
+            AddMessage(t);
+        }
+
+        // WPF draws emojis in one colour: a brown that can be read on the light and the dark theme
+        static readonly Brush LeftBehind = new SolidColorBrush(Color.FromRgb(0xA0, 0x6A, 0x3C));
+
         void CloseQuip()
         {
             quipTimer?.Stop();
+            quipLeaves = null;
             if (quipCloud != null) { quipCloud.IsOpen = false; quipCloud.PlacementTarget = null; }
         }
     }

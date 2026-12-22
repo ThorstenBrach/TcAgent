@@ -653,6 +653,15 @@ public sealed class SoundPackTests
     }
 
     [Fact]
+    public void Only_the_quip_about_the_chat_window_leaves_something_in_the_chat()
+    {
+        var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));
+        var q = Assert.Single(pack.HoverQuips.Values.SelectMany(x => x), x => x.Chat != null);
+        Assert.Equal("hover-mouse-out-of-my-face.wav", q.File);
+        Assert.Equal("\U0001F4A9\U0001F4A9\U0001F4A9", q.Chat);
+    }
+
+    [Fact]
     public void A_hover_quip_fits_the_character_and_random_never_repeats_the_last_one()
     {
         var pack = Parse(File.ReadAllText(Path.Combine(Sounds, "sounds.json")));

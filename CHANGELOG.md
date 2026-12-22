@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- TcAgent Chat: the figure keeps its word. After its sarcastic quip about the chat window (mouse back for the third time within 10 seconds) it leaves 💩💩💩 in the chat; only shown, not saved and not sent to the agent. Own quips can do the same with `"chat"` in `sounds.json`. (TcAgent-internal#635)
+
 ### Changed
 
 - TcAgent Chat with Claude Code: a missing or expired login is shown as an error with a **Sign in** button (opens a terminal with `claude auth login`); the next question continues the conversation. Other errors of Claude Code (limit reached, server error) are error lines too, no longer an answer to rate. ([#12](https://github.com/ThorstenBrach/TcAgent/issues/12))

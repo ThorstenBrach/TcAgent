@@ -78,7 +78,7 @@
         "texts": { "de": "Ich bin ein Tooltip und kein Streichelzoo!" } }
     ],
     "sarcastic": [
-      { "file": "hover-mouse-out-of-my-face.wav", "text": "If you don't get that mouse out of my face, I'm gonna shit in your chat window!",
+      { "file": "hover-mouse-out-of-my-face.wav", "text": "If you don't get that mouse out of my face, I'm gonna shit in your chat window!", "chat": "💩💩💩",
         "texts": { "de": "Wenn du die Maus nicht aus meinem Gesicht nimmst, dann scheiß ich dir ins Chatfenster!" } }
     ]
   },

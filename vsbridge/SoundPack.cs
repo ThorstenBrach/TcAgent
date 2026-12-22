@@ -40,6 +40,8 @@ namespace TcAgentBridge
     internal sealed class SoundEntry
     {
         public string File, Text;
+        /// <summary>What the figure leaves in the conversation after a hover quip (sounds.json "chat", optional, #635).</summary>
+        public string Chat;
         /// <summary>What it says in other languages (sounds.json "texts": { "de": "..." }), neutral language -> text.</summary>
         public readonly Dictionary<string, string> Texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -630,7 +632,7 @@ namespace TcAgentBridge
                 var list = new List<SoundEntry>();
                 foreach (var v in items.OfType<IDictionary<string, object>>())
                 {
-                    var e = new SoundEntry { File = Str(v, "file"), Text = Str(v, "text") };
+                    var e = new SoundEntry { File = Str(v, "file"), Text = Str(v, "text"), Chat = Str(v, "chat") };
                     if (string.IsNullOrWhiteSpace(e.Text)) continue;
                     ReadTexts(v, e);
                     list.Add(e);
