@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Fixed
 
+- **TcAgent Changes** no longer blocks the IDE for seconds after every write of an agent when many objects are changed (Visual Studio then showed its yellow bars about a slow extension): only objects that changed are drawn again, only the part in view is drawn, and several writes in a row become one refresh. (TcAgent-internal#641)
 - TcAgent Chat: the cost of a question is no longer too high when the agent continues an earlier session (a reopened conversation, or a session that went on in another conversation): Claude Code's session total then still contains the earlier cost, which went to the first new answer. Costs saved before are corrected when they are shown and in **Usage and cost**; amounts always have two decimals. (TcAgent-internal#620)
 - TcAgent settings, Target systems: the list has its column headers again (Status, Name, AMS Net ID, May, Until, From). (TcAgent-internal#639)
 - Review of agent changes: code an agent writes with `tc_plaintext` import now shows in TcAgent Changes (every object the import changes or creates); before, only the checkpoint covered it. The checkpoint export no longer fails on the project's `.tmc` file. (TcAgent-internal#629)

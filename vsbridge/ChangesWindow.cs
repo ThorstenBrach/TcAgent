@@ -113,7 +113,14 @@ namespace TcAgentBridge
         bool checkNeeded, checking;
         // the heads of objects and blocks with their buttons: kept at the visible right edge while the code scrolls sideways
         // (Thorsten 2026-12-20)
-        readonly List<FrameworkElement> pinned = new List<FrameworkElement>();
+        List<FrameworkElement> pinned = new List<FrameworkElement>();   // while a slot is built: its own list
+        // the content is drawn in slots (#641): one per object and per piece of a long diff, filled only when (nearly) in view and
+        // kept as long as the data of the object is the same
+        List<Slot> slots = new List<Slot>();
+        Slot current;                                              // the slot being built: pieces of a long diff go into its Kids
+        bool fillQueued;
+        readonly RefreshGate gate = new RefreshGate();
+        string shownKey;                                           // what Render drew last: the same data again draws nothing
         System.Windows.Shapes.Rectangle inViewBar;
         readonly HashSet<string> closedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> unfolded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // folded unchanged runs opened by a click
@@ -187,6 +194,8 @@ namespace TcAgentBridge
             tree.AddHandler(TreeViewItem.CollapsedEvent, new RoutedEventHandler((s, e) => Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded)));
             scroll.ScrollChanged += (s, e) => { if (e.HorizontalChange != 0 || e.ViewportWidthChange != 0 || e.ExtentWidthChange != 0) UpdatePins(); };
             scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0 || e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) MarkInView(); };
+            scroll.ScrollChanged += (s, e) => { if (e.VerticalChange != 0 || e.ExtentHeightChange != 0 || e.ViewportHeightChange != 0) QueueFill(DispatcherPriority.Loaded); };
+            IsVisibleChanged += (s, e) => { if (IsVisible) QueueFill(DispatcherPriority.Loaded); };
             var split = new Grid();
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280), MinWidth = 120 });
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -235,10 +244,10 @@ namespace TcAgentBridge
             {
                 nextSolutionCheck = DateTime.Now.AddSeconds(2);
                 var s = TcUnitControl.SolutionPath();
-                if (!string.Equals(s, sln, StringComparison.OrdinalIgnoreCase)) { sln = s; dirty = true; groups = new List<Dictionary<string, object>>(); Render(); }
+                if (!string.Equals(s, sln, StringComparison.OrdinalIgnoreCase)) { sln = s; dirty = true; groups = new List<Dictionary<string, object>>(); shownKey = null; Render(); }
                 Watch();
             }
-            if (dirty && !loading && !busy && !string.IsNullOrEmpty(sln)) Load();
+            if ((dirty || gate.Due(DateTime.UtcNow)) && !loading && !busy && !string.IsNullOrEmpty(sln)) Load();
         }
 
         void Watch()
@@ -251,8 +260,8 @@ namespace TcAgentBridge
             {
                 Directory.CreateDirectory(dir);
                 watcher = new FileSystemWatcher(dir) { IncludeSubdirectories = true, NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.DirectoryName };
-                FileSystemEventHandler h = (s, e) => { if (!e.FullPath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) dirty = true; };
-                watcher.Changed += h; watcher.Created += h; watcher.Deleted += h; watcher.Renamed += (s, e) => dirty = true;
+                FileSystemEventHandler h = (s, e) => { if (!e.FullPath.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) gate.Touch(DateTime.UtcNow); };
+                watcher.Changed += h; watcher.Created += h; watcher.Deleted += h; watcher.Renamed += (s, e) => gate.Touch(DateTime.UtcNow);
                 watcher.EnableRaisingEvents = true;
             }
             catch (Exception ex) { BridgePackage.Instance?.LogLine("Changes window: watcher " + ex.Message); watchedDir = null; }
@@ -260,11 +269,11 @@ namespace TcAgentBridge
 
         void Load()
         {
-            loading = true; dirty = false;
+            loading = true; dirty = false; gate.Taken();
             var solution = sln; bool hist = history.IsChecked == true;
             System.Threading.Tasks.Task.Run(() =>
             {
-                List<Dictionary<string, object>> res = null, acts = null; string error = null; bool needCheck = false;
+                List<Dictionary<string, object>> res = null, acts = null; string error = null, key = null; bool needCheck = false;
                 try
                 {
                     var (code, output) = RunCli($"changes list --solution \"{solution}\" --full" + (hist ? " --history" : ""), 30000);
@@ -273,12 +282,25 @@ namespace TcAgentBridge
                     else error = Str(root, "text") ?? output;
                     acts = Arr(root, "actions");
                     needCheck = root != null && root.TryGetValue("checkNeeded", out var cn) && cn is bool cb && cb;
+                    if (res != null)
+                    {
+                        key = Hash(output);
+                        var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                        foreach (var o in res.SelectMany(x => Arr(x, "objects"))) o[SigKey] = Hash(json.Serialize(o));
+                    }
                 }
                 catch (Exception ex) { error = ex.Message; }
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
                     loading = false;
                     if (solution != sln) return;
+                    if (res != null)
+                    {
+                        // written, but nothing changed that is shown (a second file event of the same write): keep the view
+                        key += "|" + hist + "|" + Look() + "|" + CostStamp().Ticks + "|" + DateTime.Today.Ticks;
+                        if (key == shownKey && selected?.StartsWith("path|", StringComparison.Ordinal) != true) return;
+                        shownKey = key;
+                    }
                     if (res != null) { groups = res; actions = acts ?? new List<Dictionary<string, object>>(); checkNeeded = needCheck; Render(); CheckWhenDone(); }
                     if (error != null) status.Text = error;
                 }));
@@ -438,6 +460,7 @@ namespace TcAgentBridge
         void ShowActions(bool on)
         {
             showActions = on; showGit = false;
+            if (on) RenderActions();                               // not drawn while the tab is hidden
             tree.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
             actionsScroll.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             gitScroll.Visibility = Visibility.Collapsed;
@@ -534,7 +557,7 @@ namespace TcAgentBridge
                     actionsList.Children.Add(new TextBlock { Text = T("No decisions in this changeset yet.", "In diesem Changeset ist noch nichts entschieden."),
                                                              Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 6, 10, 6) });
             }
-            foreach (var a in actions)
+            if (showActions) foreach (var a in actions)
             {
                 var actGroups = Lines(a, "groups");
                 bool undone = Bool(a, "undone"), keep = Str(a, "action") == "keep";
@@ -733,6 +756,7 @@ namespace TcAgentBridge
 
         void Render()
         {
+            var watch = Stopwatch.StartNew();
             var all = Entries();
             csNo.Clear();
             // the number of a changeset = the number of its question in that chat: a new chat starts at 1 again (Thorsten
@@ -764,7 +788,10 @@ namespace TcAgentBridge
             if (open > 0 && (status.Text ?? "").StartsWith(T("All changes decided", "Alle Änderungen bearbeitet"), StringComparison.Ordinal)) status.Text = "";
             RenderTree(all);
             RenderActions();
+            var treeMs = watch.ElapsedMilliseconds;
             RenderContent();
+            if (watch.ElapsedMilliseconds > 200)
+                BridgePackage.Instance?.LogLine($"Changes window: drawn in {watch.ElapsedMilliseconds} ms (tree and actions {treeMs} ms, {objects} open object(s))");
         }
 
         // ------------------------------------------------------------ tree (project structure)
@@ -870,13 +897,22 @@ namespace TcAgentBridge
         static Dictionary<string, UsageStats.Usage> costByQuestion;
         static DateTime costRead;
 
+        static DateTime CostStamp()
+        {
+            try
+            {
+                var dir = UsageStats.Root;
+                return Directory.Exists(dir) ? Directory.GetFiles(dir, "usage-*.jsonl").Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max() : DateTime.MinValue;
+            }
+            catch { return DateTime.MinValue; }
+        }
+
         static UsageStats.Usage ChangesetCost(string questionId)
         {
             if (string.IsNullOrEmpty(questionId)) return null;
             try
             {
-                var dir = UsageStats.Root;
-                var newest = Directory.Exists(dir) ? Directory.GetFiles(dir, "usage-*.jsonl").Select(File.GetLastWriteTimeUtc).DefaultIfEmpty(DateTime.MinValue).Max() : DateTime.MinValue;
+                var newest = CostStamp();
                 if (costByQuestion == null || newest > costRead)
                 {
                     var map = new Dictionary<string, UsageStats.Usage>(StringComparer.Ordinal);
@@ -1007,12 +1043,15 @@ namespace TcAgentBridge
             if (!(item.Header is StackPanel outer)) return;
             var head = outer.Tag as StackPanel ?? outer;                     // a changeset node: the buttons go on its top line
             var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 0), Visibility = Visibility.Hidden, VerticalAlignment = VerticalAlignment.Center, Background = Brushes.Transparent };
-            p.Children.Add(Mini("✓", keepTip, ChipKind.Accept, keep));
-            p.Children.Add(Mini("✕", rejectTip, ChipKind.Reject, reject));
+            p.Width = 38; p.Height = 17;                                     // the room of the two buttons, made when first needed (#641)
             head.Children.Add(p);
             // hidden again only once the mouse has really left the row (checked a moment later, not on every edge crossed)
             void Update() => head.Dispatcher.BeginInvoke(new Action(() =>
-                p.Visibility = item.IsSelected || outer.IsMouseOver || p.IsMouseOver ? Visibility.Visible : Visibility.Hidden), DispatcherPriority.Input);
+            {
+                bool on = item.IsSelected || outer.IsMouseOver || p.IsMouseOver;
+                if (on && p.Children.Count == 0) { p.Children.Add(Mini("✓", keepTip, ChipKind.Accept, keep)); p.Children.Add(Mini("✕", rejectTip, ChipKind.Reject, reject)); }
+                p.Visibility = on ? Visibility.Visible : Visibility.Hidden;
+            }), DispatcherPriority.Input);
             outer.MouseEnter += (s, e) => Update(); outer.MouseLeave += (s, e) => Update();
             item.Selected += (s, e) => { if (e.OriginalSource == item) Update(); };
             item.Unselected += (s, e) => { if (e.OriginalSource == item) Update(); };
@@ -1073,9 +1112,12 @@ namespace TcAgentBridge
 
         void RenderContent()
         {
-            list.Children.Clear();
             contentViews.Clear();
-            pinned.Clear();
+            var old = new Dictionary<string, Slot>(StringComparer.OrdinalIgnoreCase);
+            foreach (var x in slots) old[x.Key] = x;
+            slots = new List<Slot>();
+            var content = new List<UIElement>();
+            var look = Look() + "|" + sideBySide;
             // side by side: both halves share the width (long lines are cut, the tooltip of the editor has them); list: scrolls sideways
             if (scroll != null) scroll.HorizontalScrollBarVisibility = sideBySide ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
             var all = Entries();
@@ -1104,23 +1146,168 @@ namespace TcAgentBridge
                     var head = CsLine(group, 12, true);
                     head.Margin = new Thickness(8, 12, 8, 3);
                     head.Children.Add(new TextBlock { Text = "  " + Time(Str(g, "started")), Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-                    list.Children.Add(head);
+                    content.Add(head);
                 }
                 lastGroup = group;
-                var view = sideBySide ? SideView(o, group) : ObjectView(o, group);
-                list.Children.Add(view);
-                if (view is FrameworkElement fe) contentViews.Add((fe, "obj|" + group + "|" + Str(o, "path")));
+                var path = Str(o, "path") ?? "";
+                var key = group + "|" + path;
+                var sig = look + "|" + Str(o, SigKey) + "|" + collapsed.Contains(path) + "|" + unfolded.Count(x => x.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase));
+                if (old.TryGetValue(key, out var slot)) old.Remove(key);   // each slot once
+                if (slot == null || slot.Sig != sig)
+                {
+                    var (item, id) = (o, group);
+                    var fresh = new Slot(key, sig, () => sideBySide ? SideView(item, id) : ObjectView(item, id));
+                    // the height it had, so the code does not jump; else a guess from the number of lines
+                    if (slot != null && slot.Built && slot.ActualHeight > 0) fresh.MinHeight = slot.ActualHeight;
+                    else fresh.MinHeight = GuessHeight(o);
+                    slot = fresh;
+                }
+                slots.Add(slot); content.Add(slot);
+                contentViews.Add((slot, "obj|" + group + "|" + Str(o, "path")));
             }
-            Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded);
-            Dispatcher.BeginInvoke(new Action(UpdatePins), DispatcherPriority.Loaded);
-            if (list.Children.Count == 0)
-                list.Children.Add(new TextBlock
+            if (content.Count == 0)
+                content.Add(new TextBlock
                 {
                     Margin = new Thickness(12), Foreground = Dim, TextWrapping = TextWrapping.Wrap,
                     Text = string.IsNullOrEmpty(sln) ? T("No solution is open.", "Keine Solution geöffnet.")
                          : T("When an agent changes code, the changes appear here as a diff (old / new) to accept or reject.",
                              "Wenn ein Agent Code ändert, erscheinen die Änderungen hier als Diff (alt / neu) zum Übernehmen oder Ablehnen."),
                 });
+            Place(content);
+            Dispatcher.BeginInvoke(new Action(MarkInView), DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(UpdatePins), DispatcherPriority.Loaded);
+            QueueFill(DispatcherPriority.Loaded);
+        }
+
+        // ------------------------------------------------------------ slots: only what changed, only what is in view (#641)
+
+        const string SigKey = "_sig";                              // hash of an object's data, set when the list is read
+        const int FillMs = 40;                                     // longest time per turn, then the IDE gets its turn
+
+        /// <summary>A place in the content that builds its view when it comes into sight.</summary>
+        sealed class Slot : Decorator
+        {
+            public readonly string Key, Sig;
+            public readonly Func<UIElement> Make;
+            public readonly List<Slot> Kids = new List<Slot>();
+            public readonly List<FrameworkElement> Pins = new List<FrameworkElement>();
+            public bool Built;
+            public Slot(string key, string sig, Func<UIElement> make) { Key = key; Sig = sig; Make = make; }
+        }
+
+        /// <summary>The look a view was drawn for: the window colour of the theme.</summary>
+        string Look() => ((TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color ?? Colors.White).ToString();
+
+        static string Hash(string text)
+        {
+            using (var h = System.Security.Cryptography.SHA256.Create()) return Convert.ToBase64String(h.ComputeHash(Encoding.UTF8.GetBytes(text ?? "")));
+        }
+
+        double GuessHeight(Dictionary<string, object> o)
+        {
+            if (collapsed.Contains(Str(o, "path") ?? "")) return 34;
+            double h = 40;
+            foreach (var b in Arr(o, "blocks"))
+            {
+                int minus = Lines(b, "old").Count, plus = Lines(b, "new").Count;
+                h += 45 + CodeLine * (sideBySide ? Math.Max(minus, plus) + 6 : minus + plus + Lines(b, "ctxBefore").Count + Lines(b, "ctxAfter").Count);
+            }
+            return h;
+        }
+
+        /// <summary>Puts the views into the list; those already there stay where they are (moving one costs as much as drawing it).</summary>
+        void Place(List<UIElement> content)
+        {
+            var keep = new HashSet<UIElement>(content);
+            for (int i = list.Children.Count - 1; i >= 0; i--) if (!keep.Contains(list.Children[i])) list.Children.RemoveAt(i);
+            for (int i = 0; i < content.Count; i++)
+            {
+                if (i < list.Children.Count && list.Children[i] == content[i]) continue;
+                list.Children.Remove(content[i]);
+                list.Children.Insert(i, content[i]);
+            }
+        }
+
+        void QueueFill(DispatcherPriority priority)
+        {
+            if (fillQueued) return;
+            fillQueued = true;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                fillQueued = false;
+                try { Fill(); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Changes window: " + ex.Message); }
+            }), priority);
+        }
+
+        /// <summary>Builds the slots in and near the view, the visible ones first, a short while per turn.</summary>
+        void Fill()
+        {
+            if (scroll == null || !IsVisible || scroll.ViewportHeight <= 0) return;
+            scroll.UpdateLayout();
+            var watch = Stopwatch.StartNew();
+            bool any = false;
+            while (NextSlot() is Slot s)
+            {
+                if (any && watch.ElapsedMilliseconds >= FillMs) { QueueFill(DispatcherPriority.Background); break; }
+                any = true;
+                double height = s.ActualHeight;
+                bool above = s.TranslatePoint(new Point(0, 0), scroll).Y + height <= 0;
+                Build(s);
+                scroll.UpdateLayout();
+                // a view above the visible part got another height than guessed: the visible code stays where it is
+                if (above && Math.Abs(s.ActualHeight - height) > 0.5) { scroll.ScrollToVerticalOffset(scroll.VerticalOffset + s.ActualHeight - height); scroll.UpdateLayout(); }
+            }
+            if (!any) return;
+            if (watch.ElapsedMilliseconds > 200) BridgePackage.Instance?.LogLine($"Changes window: visible part drawn in {watch.ElapsedMilliseconds} ms");
+            MarkInView();
+            Dispatcher.BeginInvoke(new Action(UpdatePins), DispatcherPriority.Input);   // after Loaded: only loaded heads have a place
+        }
+
+        Slot NextSlot()
+        {
+            double view = scroll.ViewportHeight, margin = view / 2;
+            Slot near = null;
+            Slot Find(List<Slot> from)
+            {
+                foreach (var s in from)
+                {
+                    if (!s.IsVisible) continue;
+                    double top = s.TranslatePoint(new Point(0, 0), scroll).Y, bottom = top + s.ActualHeight;
+                    if (bottom < -margin) continue;
+                    if (top > view + margin) break;                // in order from top to bottom
+                    if (s.Built) { if (Find(s.Kids) is Slot kid) return kid; continue; }
+                    if (bottom >= 0 && top <= view) return s;
+                    near = near ?? s;
+                }
+                return null;
+            }
+            return Find(slots) ?? near;
+        }
+
+        void Build(Slot s)
+        {
+            var (outer, outerPins) = (current, pinned);
+            current = s; pinned = s.Pins;
+            s.Built = true;                                        // also when it fails: never tried in a loop
+            try { s.Child = s.Make(); }
+            catch (Exception ex)
+            {
+                s.Child = new TextBlock { Text = ex.Message, Margin = new Thickness(12), Foreground = Dim, TextWrapping = TextWrapping.Wrap };
+                BridgePackage.Instance?.LogLine("Changes window: " + s.Key + ": " + ex.Message);
+            }
+            finally { current = outer; pinned = outerPins; }
+            s.MinHeight = 0; s.MinWidth = 0;
+        }
+
+        /// <summary>A long diff in pieces that are built when they come into sight; a short one at once.</summary>
+        void AddPieces(Panel to, List<(int Start, int Count)> pieces, Func<int, int, UIElement> make, double width = 0)
+        {
+            if (pieces.Count == 1 || current == null) { foreach (var (start, count) in pieces) to.Children.Add(make(start, count)); return; }
+            foreach (var (start, count) in pieces)
+            {
+                var s = new Slot("", "", () => make(start, count)) { MinHeight = count * CodeLine, MinWidth = width };
+                current.Kids.Add(s); to.Children.Add(s);
+            }
         }
 
         /// <summary>Moves the pinned heads along with the horizontal scroll and makes them as wide as the visible part, so their
@@ -1128,7 +1315,7 @@ namespace TcAgentBridge
         void UpdatePins()
         {
             if (scroll == null) return;
-            foreach (var h in pinned)
+            foreach (var h in slots.SelectMany(x => x.Pins))
             {
                 if (!h.IsLoaded) continue;
                 if (!(h.RenderTransform is TranslateTransform t)) { t = new TranslateTransform(); h.RenderTransform = t; }
@@ -1268,11 +1455,10 @@ namespace TcAgentBridge
 
         UIElement SideGrid(List<Row> rows, string path, string group, bool perBlock, string caption)
         {
-            var g = new Grid { Margin = new Thickness(4, 4, 0, 6) };
-            foreach (var w in new[] { new GridLength(38), new GridLength(3), new GridLength(1, GridUnitType.Star), new GridLength(40), new GridLength(38), new GridLength(3), new GridLength(1, GridUnitType.Star) })
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            var body = new StackPanel { Margin = new Thickness(4, 4, 0, 6) };
+            var g = SideColumns();
+            body.Children.Add(g);
             bool dark = IsDark();
-            bool inOld = false, inNew = false;   // (* comments *) over several lines
 
             // header: Before | By the agent (now in the project)
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1286,10 +1472,36 @@ namespace TcAgentBridge
             Grid.SetColumn(hNew, CNoNew); Grid.SetColumnSpan(hNew, 3); g.Children.Add(hNew);
             var midHead = new Border { Background = GutterBack }; Grid.SetColumn(midHead, CMid); g.Children.Add(midHead);
 
-            for (int r = 1; r <= rows.Count; r++)
+            // whether a (* comment *) is open at the start of a row (comments over several lines)
+            var openOld = new bool[rows.Count + 1]; var openNew = new bool[rows.Count + 1];
+            for (int r = 0; r < rows.Count; r++)
+            {
+                openOld[r + 1] = rows[r].FoldKey != null ? openOld[r] : DiffPieces.CommentAfter(rows[r].OldText, openOld[r]);
+                openNew[r + 1] = rows[r].FoldKey != null ? openNew[r] : DiffPieces.CommentAfter(rows[r].NewText, openNew[r]);
+            }
+            // a piece never starts next to the ✓ / ✕ of a block (its first rows)
+            AddPieces(body, DiffPieces.Cut(rows.Count, r => rows[r].Block == null || rows[r].First || rows[r].K >= 4),
+                      (start, count) => SideRows(rows, start, count, path, group, perBlock, dark, openOld[start], openNew[start]));
+            var border = new Border { Child = body, BorderThickness = new Thickness(1), Padding = new Thickness(0, 0, 0, 2) };
+            border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            return border;
+        }
+
+        static Grid SideColumns()
+        {
+            var g = new Grid();
+            foreach (var w in new[] { new GridLength(38), new GridLength(3), new GridLength(1, GridUnitType.Star), new GridLength(40), new GridLength(38), new GridLength(3), new GridLength(1, GridUnitType.Star) })
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+            return g;
+        }
+
+        UIElement SideRows(List<Row> rows, int start, int count, string path, string group, bool perBlock, bool dark, bool inOld, bool inNew)
+        {
+            var g = SideColumns();
+            for (int r = 0; r < count; r++)
             {
                 g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var row = rows[r - 1];
+                var row = rows[start + r];
                 if (row.FoldKey != null)
                 {
                     var fk = row.FoldKey;
@@ -1324,15 +1536,13 @@ namespace TcAgentBridge
                 if (row.Block != null && row.First)
                 {
                     var mid = MiddleButtons(row.Block, path, group, perBlock, state);
-                    Grid.SetRow(mid, r); Grid.SetColumn(mid, CMid); Grid.SetRowSpan(mid, row.Span); g.Children.Add(mid);
+                    Grid.SetRow(mid, r); Grid.SetColumn(mid, CMid); Grid.SetRowSpan(mid, Math.Max(1, Math.Min(row.Span, count - r))); g.Children.Add(mid);
                 }
             }
             var gutter = new Border { Background = GutterBack };
-            Grid.SetRow(gutter, 1); Grid.SetRowSpan(gutter, Math.Max(1, rows.Count)); Grid.SetColumn(gutter, CMid);
+            Grid.SetRowSpan(gutter, Math.Max(1, count)); Grid.SetColumn(gutter, CMid);
             g.Children.Insert(0, gutter);
-            var border = new Border { Child = g, BorderThickness = new Thickness(1), Padding = new Thickness(0, 0, 0, 2) };
-            border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            return border;
+            return g;
         }
 
         static FrameworkElement PaneHead(string title, FrameworkElement right)
@@ -1357,16 +1567,24 @@ namespace TcAgentBridge
         void LineActions(Grid g, int row, int col, FrameworkElement number, FrameworkElement code, string path, string block, string group, string line, bool old,
                          string text, Dictionary<string, object> b)
         {
-            number.ContextMenu = LineMenu(path, block, group, line, old, text, b);
-            code.ContextMenu = LineMenu(path, block, group, line, old, text, b);
-            var p = LineButtons(path, block, group, line, old);
-            Grid.SetRow(p, row); Grid.SetColumn(p, col); g.Children.Add(p);
+            StackPanel p = null;
             void Show(bool on) { p.Visibility = on ? Visibility.Visible : Visibility.Hidden; number.Opacity = on ? 0 : 1; }
-            foreach (var el in new[] { number, code, (FrameworkElement)p })
+            void Hook(FrameworkElement el)
             {
-                el.MouseEnter += (s, e) => Show(true);
-                el.MouseLeave += (s, e) => el.Dispatcher.BeginInvoke(new Action(() => Show(number.IsMouseOver || code.IsMouseOver || p.IsMouseOver)), DispatcherPriority.Input);
+                el.MouseEnter += (s, e) => { Make(); Show(true); };
+                el.MouseLeave += (s, e) => el.Dispatcher.BeginInvoke(new Action(() => { if (p != null) Show(number.IsMouseOver || code.IsMouseOver || p.IsMouseOver); }), DispatcherPriority.Input);
             }
+            // buttons and menus only for the lines the mouse has been on (#641)
+            void Make()
+            {
+                if (p != null) return;
+                number.ContextMenu = LineMenu(path, block, group, line, old, text, b);
+                code.ContextMenu = LineMenu(path, block, group, line, old, text, b);
+                p = LineButtons(path, block, group, line, old);
+                Grid.SetRow(p, row); Grid.SetColumn(p, col); g.Children.Add(p);
+                Hook(p);
+            }
+            Hook(number); Hook(code);
         }
 
         StackPanel LineButtons(string path, string block, string group, string line, bool old)
@@ -1617,23 +1835,28 @@ namespace TcAgentBridge
             int oldNo = Int(b, "oldStart"), newNo = Int(b, "newStart");
             var ctxBefore = Lines(b, "ctxBefore"); var ctxAfter = Lines(b, "ctxAfter");
             int ctxNo = newNo - ctxBefore.Count;
-            foreach (var l in ctxBefore) code.Children.Add(Line(null, ctxNo++, " ", l, null));
             bool lines = perBlock && state == "open";
+            var bid = Str(b, "id");
+            var rows = new List<Func<UIElement>>();
+            int longest = 0;
+            void Row(int? on, int? nn, string sign, string l, Brush back, string line)
+            {
+                longest = Math.Max(longest, (l ?? "").Replace("\t", "  ").Length);
+                rows.Add(() => line == null ? Line(on, nn, sign, l, back)
+                                            : Line(on, nn, sign, l, back, () => LineButtons(path, bid, group, line, sign == "-"), () => LineMenu(path, bid, group, line, sign == "-", l, b)));
+            }
+            foreach (var l in ctxBefore) Row(null, ctxNo++, " ", l, null, null);
             int k = 0;
-            foreach (var l in Lines(b, "old"))
-            {
-                var row = Line(oldNo++, null, "-", l, RemovedBack, lines ? LineButtons(path, Str(b, "id"), group, "-" + k, true) : null);
-                if (lines) ((FrameworkElement)row).ContextMenu = LineMenu(path, Str(b, "id"), group, "-" + k, true, l, b);
-                k++; code.Children.Add(row);
-            }
+            foreach (var l in Lines(b, "old")) { Row(oldNo++, null, "-", l, RemovedBack, lines ? "-" + k : null); k++; }
             k = 0;
-            foreach (var l in Lines(b, "new"))
+            foreach (var l in Lines(b, "new")) { Row(null, newNo++, "+", l, conflict ? ConflictBack : AddedBack, lines ? "+" + k : null); k++; }
+            foreach (var l in ctxAfter) Row(null, newNo++, " ", l, null, null);
+            AddPieces(code, DiffPieces.Cut(rows.Count), (start, count) =>
             {
-                var row = Line(null, newNo++, "+", l, conflict ? ConflictBack : AddedBack, lines ? LineButtons(path, Str(b, "id"), group, "+" + k, false) : null);
-                if (lines) ((FrameworkElement)row).ContextMenu = LineMenu(path, Str(b, "id"), group, "+" + k, false, l, b);
-                k++; code.Children.Add(row);
-            }
-            foreach (var l in ctxAfter) code.Children.Add(Line(null, newNo++, " ", l, null));
+                var part1 = new StackPanel();
+                for (int r = start; r < start + count; r++) part1.Children.Add(rows[r]());
+                return part1;
+            }, 100 + longest * CodeSize * 0.55);                   // the width of the longest line, so the scroll bar does not change
             var border = new Border { Child = code, BorderThickness = new Thickness(1), Padding = new Thickness(0, 2, 0, 2) };
             border.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             if (state == "kept" || state == "reverted") border.Opacity = 0.55;
@@ -1690,7 +1913,7 @@ namespace TcAgentBridge
             finally { busy = false; dirty = true; SetEnabled(true); }
         }
 
-        UIElement Line(int? oldNo, int? newNo, string sign, string text, Brush back, StackPanel actions = null)
+        UIElement Line(int? oldNo, int? newNo, string sign, string text, Brush back, Func<StackPanel> actions = null, Func<ContextMenu> menu = null)
         {
             bool dark = IsDark();
             var g = new Grid { Background = back ?? Brushes.Transparent };
@@ -1715,11 +1938,20 @@ namespace TcAgentBridge
             Grid.SetColumn(code, 3); g.Children.Add(code);
             if (actions != null)
             {
-                // ✓ / ✕ for this line over the line numbers while the mouse is on it
-                Grid.SetColumn(actions, 0); Grid.SetColumnSpan(actions, 2); g.Children.Add(actions);
+                // ✓ / ✕ for this line over the line numbers while the mouse is on it. Made when the mouse is there for the first
+                // time: buttons and menu for every line took most of the drawing time (#641)
                 var numbers = g.Children.OfType<TextBlock>().Take(2).ToList();
-                g.MouseEnter += (s, e) => { actions.Visibility = Visibility.Visible; numbers.ForEach(n => n.Opacity = 0); };
-                g.MouseLeave += (s, e) => { actions.Visibility = Visibility.Hidden; numbers.ForEach(n => n.Opacity = 1); };
+                StackPanel p = null;
+                g.MouseEnter += (s, e) =>
+                {
+                    if (p == null)
+                    {
+                        p = actions(); g.ContextMenu = menu?.Invoke();
+                        Grid.SetColumn(p, 0); Grid.SetColumnSpan(p, 2); g.Children.Add(p);
+                    }
+                    p.Visibility = Visibility.Visible; numbers.ForEach(n => n.Opacity = 0);
+                };
+                g.MouseLeave += (s, e) => { if (p != null) p.Visibility = Visibility.Hidden; numbers.ForEach(n => n.Opacity = 1); };
             }
             return g;
         }
@@ -1737,9 +1969,10 @@ namespace TcAgentBridge
             { Margin = new Thickness(3, 1, 3, 1) };
 
         /// <summary>A chip with a Segoe MDL2 symbol (fallback: a Unicode character) and the text as tooltip.</summary>
+        static readonly bool mdl2 = Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe MDL2 Assets");
+
         static Chip Icon(string glyph, string fallback, string tip, Action click)
         {
-            bool mdl2 = Fonts.SystemFontFamilies.Any(f => f.Source == "Segoe MDL2 Assets");
             var c = new Chip(mdl2 ? glyph : fallback, tip, ChipKind.Neutral, click) { Margin = new Thickness(3, 1, 3, 1), Padding = new Thickness(8, 2, 8, 2), MinWidth = 30 };
             if (mdl2) c.SetGlyphFont();
             return c;

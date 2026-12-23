@@ -117,6 +117,8 @@
     <Compile Include="..\..\vsbridge\ClaudeErrors.cs" Link="vsbridge\ClaudeErrors.cs" />
     <!-- voice input of the chat: settings, vocabulary prompt, inserting the text, level (#573) - pure, no WPF -->
     <Compile Include="..\..\vsbridge\VoiceCore.cs" Link="vsbridge\VoiceCore.cs" />
+    <!-- when and in which pieces the window TcAgent Changes draws (#641) - pure, no WPF -->
+    <Compile Include="..\..\vsbridge\ChangesRefresh.cs" Link="vsbridge\ChangesRefresh.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
