@@ -31,6 +31,17 @@ public static class BridgeClient
                                              : "Several bridges active, please connect with tc_attach: " + string.Join(", ", pipes));
     }
 
+    /// <summary>Process IDs of the IDEs with a running bridge.</summary>
+    public static List<int> Running()
+    {
+        try
+        {
+            return Directory.GetFiles(@"\\.\pipe\").Select(Path.GetFileName).Where(n => n != null && n.StartsWith(Prefix))
+                            .Select(n => int.TryParse(n[Prefix.Length..], out var p) ? p : 0).Where(p => p > 0).ToList();
+        }
+        catch { return new List<int>(); }
+    }
+
     public static bool Available(int pid) { try { PipeFor(pid); return true; } catch { return false; } }
 
     [DllImport("kernel32.dll", SetLastError = true)]

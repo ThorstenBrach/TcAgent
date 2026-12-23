@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - `tc_plc_create` kind `interface_property` creates the Get and Set accessors again (interface properties use their own accessor subtypes); the same for GET/SET and for new methods of an existing interface in a `tc_plaintext` import. A text for such an accessor is refused, because writing it could hang the IDE. (TcAgent-internal#630, TcAgent-internal#631)
 - `tc_hmi_symbol` map: STRING(n) and WSTRING(n) with a length other than 80 get the schema `String`, which the HMI client resolves (bindings to such symbols were silently ignored). (TcAgent-internal#632)
 - TcAgent Chat with ChatGPT (Codex CLI): tool calls such as `tc_activate` were cancelled with "interactive approval is unavailable in exec mode" before TcAgent was called. The chat now approves the tools of TcAgent for its own Codex runs; TcAgent's own confirmation before runtime actions stays. TcAgent now also learns which IDE and which chat question a call of Codex belongs to. ([#10](https://github.com/ThorstenBrach/TcAgent/issues/10))
+- TcAgent's confirmation reaches the IDE of the chat also when the first call of an answer names its target system and TcAgent is not connected to an IDE yet (for example "switch TwinCAT to Config mode" in the chat with ChatGPT). Before, with more than one IDE open, the action was refused because the confirmation could not be shown. ([#10](https://github.com/ThorstenBrach/TcAgent/issues/10))
 
 ## [0.64.0] – 2026-12-20
 

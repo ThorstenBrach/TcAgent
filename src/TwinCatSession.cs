@@ -161,20 +161,24 @@ public sealed class TwinCatSession
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
 
     /// <summary>true if this process was (indirectly) started by process pid - e.g. from the TcAgent chat of this IDE.</summary>
-    public static bool StartedFrom(int pid)
+    public static bool StartedFrom(int pid) => pid > 0 && Parents().Contains(pid);
+
+    /// <summary>The IDE that shows a question of this process, also before the first call that attaches (AttachRules.QuestionIde).</summary>
+    public static int QuestionIde(int attachedPid) =>
+        attachedPid > 0 ? attachedPid
+                        : AttachRules.QuestionIde(0, Environment.GetEnvironmentVariable("TCAGENT_VS_PID"), Parents(), BridgeClient.Running());
+
+    /// <summary>The parent processes, nearest first.</summary>
+    static List<int> Parents()
     {
-        if (pid <= 0) return false;
+        var list = new List<int>();
         try
         {
             int p = Environment.ProcessId;
-            for (int depth = 0; depth < 12 && p > 4; depth++)
-            {
-                p = ParentPid(p);
-                if (p == pid) return true;
-            }
+            for (int depth = 0; depth < 12 && p > 4; depth++) list.Add(p = ParentPid(p));
         }
         catch { }
-        return false;
+        return list;
     }
 
     static int ParentPid(int pid)

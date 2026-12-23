@@ -65,6 +65,20 @@ public sealed class AttachRulesTests
     public void ExpectSolution(string current, string expected, bool ok) =>
         Assert.Equal(ok, AttachRules.SolutionMatches(current, expected));
 
+    // TcAgent#10: Codex starts TcAgent anew per question; "switch to Config mode" with a target named attaches to no IDE before
+    // it asks, and with two IDEs open nobody could be asked
+    [Theory]
+    [InlineData(100, "200", 100)]   // attached: that IDE
+    [InlineData(0, "200", 200)]     // the IDE of the chat
+    [InlineData(0, null, 300)]      // variable not handed on: the parent process with a bridge
+    [InlineData(0, "", 300)]
+    public void QuestionGoesToTheIdeOfTheChat(int attached, string chatIde, int expected) =>
+        Assert.Equal(expected, AttachRules.QuestionIde(attached, chatIde, new[] { 11, 12, 300, 13 }, new[] { 200, 300 }));
+
+    [Fact]
+    public void QuestionHasNoIdeOutsideTheChat() =>
+        Assert.Equal(0, AttachRules.QuestionIde(0, null, new[] { 11, 12 }, new[] { 200, 300 }));
+
     [Fact]
     public void MessagesNameTheTargetAndTheOpenIdes()
     {

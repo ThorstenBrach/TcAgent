@@ -101,7 +101,7 @@ public sealed partial class ToolRegistry
     /// so the call waits for it as before instead of returning PENDING.</summary>
     bool AsksInClientDialogFirst()
     {
-        int pid = tc.AttachedPid > 0 ? tc.AttachedPid : int.TryParse(Environment.GetEnvironmentVariable("TCAGENT_VS_PID"), out var vp) ? vp : 0;
+        int pid = TwinCatSession.QuestionIde(tc.AttachedPid);
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(pid);
         return AskQuestions.Channels(fromChat, Mcp.CanElicit, true).FirstOrDefault() == "client";
@@ -143,7 +143,7 @@ public sealed partial class ToolRegistry
 
     Dictionary<string, string> AskAnswers(List<AskQuestions.Question> qs, bool ideCardFallback = true, bool skipCardWhenModal = false)
     {
-        int pid = tc.AttachedPid > 0 ? tc.AttachedPid : int.TryParse(Environment.GetEnvironmentVariable("TCAGENT_VS_PID"), out var vp) ? vp : 0;
+        int pid = TwinCatSession.QuestionIde(tc.AttachedPid);
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(pid);
 

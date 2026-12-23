@@ -55,6 +55,16 @@ public static class AttachRules
         catch { return false; }
     }
 
+    /// <summary>The IDE a question to the user belongs to (TcAgent#10). Attached: that IDE. Not attached yet - a chat backend
+    /// that starts a new process per question calls a tool with an explicit target first - the IDE whose TcAgent Chat started
+    /// this process (TCAGENT_VS_PID), otherwise the nearest parent process with a TcAgent extension. 0 = none known.</summary>
+    public static int QuestionIde(int attachedPid, string chatIdePid, IEnumerable<int> parents, ICollection<int> bridges)
+    {
+        if (attachedPid > 0) return attachedPid;
+        if (int.TryParse(chatIdePid, out var pid) && pid > 0) return pid;
+        return parents.FirstOrDefault(bridges.Contains);
+    }
+
     public static string Target(int pid, string solution) =>
         (string.IsNullOrEmpty(solution) ? "" : solution) + (pid > 0 ? (string.IsNullOrEmpty(solution) ? "" : ", ") + "pid " + pid : "");
 

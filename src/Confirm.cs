@@ -53,6 +53,7 @@ public static class Confirm
     public static bool? Ask(string tool, string what, int idePid, string target = null, bool local = true)
     {
         LastNotShown = false;
+        idePid = TwinCatSession.QuestionIde(idePid);     // not attached yet: the IDE of the chat (TcAgent#10)
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
         // the bridge in the IDE: a card in the TcAgent Chat (dialog when the chat is not open). A client that cannot ask
@@ -102,6 +103,7 @@ public static class Confirm
     /// otherwise the client's own question (MCP elicitation). No answer = cancel.</summary>
     public static string Choose(string title, string text, int idePid)
     {
+        idePid = TwinCatSession.QuestionIde(idePid);
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
         string ViaBridge()
