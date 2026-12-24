@@ -1685,6 +1685,8 @@ the same objects go back with it, after asking. Selecting a changeset in the tre
 
 <p><img src="img/changes/actions-tab.png" width="1000" alt="Tab Actions: decisions with time, changeset badge and the undone ones struck through"></p>
 
+<p><img src="img/changes/actions-cost.png" width="330" alt="Tab Actions: cost and tokens of the question on the right of each decision, with the sum of three changesets"></p>
+
 The tab **Git** (*Coming soon*) only says what it is going to do: prepare a commit from the decided changesets.
 
 <p><img src="img/changes/git-tab.png" width="400" alt="Tab Git with the Coming soon pill and what the tab is going to do"></p>
