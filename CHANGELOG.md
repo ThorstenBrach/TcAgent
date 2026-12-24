@@ -8,10 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Fixed
 
+- TcAgent Chat, confirmation card (`tc_delete`, activation ...): Enter and Space no longer press **Don't execute**. The button had the focus, so confirming with Enter - as on the permission card - rejected the action, and the agent reported "Rejected by the user". The card now says that it needs a mouse click; Esc still cancels. `bridge.log` names what answered the card, and a card that went away because the chat was stopped is reported as not answered. (TcAgent-internal#637)
 - Confirmations in clients with their own question dialog (e.g. Claude Code): the user now picks **Yes, execute** or **No, do not execute**. Before, the form had a checkbox that was off by default, and accepting it without the tick came back as "Rejected by the user". A question that nobody answered in time, or that was closed, is reported as not answered, no longer as a rejection; the time to answer is 15 minutes, as in the TcAgent Chat. (TcAgent-internal#637)
-- `tc_boot_project` names the target system the autostart belongs to and says that TwinCAT keeps the setting there and not in the project - so it reads differently after a change of the target, and saving does not store it. `tc_activate` warns when the autostart was on before the activation and is off afterwards. (TcAgent-internal#638)
+- `tc_boot_project` names the target system the autostart belongs to and says that TwinCAT keeps the setting there and not in the project - so it reads differently after a change of the target or an activation in the IDE, and saving does not store it. `tc_activate` warns when the autostart was on before the activation and is off afterwards. (TcAgent-internal#638)
 - `ads_read`, `ads_write` and `tc_backup` read values through a variable handle; a whole `ARRAY OF STRING` could show old values. (TcAgent-internal#5)
-- An IDE that ends with exit code 255 is reported as a crash, no longer as an ordinary end, and the report names the crash dump when Windows wrote one. (TcAgent-internal#480)
+- An IDE that ends with exit code 255 is reported as a crash, no longer as an ordinary end, and the report names the crash dump when Windows wrote one. One exit is no longer listed again and again in `ide-exits.jsonl`. (TcAgent-internal#480)
 
 ## [0.65.0] – 2026-12-24
 
