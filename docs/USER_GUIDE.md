@@ -2878,7 +2878,8 @@ pipeline, `--allow` in the pipeline definition releases a target for that run.
   question dialog (MCP elicitation); a client without one (e.g. Claude Desktop, a remote session) gets the card in the TcAgent Chat
   of the IDE TcAgent is attached to - the chat window opens without taking the focus, with sound and taskbar flash, and the
   card names the client that asks.
-- No answer counts as "no". A declined confirmation is final.
+- Without an explicit Yes nothing is executed. A declined confirmation is final; a question nobody answered within 15 minutes is
+  reported to the agent as not answered.
 - Dry runs (`dryRun=true`) never ask.
 - `tc_refactor` always asks per change (Apply / Apply all / Reject / Cancel), whatever the setting.
 - `tc_delete` always asks too (with `runtime` and `all`), after its backup is written; without a backup nothing is deleted.

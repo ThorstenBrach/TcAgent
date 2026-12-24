@@ -49,10 +49,19 @@ public static class Confirm
     /// <summary>true after Ask returned false because the client could not show the question (not the user's "no").</summary>
     public static bool LastNotShown;
 
+    /// <summary>true after Ask returned false because nobody chose Yes or No (in time) - not the user's "no" either (#637).</summary>
+    public static bool LastNoAnswer;
+
+    /// <summary>The refusal text of the last Ask (Guards.ConfirmRefusal), null = go ahead.</summary>
+    public static string Refusal(bool? ok, string what) => Guards.ConfirmRefusal(ok, LastNotShown, what, LastNoAnswer);
+
+    /// <summary>The last Ask was refused by the user themselves (counts as a correction of the agent).</summary>
+    public static bool UserSaidNo(bool? ok) => ok == false && !LastNotShown && !LastNoAnswer;
+
     /// <summary>true = go ahead. null = nobody could be asked (no channel).</summary>
     public static bool? Ask(string tool, string what, int idePid, string target = null, bool local = true)
     {
-        LastNotShown = false;
+        LastNotShown = false; LastNoAnswer = false;
         idePid = TwinCatSession.QuestionIde(idePid);     // not attached yet: the IDE of the chat (TcAgent#10)
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
@@ -69,7 +78,7 @@ public static class Confirm
                 return r["confirmed"]?.GetValue<bool>() == true;
             }
             // no answer within the time limit (dialog still open / user away) = no - never run the action unconfirmed
-            catch (TimeoutException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return false; }
+            catch (TimeoutException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); LastNoAnswer = true; return false; }
             // a foreign program behind the pipe name = no, not "nobody could be asked"
             catch (UntrustedBridgeException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return false; }
             catch (Exception ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return null; }
@@ -77,21 +86,14 @@ public static class Confirm
         if (fromChat && ViaBridge() is bool chat) return chat;
         if (Mcp.CanElicit)
         {
-            var schema = new JsonObject
-            {
-                ["type"] = "object",
-                ["properties"] = new JsonObject
-                {
-                    ["confirm"] = new JsonObject { ["type"] = "boolean", ["title"] = "Execute", ["description"] = what, ["default"] = false }
-                },
-                ["required"] = new JsonArray("confirm")
-            };
-            var answer = Mcp.Elicit("TcAgent wants to execute: " + what, schema);
-            // a client that offers elicitation but gets no answer/decline -> no (never run unconfirmed). If the question
-            // was evidently not on screen (immediate cancel/decline or an error), say so instead of "rejected by the user".
-            LastNotShown = answer == null && !(Mcp.LastElicitOutcome is "decline" or "cancel" && Mcp.LastElicitMs >= 1500)
-                           && Mcp.LastElicitOutcome != "timeout";
-            if (!LastNotShown || fromChat) return answer?["confirm"] is JsonValue c && c.ToString().Equals("true", StringComparison.OrdinalIgnoreCase);
+            var content = Mcp.Elicit("TcAgent wants to execute: " + what, ConfirmForm.Schema(), 15 * 60_000);
+            // only an explicit Yes executes. If the question was evidently not on screen (immediate cancel/decline or an error)
+            // or nobody chose, say so instead of "rejected by the user" (ConfirmForm.cs, #637).
+            var answer = ConfirmForm.Evaluate(Mcp.LastElicitOutcome, Mcp.LastElicitMs, content);
+            Log.Info($"Confirmation via the client: {answer} ({Mcp.LastElicitOutcome} after {Mcp.LastElicitMs} ms, decision {content?["decision"]?.ToJsonString() ?? "-"})");
+            LastNotShown = answer == ConfirmForm.Answer.NotShown;
+            LastNoAnswer = answer == ConfirmForm.Answer.NoAnswer;
+            if (!LastNotShown || fromChat) return answer == ConfirmForm.Answer.Yes;
             Log.Info($"Confirmation via the client not shown ({Mcp.LastElicitOutcome} after {Mcp.LastElicitMs} ms) - asking in the IDE");
         }
         if (!fromChat && ViaBridge() is bool ide) { LastNotShown = false; return ide; }

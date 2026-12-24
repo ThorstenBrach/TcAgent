@@ -174,12 +174,14 @@ public static class Guards
     }
 
     /// <summary>Decision after a confirmation question: null = go ahead, otherwise the reason why the action is not executed.
-    /// ok == null means nobody could be asked - that is refused too.</summary>
-    public static string ConfirmRefusal(bool? ok, bool notShown, string what) => ok switch
+    /// ok == null means nobody could be asked - that is refused too. noAnswer: asked, but nobody chose Yes or No (in time).</summary>
+    public static string ConfirmRefusal(bool? ok, bool notShown, string what, bool noAnswer = false) => ok switch
     {
         true => null,
         false when notShown => "NOT executed: the confirmation could not be shown (the AI client cannot ask in this mode " +
                                "and no TcAgentBridge dialog is reachable in the IDE). Ask the user in the chat; nothing was changed: " + what,
+        false when noAnswer => "NOT executed: the confirmation question got no answer (neither Yes nor No was chosen in time). This is not a rejection; " +
+                               "nothing was changed: " + what + " - Ask the user in the chat whether to try again.",
         false => "Rejected by the user: " + what + " - do not retry without asking.",
         null => "NOT executed: this action needs a confirmation, but nobody can be asked (the AI client has no question dialog and no " +
                 "TcAgentBridge dialog is reachable in the IDE). Nothing was changed: " + what + " - Ask the user in the chat. " +

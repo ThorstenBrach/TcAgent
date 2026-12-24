@@ -24,6 +24,8 @@
     <Compile Include="..\..\src\PlainText.cs" Link="src\PlainText.cs" />
     <Compile Include="..\..\src\TcUnitDiscovery.cs" Link="src\TcUnitDiscovery.cs" />
     <Compile Include="..\..\src\Guards.cs" Link="src\Guards.cs" />
+    <Compile Include="..\..\src\ConfirmForm.cs" Link="src\ConfirmForm.cs" />
+    <Compile Include="..\..\src\IdeExit.cs" Link="src\IdeExit.cs" />
     <Compile Include="..\..\src\DeleteTargets.cs" Link="src\DeleteTargets.cs" />
     <Compile Include="..\..\src\Ratings.cs" Link="src\Ratings.cs" />
     <Compile Include="..\..\src\TreePaths.cs" Link="src\TreePaths.cs" />

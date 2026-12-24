@@ -87,7 +87,7 @@ public sealed partial class ToolRegistry
                                "of this PC if it is missing or older" + (Bool(a, "reference", false) ? ", and add the reference TcAgent to the PLC project" : "") + ".";
                     var ok = Confirm.Ask("tc_library", what, tc.AttachedPid);
                     if (ok == null) return "NOT installed: nobody could be asked. Ask the user in your reply; in a pipeline use TcAgent.exe tcagentlib ensure --yes.";
-                    if (ok != true) return "NOT installed: the user declined.";
+                    if (ok != true) return Confirm.UserSaidNo(ok) ? "NOT installed: the user declined." : "NOT installed. " + Confirm.Refusal(ok, what);
                 }
                 return tc.Sta.Run(() => Library(a), 300_000);
             });

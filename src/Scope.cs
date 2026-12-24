@@ -190,9 +190,9 @@ public sealed partial class ToolRegistry
         if (Confirm.Configured == Confirm.Level.Off) return;
         var what = tc.Sta.Run(() => ScopeRemoveDescription(args));
         var ok = Confirm.Ask("tc_scope", what, tc.AttachedPid);
-        if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused)
+        if (Confirm.Refusal(ok, what) is { } refused)
         {
-            if (ok == false && !Confirm.LastNotShown && run != null) run.Corrections++;
+            if (Confirm.UserSaidNo(ok) && run != null) run.Corrections++;
             if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
             throw new OperationCanceledException(refused);
         }

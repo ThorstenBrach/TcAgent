@@ -86,8 +86,8 @@ public sealed partial class ToolRegistry
     {
         if (Confirm.Configured == Confirm.Level.Off) return;
         var ok = Confirm.Ask("tc_improve", what, tc.AttachedPid);
-        if (ok == false && !Confirm.LastNotShown && run != null) run.Corrections++;
-        if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused) throw new OperationCanceledException(refused);
+        if (Confirm.UserSaidNo(ok) && run != null) run.Corrections++;
+        if (Confirm.Refusal(ok, what) is { } refused) throw new OperationCanceledException(refused);
     }
 
     string ApplyProposal(JsonObject a, string dir, string project)
