@@ -14,21 +14,21 @@ public class ChatBackendsTests
 
     [Fact]
     public void Codex_exec_gets_the_approval_and_the_environment() =>
-        Assert.Equal($"exec {Approve} {Env} --skip-git-repo-check -", CodexArgs.ForChat("exec --skip-git-repo-check -", Config));
+        Assert.Equal($"exec --json {Approve} {Env} --skip-git-repo-check -", CodexArgs.ForChat("exec --skip-git-repo-check -", Config));
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("# [mcp_servers.tcagent]\n[mcp_servers.other]\ncommand = 'x'\n")]
     [InlineData("[mcp_servers.tcagent.env]\nA = 'b'\n")]
-    public void Without_TcAgent_in_the_Codex_configuration_nothing_is_added(string? config) =>
-        Assert.Equal("exec -", CodexArgs.ForChat("exec -", config));
+    public void Without_TcAgent_in_the_Codex_configuration_only_the_events_are_asked_for(string? config) =>
+        Assert.Equal("exec --json -", CodexArgs.ForChat("exec -", config));
 
     [Fact]
     public void Settings_of_the_user_win()
     {
         var own = "exec -c mcp_servers.tcagent.default_tools_approval_mode=prompt -";
-        Assert.Equal($"exec {Env} -c mcp_servers.tcagent.default_tools_approval_mode=prompt -", CodexArgs.ForChat(own, Config));
+        Assert.Equal($"exec --json {Env} -c mcp_servers.tcagent.default_tools_approval_mode=prompt -", CodexArgs.ForChat(own, Config));
     }
 
     [Theory]
@@ -36,6 +36,35 @@ public class ChatBackendsTests
     [InlineData("--exec")]
     [InlineData("")]
     public void Other_commands_stay(string args) => Assert.Equal(args, CodexArgs.ForChat(args, Config));
+
+    [Fact]
+    public void The_events_are_asked_for_once() => Assert.Equal("exec --json -", CodexArgs.ForChat("exec --json -", null));
+
+    static CodexEvent? Codex(string line) => CodexEvent.Of((Dictionary<string, object>)Plain(JsonDocument.Parse(line).RootElement)!);
+
+    [Fact]
+    public void Codex_events_give_texts_and_tool_calls()       // the lines of codex-cli 0.180.0
+    {
+        Assert.Null(Codex("""{"type":"turn.started"}"""));
+        var start = Codex("""{"type":"item.started","item":{"id":"item_0","type":"mcp_tool_call","server":"tcagent","tool":"tc_status","arguments":{"a":"x"},"result":null,"error":null,"status":"in_progress"}}""")!;
+        Assert.Equal(("item_0", "tc_status", false, "x"), (start.Id, start.Tool, start.Ended, (string)start.Input["a"]));
+        var end = Codex("""{"type":"item.completed","item":{"id":"item_0","type":"mcp_tool_call","server":"tcagent","tool":"tc_status","arguments":{"a":"x"},"result":{"content":[{"type":"text","text":"Run"}],"structured_content":null},"error":null,"status":"completed"}}""")!;
+        Assert.Equal((true, true, "Run"), (end.Ended, end.Ok, end.Result));
+        var bad = Codex("""{"type":"item.completed","item":{"id":"item_1","type":"mcp_tool_call","server":"tcagent","tool":"tc_build","arguments":{},"result":null,"error":{"message":"no IDE"},"status":"failed"}}""")!;
+        Assert.Equal((false, "no IDE"), (bad.Ok, bad.Result));
+        Assert.Equal("All good.", Codex("""{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"All good."}}""")!.Text);
+    }
+
+    [Fact]
+    public void The_turn_of_Codex_ends_with_its_event()
+    {
+        var ok = Codex("""{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":8,"output_tokens":10}}""")!;
+        Assert.True(ok.Done); Assert.Null(ok.Error);
+        var failed = Codex("""{"type":"turn.failed","error":{"message":"usage limit"}}""")!;
+        Assert.True(failed.Done); Assert.Equal("usage limit", failed.Error);
+        var notice = Codex("""{"type":"error","message":"Reconnecting... 1/5"}""")!;
+        Assert.False(notice.Done); Assert.Equal("Reconnecting... 1/5", notice.Error);
+    }
 
     // what JavaScriptSerializer gives the chat: dictionaries, ArrayList, int, bool, string
     static object? Plain(JsonElement e) => e.ValueKind switch

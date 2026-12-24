@@ -1036,10 +1036,12 @@ namespace TcAgentBridge
             claudeNote = claudeError = null;
             status.Text = $"{be.Name} is starting ...";
             string file = null;
+            bool codex = false;
             proc = await Task.Run(() =>
             {
                 var (f, args) = CommandLine(be, prompt, workDir);
                 file = f;
+                codex = (be.Exe ?? "").IndexOf("codex", StringComparison.OrdinalIgnoreCase) >= 0 && CodexArgs.IsJson(args);
                 return Process.Start(Psi(f, args, be, workDir));
             });
             try
@@ -1053,11 +1055,33 @@ namespace TcAgentBridge
                 var p = proc;
                 bool stream = be.Format == "claude-stream";
                 string summary = null;
+                // Codex ends its turn with an event; its process may need minutes more to shut down (TcAgent-internal#644)
+                var turnEnd = new TaskCompletionSource<string>();
+                var run = Guid.NewGuid().ToString("N").Substring(0, 8) + "-";      // Codex counts its items anew in every run
+                var json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                var started = new HashSet<string>();
+                void CodexLine(string line)
+                {
+                    if (turnEnd.Task.IsCompleted) return;
+                    CodexEvent e;
+                    try { e = CodexEvent.Of(json.Deserialize<Dictionary<string, object>>(line)); }
+                    catch { lock (errors) errors.AppendLine(line); return; }
+                    if (e == null) return;
+                    if (e.Text != null) { var t = e.Text.TrimEnd() + "\n"; answer.Append(t); AgentAppend(t); }
+                    if (e.Tool != null)
+                    {
+                        if (started.Add(e.Id ?? "")) AgentAppend(ToolStart(run + e.Id, e.Tool, e.Input, sw.Elapsed.TotalSeconds));
+                        if (e.Ended) ToolEnd(run + e.Id, e.Ok, e.Result, sw.Elapsed.TotalSeconds);
+                    }
+                    if (e.Error != null) lock (errors) errors.AppendLine(e.Error);
+                    if (e.Done) turnEnd.TrySetResult(e.Error);
+                }
                 var outTask = Task.Run(() =>
                 {
                     string line;
                     while ((line = p.StandardOutput.ReadLine()) != null)
                     {
+                        if (codex) { CodexLine(line); continue; }
                         if (!stream)
                         {
                             var l = line;
@@ -1072,13 +1096,30 @@ namespace TcAgentBridge
                     }
                 });
                 var errTask = Task.Run(() => { string line; while ((line = p.StandardError.ReadLine()) != null) lock (errors) errors.AppendLine(line); });
-                await Task.Run(() => p.WaitForExit());
-                await Task.WhenAll(outTask, errTask);
-                var code = p.ExitCode;
+                async Task Ended() { await Task.Run(() => p.WaitForExit()); await Task.WhenAll(outTask, errTask); }
+                var ended = Ended();
+                await Task.WhenAny(ended, turnEnd.Task);
+                if (turnEnd.Task.IsCompleted && !ended.IsCompleted)
+                {
+                    var at = sw.Elapsed;
+                    _ = ended.ContinueWith(_ => BridgePackage.Instance?.LogLine($"Chat: {be.Name} ended {(sw.Elapsed - at).TotalSeconds:0.0} s after its answer"));
+                }
+                else await ended;
+                var turnError = turnEnd.Task.IsCompleted ? turnEnd.Task.Result : null;
+                var code = turnEnd.Task.IsCompleted ? 0 : p.ExitCode;
                 if (claudeError != null) ClaudeFailed(be);
+                else if (turnError != null)
+                {
+                    FlushAgent();
+                    DropEmptyBubble();
+                    SystemLine($"{be.Name}: {Tail(turnError, 2500)}", true);
+                    doneText = "The question was not answered.";
+                    SetState(be, "error", Tail(turnError, 300));
+                    return;
+                }
                 else if (code != 0 || answer.Length == 0)
                 {
-                    var err = errors.ToString().Trim();
+                    string err; lock (errors) err = errors.ToString().Trim();
                     FlushAgent();
                     SystemLine($"{be.Name} exited with code {code}." + (err.Length > 0 ? "\n" + Tail(err, 2500) : ""), true);
                 }
