@@ -198,7 +198,7 @@ public sealed partial class ToolRegistry
             if (dte.ActiveDocument?.Selection is EnvDTE.TextSelection ts)
             {
                 int offset = 0;
-                if (part == "implementation" && tc.Item(treePath) is ITcPlcDeclaration d)
+                if (part == "implementation" && tc.Item(treePath).DeclPart() is { } d)
                     offset = (d.DeclarationText ?? "").Replace("\r\n", "\n").TrimEnd('\n').Split('\n').Length;
                 ts.GotoLine(offset + line, false);
                 return $"Opened {treePath} in the IDE editor, cursor on {part} line {line} (via DTE).";
@@ -326,7 +326,7 @@ public sealed partial class ToolRegistry
         int line = 1;
         try
         {
-            var decl = tc.Sta.Run(() => (tc.Item(treePath) as ITcPlcDeclaration)?.DeclarationText);
+            var decl = tc.Sta.Run(() => tc.Item(treePath).DeclPart()?.DeclarationText);
             line = DeclLine(decl, name, isVar);
         }
         catch { }

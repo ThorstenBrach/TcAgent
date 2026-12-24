@@ -84,7 +84,7 @@ public sealed partial class ToolRegistry
         var all = new List<string>();
         void Walk(string p, ITcSmTreeItem it, int depth)
         {
-            if (it is ITcPlcDeclaration || it is ITcPlcImplementation) all.Add(p);
+            if (it.DeclPart() != null || it.ImplPart() != null) all.Add(p);
             if (depth < 3) foreach (var ch in TwinCatSession.Children(it)) Walk(p + "^" + ch.Name, ch, depth + 1);
         }
         try { Walk(path, tc.Item(path), 0); } catch (Exception ex) { Log.Info("Change log (import): " + ex.Message); }
@@ -226,11 +226,13 @@ public sealed partial class ToolRegistry
     {
         ITcSmTreeItem item;
         try { item = tc.Item(path); } catch { return (kind == "any" ? "st" : kind, (Dictionary<string, string>)null); }
+        // Get/Set of an interface property: reading their text hung the IDE until it ended (#630)
+        if (item.IsInterfaceAccessor()) return ("object", new Dictionary<string, string>());
         if (kind is "st" or "any" or "sfc")
         {
             string decl = null, impl = null;
-            try { if (item is ITcPlcDeclaration d) decl = d.DeclarationText; } catch { }
-            try { if (item is ITcPlcImplementation im) impl = im.ImplementationText; } catch { }
+            try { if (item.DeclPart() is { } d) decl = d.DeclarationText; } catch { }
+            try { if (item.ImplPart() is { } im) impl = im.ImplementationText; } catch { }
             if (decl != null || impl != null)
             {
                 if (impl != null && GraphicalBody.IsMatch(impl))
@@ -457,6 +459,7 @@ public sealed partial class ToolRegistry
         var ok = tc.Sta.Run(() =>
         {
             var item = tc.Item(e.Path);
+            RefuseInterfaceAccessor(item);
             string current = b.Part == "decl" ? ((ITcPlcDeclaration)item).DeclarationText : ((ITcPlcImplementation)item).ImplementationText;
             var t = ChangeLog.RejectLine(current, after[b.Part], b, line);
             if (t == null) return false;
@@ -507,6 +510,7 @@ public sealed partial class ToolRegistry
     {
         var b = ChangeLog.Blocks(e).First(x => x.Id == id);
         var item = tc.Item(e.Path);
+        RefuseInterfaceAccessor(item);
         string current = b.Part == "decl" ? ((ITcPlcDeclaration)item).DeclarationText : ((ITcPlcImplementation)item).ImplementationText;
         var text = undo ? ChangeLog.ReapplyBlock(current, e.Before![b.Part], b) : ChangeLog.RevertBlock(current, e.After![b.Part], b);
         if (text == null) return false;

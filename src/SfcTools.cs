@@ -223,8 +223,8 @@ public sealed partial class ToolRegistry
                 for (int n = 0; n < lines.Length && hits.Count < max; n++)
                     if (rx.IsMatch(lines[n])) hits.Add($"{p} [{part} line {n + 1}] {Shorten(lines[n].Trim(), 160)}");
             }
-            try { if (it is ITcPlcDeclaration d) Scan("declaration", d.DeclarationText); } catch { }
-            try { if (it is ITcPlcImplementation i) Scan("implementation", i.ImplementationText); } catch { }
+            try { if (it.DeclPart() is { } d) Scan("declaration", d.DeclarationText); } catch { }
+            try { if (it.ImplPart() is { } i) Scan("implementation", i.ImplementationText); } catch { }
         }
         return hits;
     }

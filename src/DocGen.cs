@@ -78,8 +78,8 @@ public sealed partial class PlcDoc
             }
             else
             {
-                try { if (it is ITcPlcDeclaration dd) decl = dd.DeclarationText; } catch { }
-                try { if (it is ITcPlcImplementation ii) impl = ii.ImplementationText; } catch { }
+                try { if (it.DeclPart() is { } dd) decl = dd.DeclarationText; } catch { }
+                try { if (it.ImplPart() is { } ii) impl = ii.ImplementationText; } catch { }
             }
             // graphical bodies: ImplementationText may return the internal editor XML (<SFC><XmlArchive>...) instead of ""
             if (impl != null && Regex.Match(impl.TrimStart(), @"^<(SFC|CFC|FBD|LD|UML\w*)\b") is { Success: true } gm) { xmlLang = gm.Groups[1].Value.ToUpperInvariant(); impl = ""; }

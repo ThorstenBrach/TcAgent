@@ -64,6 +64,17 @@ public sealed class PlcCreateInfoTests
         foreach (var t in new[] { 0, 610, 611, 612, 613, 614, 618 }) Assert.False(PlcCreateInfo.IsInterfaceAccessor(t));
     }
 
+    /// <summary>Reading the text of Get/Set of an interface property ends the IDE (#630): the text parts are taken only through
+    /// PlcParts, or with an explicit check (is not ... throw, after RefuseInterfaceAccessor).</summary>
+    [Fact]
+    public void TextPartsAreOnlyTakenThroughPlcParts()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (dir != null && !File.Exists(Path.Combine(dir, "TcAgent.csproj"))) dir = Path.GetDirectoryName(dir);
+        foreach (var f in Directory.GetFiles(Path.Combine(dir!, "src"), "*.cs").Where(f => Path.GetFileName(f) != "PlcParts.cs"))
+            Assert.False(System.Text.RegularExpressions.Regex.IsMatch(File.ReadAllText(f), @"is ITcPlc(Declaration|Implementation) \w|as ITcPlc(Declaration|Implementation)\)\?"), Path.GetFileName(f));
+    }
+
     /// <summary>TwinCAT reports the type of a PLC object in ItemType; a comparison of ItemSubType never matches (#630).</summary>
     [Fact]
     public void PlcObjectTypesAreNotComparedWithItemSubType()

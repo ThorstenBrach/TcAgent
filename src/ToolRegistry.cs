@@ -823,13 +823,13 @@ public sealed partial class ToolRegistry
     {
         var item = tc.Item(path);
         var sb = new StringBuilder($"# {item.Name}  [sub={item.ItemSubType}]\n");
-        if (item is ITcPlcDeclaration d) sb.Append("## Declaration\n").Append(d.DeclarationText).Append('\n');
-        if (item is ITcPlcImplementation i) sb.Append("## Implementation\n").Append(ImplText(i.ImplementationText, item.PathName)).Append('\n');
+        if (item.DeclPart() is { } d) sb.Append("## Declaration\n").Append(d.DeclarationText).Append('\n');
+        if (item.ImplPart() is { } i) sb.Append("## Implementation\n").Append(ImplText(i.ImplementationText, item.PathName)).Append('\n');
         foreach (var c in TwinCatSession.Children(item))
         {
             sb.Append($"\n### {c.Name}  [sub={c.ItemSubType}]  {c.PathName}\n");
-            if (c is ITcPlcDeclaration cd) sb.Append(cd.DeclarationText).Append('\n');
-            if (c is ITcPlcImplementation ci) sb.Append("--- Implementation ---\n").Append(ImplText(ci.ImplementationText, c.PathName)).Append('\n');
+            if (c.DeclPart() is { } cd) sb.Append(cd.DeclarationText).Append('\n');
+            if (c.ImplPart() is { } ci) sb.Append("--- Implementation ---\n").Append(ImplText(ci.ImplementationText, c.PathName)).Append('\n');
         }
         return sb.ToString();
     }
@@ -856,9 +856,7 @@ public sealed partial class ToolRegistry
     static string PlcWrite(ITcSmTreeItem item, string decl, string impl)
     {
         var done = new List<string>();
-        if ((decl != null || impl != null) && IsInterfaceAccessor(item))
-            throw new Exception("NOT written: Get/Set of an interface property have no code and no declaration of their own (writing one can hang " +
-                                "the IDE). Write the declaration of the property itself; the code belongs to the function block that implements the interface.");
+        if (decl != null || impl != null) RefuseInterfaceAccessor(item);
         if (decl != null)
         {
             if (item is not ITcPlcDeclaration d) throw new Exception("Object has no declaration part");
@@ -889,6 +887,7 @@ public sealed partial class ToolRegistry
     // the complete parts after the edits (null = part without an edit); every edit is checked before anything is written
     static (string Decl, string Impl, string Note) PlcEdited(ITcSmTreeItem item, List<PlcEdit> edits)
     {
+        RefuseInterfaceAccessor(item);
         string decl = null, impl = null;
         List<int> declLines = new(), implLines = new();
         if (edits.Any(e => e.Part == PlcEdit.Declaration))
@@ -909,9 +908,14 @@ public sealed partial class ToolRegistry
         return (decl, impl, " (" + PlcEdits.Summary(declLines, implLines) + ")");
     }
 
-    static bool IsInterfaceAccessor(ITcSmTreeItem item)
+    static bool IsInterfaceAccessor(ITcSmTreeItem item) => item.IsInterfaceAccessor();
+
+    /// <summary>Before anything touches the text of the object, also for a diff.</summary>
+    static void RefuseInterfaceAccessor(ITcSmTreeItem item)
     {
-        try { return PlcCreateInfo.IsInterfaceAccessor(item.ItemType); } catch { return false; }
+        if (IsInterfaceAccessor(item))
+            throw new Exception("NOT written: Get/Set of an interface property have no code and no declaration of their own (reading or writing one can " +
+                                "hang the IDE). Write the declaration of the property itself; the code belongs to the function block that implements the interface.");
     }
 
     static string Pretty(JsonObject o) => o.ToJsonString(new System.Text.Json.JsonSerializerOptions
@@ -1049,7 +1053,7 @@ public sealed partial class ToolRegistry
                 (decl, impl) = tc.Sta.Run(() =>
                 {
                     var it = tc.Item(path);
-                    return ((it as ITcPlcDeclaration)?.DeclarationText, (it as ITcPlcImplementation)?.ImplementationText);
+                    return (it.DeclPart()?.DeclarationText, it.ImplPart()?.ImplementationText);
                 });
             }
             catch { }
@@ -1248,7 +1252,7 @@ public sealed partial class ToolRegistry
             var child = TwinCatSession.Children(cur).FirstOrDefault(c => { try { return string.Equals(c.Name, parts[i], StringComparison.OrdinalIgnoreCase); } catch { return false; } });
             if (child != null) { o.AppendLine($"  .{parts[i]}: {child.PathName}"); cur = child; continue; }
             string decl = null;
-            try { if (cur is ITcPlcDeclaration d) decl = d.DeclarationText; } catch { }
+            try { if (cur.DeclPart() is { } d) decl = d.DeclarationText; } catch { }
             var lines = (decl ?? "").Replace("\r\n", "\n").Split('\n');
             var rx = new Regex($@"^\s*{Regex.Escape(parts[i])}\s*(AT\s+%\S+\s*)?:\s*([^;:=]+)", RegexOptions.IgnoreCase);
             int ln = Array.FindIndex(lines, l => rx.IsMatch(l));
@@ -1308,8 +1312,8 @@ public sealed partial class ToolRegistry
                 for (int n = 0; n < lines.Length && hits.Count < max; n++)
                     if (rx.IsMatch(lines[n])) hits.Add(new Hit(path, part, n + 1, lines[n]));
             }
-            try { if (it is ITcPlcDeclaration d) Scan("declaration", d.DeclarationText); } catch { }
-            try { if (it is ITcPlcImplementation i) Scan("implementation", i.ImplementationText); } catch { }
+            try { if (it.DeclPart() is { } d) Scan("declaration", d.DeclarationText); } catch { }
+            try { if (it.ImplPart() is { } i) Scan("implementation", i.ImplementationText); } catch { }
         }
         return (hits, false);
     });
@@ -1366,6 +1370,7 @@ public sealed partial class ToolRegistry
 
     static string PlcDiff(ITcSmTreeItem item, string decl, string impl)
     {
+        RefuseInterfaceAccessor(item);
         var o = new StringBuilder($"PROPOSAL for {item.PathName} (nothing written):\n");
         if (decl != null)
         {
@@ -1425,8 +1430,8 @@ public sealed partial class ToolRegistry
             string path = null;
             try { path = it.PathName; } catch { continue; }
             bool any = false;
-            if (part != "impl" && it is ITcPlcDeclaration d) { any = true; try { Scan(path, "Decl", d.DeclarationText); } catch { } }
-            if (part != "decl" && it is ITcPlcImplementation i) { any = true; try { Scan(path, "Impl", i.ImplementationText); } catch { } }
+            if (part != "impl" && it.DeclPart() is { } d) { any = true; try { Scan(path, "Decl", d.DeclarationText); } catch { } }
+            if (part != "decl" && it.ImplPart() is { } i) { any = true; try { Scan(path, "Impl", i.ImplementationText); } catch { } }
             if (any) objects++;
         }
         var head = $"{hits} hits in {objects} searched objects" + (hits >= max ? $" (truncated at max={max})" : "") +
@@ -1464,7 +1469,7 @@ public sealed partial class ToolRegistry
                             try
                             {
                                 var it = tc.Item(path);
-                                list.Add((path, (it as ITcPlcDeclaration)?.DeclarationText, (it as ITcPlcImplementation)?.ImplementationText));
+                                list.Add((path, it.DeclPart()?.DeclarationText, it.ImplPart()?.ImplementationText));
                             }
                             catch { }
                     }
@@ -1672,7 +1677,7 @@ public sealed partial class ToolRegistry
             }
             if (impl != null)
             {
-                if (!itf && child is ITcPlcImplementation ci) notes.Add(nm + " " + PlcText.SetAndVerify("code", () => ci.ImplementationText, t => ci.ImplementationText = t, impl));
+                if (!itf && child.ImplPart() is { } ci) notes.Add(nm + " " + PlcText.SetAndVerify("code", () => ci.ImplementationText, t => ci.ImplementationText = t, impl));
                 else notes.Add(nm + " has no implementation part");
             }
         }
@@ -1704,7 +1709,7 @@ public sealed partial class ToolRegistry
             try
             {
                 var x = tc.Item(pth);
-                if (x is ITcPlcDeclaration xd &&
+                if (x.DeclPart() is { } xd &&
                     Regex.IsMatch(xd.DeclarationText ?? "", @"^\s*(//[^\n]*\n|\(\*[\s\S]*?\*\)\s*)*\s*INTERFACE\b", RegexOptions.IgnoreCase)) { it = x; break; }
             }
             catch { }
@@ -1713,7 +1718,7 @@ public sealed partial class ToolRegistry
         var d = ((ITcPlcDeclaration)it).DeclarationText ?? "";
         foreach (var c in TwinCatSession.Children(it))
         {
-            var cd = (c as ITcPlcDeclaration)?.DeclarationText ?? "";
+            var cd = c.DeclPart()?.DeclarationText ?? "";
             if (Regex.IsMatch(cd, @"\bPROPERTY\b", RegexOptions.IgnoreCase))
             {
                 var m = Regex.Match(cd, @"PROPERTY\s+(?:PUBLIC\s+|PRIVATE\s+|PROTECTED\s+|INTERNAL\s+)?\w+\s*:\s*([^\s;/(]+)", RegexOptions.IgnoreCase);
@@ -2653,8 +2658,8 @@ public sealed partial class ToolRegistry
             void Dump(ITcSmTreeItem x, int depth)
             {
                 string d = null, c = null;
-                try { if (x is ITcPlcDeclaration xd) d = xd.DeclarationText; } catch { }
-                try { if (x is ITcPlcImplementation xi) c = xi.ImplementationText; } catch { }
+                try { if (x.DeclPart() is { } xd) d = xd.DeclarationText; } catch { }
+                try { if (x.ImplPart() is { } xi) c = xi.ImplementationText; } catch { }
                 if (d != null || c != null) sb.AppendLine($"(* ===== {x.PathName} ===== *)").AppendLine(d ?? "").AppendLine("(* ----- implementation ----- *)").AppendLine(c ?? "");
                 if (depth < 6) foreach (var ch in TwinCatSession.Children(x)) Dump(ch, depth + 1);
             }

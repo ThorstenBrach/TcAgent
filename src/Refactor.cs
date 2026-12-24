@@ -244,7 +244,7 @@ public sealed partial class ToolRegistry
                     foreach (var e in plan.Edits.Where(x => x.Part is "declaration" or "implementation"))
                     {
                         var cur = tc.Item(e.Path);
-                        var now = e.Part == "declaration" ? (cur as ITcPlcDeclaration)?.DeclarationText : (cur as ITcPlcImplementation)?.ImplementationText;
+                        var now = e.Part == "declaration" ? cur.DeclPart()?.DeclarationText : cur.ImplPart()?.ImplementationText;
                         if (now != null && Norm(now) != Norm(e.Old))
                             throw new Exception($"{e.Path} ({e.Part}) was changed after this change was planned - nothing written; run analyze/apply again");
                     }
@@ -498,7 +498,7 @@ public sealed partial class ToolRegistry
             {
                 var acc = new List<(string, string, string)>();
                 foreach (var ch in TwinCatSession.Children(tc.Item(p.Path)))
-                    if (ch is ITcPlcImplementation ci) acc.Add((ch.PathName, "implementation", ci.ImplementationText));
+                    if (ch.ImplPart() is { } ci) acc.Add((ch.PathName, "implementation", ci.ImplementationText));
                 return acc;
             }));
         else parts.Add((p.Path, "implementation", p.Impl));

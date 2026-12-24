@@ -46,12 +46,12 @@ public sealed partial class ToolRegistry
         var name = Str(a, "name") ?? throw new Exception("name is required");
         var path = name.Contains('^') ? name : tc.ResolvePlcPathsPublic(name).LastOrDefault() ?? throw new Exception($"'{name}' not found in the PLC project");
         var item = tc.Item(path);
-        var decl = (item as ITcPlcDeclaration)?.DeclarationText ?? "";
+        var decl = item.DeclPart()?.DeclarationText ?? "";
         if (!System.Text.RegularExpressions.Regex.IsMatch(decl, @"^\s*FUNCTION_BLOCK\b", System.Text.RegularExpressions.RegexOptions.Multiline | System.Text.RegularExpressions.RegexOptions.IgnoreCase))
             throw new Exception($"{path} is not a function block");
         var methods = new List<(string, string)>();
         foreach (var c in TwinCatSession.Children(item))
-            try { if (c.ItemType == 609 && c is ITcPlcDeclaration md) methods.Add((c.Name, md.DeclarationText)); } catch { }
+            try { if (c.ItemType == 609 && c.DeclPart() is { } md) methods.Add((c.Name, md.DeclarationText)); } catch { }
         // defaults in the style of the project: the naming of the existing suites, their folder (or a folder Tests/Test)
         var existing = new List<string>();
         var enableVars = new List<string>();
