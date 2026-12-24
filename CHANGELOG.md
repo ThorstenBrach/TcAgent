@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
-### Fixed
-
-- The agent guide for GitHub Copilot, Gemini CLI and Codex CLI (`agents/TCAGENT_GUIDE.md`) has the same content as the skill for Claude Code again: single passages with `edits` in `tc_plc_write`, embedded step actions, ST pitfalls, waiting for an open question. docs/TOOLS.md: TcAgent Changes also records `tc_plaintext` import. (TcAgent-internal#646)
-
 ## [0.65.0] – 2026-12-24
 
 Agents change single passages of a POU with `tc_plc_write` `edits` instead of sending the whole code. The TcAgent Chat shows usage and cost per period, project, model and question, the chat with ChatGPT (Codex CLI) runs the tools of TcAgent and shows its answer live, and the window TcAgent Changes no longer blocks the IDE. The built-in knowledge is the one of 0.64.0.
@@ -47,6 +43,7 @@ Agents change single passages of a POU with `tc_plc_write` `edits` instead of se
 - `tc_hmi_symbol` map: STRING(n) and WSTRING(n) with a length other than 80 get the schema `String`, which the HMI client resolves (bindings to such symbols were silently ignored). (TcAgent-internal#632)
 - TcAgent Chat with ChatGPT (Codex CLI): tool calls such as `tc_activate` were cancelled with "interactive approval is unavailable in exec mode" before TcAgent was called. The chat now approves the tools of TcAgent for its own Codex runs; TcAgent's own confirmation before runtime actions stays. TcAgent now also learns which IDE and which chat question a call of Codex belongs to. ([#10](https://github.com/ThorstenBrach/TcAgent/issues/10))
 - TcAgent's confirmation reaches the IDE of the chat also when the first call of an answer names its target system and TcAgent is not connected to an IDE yet (for example "switch TwinCAT to Config mode" in the chat with ChatGPT). Before, with more than one IDE open, the action was refused because the confirmation could not be shown. ([#10](https://github.com/ThorstenBrach/TcAgent/issues/10))
+- The agent guide for GitHub Copilot, Gemini CLI and Codex CLI (`agents/TCAGENT_GUIDE.md`) has the same content as the skill for Claude Code again: single passages with `edits` in `tc_plc_write`, embedded step actions, ST pitfalls, waiting for an open question. docs/TOOLS.md: TcAgent Changes also records `tc_plaintext` import. (TcAgent-internal#646)
 
 ## [0.64.0] – 2026-12-20
 
