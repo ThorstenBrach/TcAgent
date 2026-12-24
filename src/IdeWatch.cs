@@ -74,6 +74,8 @@ public static class IdeWatch
                 Log.Info($"IdeWatch: process {idePid} cannot be opened (error {Marshal.GetLastWin32Error()}) - its exit is not followed");
                 return;
             }
+            // the process has ended already (its id lives on while a handle is open): nothing to follow, and no second exit report
+            if (GetExitCodeProcess(h, out var ended) && ended != 259) { h.Dispose(); refusedPid = idePid; return; }
             pid = idePid; handle = h; last = null; peak = null; warned.Clear(); lastLogged = DateTime.MinValue;
             try { using var p = System.Diagnostics.Process.GetProcessById(idePid); processName = p.ProcessName; processStart = p.StartTime; }
             catch { processName = "IDE"; processStart = DateTime.MinValue; }
