@@ -2127,7 +2127,8 @@ public sealed partial class ToolRegistry
     static string Ads(JsonObject a, Func<IValueSymbol, string> f)
     {
         using var c = Connect(a);
-        var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree));
+        // values through a variable handle: reading a whole ARRAY OF STRING by its name returned old values (TcAgent-internal#5)
+        var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree, TwinCAT.ValueAccess.ValueAccessMode.SymbolicByHandle));
         if (!loader.Symbols.TryGetInstance(Str(a, "symbol"), out var s) || s is not IValueSymbol vs)
             throw new Exception("Symbol not found: " + Str(a, "symbol"));
         return f(vs);
