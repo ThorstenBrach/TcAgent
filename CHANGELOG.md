@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.65.0] – 2026-12-24
+
+Agents change single passages of a POU with `tc_plc_write` `edits` instead of sending the whole code. The TcAgent Chat shows usage and cost per period, project, model and question, the chat with ChatGPT (Codex CLI) runs the tools of TcAgent and shows its answer live, and the window TcAgent Changes no longer blocks the IDE. The built-in knowledge is the one of 0.64.0.
+
 ### Added
 
 - `tc_docs`: configurable web search service. TcAgent brings none along: on the settings page Web search you describe the one you use in JSON (address, fields), so a changed or another service needs no new TcAgent. The API key is stored encrypted, **Test** makes a real search, and TcAgent counts its searches per month; `TcAgent.exe search`. (TcAgent-internal#592)
@@ -1813,7 +1817,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.61.0...v0.62.0
