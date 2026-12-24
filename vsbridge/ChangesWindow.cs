@@ -246,6 +246,9 @@ namespace TcAgentBridge
                 var s = TcUnitControl.SolutionPath();
                 if (!string.Equals(s, sln, StringComparison.OrdinalIgnoreCase)) { sln = s; dirty = true; groups = new List<Dictionary<string, object>>(); shownKey = null; Render(); }
                 Watch();
+                // the cost comes when the answer is finished, after its last write below .tcagent\changes (#642)
+                var stamp = CostStamp();
+                if (stamp != costSeen) { costSeen = stamp; dirty = true; }
             }
             if ((dirty || gate.Due(DateTime.UtcNow)) && !loading && !busy && !string.IsNullOrEmpty(sln)) Load();
         }
@@ -909,6 +912,7 @@ namespace TcAgentBridge
         // ---- cost per changeset (#620): the usage records of the last 60 days by question id, read again when a file changed
         static Dictionary<string, UsageStats.Usage> costByQuestion;
         static DateTime costRead;
+        DateTime costSeen;
 
         static DateTime CostStamp()
         {
