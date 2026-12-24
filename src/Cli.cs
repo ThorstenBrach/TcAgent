@@ -32,7 +32,7 @@ public static partial class Cli
     public const int Ok = 0, Failed = 1, Usage = 2, Infra = 3;
 
     public static bool IsCommand(string[] args) =>
-        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" or "stt" or "complete" or "naming" or "search" || args.Length > 0 && args[0] == "tcpkg-elevated";
+        args.Length > 0 && args[0].ToLowerInvariant() is "check" or "build" or "test" or "sil" or "hil" or "analyze" or "library" or "archive" or "scope" or "doc" or "feedback" or "update" or "storage" or "about" or "shared" or "reset" or "help" or "--help" or "-h" or "/?" or "version" or "--version" or "doctor" or "install" or "sbom" or "lock" or "ci" or "st" or "tcunit" or "skills" or "sources" or "knowledge" or "diag" or "backup" or "restore" or "knowledgebase" or "modules" or "plugins" or "prompts" or "advise" or "format" or "reload" or "settings" or "targets" or "condition" or "watch" or "stats" or "stt" or "complete" or "naming" or "search" or "serve" || args.Length > 0 && args[0] == "tcpkg-elevated";
 
     sealed class Options
     {
@@ -74,6 +74,7 @@ public static partial class Cli
         if (args[0].Equals("reset", StringComparison.OrdinalIgnoreCase)) return ResetCli(args);         // Reset.cs - files only
         if (args[0].Equals("prompts", StringComparison.OrdinalIgnoreCase)) return Prompts.RunCli(args);   // Prompts.cs - files only, the list for the chat
         if (args[0].Equals("advise", StringComparison.OrdinalIgnoreCase)) return CliAdvisor.Run(args);    // CliAdvisor.cs - Advisor Shadow, its record
+        if (args[0].Equals("serve", StringComparison.OrdinalIgnoreCase)) return DiagServer.Run(args);     // DiagServer.cs - web Advisor on localhost, reads only
         if (args[0].Equals("format", StringComparison.OrdinalIgnoreCase)) return CliFormat.Run(args);     // CliFormat.cs - the ST formatter, files only
         if (args[0].Equals("reload", StringComparison.OrdinalIgnoreCase))                                  // Reload.cs - running servers read their settings again
         { Console.WriteLine("Asked every running TcAgent server to read its settings again (" + Reload.Request() + ")."); return Ok; }
@@ -1075,6 +1076,9 @@ public static partial class Cli
   TcAgent.exe advise list|stats|rate --solution <sln> [--open] [--json] [--id AD-... --rating right|partly|wrong|n/a]
       The advice of the project, the hit rate per kind of task, a rating.
       rate, acted, done and delete take several ids at once: --id AD-1,AD-2.
+  TcAgent.exe serve --solution <sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat] [--frame-ancestors <origin>,...]
+      Web Advisor: a page on http://localhost:8851/ (also inside an HMI page) for diagnosis at the running machine - a chat
+      in plain language, live values, trace, why a condition is FALSE, the Advisor's findings. Only reads; only this PC.
 
   TcAgent.exe plugins [list] [--solution <sln>]
   TcAgent.exe plugins approve|revoke <id> [--solution <sln>]

@@ -1,0 +1,502 @@
+// TcAgent.exe serve: the web Advisor (ADR 0024, TcAgent-internal#589/#647). A small web server on this PC (localhost only in
+// this stage) with one HTML page that a browser or an HMI page (iFrame) shows: the operator chat as the main entry, and next
+// to it what needs no AI - live values, a trace, why a condition is FALSE, the Advisor's look at the plant and its findings.
+//
+//   TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]
+//                     [--frame-ancestors https://hmi-host:1010,...] [--lang de|en]
+//
+// It only reads. Its own endpoints read over ADS and read files; the chat runs an agent CLI without a window whose only tools
+// are a TcAgent MCP server in the diagnosis role (DiagnosisRole.cs: an allow list of reading tools, everything else refused),
+// with no built-in tools of the CLI (no shell, no files, no web). The pure parts (request checks, limits, trace evaluation,
+// chat events, the system prompt) are in DiagRequests.cs.
+//
+//   GET  /                      the page                    GET  /api/health          target, PLC state, project matches PLC
+//   GET  /api/symbols?q=        symbols with type, comment  GET  /api/read?s=a;b      values now
+//   GET  /api/stream?s=a;b&ms=  live values (SSE)           POST /api/trace           {vars, intervalMs, seconds} -> id
+//   GET  /api/trace?id=         evaluation + points         GET  /api/trace.csv?id=   all samples
+//   POST /api/trace/stop        {id}                        POST /api/condition       {text, pou, method, instance}
+//   GET  /api/advisor           what is wrong now + open findings
+//   POST /api/chat              {session, text} -> the answer as SSE (text, tool, error, done)
+//
+// SPDX-License-Identifier: MIT
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using TwinCAT;
+using TwinCAT.Ads;
+using TwinCAT.Ads.TypeSystem;
+using TwinCAT.TypeSystem;
+
+namespace TcAgent;
+
+public sealed class DiagServer : IDisposable
+{
+    public const string Usage =
+        "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
+        "                    [--frame-ancestors <origin>,...] [--lang de|en]\n" +
+        "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
+        "      trace, why a condition is FALSE, Advisor findings. Only reads; only this PC can open it (localhost).";
+
+    readonly string solution, target;
+    readonly int plcPort, port;
+    readonly bool chatOn, german;
+    readonly List<string> frameAncestors;
+    readonly HttpListener listener = new();
+    readonly object adsGate = new();
+    AdsClient ads;
+    ISymbolCollection<ISymbol> symbols;
+    List<(string Path, string Type, string Comment)> symbolList;
+    ProjectIndex index;
+    readonly ConcurrentDictionary<string, DiagRequests.Trace> traces = new();
+    readonly ConcurrentDictionary<string, DiagChat> chats = new();
+    readonly Policy policy = new();
+    readonly AdvisorWatch.State advisorState = new();
+    volatile bool stopping;
+
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german)
+    {
+        this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
+        this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.german = german;
+    }
+
+    public static int Run(string[] args)
+    {
+        string O(string n) { var i = Array.FindIndex(args, a => a.Equals(n, StringComparison.OrdinalIgnoreCase)); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
+        bool F(string n) => args.Any(a => a.Equals(n, StringComparison.OrdinalIgnoreCase));
+        if (F("--help") || F("-h")) { Console.WriteLine(Usage); return Cli.Ok; }
+        if (args.Any(a => a.Equals("--bind", StringComparison.OrdinalIgnoreCase) || a.Equals("--host", StringComparison.OrdinalIgnoreCase)))
+        { Console.Error.WriteLine("The web Advisor listens on localhost only in this version (ADR 0024: LAN only with TLS and a login, not built yet)."); return Cli.Usage; }
+        var sln = O("--solution");
+        if (sln != null && File.Exists(sln)) sln = Path.GetDirectoryName(Path.GetFullPath(sln));
+        if (sln != null && !Directory.Exists(sln)) { Console.Error.WriteLine("Solution folder not found: " + sln); return Cli.Usage; }
+        sln = sln == null ? null : Path.GetFullPath(sln);
+        int Int(string n, int d) => int.TryParse(O(n), out var v) ? v : d;
+        var lang = O("--lang") ?? ToolRegistry.AnswerLanguage() ?? "en";
+        bool de = lang.StartsWith("de", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("ger", StringComparison.OrdinalIgnoreCase);
+        var anc = (O("--frame-ancestors") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        foreach (var a in anc.Where(a => !DiagRequests.IsOrigin(a))) { Console.Error.WriteLine("Not an origin (https://host:port): " + a); return Cli.Usage; }
+        Program.ClientName = "web-advisor";
+        using var s = new DiagServer(sln, (O("--target") ?? "local").Trim(), Int("--plc-port", 851), Int("--port", DiagRequests.DefaultPort), !F("--no-chat"), anc, de);
+        return s.Serve();
+    }
+
+    int Serve()
+    {
+        listener.Prefixes.Add($"http://localhost:{port}/");
+        try { listener.Start(); }
+        catch (Exception ex) { Console.Error.WriteLine($"Port {port} could not be opened: {ex.Message} (another program? --port <n>)"); return Cli.Infra; }
+        Audit("start", ok: true, $"localhost:{port}, target {target}:{plcPort}, solution {solution ?? "-"}, chat {(chatOn ? "on" : "off")}");
+        Console.WriteLine($"Web Advisor on http://localhost:{port}/  (target {target}, PLC port {plcPort}{(solution != null ? ", project " + Path.GetFileName(solution) : "")})");
+        Console.WriteLine("It only reads. Only this PC can open it. Ctrl+C ends it.");
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
+        while (!stopping)
+        {
+            HttpListenerContext ctx;
+            try { ctx = listener.GetContext(); }
+            catch { if (stopping) break; continue; }
+            ThreadPool.QueueUserWorkItem(_ => Handle(ctx));
+        }
+        Audit("stop", ok: true, null);
+        return Cli.Ok;
+    }
+
+    void Stop()
+    {
+        if (stopping) return;
+        stopping = true;
+        foreach (var t in traces.Values) t.Stopped = true;
+        foreach (var c in chats.Values) c.Dispose();
+        try { listener.Stop(); } catch { }
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        try { listener.Close(); } catch { }
+        lock (adsGate) { try { ads?.Dispose(); } catch { } }
+    }
+
+    void Audit(string what, bool ok, string detail) =>
+        policy.Audit("serve", new JsonObject { ["action"] = what }, ok, detail, 0, "web Advisor (read only)");
+
+    // ------------------------------------------------------------------ HTTP
+    void Handle(HttpListenerContext ctx)
+    {
+        var req = ctx.Request; var res = ctx.Response;
+        try
+        {
+            res.Headers["X-Content-Type-Options"] = "nosniff";
+            res.Headers["Referrer-Policy"] = "no-referrer";
+            res.Headers["Cache-Control"] = "no-store";
+            // only requests for localhost (DNS rebinding) and no other method than GET/POST
+            if (!DiagRequests.IsLocalHost(req.Headers["Host"], port)) { Send(res, 421, "text/plain", "Only http://localhost:" + port + "/"); return; }
+            if (req.HttpMethod is not ("GET" or "POST")) { Send(res, 405, "text/plain", "GET or POST"); return; }
+            JsonObject body = null;
+            if (req.HttpMethod == "POST")
+            {
+                if (DiagRequests.PostRefusal(req.ContentType, req.Headers[DiagRequests.RequestHeader], req.ContentLength64) is { } no) { Json(res, 403, Err(no)); return; }
+                using var r = new StreamReader(req.InputStream, Encoding.UTF8);
+                var buf = new char[DiagRequests.MaxBodyBytes + 1];
+                var n = r.ReadBlock(buf, 0, buf.Length);
+                if (n > DiagRequests.MaxBodyBytes) { Json(res, 413, Err("request too large")); return; }
+                try { body = JsonNode.Parse(new string(buf, 0, n)) as JsonObject ?? new JsonObject(); } catch { Json(res, 400, Err("invalid JSON")); return; }
+            }
+            var path = req.Url!.AbsolutePath;
+            switch (req.HttpMethod + " " + path)
+            {
+                case "GET /": case "GET /index.html": Page(res); return;
+                case "GET /api/health": Json(res, 200, Health()); return;
+                case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
+                case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
+                case "GET /api/stream": Stream(res, DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), int.TryParse(req.QueryString["ms"], out var ms) ? ms : 500); return;
+                case "POST /api/trace": Json(res, 200, TraceStart(body)); return;
+                case "POST /api/trace/stop": Json(res, 200, TraceStop(body?["id"]?.ToString())); return;
+                case "GET /api/trace": Json(res, 200, TraceGet(req.QueryString["id"])); return;
+                case "GET /api/trace.csv": TraceCsv(res, req.QueryString["id"]); return;
+                case "POST /api/condition": Json(res, 200, Condition(body)); return;
+                case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
+                case "POST /api/chat": Chat(res, body); return;
+                default: Send(res, 404, "text/plain", "not found"); return;
+            }
+        }
+        catch (ArgumentException ex) { Try(() => Json(res, 400, Err(ex.Message))); }
+        catch (Exception ex) { Log.Error("web Advisor: " + ex); Try(() => Json(res, 500, Err(ex.InnerException?.Message ?? ex.Message))); }
+        finally { Try(() => res.Close()); }
+    }
+
+    static void Try(Action a) { try { a(); } catch { } }
+
+    static JsonObject Err(string m) => new() { ["error"] = m };
+
+    static readonly JsonSerializerOptions JsonOut = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    static void Send(HttpListenerResponse res, int status, string type, string text)
+    {
+        var b = Encoding.UTF8.GetBytes(text);
+        res.StatusCode = status; res.ContentType = type + "; charset=utf-8"; res.ContentLength64 = b.Length;
+        res.OutputStream.Write(b, 0, b.Length);
+    }
+
+    static void Json(HttpListenerResponse res, int status, JsonNode o) => Send(res, status, "application/json", o.ToJsonString(JsonOut));
+
+    void Page(HttpListenerResponse res)
+    {
+        using var st = typeof(DiagServer).Assembly.GetManifestResourceStream("diag-index.html") ?? throw new Exception("page missing in the build");
+        var html = new StreamReader(st, Encoding.UTF8).ReadToEnd();
+        res.Headers["Content-Security-Policy"] = DiagRequests.ContentSecurityPolicy(frameAncestors);
+        Send(res, 200, "text/html", html);
+    }
+
+    // SSE: one "data:" line per event
+    static void SseStart(HttpListenerResponse res)
+    {
+        res.StatusCode = 200; res.ContentType = "text/event-stream; charset=utf-8"; res.SendChunked = true;
+        res.Headers["X-Accel-Buffering"] = "no";
+    }
+
+    static void SseSend(HttpListenerResponse res, JsonNode o)
+    {
+        var b = Encoding.UTF8.GetBytes("data: " + o.ToJsonString(JsonOut) + "\n\n");
+        res.OutputStream.Write(b, 0, b.Length);
+        res.OutputStream.Flush();
+    }
+
+    // ------------------------------------------------------------------ ADS (read only)
+    T Ads<T>(Func<AdsClient, ISymbolCollection<ISymbol>, T> f)
+    {
+        lock (adsGate)
+        {
+            for (int attempt = 0; ; attempt++)
+                try
+                {
+                    if (ads == null || !ads.IsConnected)
+                    {
+                        ads?.Dispose();
+                        ads = new AdsClient { Timeout = 2000 };
+                        ads.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), plcPort);
+                        symbols = null;
+                    }
+                    symbols ??= SymbolLoaderFactory.Create(ads, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
+                    return f(ads, symbols);
+                }
+                catch (AdsErrorException) when (attempt == 0) { symbols = null; symbolList = null; try { ads?.Dispose(); } catch { } ads = null; }
+        }
+    }
+
+    JsonObject Health()
+    {
+        var o = new JsonObject
+        {
+            ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
+            ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = german ? "de" : "en",
+            ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null
+        };
+        using var r = new AdvisorReader(target);
+        o["runtime"] = r.State(10000);
+        o["plc"] = r.State(plcPort);
+        if (solution != null) try { o["code"] = AdvisorCode.Check(r, plcPort, solution); } catch (Exception ex) { o["code"] = "not checked: " + ex.Message; }
+        return o;
+    }
+
+    JsonObject Symbols(string q, bool refresh)
+    {
+        var list = Ads((c, syms) =>
+        {
+            if (symbolList != null && !refresh) return symbolList;
+            var l = new List<(string, string, string)>();
+            void Walk(ISymbol s, int lvl)
+            {
+                if (l.Count >= 50_000 || lvl > 4) return;
+                l.Add((s.InstancePath, s.TypeName, s.Comment));
+                long elements = s is IArrayInstance arr ? arr.Dimensions.ElementCount : 0;
+                if (!SymbolFilter.Expand(s.InstancePath, elements, "")) return;
+                foreach (ISymbol sub in s.SubSymbols) Walk(sub, lvl + 1);
+            }
+            foreach (ISymbol s in syms) Walk(s, 0);
+            return symbolList = l;
+        });
+        var words = (q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var hits = list.Where(x => words.All(w => x.Path.Contains(w, StringComparison.OrdinalIgnoreCase) || (x.Comment ?? "").Contains(w, StringComparison.OrdinalIgnoreCase)))
+                       .Take(DiagRequests.MaxSymbolHits)
+                       .Select(x => (JsonNode)new JsonObject { ["path"] = x.Path, ["type"] = x.Type, ["comment"] = string.IsNullOrWhiteSpace(x.Comment) ? null : x.Comment.Trim() }).ToArray();
+        return new JsonObject { ["total"] = list.Count, ["hits"] = new JsonArray(hits) };
+    }
+
+    JsonObject Read(List<string> names) => Ads((c, syms) =>
+    {
+        var values = new JsonArray();
+        foreach (var n in names)
+        {
+            var j = new JsonObject { ["path"] = n };
+            try
+            {
+                if (syms.TryGetInstance(n, out var s) && s is IValueSymbol v)
+                {
+                    var val = v.ReadValue();
+                    if (s.DataType is IEnumType et && val != null)
+                        foreach (var ev in et.EnumValues) if (Convert.ToInt64(ev.Primitive) == Convert.ToInt64(val)) { val = ev.Name; break; }
+                    j["value"] = DiagRequests.Value(val); j["type"] = s.TypeName;
+                    if (!string.IsNullOrWhiteSpace(s.Comment)) j["comment"] = s.Comment.Trim();
+                }
+                else j["error"] = "not found in the PLC";
+            }
+            catch (Exception ex) { j["error"] = ex.Message; }
+            values.Add(j);
+        }
+        return new JsonObject { ["time"] = DateTime.Now.ToString("HH:mm:ss.fff"), ["values"] = values };
+    });
+
+    void Stream(HttpListenerResponse res, List<string> names, int ms)
+    {
+        ms = Math.Max(DiagRequests.MinStreamIntervalMs, ms);
+        SseStart(res);
+        try
+        {
+            while (!stopping)
+            {
+                SseSend(res, Read(names));
+                Thread.Sleep(ms);
+            }
+        }
+        catch (HttpListenerException) { }       // the page closed the stream
+        catch (IOException) { }
+    }
+
+    // ------------------------------------------------------------------ traces (polling; cycle-exact with ADS notifications: #551)
+    JsonObject TraceStart(JsonObject b)
+    {
+        if (traces.Values.Count(t => !t.Done) >= DiagRequests.MaxParallelTraces) throw new ArgumentException($"at most {DiagRequests.MaxParallelTraces} traces at a time");
+        var vars = b?["vars"] is JsonArray a ? a.Select(x => x?.ToString()) : new[] { b?["vars"]?.ToString() };
+        int? I(string k) => b?[k] is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
+        var (names, interval, seconds) = DiagRequests.TraceSettings(vars, I("intervalMs"), I("seconds"));
+        var t = new DiagRequests.Trace { Id = "T-" + Guid.NewGuid().ToString("N")[..8], Names = names, IntervalMs = interval, Seconds = seconds, Started = DateTime.Now };
+        traces[t.Id] = t;
+        foreach (var old in traces.Values.Where(x => x.Done).OrderByDescending(x => x.Started).Skip(10).ToList()) traces.TryRemove(old.Id, out _);
+        Audit("trace", ok: true, $"{t.Id}: {string.Join(", ", names)}, {interval} ms, {seconds} s");
+        new Thread(() => Record(t)) { IsBackground = true, Name = "trace " + t.Id }.Start();
+        return new JsonObject { ["id"] = t.Id };
+    }
+
+    void Record(DiagRequests.Trace t)
+    {
+        try
+        {
+            using var c = new AdsClient { Timeout = 2000 };
+            c.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), plcPort);
+            var syms = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
+            var vs = t.Names.Select(n => syms.TryGetInstance(n, out var s) ? s as IValueSymbol : null).ToArray();
+            if (vs.All(v => v == null)) throw new Exception("none of the symbols was found in the PLC");
+            var sw = Stopwatch.StartNew();
+            long next = 0;
+            while (!t.Stopped && !stopping && sw.ElapsedMilliseconds < t.Seconds * 1000L)
+            {
+                var row = new double[vs.Length + 1];
+                row[0] = sw.ElapsedMilliseconds;
+                for (int i = 0; i < vs.Length; i++)
+                {
+                    try { row[i + 1] = vs[i] == null ? double.NaN : DiagRequests.Number(vs[i].ReadValue()); } catch { row[i + 1] = double.NaN; }
+                }
+                lock (t.Rows) t.Rows.Add(row);
+                next += t.IntervalMs;
+                var wait = next - sw.ElapsedMilliseconds;
+                if (wait > 0) Thread.Sleep((int)wait); else next = sw.ElapsedMilliseconds;
+            }
+        }
+        catch (Exception ex) { t.Error = ex.InnerException?.Message ?? ex.Message; }
+        finally { t.Done = true; }
+    }
+
+    DiagRequests.Trace TraceOf(string id) => id != null && traces.TryGetValue(id, out var t) ? t : throw new ArgumentException("no such trace: " + id);
+
+    JsonObject TraceStop(string id) { TraceOf(id).Stopped = true; return new JsonObject { ["id"] = id, ["stopped"] = true }; }
+
+    JsonObject TraceGet(string id)
+    {
+        var t = TraceOf(id);
+        var o = DiagRequests.Evaluate(t);
+        o["names"] = new JsonArray(t.Names.Select(n => (JsonNode)n).ToArray());
+        o["points"] = DiagRequests.Points(t, 1500);
+        return o;
+    }
+
+    void TraceCsv(HttpListenerResponse res, string id)
+    {
+        var t = TraceOf(id);
+        res.Headers["Content-Disposition"] = $"attachment; filename=\"tcagent-trace-{t.Started:yyyyMMdd-HHmmss}.csv\"";
+        Send(res, 200, "text/csv", DiagRequests.Csv(t));
+    }
+
+    // ------------------------------------------------------------------ condition and Advisor
+    JsonObject Condition(JsonObject b)
+    {
+        var text = b?["text"]?.ToString();
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 2000) throw new ArgumentException("the condition (at most 2000 characters)");
+        string S(string k) => b?[k]?.ToString() is { Length: > 0 } v ? v.Trim() : null;
+        if (S("pou") != null && solution == null) throw new ArgumentException("a POU needs the project: start with --solution");
+        index ??= solution != null ? SymbolResolve.Index(solution) : new ProjectIndex();
+        using var w = new ConditionWatch(text, index, S("pou"), S("method"), S("instance"), target, plcPort);
+        return w.Cycle();
+    }
+
+    JsonObject AdvisorNow()
+    {
+        var o = new JsonObject();
+        var plugins = new List<(string, string)>();
+        try { if (solution != null) plugins = Plugins.Usable(solution).Where(p => p.Ready).Select(p => (p.Id, p.Folder)).ToList(); } catch { }
+        var signals = solution != null ? AdvisorWatch.Load(solution, plugins).signals : new List<AdvisorWatch.Signal>();
+        using var r = new AdvisorReader(target);
+        var ports = signals.Select(s => s.Port).Append(plcPort).Distinct().ToList();
+        lock (advisorState)
+            o["now"] = new JsonArray(AdvisorLook.Look(r, ports, signals, advisorState, DateTime.Now)
+                .Select(f => (JsonNode)new JsonObject { ["text"] = f.Text, ["details"] = new JsonArray(f.Details.Select(d => (JsonNode)d).ToArray()) }).ToArray());
+        o["signals"] = signals.Count;
+        if (solution != null)
+            try { o["open"] = new JsonArray(Advisor.Load(solution).Where(i => i.State == "open").OrderByDescending(i => i.Time).Take(20).Select(i => (JsonNode)Advisor.ToJson(i)).ToArray()); }
+            catch (Exception ex) { o["openError"] = ex.Message; }
+        return o;
+    }
+
+    // ------------------------------------------------------------------ the operator chat
+    void Chat(HttpListenerResponse res, JsonObject b)
+    {
+        if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
+        var text = b?["text"]?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(text)) throw new ArgumentException("no question");
+        if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
+        var key = b?["session"]?.ToString() is { Length: >= 8 and <= 64 } s && s.All(ch => char.IsLetterOrDigit(ch) || ch == '-') ? s : throw new ArgumentException("session id missing");
+        foreach (var idle in chats.Where(c => c.Value.IdleFor > TimeSpan.FromMinutes(30)).ToList()) { chats.TryRemove(idle.Key, out _); idle.Value.Dispose(); }
+        if (!chats.TryGetValue(key, out var chat))
+        {
+            if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
+            chat = chats.GetOrAdd(key, _ => new DiagChat(solution, target, plcPort, german));
+        }
+        Audit("chat", ok: true, text.Length > 300 ? text[..300] + "..." : text);
+        SseStart(res);
+        try { chat.Ask(text, e => SseSend(res, e), () => stopping); }
+        catch (HttpListenerException) { }
+        catch (IOException) { }
+        catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
+    }
+}
+
+/// <summary>One conversation of the operator chat: Claude Code without a window, open over several questions (stream-json), with
+/// only the MCP server of the diagnosis role and none of its built-in tools.</summary>
+public sealed class DiagChat : IDisposable
+{
+    readonly Process proc;
+    readonly BlockingCollection<string> lines = new();
+    readonly string mcpFile, workDir;
+    readonly object turn = new();
+    DateTime last = DateTime.Now;
+
+    public TimeSpan IdleFor => DateTime.Now - last;
+
+    public DiagChat(string solution, string target, int plcPort, bool german)
+    {
+        var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
+        // an empty working folder of its own: the CLI finds no project files there
+        workDir = Path.Combine(Path.GetTempPath(), "tcagent-web-advisor", Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(workDir);
+        mcpFile = Path.Combine(workDir, "mcp.json");
+        var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor" };
+        if (solution != null) env["TCAGENT_SOLUTION"] = solution;
+        File.WriteAllText(mcpFile, new JsonObject { ["mcpServers"] = new JsonObject { ["tcagent"] = new JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new JsonArray(), ["env"] = env } } }.ToJsonString());
+        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort));
+        var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
+            ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
+            : new ProcessStartInfo(claude, args);
+        psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = workDir;
+        psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+        psi.StandardOutputEncoding = new UTF8Encoding(false); psi.StandardErrorEncoding = new UTF8Encoding(false);
+        psi.StandardInputEncoding = new UTF8Encoding(false);
+        psi.EnvironmentVariables["TCAGENT_CLIENT"] = "web-advisor";
+        proc = Process.Start(psi)!;
+        proc.OutputDataReceived += (_, e) => { if (e.Data != null) lines.Add(e.Data); };
+        proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Info("web Advisor chat: " + e.Data); };
+        proc.Exited += (_, _) => lines.Add(null);
+        proc.EnableRaisingEvents = true;
+        proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
+    }
+
+    /// <summary>One question; every event of the answer goes to send until "done". One question at a time per conversation.</summary>
+    public void Ask(string text, Action<JsonObject> send, Func<bool> cancelled)
+    {
+        if (!Monitor.TryEnter(turn)) throw new Exception("the previous question is still being answered");
+        try
+        {
+            last = DateTime.Now;
+            while (lines.TryTake(out _)) { }                         // leftovers of an earlier turn
+            if (proc.HasExited) throw new Exception("the chat has ended - reload the page");
+            proc.StandardInput.WriteLine(DiagRequests.ClaudeUserLine(text));
+            proc.StandardInput.Flush();
+            var until = DateTime.Now.AddMinutes(10);
+            while (!cancelled() && DateTime.Now < until)
+            {
+                if (!lines.TryTake(out var line, 1000)) continue;
+                if (line == null) { send(new JsonObject { ["kind"] = "error", ["text"] = "Claude Code ended (signed in? claude auth login)" }); break; }
+                foreach (var e in DiagRequests.ClaudeEvents(line))
+                {
+                    if (e.Kind == "ready") continue;
+                    var j = new JsonObject { ["kind"] = e.Kind };
+                    if (e.Text != null) j["text"] = e.Text;
+                    if (e.Tool != null) { j["tool"] = e.Tool; j["input"] = e.Input; }
+                    if (e.Cost != null) j["cost"] = e.Cost;
+                    send(j);
+                    if (e.Kind == "done") return;
+                }
+            }
+            send(new JsonObject { ["kind"] = "done" });
+        }
+        finally { last = DateTime.Now; Monitor.Exit(turn); }
+    }
+
+    public void Dispose()
+    {
+        try { if (!proc.HasExited) proc.Kill(true); } catch { }
+        try { proc.Dispose(); } catch { }
+        try { Directory.Delete(workDir, true); } catch { }
+    }
+}

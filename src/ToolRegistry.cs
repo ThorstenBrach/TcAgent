@@ -2174,6 +2174,8 @@ public sealed partial class ToolRegistry
             var off = Modules.Off(states);
             shown = shown.Where(t => !off.Contains(Modules.Of(t.Name) ?? "")).Concat(pluginTools);
         }
+        // the diagnosis role of the web Advisor (DiagnosisRole.cs, ADR 0024): only its allow list, no plugin tools
+        if (DiagnosisRole.Active) shown = shown.Where(t => DiagnosisRole.Lists(t.Name));
         return new(shown.Select(t => (JsonNode)new JsonObject
         {
             ["name"] = t.Name, ["description"] = t.Description, ["inputSchema"] = t.Schema.DeepClone()
@@ -2222,6 +2224,12 @@ public sealed partial class ToolRegistry
 
     public JsonObject Call(string name, JsonObject args)
     {
+        // the diagnosis role (web Advisor) refuses every tool outside its allow list, before anything else runs (DiagnosisRole.cs)
+        if (DiagnosisRole.Active && DiagnosisRole.Refusal(name, args, Policy.ClassOf(name, args)) is { } notInRole)
+        {
+            Log.Info($"{name} not executed: diagnosis role");
+            return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = notInRole }), ["isError"] = true };
+        }
         if (UseModules && Modules.Refusal(name, ModuleStates()) is { } switchedOff)
             return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = switchedOff }), ["isError"] = true };
         var t = tools.FirstOrDefault(x => x.Name == name) ?? (UseModules ? pluginTools.FirstOrDefault(x => x.Name == name) : null)

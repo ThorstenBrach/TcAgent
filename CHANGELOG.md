@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Added
+
+- **Web Advisor** (experimental): `TcAgent.exe serve --solution <sln>` opens a page on `http://localhost:8851/` for the person at a running machine - in a browser or inside an HMI page. The operator asks in plain language and the chat answers with the signals named by what they mean and the evidence below; next to it, without AI, live values, a trace with edges and CSV, why a condition is FALSE and what the Advisor sees now. It only reads: the chat runs Claude Code without built-in tools and with TcAgent in the new diagnosis role (`TCAGENT_ROLE=diagnosis`), which lists and runs only an allow list of reading tools. Only this PC can open it for now. [docs/WEB_ADVISOR.md](docs/WEB_ADVISOR.md) (TcAgent-internal#647)
+
 ## [0.65.0] – 2026-12-24
 
 Agents change single passages of a POU with `tc_plc_write` `edits` instead of sending the whole code. The TcAgent Chat shows usage and cost per period, project, model and question, the chat with ChatGPT (Codex CLI) runs the tools of TcAgent and shows its answer live, and the window TcAgent Changes no longer blocks the IDE. The built-in knowledge is the one of 0.64.0.

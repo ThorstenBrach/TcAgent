@@ -93,7 +93,7 @@ public static class Program
                             ["protocolVersion"] = prm["protocolVersion"]?.GetValue<string>() ?? "2025-06-18",
                             ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = true }, ["prompts"] = new JsonObject { ["listChanged"] = false } },
                             ["serverInfo"] = new JsonObject { ["name"] = "tcagent", ["version"] = ServerVersion },
-                            ["instructions"] = "Controls TwinCAT 3 via the Automation Interface. Call tc_attach (running instance) or tc_open first. " +
+                            ["instructions"] = DiagnosisRole.Active ? DiagnosisRole.Instructions : "Controls TwinCAT 3 via the Automation Interface. Call tc_attach (running instance) or tc_open first. " +
                                                "Tree paths are TwinCAT paths with ^ as separator, e.g. 'TIPC^MyPlc^MyPlc Project^POUs^MAIN'. " +
                                                "Before writing code for the first time, call tc_coding_rules (the project's coding guidelines) and follow them. " +
                                                "If a tool fails, behaves unexpectedly or is missing: call tc_feedback. " +
@@ -108,9 +108,10 @@ public static class Program
                         break;
                     // the prompt library (Prompts.cs) as MCP prompts: slash commands in CLIs, the prompt picker of IDEs (#44)
                     case "prompts/list":
-                        result = tools.PromptsList();
+                        result = DiagnosisRole.Active ? new JsonObject { ["prompts"] = new JsonArray() } : tools.PromptsList();     // no prompt library in the diagnosis role
                         break;
                     case "prompts/get":
+                        if (DiagnosisRole.Active) throw new ArgumentException("No prompts in the diagnosis role");
                         result = tools.PromptGet(prm);
                         break;
                     case "tools/call":

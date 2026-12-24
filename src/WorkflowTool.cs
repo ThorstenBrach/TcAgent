@@ -129,7 +129,7 @@ public sealed partial class ToolRegistry
 
     /// <summary>The answer language of the TcAgent Chat (chat-backends.json "answerLanguage"; missing or "request" = the display
     /// language of Windows) - for the texts TcAgent itself shows to the person.</summary>
-    static string AnswerLanguage()
+    internal static string AnswerLanguage()
     {
         try
         {

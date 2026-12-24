@@ -356,7 +356,7 @@ public static class CliAdvisor
         catch { return ("claude", "claude"); }
     }
 
-    static string Resolve(string name)
+    internal static string Resolve(string name)
     {
         foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
             foreach (var ext in new[] { ".exe", ".cmd" })

@@ -118,5 +118,9 @@ than 0 is a fault" - `tc_advisor action=watch_add` after you agreed):
 `when`: `true`, `false`, `== n`, `!= n`, `> n`, `>= n`, `< n`, `<= n`, `& n` (a bit of the mask is set), `unchanged <n>s`.
 `details` are read as well when the signal fires; `port` is the ADS port of the PLC (default 851).
 
+**On a page:** the web Advisor (`TcAgent.exe serve`, experimental) brings Advisor Live to a browser or an HMI page, with a
+chat for the operator in plain language and live values, trace and condition next to it - read-only:
+[WEB_ADVISOR.md](WEB_ADVISOR.md).
+
 A plugin brings what it knows about its platform: an `advisor.json` with the skill that knows how the platform reports
 faults, and fixed signals if there are any ([PLUGINS.md](PLUGINS.md#fault-signals-for-the-advisor)). TcAgent itself knows no platform.

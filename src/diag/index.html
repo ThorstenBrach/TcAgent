@@ -1,0 +1,358 @@
+<!doctype html>
+<!-- The page of the web Advisor (TcAgent.exe serve, src/DiagServer.cs). Plain HTML/CSS/JS, nothing from outside, so it works
+     offline, in any browser and inside an HMI page. SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TcAgent Web Advisor</title>
+<style>
+:root{--ink:#1E2227;--muted:#5B626B;--line:#D5D9DE;--soft:#E6E9EC;--bg:#EEF0F2;--card:#fff;--red:#C8161F;--red-ink:#B3121B;--ok:#1B7F45;--head:#2B3036}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+button,input,textarea,select{font:inherit}
+.mono{font-family:Consolas,"Cascadia Mono",ui-monospace,monospace}
+header{background:var(--head);color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px;padding:10px 20px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
+.logo i{width:28px;height:28px;border-radius:6px;background:var(--red);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;font-size:13px}
+.status{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:#D6DADF;flex:1 1 320px}
+.status b{color:#fff;font-weight:600}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#8A9199}
+.dot.ok{background:#5FD38D}.dot.bad{background:#FF6B6B}
+.badge{border:1px solid #fff;border-radius:4px;padding:2px 8px;font-weight:600;font-size:12px;letter-spacing:.04em}
+main{display:flex;flex-wrap:wrap;gap:16px;padding:16px 20px;max-width:1600px;margin:0 auto;align-items:flex-start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;min-width:0}
+.card h2{margin:0;font-size:15px}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--soft)}
+#chat{flex:3 1 520px;display:flex;flex-direction:column;height:calc(100vh - 110px);min-height:480px}
+#msgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:85%;padding:10px 14px;border-radius:10px;white-space:normal;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:#2B3036;color:#fff}
+.bot{align-self:flex-start;background:#F6F7F8;border:1px solid var(--soft)}
+.bot p{margin:0 0 6px}.bot p:last-child{margin:0}.bot ul{margin:4px 0 6px;padding-left:20px}
+.err{align-self:flex-start;background:#FBECEC;color:var(--red-ink);border:1px solid #F1C9CB}
+.hint{color:var(--muted);font-size:13px}
+details.ev{margin-top:8px;font-size:12px;color:var(--muted)}
+details.ev summary{cursor:pointer;min-height:28px}
+details.ev li{font-family:Consolas,ui-monospace,monospace;overflow-wrap:anywhere}
+.examples{display:flex;flex-wrap:wrap;gap:8px}
+.examples button{border:1px solid var(--line);background:#fff;border-radius:16px;padding:6px 12px;cursor:pointer;min-height:36px}
+form#ask{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--soft)}
+#q{flex:1;resize:none;height:48px;padding:12px;border:1px solid #C3C8CE;border-radius:6px}
+.btn{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid #C3C8CE;background:#fff;cursor:pointer}
+.btn.primary{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+#side{flex:2 1 380px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.tabs{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--soft)}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:12px 14px 9px;cursor:pointer;color:var(--muted);min-height:44px}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--red)}
+.pane{padding:12px 16px}
+.pane[hidden]{display:none}
+label{font-size:12px;color:#4A5058;display:block;margin:0 0 4px}
+input[type=text],textarea.cond{width:100%;padding:9px 10px;border:1px solid #C3C8CE;border-radius:6px}
+.row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}
+.row>div{flex:1 1 140px}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+th{font-weight:600;color:#4A5058;text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);background:#F6F7F8}
+td{padding:7px 8px;border-bottom:1px solid var(--soft);vertical-align:top;overflow-wrap:anywhere}
+td.v{text-align:right;white-space:nowrap}
+.t{color:var(--ok);font-weight:600}.f{color:var(--red-ink);font-weight:600}
+.sym{max-height:180px;overflow:auto;border:1px solid var(--soft);border-radius:6px;margin-bottom:10px}
+.sym button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--soft);padding:6px 8px;cursor:pointer}
+.sym button small{color:var(--muted)}
+canvas{width:100%;height:220px;background:#FAFBFC;border:1px solid var(--soft);border-radius:6px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:#4A5058;margin:8px 0}
+.tree{font-size:13px}.tree div{padding:2px 0}
+.blk{background:#FBECEC;border-radius:4px}
+.find{border-top:1px solid var(--soft);padding:8px 0}
+footer{padding:8px 20px 14px;font-size:12px;color:#4A5058;max-width:1600px;margin:0 auto}
+@media (max-width:700px){#chat{height:auto;min-height:70vh}.msg{max-width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i>Tc</i><span>TcAgent Web Advisor</span></div>
+  <div class="status" id="status"><span data-t="connecting">connecting ...</span></div>
+  <span class="badge" data-t="readonly">READ-ONLY</span>
+</header>
+<main>
+  <section class="card" id="chat" aria-label="Chat">
+    <div class="cardhead"><h2 data-t="askTitle">Ask about the machine</h2><button class="btn" id="newchat" type="button" data-t="newChat">New conversation</button></div>
+    <div id="msgs" aria-live="polite">
+      <div class="msg bot"><p data-t="welcome">Ask in your own words what the machine does or why it does not start. I read the current values and the program, but I cannot change anything.</p>
+        <div class="examples" id="examples"></div></div>
+    </div>
+    <form id="ask"><label for="q" class="hint" style="position:absolute;left:-9999px" data-t="question">Question</label>
+      <textarea id="q" maxlength="2000" data-tp="placeholder" placeholder="Why does the station not start?"></textarea>
+      <button class="btn primary" id="send" type="submit" data-t="send">Ask</button></form>
+  </section>
+
+  <div id="side">
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected="true" data-pane="p-watch" data-t="tabWatch">Live values</button>
+        <button role="tab" aria-selected="false" data-pane="p-trace" data-t="tabTrace">Trace</button>
+        <button role="tab" aria-selected="false" data-pane="p-cond" data-t="tabCond">Condition</button>
+        <button role="tab" aria-selected="false" data-pane="p-adv" data-t="tabAdvisor">Advisor</button>
+      </div>
+      <div class="pane" id="p-watch">
+        <label for="search" data-t="searchLabel">Search signal (name or comment)</label>
+        <input type="text" id="search" autocomplete="off">
+        <div class="sym" id="hits" hidden></div>
+        <table><thead><tr><th data-t="signal">Signal</th><th class="v" data-t="value">Value</th><th></th></tr></thead><tbody id="watch"></tbody></table>
+        <p class="hint" id="watchHint" data-t="watchHint">Search a signal and add it; the values update every half second.</p>
+      </div>
+      <div class="pane" id="p-trace" hidden>
+        <div class="row"><div><label for="tvars" data-t="traceVars">Signals (separated by ;)</label><input type="text" id="tvars" class="mono"></div></div>
+        <div class="row"><div><label for="tiv" data-t="traceInterval">Interval ms</label><input type="text" id="tiv" value="20"></div>
+          <div><label for="tsec" data-t="traceSeconds">Duration s</label><input type="text" id="tsec" value="10"></div>
+          <button class="btn primary" id="tstart" type="button" data-t="traceStart">Start trace</button>
+          <button class="btn" id="tstop" type="button" disabled data-t="traceStop">Stop</button>
+          <a class="btn" id="tcsv" style="display:none;align-items:center;text-decoration:none;color:inherit" data-t="csv">CSV</a></div>
+        <canvas id="tcanvas" width="900" height="260" role="img" aria-label="Trace"></canvas>
+        <div class="legend" id="tlegend"></div>
+        <table><thead><tr><th data-t="signal">Signal</th><th>min</th><th>max</th><th data-t="edges">Edges</th></tr></thead><tbody id="teval"></tbody></table>
+        <p class="hint" id="tinfo"></p>
+      </div>
+      <div class="pane" id="p-cond" hidden>
+        <label for="ctext" data-t="condText">Condition (as in the code)</label>
+        <textarea id="ctext" class="cond mono" rows="3" placeholder="bDriveReady AND bPartPresent AND NOT bError"></textarea>
+        <div class="row" style="margin-top:8px"><div><label for="cpou" data-t="condPou">POU (optional)</label><input type="text" id="cpou" class="mono" placeholder="FB_Station"></div>
+          <div><label for="cinst" data-t="condInst">Instance (optional)</label><input type="text" id="cinst" class="mono" placeholder="MAIN.fbStation"></div>
+          <button class="btn primary" id="cgo" type="button" data-t="condGo">Check</button></div>
+        <div id="cres" class="tree"></div>
+      </div>
+      <div class="pane" id="p-adv" hidden>
+        <div class="row"><button class="btn primary" id="ago" type="button" data-t="advGo">Look now</button></div>
+        <div id="ares"></div>
+      </div>
+    </section>
+  </div>
+</main>
+<footer><b data-t="roTitle">Read-only.</b> <span data-t="roText">This page cannot change code, values or the PLC state. Questions and traces are logged.</span> <span id="ver"></span></footer>
+
+<script>
+"use strict";
+const T = {
+  en: { connecting:"connecting ...", readonly:"READ-ONLY", askTitle:"Ask about the machine", newChat:"New conversation",
+    welcome:"Ask in your own words what the machine does or why it does not start. I read the current values and the program, but I cannot change anything.",
+    question:"Question", placeholder:"Why does the station not start?", send:"Ask", tabWatch:"Live values", tabTrace:"Trace", tabCond:"Condition", tabAdvisor:"Advisor",
+    searchLabel:"Search signal (name or comment)", signal:"Signal", value:"Value", watchHint:"Search a signal and add it; the values update every half second.",
+    traceVars:"Signals (separated by ;)", traceInterval:"Interval ms", traceSeconds:"Duration s", traceStart:"Start trace", traceStop:"Stop", csv:"CSV", edges:"Edges",
+    condText:"Condition (as in the code)", condPou:"POU (optional)", condInst:"Instance (optional)", condGo:"Check", advGo:"Look now",
+    roTitle:"Read-only.", roText:"This page cannot change code, values or the PLC state. Questions and traces are logged.",
+    evidence:"What I looked at", thinking:"looking ...", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
+    matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", order:"Copy order for engineer",
+    copied:"copied", result:"Result", blocks:"blocks", missingFor:"Missing for TRUE:", samples:"samples", gaps:"gaps", running:"recording ...",
+    ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", target:"Target" },
+  de: { connecting:"verbinde ...", readonly:"NUR LESEN", askTitle:"Frage zur Maschine", newChat:"Neues Gespräch",
+    welcome:"Fragen Sie in Ihren eigenen Worten, was die Maschine tut oder warum sie nicht startet. Ich lese die aktuellen Werte und das Programm, kann aber nichts ändern.",
+    question:"Frage", placeholder:"Warum startet die Station nicht?", send:"Fragen", tabWatch:"Live-Werte", tabTrace:"Trace", tabCond:"Bedingung", tabAdvisor:"Advisor",
+    searchLabel:"Signal suchen (Name oder Kommentar)", signal:"Signal", value:"Wert", watchHint:"Signal suchen und hinzufügen; die Werte werden jede halbe Sekunde aktualisiert.",
+    traceVars:"Signale (getrennt mit ;)", traceInterval:"Intervall ms", traceSeconds:"Dauer s", traceStart:"Trace starten", traceStop:"Stopp", csv:"CSV", edges:"Flanken",
+    condText:"Bedingung (wie im Code)", condPou:"POU (optional)", condInst:"Instanz (optional)", condGo:"Prüfen", advGo:"Jetzt prüfen",
+    roTitle:"Nur lesen.", roText:"Diese Seite kann weder Code noch Werte noch den SPS-Zustand ändern. Fragen und Traces werden protokolliert.",
+    evidence:"Was ich angesehen habe", thinking:"sehe nach ...", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
+    matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", order:"Auftrag fürs Engineering kopieren",
+    copied:"kopiert", result:"Ergebnis", blocks:"blockiert", missingFor:"Fehlt für TRUE:", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
+    ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", target:"Ziel" }
+};
+let L = T.en, health = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const api = (path, body) => fetch(path, body === undefined ? {} : { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify(body) })
+  .then(async r => { const j = await r.json().catch(() => ({ error:r.statusText })); if (!r.ok || j.error) throw new Error(j.error || r.statusText); return j; });
+
+function applyLang() {
+  document.documentElement.lang = health && health.language === "de" ? "de" : "en";
+  L = T[document.documentElement.lang];
+  document.querySelectorAll("[data-t]").forEach(e => { if (L[e.dataset.t]) e.textContent = L[e.dataset.t]; });
+  $("q").placeholder = L.placeholder;
+  $("examples").innerHTML = "";
+  [L.ex1, L.ex2, L.ex3].forEach(x => { const b = document.createElement("button"); b.type = "button"; b.textContent = x; b.onclick = () => { $("q").value = x; ask(); }; $("examples").appendChild(b); });
+}
+
+async function refreshHealth() {
+  try {
+    health = await api("/api/health");
+    const ok = s => s === "Run";
+    const code = health.code ? (health.code.startsWith("CODE MAY NOT MATCH") ? `<span><span class="dot bad"></span>${esc(L.mismatch)}</span>` : health.code.startsWith("the project matches") ? `<span><span class="dot ok"></span>${esc(L.matches)}</span>` : "") : "";
+    $("status").innerHTML = `<span>${esc(L.target)} <b>${esc(health.target)}</b></span><span><span class="dot ${ok(health.runtime) ? "ok" : "bad"}"></span>${esc(L.runtime)} ${esc(health.runtime)}</span>` +
+      `<span><span class="dot ${ok(health.plc) ? "ok" : "bad"}"></span>${esc(L.plc)} ${esc(health.plc)}</span>` + (health.project ? `<span>${esc(L.project)} <b>${esc(health.project)}</b></span>` : "") + code;
+    $("status").title = health.code || "";
+    $("ver").textContent = "TcAgent " + health.version;
+  } catch (e) { $("status").textContent = e.message; }
+}
+
+// ------------------------------------------------------------------ chat
+let session = sessionStorage.getItem("tcagent-session") || newSession();
+function newSession() { const s = crypto.getRandomValues(new Uint32Array(4)).join("-").slice(0, 40); sessionStorage.setItem("tcagent-session", s); return s; }
+$("newchat").onclick = () => { session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
+
+function md(text) {          // a small, safe renderer: paragraphs, bullet lists, **bold**, `code`
+  const out = []; let list = null;
+  for (const raw of String(text).split("\n")) {
+    const line = esc(raw).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>');
+    const m = /^\s*[-*]\s+(.*)/.exec(line);
+    if (m) { if (!list) { list = []; } list.push(`<li>${m[1]}</li>`); continue; }
+    if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; }
+    if (line.trim()) out.push(`<p>${line}</p>`);
+  }
+  if (list) out.push(`<ul>${list.join("")}</ul>`);
+  return out.join("");
+}
+
+function bubble(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; $("msgs").appendChild(d); $("msgs").scrollTop = 1e9; return d; }
+
+$("ask").onsubmit = e => { e.preventDefault(); ask(); };
+$("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(); } };
+
+async function ask() {
+  const text = $("q").value.trim();
+  if (!text || $("send").disabled) return;
+  if (health && !health.chat) { bubble("err", esc(L.chatOff + (health.chatOff || ""))); return; }
+  $("q").value = ""; $("send").disabled = true;
+  bubble("me", esc(text));
+  const box = bubble("bot", `<p class="hint">${esc(L.thinking)}</p>`);
+  let answer = "", tools = [];
+  const draw = () => { box.innerHTML = (answer ? md(answer) : `<p class="hint">${esc(L.thinking)}</p>`) +
+      (tools.length ? `<details class="ev"><summary>${esc(L.evidence)} (${tools.length})</summary><ul>${tools.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>` : ""); $("msgs").scrollTop = 1e9; };
+  try {
+    const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session, text }) });
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream:true });
+      let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const ev = JSON.parse(chunk.slice(6));
+        if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
+        else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); draw(); }
+        else if (ev.kind === "error") bubble("err", esc(ev.text));
+      }
+    }
+    if (!answer) box.remove();
+  } catch (e) { box.remove(); bubble("err", esc(e.message)); }
+  finally { $("send").disabled = false; $("q").focus(); }
+}
+
+// ------------------------------------------------------------------ tabs
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => { x.setAttribute("aria-selected", x === b); $(x.dataset.pane).hidden = x !== b; });
+});
+
+// ------------------------------------------------------------------ live values
+let watched = JSON.parse(localStorage.getItem("tcagent-watch") || "[]"), es = null, searchTimer = null;
+$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 250); };
+async function search() {
+  const q = $("search").value.trim(); const h = $("hits");
+  if (q.length < 2) { h.hidden = true; return; }
+  try {
+    const r = await api("/api/symbols?q=" + encodeURIComponent(q));
+    h.innerHTML = ""; h.hidden = r.hits.length === 0;
+    r.hits.forEach(s => { const b = document.createElement("button"); b.type = "button";
+      b.innerHTML = `<span class="mono">${esc(s.path)}</span> <small>${esc(s.type)}${s.comment ? " · " + esc(s.comment) : ""}</small>`;
+      b.onclick = () => { if (!watched.includes(s.path) && watched.length < 20) { watched.push(s.path); saveWatch(); } h.hidden = true; $("search").value = ""; };
+      h.appendChild(b); });
+  } catch (e) { h.hidden = false; h.textContent = e.message; }
+}
+function saveWatch() { localStorage.setItem("tcagent-watch", JSON.stringify(watched)); startStream(); }
+function fmt(v) { return v === true ? `<span class="t">TRUE</span>` : v === false ? `<span class="f">FALSE</span>` : esc(typeof v === "number" ? +v.toPrecision(8) : v); }
+function startStream() {
+  if (es) es.close(); es = null;
+  const tb = $("watch"); tb.innerHTML = "";
+  $("watchHint").hidden = watched.length > 0;
+  watched.forEach(p => { const tr = document.createElement("tr"); tr.id = "w-" + p;
+    tr.innerHTML = `<td><span class="mono">${esc(p)}</span><div class="hint"></div></td><td class="v">…</td><td><button class="btn" type="button" aria-label="${esc(L.remove)}" style="min-height:32px;padding:0 8px">×</button></td>`;
+    tr.querySelector("button").onclick = () => { watched = watched.filter(x => x !== p); saveWatch(); };
+    tb.appendChild(tr); });
+  if (!watched.length) return;
+  es = new EventSource("/api/stream?ms=500&s=" + encodeURIComponent(watched.join(";")));
+  es.onmessage = m => { const d = JSON.parse(m.data);
+    d.values.forEach(v => { const tr = document.getElementById("w-" + v.path); if (!tr) return;
+      tr.children[1].innerHTML = v.error ? `<span class="f">${esc(v.error)}</span>` : fmt(v.value);
+      tr.querySelector(".hint").textContent = v.comment || ""; }); };
+}
+
+// ------------------------------------------------------------------ trace
+const colors = ["#C8161F", "#1F5FBF", "#D9822B", "#2E8B57", "#7B3FA0", "#00838F", "#6D4C41", "#455A64"];
+let traceId = null, traceTimer = null;
+$("tvars").value = localStorage.getItem("tcagent-trace") || "";
+$("tstart").onclick = async () => {
+  try {
+    localStorage.setItem("tcagent-trace", $("tvars").value);
+    const r = await api("/api/trace", { vars: $("tvars").value.split(";").map(s => s.trim()).filter(Boolean), intervalMs: +$("tiv").value, seconds: +$("tsec").value });
+    traceId = r.id; $("tstop").disabled = false; $("tstart").disabled = true; $("tcsv").style.display = "none"; $("tinfo").textContent = L.running;
+    clearInterval(traceTimer); traceTimer = setInterval(pollTrace, 700);
+  } catch (e) { $("tinfo").textContent = e.message; }
+};
+$("tstop").onclick = () => traceId && api("/api/trace/stop", { id: traceId }).catch(e => $("tinfo").textContent = e.message);
+async function pollTrace() {
+  try {
+    const t = await api("/api/trace?id=" + traceId);
+    drawTrace(t);
+    $("teval").innerHTML = t.channels.map((c, i) => `<tr><td><span style="color:${colors[i]}">■</span> <span class="mono">${esc(c.name)}</span></td><td>${c.min ?? ""}</td><td>${c.max ?? ""}</td><td>${c.binary ? "↑" + c.rising.length + " ↓" + c.falling.length : ""}</td></tr>`).join("");
+    $("tinfo").textContent = `${t.rows} ${L.samples} · ${(t.durationMs / 1000).toFixed(1)} s · ${t.gaps} ${L.gaps}` + (t.error ? " · " + t.error : "") + (t.done ? "" : " · " + L.running);
+    if (t.done) { clearInterval(traceTimer); $("tstop").disabled = true; $("tstart").disabled = false; $("tcsv").href = "/api/trace.csv?id=" + traceId; $("tcsv").style.display = "inline-flex"; }
+  } catch (e) { clearInterval(traceTimer); $("tinfo").textContent = e.message; $("tstart").disabled = false; }
+}
+function drawTrace(t) {
+  const c = $("tcanvas"), g = c.getContext("2d"), W = c.width, H = c.height, pad = 6;
+  g.clearRect(0, 0, W, H); g.strokeStyle = "#E6E9EC"; g.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(W * i / 4, 0); g.lineTo(W * i / 4, H); g.stroke(); }
+  const pts = t.points; if (!pts.length) return;
+  const t0 = pts[0][0], t1 = Math.max(pts[pts.length - 1][0], t0 + 1), n = t.names.length;
+  const binary = t.channels.map(ch => ch.binary), analog = t.channels.map((ch, i) => !binary[i] && ch.samples);
+  const bands = binary.filter(Boolean).length, bandH = 22, aTop = pad, aBot = H - pad - bands * bandH;
+  let b = 0;
+  for (let k = 0; k < n; k++) {
+    g.strokeStyle = colors[k]; g.lineWidth = 2; g.beginPath();
+    const ch = t.channels[k]; let first = true;
+    let y0, y1;
+    if (binary[k]) { y1 = aBot + b * bandH + 4; y0 = y1 + bandH - 8; b++; }
+    const lo = ch.min, hi = ch.max === ch.min ? ch.min + 1 : ch.max;
+    for (const p of pts) { const v = p[k + 1]; if (v === null || v === undefined) { first = true; continue; }
+      const x = (p[0] - t0) / (t1 - t0) * W;
+      const y = binary[k] ? (v ? y1 : y0) : aBot - (v - lo) / (hi - lo) * (aBot - aTop);
+      if (first) { g.moveTo(x, y); first = false; } else { if (binary[k]) g.lineTo(x, g._ly ?? y); g.lineTo(x, y); } g._ly = y; }
+    g.stroke(); g._ly = undefined;
+  }
+  $("tlegend").innerHTML = t.names.map((nm, i) => `<span><span style="color:${colors[i]}">■</span> ${esc(nm)}</span>`).join("");
+}
+
+// ------------------------------------------------------------------ condition
+$("cgo").onclick = async () => {
+  try {
+    const r = await api("/api/condition", { text: $("ctext").value, pou: $("cpou").value, instance: $("cinst").value });
+    const val = v => v === true ? `<span class="t">TRUE</span>` : v === false ? `<span class="f">FALSE</span>` : "?";
+    const blocking = new Set((r.missing || []).flat().map(m => m.atom));
+    const node = (nd, d) => nd.op === "atom"
+      ? `<div style="padding-left:${d * 16}px" class="${blocking.has(nd.atom) ? "blk" : ""}"><span class="mono">${esc(r.atoms[nd.atom].text)}</span> ${val(nd.value)}${blocking.has(nd.atom) ? " ← " + esc(L.blocks) : ""}</div>`
+      : `<div style="padding-left:${d * 16}px"><b>${esc(nd.op.toUpperCase())}</b> ${val(nd.value)}</div>` + nd.kids.map(k => node(k, d + 1)).join("");
+    const ops = (r.operands || []).filter(o => !o.constant).map(o => `<tr><td class="mono">${esc(o.path || o.text)}</td><td class="v">${o.error ? `<span class="f">${esc(o.error)}</span>` : fmt(o.value)}</td></tr>`).join("");
+    $("cres").innerHTML = `<p><b>${esc(L.result)}:</b> ${val(r.result)} <span class="hint">${esc(r.time)} · ${esc(r.state)}</span></p>` + node(r.tree, 0) +
+      (ops ? `<table style="margin-top:10px"><tbody>${ops}</tbody></table>` : "");
+  } catch (e) { $("cres").textContent = e.message; }
+};
+
+// ------------------------------------------------------------------ Advisor
+$("ago").onclick = async () => {
+  $("ares").innerHTML = `<p class="hint">${esc(L.thinking)}</p>`;
+  try {
+    const r = await api("/api/advisor");
+    let h = r.now.length ? r.now.map(f => `<div class="find"><b class="f">●</b> ${esc(f.text)}${f.details.map(d => `<div class="hint mono">${esc(d)}</div>`).join("")}</div>`).join("") : `<p>${esc(L.nothingWrong)}</p>`;
+    if (r.open && r.open.length) h += `<h3 style="font-size:13px;margin:14px 0 4px">${esc(L.openFindings)}</h3>` + r.open.map((f, i) =>
+      `<div class="find"><b>${esc(f.finding)}</b><div class="hint">${esc(f.time || "")} · ${esc(f.confidence || "")}</div><button class="btn" type="button" data-i="${i}" style="min-height:36px;margin-top:4px">${esc(L.order)}</button></div>`).join("");
+    $("ares").innerHTML = h;
+    $("ares").querySelectorAll("button[data-i]").forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(r.open[+b.dataset.i].order || ""); b.textContent = L.copied; });
+  } catch (e) { $("ares").textContent = e.message; }
+};
+
+applyLang();
+refreshHealth().then(() => { applyLang(); refreshHealth(); startStream(); });
+setInterval(refreshHealth, 5000);
+</script>
+</body>
+</html>

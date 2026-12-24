@@ -1,0 +1,270 @@
+// The web Advisor (TcAgent.exe serve, DiagServer.cs - ADR 0024, TcAgent-internal#647): the parts without ADS, HTTP or a
+// process - which requests are let in, the limits, the evaluation and CSV of a trace, the events of the operator chat and
+// its system prompt. Pure logic, linked into the unit tests.
+//
+// SPDX-License-Identifier: MIT
+using System.Globalization;
+using System.Text;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace TcAgent;
+
+public static class DiagRequests
+{
+    // ---------------------------------------------------------------- limits (protect the runtime, ADR 0024 decision 6)
+    public const int DefaultPort = 8851;
+    public const int MaxReadSymbols = 50;          // one /api/read
+    public const int MaxStreamSymbols = 20;        // one live stream
+    public const int MinStreamIntervalMs = 100;
+    public const int MaxTraceChannels = 8;
+    public const int MinTraceIntervalMs = 10;
+    public const int MaxTraceSeconds = 120;
+    public const int MaxParallelTraces = 2;
+    public const int MaxChatSessions = 2;
+    public const int MaxChatQuestionChars = 2000;
+    public const int MaxBodyBytes = 64 * 1024;
+    public const int MaxSymbolHits = 200;
+    public const string RequestHeader = "X-TcAgent-Request";
+
+    // ---------------------------------------------------------------- which requests are let in
+    /// <summary>Only requests addressed to this PC by a loopback name: blocks DNS rebinding (a foreign page that resolves its
+    /// own name to 127.0.0.1). The Host header must be localhost, 127.0.0.1 or [::1] with this port.</summary>
+    public static bool IsLocalHost(string hostHeader, int port)
+    {
+        if (string.IsNullOrWhiteSpace(hostHeader)) return false;
+        var h = hostHeader.Trim().ToLowerInvariant();
+        foreach (var name in new[] { "localhost", "127.0.0.1", "[::1]" })
+            if (h == $"{name}:{port}" || port == 80 && h == name) return true;
+        return false;
+    }
+
+    /// <summary>A POST is accepted only as JSON with the custom header: a foreign page cannot send that header without a CORS
+    /// preflight, which this server never answers (CSRF). null = accepted, otherwise the reason.</summary>
+    public static string PostRefusal(string contentType, string requestHeader, long contentLength)
+    {
+        if (contentLength > MaxBodyBytes) return $"request too large (more than {MaxBodyBytes / 1024} KB)";
+        if (string.IsNullOrEmpty(contentType) || !contentType.Trim().StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) return "only application/json";
+        if (requestHeader != "1") return $"header {RequestHeader}: 1 missing";
+        return null;
+    }
+
+    /// <summary>The page may be shown inside a frame of these origins (an HMI page): the own origin, localhost, and the given ones.</summary>
+    public static string ContentSecurityPolicy(IEnumerable<string> frameAncestors)
+    {
+        var anc = new List<string> { "'self'", "http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*" };
+        foreach (var a in frameAncestors ?? Enumerable.Empty<string>())
+            if (IsOrigin(a) && !anc.Contains(a.Trim())) anc.Add(a.Trim());
+        return "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+               "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " + string.Join(" ", anc);
+    }
+
+    static readonly Regex Origin = new(@"^https?://[a-z0-9.\-\[\]:]+(:(\d{1,5}|\*))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    public static bool IsOrigin(string s) => !string.IsNullOrWhiteSpace(s) && Origin.IsMatch(s.Trim());
+
+    // ---------------------------------------------------------------- symbols
+    // an ADS symbol path: MAIN.fbStation.aUnits[3].bReady, GVL.x, TwinCAT_SystemInfoVarList._TaskInfo[1].CycleTime
+    static readonly Regex SymbolPath = new(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[\s*-?\d+(\s*,\s*-?\d+)*\s*\])*$", RegexOptions.CultureInvariant);
+    public static bool IsSymbolPath(string s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 512 && SymbolPath.IsMatch(s.Trim());
+
+    /// <summary>The symbol paths of a request: trimmed, without duplicates, checked; throws ArgumentException with the reason.</summary>
+    public static List<string> Symbols(IEnumerable<string> raw, int max)
+    {
+        var list = new List<string>();
+        foreach (var part in (raw ?? Enumerable.Empty<string>()).SelectMany(r => (r ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+        {
+            if (!IsSymbolPath(part)) throw new ArgumentException("not a symbol path: " + (part.Length > 80 ? part[..80] + "..." : part));
+            if (!list.Contains(part, StringComparer.OrdinalIgnoreCase)) list.Add(part);
+        }
+        if (list.Count == 0) throw new ArgumentException("no symbol given");
+        if (list.Count > max) throw new ArgumentException($"at most {max} symbols at once");
+        return list;
+    }
+
+    /// <summary>A value as JSON: numbers as numbers, BOOL as true/false, the rest as text.</summary>
+    public static JsonNode Value(object v) => v switch
+    {
+        null => null,
+        bool b => JsonValue.Create(b),
+        string s => JsonValue.Create(s),
+        TimeSpan t => JsonValue.Create(t.ToString()),
+        DateTime d => JsonValue.Create(d.ToString("s", CultureInfo.InvariantCulture)),
+        IConvertible c when v is not Enum => JsonValue.Create(Convert.ToDouble(c, CultureInfo.InvariantCulture)),
+        _ => JsonValue.Create(v.ToString())
+    };
+
+    // ---------------------------------------------------------------- traces
+    public sealed class Trace
+    {
+        public string Id;
+        public List<string> Names = new();
+        public int IntervalMs, Seconds;
+        public DateTime Started;
+        public volatile bool Done, Stopped;
+        public string Error;
+        /// <summary>One row per sample: ms since the start, then one value per channel (NaN = not readable).</summary>
+        public readonly List<double[]> Rows = new();
+    }
+
+    /// <summary>The checked settings of a trace; throws ArgumentException with the reason.</summary>
+    public static (List<string> names, int intervalMs, int seconds) TraceSettings(IEnumerable<string> vars, int? intervalMs, int? seconds)
+    {
+        var names = Symbols(vars, MaxTraceChannels);
+        var iv = intervalMs ?? 20;
+        if (iv < MinTraceIntervalMs) throw new ArgumentException($"interval at least {MinTraceIntervalMs} ms");
+        var sec = seconds ?? 10;
+        if (sec < 1 || sec > MaxTraceSeconds) throw new ArgumentException($"duration 1 to {MaxTraceSeconds} s");
+        return (names, iv, sec);
+    }
+
+    /// <summary>A sample as a number for the trace: BOOL 0/1, numbers, enum values; NaN when it is not a number.</summary>
+    public static double Number(object v) => v switch
+    {
+        null => double.NaN,
+        bool b => b ? 1 : 0,
+        TimeSpan t => t.TotalMilliseconds,
+        string s => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : double.NaN,
+        IConvertible c => Convert.ToDouble(c, CultureInfo.InvariantCulture),
+        _ => double.NaN
+    };
+
+    /// <summary>The evaluation of each channel: min, max, mean, last value, for 0/1 channels the edges with their times; and the
+    /// gaps where the reading came later than twice the interval.</summary>
+    public static JsonObject Evaluate(Trace t)
+    {
+        List<double[]> rows;
+        lock (t.Rows) rows = t.Rows.ToList();
+        var channels = new JsonArray();
+        for (int c = 0; c < t.Names.Count; c++)
+        {
+            var vals = rows.Select(r => (T: r[0], V: r[c + 1])).Where(x => !double.IsNaN(x.V)).ToList();
+            var j = new JsonObject { ["name"] = t.Names[c], ["samples"] = vals.Count };
+            if (vals.Count > 0)
+            {
+                j["min"] = vals.Min(x => x.V); j["max"] = vals.Max(x => x.V);
+                j["mean"] = Math.Round(vals.Average(x => x.V), 6); j["last"] = vals[^1].V;
+                bool binary = vals.All(x => x.V is 0 or 1);
+                j["binary"] = binary;
+                if (binary)
+                {
+                    var rising = new JsonArray(); var falling = new JsonArray();
+                    for (int i = 1; i < vals.Count; i++)
+                        if (vals[i].V != vals[i - 1].V) (vals[i].V == 1 ? rising : falling).Add(vals[i].T);
+                    j["rising"] = rising; j["falling"] = falling;
+                }
+            }
+            channels.Add(j);
+        }
+        int gaps = 0;
+        for (int i = 1; i < rows.Count; i++) if (rows[i][0] - rows[i - 1][0] > 2 * t.IntervalMs) gaps++;
+        return new JsonObject
+        {
+            ["id"] = t.Id, ["intervalMs"] = t.IntervalMs, ["seconds"] = t.Seconds, ["rows"] = rows.Count,
+            ["durationMs"] = rows.Count > 0 ? rows[^1][0] : 0, ["gaps"] = gaps, ["done"] = t.Done, ["error"] = t.Error, ["channels"] = channels
+        };
+    }
+
+    /// <summary>The samples as CSV (invariant culture, comma, an empty cell when a value was not readable).</summary>
+    public static string Csv(Trace t)
+    {
+        var sb = new StringBuilder("time_ms," + string.Join(",", t.Names.Select(CsvCell)) + "\n");
+        List<double[]> rows;
+        lock (t.Rows) rows = t.Rows.ToList();
+        foreach (var r in rows)
+            sb.Append(string.Join(",", r.Select(v => double.IsNaN(v) ? "" : v.ToString("R", CultureInfo.InvariantCulture)))).Append('\n');
+        return sb.ToString();
+    }
+
+    static string CsvCell(string s) => s.IndexOfAny(new[] { ',', '"', '\n' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+
+    /// <summary>The rows of a trace for the page: at most maxPoints, evenly picked (the CSV has all of them).</summary>
+    public static JsonArray Points(Trace t, int maxPoints)
+    {
+        List<double[]> rows;
+        lock (t.Rows) rows = t.Rows.ToList();
+        var step = Math.Max(1, (int)Math.Ceiling(rows.Count / (double)Math.Max(1, maxPoints)));
+        var a = new JsonArray();
+        for (int i = 0; i < rows.Count; i += step)
+            a.Add(new JsonArray(rows[i].Select(v => double.IsNaN(v) ? null : (JsonNode)JsonValue.Create(v)).ToArray()));
+        return a;
+    }
+
+    // ---------------------------------------------------------------- the operator chat (Claude Code, stream-json)
+    /// <summary>The built-in tools of the agent CLI the chat switches off: no shell, no files, no web, no sub-agents.</summary>
+    public static readonly string[] DisallowedClaudeTools =
+        { "Bash", "BashOutput", "KillShell", "Edit", "MultiEdit", "Write", "NotebookEdit", "Read", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "TodoWrite", "SlashCommand", "ExitPlanMode" };
+
+    /// <summary>The arguments of Claude Code for the chat (without a window, stream-json both ways, only the MCP server of the
+    /// diagnosis role, no built-in tools).</summary>
+    public static string ClaudeArgs(string mcpConfigFile, string systemPrompt) =>
+        "-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config " +
+        $"--mcp-config \"{mcpConfigFile}\" --allowedTools mcp__tcagent --disallowedTools {string.Join(" ", DisallowedClaudeTools)} " +
+        $"--append-system-prompt \"{CmdSafe(systemPrompt)}\"";
+
+    /// <summary>Text that passes cmd.exe and the argument parser unchanged: no quotes, no cmd special characters, one line.</summary>
+    public static string CmdSafe(string s) => Regex.Replace((s ?? "").Replace("\r", " ").Replace("\n", " "), "[\"&|<>^%!]", " ").Trim();
+
+    /// <summary>One question of the operator as a line for Claude Code's stream-json input.</summary>
+    public static string ClaudeUserLine(string text) => new JsonObject
+    {
+        ["type"] = "user",
+        ["message"] = new JsonObject { ["role"] = "user", ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) }
+    }.ToJsonString();
+
+    public sealed record ChatEvent(string Kind, string Text = null, string Tool = null, string Input = null, double? Cost = null);
+
+    /// <summary>The events of one line of Claude Code's stream-json output that the page shows: text of the answer, the tools
+    /// it called (shown as evidence), the end of the answer, errors. Unknown lines give nothing.</summary>
+    public static List<ChatEvent> ClaudeEvents(string line)
+    {
+        var list = new List<ChatEvent>();
+        JsonObject e;
+        try { e = JsonNode.Parse(line) as JsonObject; } catch { return list; }
+        if (e == null) return list;
+        var type = e["type"]?.ToString();
+        if (type == "system" && e["subtype"]?.ToString() == "init") { list.Add(new ChatEvent("ready", Text: e["session_id"]?.ToString())); return list; }
+        if (type == "assistant" && e["message"]?["content"] is JsonArray items)
+        {
+            if (e["error"] != null) { list.Add(new ChatEvent("error", Text: Texts(items) ?? e["error"]!.ToString())); return list; }
+            foreach (var it in items.OfType<JsonObject>())
+                switch (it["type"]?.ToString())
+                {
+                    case "text" when !string.IsNullOrEmpty(it["text"]?.ToString()): list.Add(new ChatEvent("text", Text: it["text"]!.ToString())); break;
+                    case "tool_use":
+                        var name = it["name"]?.ToString() ?? "";
+                        list.Add(new ChatEvent("tool", Tool: name.StartsWith("mcp__tcagent__") ? name["mcp__tcagent__".Length..] : name, Input: Short(it["input"]?.ToJsonString(), 300)));
+                        break;
+                }
+            return list;
+        }
+        if (type == "result")
+        {
+            double? cost = e["total_cost_usd"] is JsonValue cv && cv.TryGetValue<double>(out var d) ? d : null;
+            if (e["is_error"] is JsonValue ev && ev.TryGetValue<bool>(out var isErr) && isErr || (e["subtype"]?.ToString() ?? "success") != "success")
+                list.Add(new ChatEvent("error", Text: Short(e["result"]?.ToString() ?? e["subtype"]?.ToString(), 500)));
+            list.Add(new ChatEvent("done", Cost: cost));
+        }
+        return list;
+    }
+
+    static string Texts(JsonArray items) =>
+        string.Join("\n", items.OfType<JsonObject>().Where(i => i["type"]?.ToString() == "text").Select(i => i["text"]?.ToString())) is { Length: > 0 } s ? s : null;
+
+    static string Short(string s, int max) => s == null ? null : s.Length > max ? s[..max] + "..." : s;
+
+    /// <summary>The system prompt of the operator chat. Free of quotes and cmd special characters (it goes on the command line).</summary>
+    public static string OperatorPrompt(bool german, string solution, string target, int plcPort) => CmdSafe(
+        "You are the TcAgent web Advisor at a running machine. The person asking is a machine operator or service technician: they do not know " +
+        "the software structure, the program or the variable names, and they ask in plain language. " +
+        $"The machine: PLC target {target}, ADS port {plcPort}" + (string.IsNullOrEmpty(solution) ? ". " : $", TwinCAT project {Path.GetFileName(solution)}. ") +
+        "How to work: find the signals that belong to the question by searching the code and its comments (tc_plc_search, tc_plc_read), " +
+        "read their values now (ads_read, ads_symbols), and for a condition that blocks something use tc_condition with the live values. " +
+        "Check the plant state with tc_advisor action=watch_check and tc_plc_state. Base every statement on a value you read or a line of code you read. " +
+        "How to answer: short, in plain words, in the operator's language" + (german ? " (German unless they write in another language)" : "") + ". " +
+        "Name a signal by what it means (its comment or description, e.g. door of the safety fence closed), not by its variable path. " +
+        "End with a line Evidence: that lists the variable paths and values you used. Say clearly what you do not know. " +
+        "If the code in the project may not match the code running on the PLC, say so and rely on the values. " +
+        "You cannot change anything: no code, no values, no PLC state, and no tool here can. Never tell the operator to change code or force values. " +
+        "When a change would be needed, say that an engineer has to do it and write a short, self-contained order for the engineer. " +
+        "Safety: never suggest bypassing a safety function, a door switch, an emergency stop or a guard; for anything about safety refer to the responsible person.");
+}
