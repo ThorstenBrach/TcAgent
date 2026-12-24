@@ -397,7 +397,8 @@ treat them like project rules for that library.
 
 - `tc_task action=list|create|set` - create real-time tasks or set cycle time (`cycleUs`), priority, AutoStart; takes effect after `tc_activate`.
 - `tc_task action=assign name=PlcTask program=MAIN` - PLC task reference + program call; without it the PLC has no process image (no links).
-- `tc_boot_project` - PLC boot project autostart on/off (`autostart`), generate boot project (`generate`).
+- `tc_boot_project` - PLC boot project autostart on/off (`autostart`), generate boot project (`generate`). Autostart is kept on the
+  selected target system, not in the project (`tc_save` does not store it; another target has its own).
 - `tc_runtime_startup mode=run|config` - runtime startup mode after boot (local only so far, needs admin rights).
 - `tc_licenses` - read the solution's license node; change via `tc_xml_set`. **Only the user activates trial licenses**
   (TwinCAT requires a security code) - never try to bypass this; ask the user.

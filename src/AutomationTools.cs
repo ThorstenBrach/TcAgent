@@ -401,7 +401,7 @@ public sealed partial class ToolRegistry
         string now;
         try { now = (bool)d.BootProjectAutostart ? "on" : "off"; } catch { now = "not readable"; }
         o.Append(now).Append(want == null ? " (as the template has it)" : want.Value ? ", boot project generated" : "");
-        return o.Append(". The user decides; switch it with tc_boot_project autostart=true|false generate=true.").ToString();
+        return o.Append(". " + ToolReports.AutostartStorage + " The user decides; switch it with tc_boot_project autostart=true|false generate=true.").ToString();
     }
 
     /// <summary>Answers the IDE's "switch the source control plug-in?" prompt with No while it lives (#418).</summary>

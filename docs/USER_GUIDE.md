@@ -2102,7 +2102,8 @@ changes the project (`dryRun=true` shows the XML first). It takes effect with `t
 ### Boot project and startup mode
 
 - `tc_boot_project` – without parameters shows the current state; `autostart=true|false` and/or `generate` change it
-  (optional `plcPath`).
+  (optional `plcPath`). TwinCAT keeps the autostart on the selected **target system**, not in the project: saving does not
+  store it, and another target has its own setting. `tc_activate` warns when it was on before the activation and is off afterwards.
 - `tc_runtime_startup` – runtime startup mode after boot: `mode=run` or `config`; without `mode` it only shows it. Local
   only so far (registry, administrator rights); it is a runtime action with confirmation.
 
