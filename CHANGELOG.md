@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+
+- Confirmations in clients with their own question dialog (e.g. Claude Code): the user now picks **Yes, execute** or **No, do not execute**. Before, the form had a checkbox that was off by default, and accepting it without the tick came back as "Rejected by the user". A question that nobody answered in time, or that was closed, is reported as not answered, no longer as a rejection; the time to answer is 15 minutes, as in the TcAgent Chat. (TcAgent-internal#637)
+- `tc_boot_project` names the target system the autostart belongs to and says that TwinCAT keeps the setting there and not in the project - so it reads differently after a change of the target, and saving does not store it. `tc_activate` warns when the autostart was on before the activation and is off afterwards. (TcAgent-internal#638)
+- `ads_read`, `ads_write` and `tc_backup` read values through a variable handle; a whole `ARRAY OF STRING` could show old values. (TcAgent-internal#5)
+- An IDE that ends with exit code 255 is reported as a crash, no longer as an ordinary end, and the report names the crash dump when Windows wrote one. (TcAgent-internal#480)
+
 ## [0.65.0] – 2026-12-24
 
 Agents change single passages of a POU with `tc_plc_write` `edits` instead of sending the whole code. The TcAgent Chat shows usage and cost per period, project, model and question, the chat with ChatGPT (Codex CLI) runs the tools of TcAgent and shows its answer live, and the window TcAgent Changes no longer blocks the IDE. The built-in knowledge is the one of 0.64.0.
