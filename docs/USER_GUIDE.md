@@ -471,7 +471,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **Confirmations** for runtime actions (activate, PLC start/stop, ADS write – `TCAGENT_CONFIRM`) as a gate card in the chat
   while a chat answer runs in the open chat window: what happens with the **target (AMS Net ID) in bold**, a warning if the
   target is not this PC, Consequence and Gate. **Only a mouse click on Execute confirms** – the focus is on **Don't
-  execute**, Enter and Esc cancel, and neither the keyboard nor UI automation (an agent driving the IDE) can press Execute;
+  execute**, Esc cancels, Enter and Space do not answer it, and neither the keyboard nor UI automation (an agent driving the IDE) can press Execute;
   no answer within 15 minutes is a no. The card is scrolled into view when it appears. With the chat window closed or no
   chat answer running, the dialog stays (default No, the same warning for a remote target). Refactoring proposals come as a
   dialog with Apply / Apply all / Reject.

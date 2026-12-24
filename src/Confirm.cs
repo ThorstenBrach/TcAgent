@@ -75,6 +75,8 @@ public static class Confirm
             {
                 var text = fromChat ? what : what + $"\n\nAsked by: {Program.ClientName} (outside the TcAgent Chat)";
                 var r = BridgeClient.Call(idePid, "confirm", new JsonObject { ["title"] = "TcAgent - " + tool, ["text"] = text, ["target"] = target, ["local"] = local, ["external"] = !fromChat }, 15 * 60_000);
+                // the card went away without an answer (chat stopped): no, but not the user's no (an older bridge does not say it)
+                LastNoAnswer = r["answered"]?.GetValue<bool>() == false;
                 return r["confirmed"]?.GetValue<bool>() == true;
             }
             // no answer within the time limit (dialog still open / user away) = no - never run the action unconfirmed
