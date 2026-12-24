@@ -42,7 +42,10 @@ Applies equally to all clients: Claude, GitHub Copilot, Gemini, ChatGPT/Codex.
    (`MotorFB`, `Speed` or `FB_Motor`, `fSpeed`): follow it, never rename existing names because of it. Without that call TcAgent rejects the first write once and returns the
    rules. Details - where rules come from, precedence, adding rules - in the section "Coding rules" below.
 4. **Change:** take the user's verb literally - "add" creates a new object, "change"/"fix" edits the named one.
-   `tc_plc_write` (always send the COMPLETE declaration or implementation part) or
+   `tc_plc_write`: **change existing code with `edits`** `[{part: declaration|implementation, old, new}]` - `old` copied
+   exactly from `tc_plc_read` and unique in that part, all edits apply or none. It keeps the rest of the code, comments and
+   the user's own changes untouched. `declaration` / `implementation` replace the part completely: always send the COMPLETE
+   part, only for new or largely rewritten code. New objects:
    `tc_plc_create` (kind: function_block, function, program, method, property, dut_struct, dut_enum, gvl,
    interface, interface_method, dut_alias, folder ...; for methods `parentPath` is the FB, for an interface_method the
    interface; dut_alias needs `baseType`, e.g. INT).
@@ -220,13 +223,36 @@ expected behaviour and add the instance to the test program.
 project memory), `tc_risk_rules` (what the risk analysis checks - see Program documentation). Skills of the user (e.g. a library-specific coding-rules skill) are additional rules from the user -
 treat them like project rules for that library.
 
+## ST pitfalls that cost check/build rounds
+
+- **Keywords are not names** (case-insensitive): IEC keywords, operators and standard functions such as `Move`, `Limit`,
+  `Cal`/`Calc`, `Action`, `Function`, `Supported` cannot be variable, method or type names - errors C0009/C0189/C0007.
+  Pick another name before writing.
+- **No short circuit:** ST evaluates `OR`/`AND` fully. An ordered comparison with NaN raises FPU exception 0xc0000090 and
+  stops the PLC, even behind a validity check in the same expression - use `OR_ELSE` / `AND_THEN` after the check.
+- **Method and function calls pass every VAR_INPUT;** an initial value does not make an input optional (only FB instance
+  calls may leave inputs out). Fix many calls at once with `tc_plaintext` and `only`.
+- **A library's own placeholder wins** over a direct library reference of the same library: change it with
+  `tc_library action=add_placeholder` / `resolve`, not with another `add`.
+- **Logged in = no build and no new objects** ("Build FAILED ... 0 compiler errors", "affects a device you are currently
+  logged into"): log out first (`tc_plc_online logout=true`), then build or create.
+- **Each PLC project compiles alone:** a symbol found in another PLC project of the solution is not visible here; check
+  with `tc_goto_definition` from the object you change before using it.
+- More traps that compile but fail at run time (references, FB_init and online change, PERSISTENT, data shared between
+  tasks, `__NEW`, strings, conversions): skill `plc-st-semantics`.
+
 ## SFC step chains
 
 - `tc_sfc action=read path=<POU>` shows the chain as text: `STEP Init INITIAL`, `ACTION N A_Init`, `TRANSITION bStart`,
   `ALTERNATIVE`/`PARALLEL` with `BRANCH` ... `END_ALTERNATIVE`/`END_PARALLEL`, `JUMP Init`, plus the action/transition objects.
   Under a step, `EMBEDDED _aN010_active` names its embedded action (main/entry/exit) and `COMMENT ...` its comment: keep these
   lines when writing, also when renaming the step - otherwise the write is refused (the actions would lose their step).
-- Renumber steps: `tc_sfc action=renumber path=<POU> start=10 step=10 digits=3 dryRun=true` (prefix kept, e.g. N010, N020 ...;
+- New embedded step action ("active" action inside the step instead of an `ACTION N` box): write `EMBEDDED _aN010_active`
+  under the step - tc_sfc creates the action if it is missing (or marks an existing plain action) and links it; give the
+  code with `actionCode={"_aN010_active": "..."}` or afterwards with `tc_plc_write`. One new embedded action per step, not
+  named like a step. All SFC structure and step-action changes go through `tc_sfc`: never export/patch/import PLCopen
+  XML or write scripts for it.
+- Renumber steps: `tc_sfc action=renumber path=<POU> start=10 step=10 digits=3 dryRun=true` (prefix kept, e.g. N010, N020 ...; jump targets keep their own, e.g. J020, `jumpPrefix` sets it;
   `steps=N020..N070` or a list for marked steps, `order=main|chain`), show the old -> new table, then without dryRun. Jumps,
   `N010.t` references in the POU, comments and embedded actions (`_aN010_active` -> `_aN020_active`) follow; references from
   outside the POU block the write (`force=true` only after asking).
@@ -486,7 +512,8 @@ treat them like project rules for that library.
 - **Questions to the user:** when a decision or missing information blocks the work, ask with `tc_ask_user` (1-4 questions,
   2-4 options each, recommended first; the user can always answer in free text) instead of ending your reply with a question.
   It works in every AI client (a card in the TcAgent Chat, otherwise the client's question dialog). Never ask what the project
-  or the tools can tell you.
+  or the tools can tell you. If it returns `PENDING (id …)`, the question is still open: do not ask again or guess, call
+  `tc_ask_user action=wait id=…` until the answer comes.
 
 ## Modules and plugins
 

@@ -73,6 +73,18 @@ public sealed class KnowledgeLanguageTests
         Assert.True(text.IndexOf("Knowledge files are always English.") < text.IndexOf("## Basic workflow"), guide);
     }
 
+    /// <summary>Claude Code reads SKILL.md, Copilot, Gemini and Codex the guide: from step 1 on both say the same.</summary>
+    [Fact]
+    public void The_agent_guide_and_the_skill_have_the_same_content()
+    {
+        static string Steps(params string[] rel)
+        {
+            var t = File.ReadAllText(Path.Combine(rel.Prepend(Repo()).ToArray())).Replace("\r\n", "\n");
+            return t[t.IndexOf("\n1. ")..].TrimEnd();
+        }
+        Assert.Equal(Steps("SKILL.md"), Steps("agents", "TCAGENT_GUIDE.md"));
+    }
+
     [Theory]
     [InlineData("Der Antrieb dreht nicht, wenn die Freigabe fehlt und das Bit nicht gesetzt ist.", true)]
     [InlineData("Fehler beim Laden", false)]                                       // two German words only, no umlaut

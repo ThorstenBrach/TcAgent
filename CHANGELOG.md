@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+### Fixed
+
+- The agent guide for GitHub Copilot, Gemini CLI and Codex CLI (`agents/TCAGENT_GUIDE.md`) has the same content as the skill for Claude Code again: single passages with `edits` in `tc_plc_write`, embedded step actions, ST pitfalls, waiting for an open question. docs/TOOLS.md: TcAgent Changes also records `tc_plaintext` import. (TcAgent-internal#646)
+
 ## [0.65.0] – 2026-12-24
 
 Agents change single passages of a POU with `tc_plc_write` `edits` instead of sending the whole code. The TcAgent Chat shows usage and cost per period, project, model and question, the chat with ChatGPT (Codex CLI) runs the tools of TcAgent and shows its answer live, and the window TcAgent Changes no longer blocks the IDE. The built-in knowledge is the one of 0.64.0.
