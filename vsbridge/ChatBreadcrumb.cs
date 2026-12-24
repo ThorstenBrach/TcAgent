@@ -312,6 +312,17 @@ namespace TcAgentBridge
         {
             try
             {
+                // the agent left out the middle of the path (#643): look the object up in the open solution
+                if (TreePaths.IsAbbreviated(raw))
+                {
+                    var hits = TreePaths.Complete(raw, BridgePackage.TreeIndex().Select(n => n.Raw));
+                    if (hits.Count != 1)
+                    {
+                        status.Text = "The answer shortened this path with \u2026 - " + (hits.Count == 0 ? "no object found that fits" : hits.Count + " objects fit") + ": " + TreePaths.Readable(raw);
+                        return;
+                    }
+                    raw = hits[0];
+                }
                 if (open) BridgePackage.OpenInEditor(raw); else BridgePackage.RevealInTree(raw);
                 status.Text = (open ? "Opened " : "Shown in the Solution Explorer: ") + TreePaths.Readable(raw);
             }

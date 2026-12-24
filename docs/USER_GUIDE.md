@@ -155,7 +155,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   `TIPC^Machine^Machine Project^POUs^ConveyorFB` (the PLC project once, long paths shortened in the middle). On cards
   (for example the delete confirmation) and in the agent's answers the path is a breadcrumb: click a segment to show it in the Solution Explorer,
   Ctrl+click opens the object, `…` lists the hidden segments, the context menu and Ctrl+C copy the raw `^` path. Tools
-  and their arguments keep the raw path. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
+  and their arguments keep the raw path. If the agent itself left out the middle of a path, the click looks the object up
+  in the open solution. Settings › General › *Tree paths shown as*: `raw` brings back the `^` form.
   In the Solution Explorer, **Copy Path › Readable / Raw (^)** in the context menu copies the path of the selected nodes
   (PLC, I/O, Motion, tasks, TcCOM objects and C++). Below an I/O terminal or box, **Relative to terminal** copies the
   positions from the terminal on, counted from 0 among all siblings: `{0}^{0}^{2}` is the third element of the first variable

@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Fixed
 
+- TcAgent Chat: the segments of a path can be clicked also when the agent left out its middle (`TIPC^…^FB^Method`); the object is looked up in the open solution. (TcAgent-internal#643)
 - **TcAgent Changes** no longer blocks the IDE for seconds after every write of an agent when many objects are changed (Visual Studio then showed its yellow bars about a slow extension): only objects that changed are drawn again, only the part in view is drawn, and several writes in a row become one refresh. (TcAgent-internal#641)
 - TcAgent Chat: the cost of a question is no longer too high when the agent continues an earlier session (a reopened conversation, or a session that went on in another conversation): Claude Code's session total then still contains the earlier cost, which went to the first new answer. Costs saved before are corrected when they are shown and in **Usage and cost**; amounts always have two decimals. (TcAgent-internal#620)
 - TcAgent settings, Target systems: the list has its column headers again (Status, Name, AMS Net ID, May, Until, From). (TcAgent-internal#639)

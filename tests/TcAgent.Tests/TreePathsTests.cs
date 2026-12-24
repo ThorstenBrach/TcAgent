@@ -29,6 +29,24 @@ public class TreePathsTests
                      TreePaths.Readable("TIPC^MyPlc^MyPlc Instance^PlcTask Inputs^MAIN.bIn"));
     }
 
+    [Theory]
+    [InlineData("TIPC^…^POUs^TestITF^Speed^Get", "TIPC^P^P Project^TestITF^Speed^Get")]     // guessed folder POUs
+    [InlineData("TIPC^...^Speed", "TIPC^P^P Project^TestITF^Speed")]
+    [InlineData("TIPC^P^…^FB_A", "TIPC^P^P Project^POUs^Sub^FB_A")]
+    [InlineData("TIPC^…^FB_A", null)]                                                       // in both PLC projects
+    [InlineData("TIPC^…^FB_Gone^Get", null)]                                                // not the Get of another object
+    [InlineData("TIPC^…^POUs", null)]
+    [InlineData("TIPC^…", null)]
+    public void A_path_shortened_by_the_agent_is_looked_up(string raw, string expected)
+    {
+        var known = new[] { "TIPC^P", "TIPC^P^P Project", "TIPC^P^P Project^POUs", "TIPC^P^P Project^POUs^Sub^FB_A", "TIPC^P^P Project^TestITF",
+            "TIPC^P^P Project^TestITF^Speed", "TIPC^P^P Project^TestITF^Speed^Get", "TIPC^Q^Q Project^POUs", "TIPC^Q^Q Project^POUs^FB_A" };
+        Assert.True(TreePaths.IsAbbreviated(raw));
+        Assert.False(TreePaths.IsAbbreviated(known[3]));
+        var hits = TreePaths.Complete(raw, known);
+        Assert.Equal(expected, hits.Count == 1 ? hits[0] : null);
+    }
+
     [Fact]
     public void Long_paths_are_shortened_in_the_middle()
     {

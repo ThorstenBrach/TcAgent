@@ -93,6 +93,33 @@ namespace TcAgent
             return string.Join(Separator, Shorten(Split(raw), max, out _).Select(s => s.Text));
         }
 
+        static bool IsGap(string seg) => seg.Trim() == "\u2026" || seg.Trim() == "...";
+
+        /// <summary>Whether somebody left out the middle of the raw path ("TIPC^\u2026^POUs^FB"): there is no such node.</summary>
+        public static bool IsAbbreviated(string raw) => IsPath(raw) && raw.Split('^').Any(IsGap);
+
+        static readonly HashSet<string> GuessedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "POUs", "DUTs", "GVLs", "ITFs", "Interfaces", "VISUs" };
+
+        /// <summary>The known raw paths an abbreviated path can stand for: same start, same end. When none fits, a standard folder
+        /// right after the gap is left out - an agent that shortens a path guesses it (#643). Empty for a path that ends in the gap.</summary>
+        public static List<string> Complete(string raw, IEnumerable<string> known)
+        {
+            var parts = raw.Split('^').Select(p => p.Trim()).ToList();
+            var head = parts.TakeWhile(p => !IsGap(p)).ToList();
+            var tail = parts.Skip(parts.FindLastIndex(IsGap) + 1).ToList();
+            var all = known.Distinct(StringComparer.OrdinalIgnoreCase).Select(k => (Raw: k, Segs: k.Split('^'))).ToList();
+            while (tail.Count > 0)
+            {
+                var hits = all.Where(k => k.Segs.Length >= head.Count + tail.Count && Same(k.Segs.Take(head.Count), head)
+                                          && Same(k.Segs.Skip(k.Segs.Length - tail.Count), tail)).Select(k => k.Raw).ToList();
+                if (hits.Count > 0 || !GuessedFolders.Contains(tail[0])) return hits;
+                tail.RemoveAt(0);
+            }
+            return new List<string>();
+            bool Same(IEnumerable<string> a, IEnumerable<string> b) => a.SequenceEqual(b, StringComparer.OrdinalIgnoreCase);
+        }
+
         // a whole line that is a path (a list line "- TIPC^...", "path: TIPC^..." is not): segments may hold anything but '^'
         static readonly Regex LineRx = new Regex(@"^(?<lead>[ \t]*(?:[-*\u2022][ \t]+)?)(?<p>TI[A-Z]{2}(?:\^[^\^\r\n]+)+?)[ \t]*\r?$", RegexOptions.Multiline);
         // a path inside a sentence: inner segments run up to the next '^' (spaces allowed), the last one stops at a space,

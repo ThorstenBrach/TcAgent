@@ -244,6 +244,7 @@ treat them like project rules for that library.
   deleted or found (POU, DUT, GVL, task, I/O device, box, terminal, link), give its full raw path in backticks
   (`TIPC^Plc^Plc Project^POUs^ConveyorFB`, `TIID^Device 1 (EtherCAT)^Term 2 (EL6001)`) - the TcAgent Chat shows it as a
   clickable breadcrumb. Never write a hand-made `A › B › C` path: it cannot be clicked.
+  Never shorten a path with `…` and never guess a folder: the chat shortens long paths itself.
 - New chain: `tc_plc_create language=SFC`, then the actions (`tc_plc_create kind=action parentPath=<POU>`, ST code) and
   transitions with code if needed (`kind=transition`), then `tc_sfc action=write chain=...` with the complete chain.
   A transition line holds an ST condition (`Done AND NOT Error`) or the name of a transition object.
