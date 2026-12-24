@@ -20,7 +20,8 @@ public static class ToolReports
 
     /// <summary>Where TwinCAT keeps the setting (Beckhoff: "transferred directly to the currently selected target system",
     /// "not saved in the TwinCAT project") - why it reads differently after a change of the target (TcAgent-internal#638).</summary>
-    public const string AutostartStorage = "TwinCAT keeps this setting on the selected target system, not in the project: tc_save does not store it, and every target has its own.";
+    public const string AutostartStorage = "TwinCAT keeps this setting on the selected target system, not in the project: tc_save does not store it, every target has its own, " +
+                                            "and activating in the IDE sets or removes it for all PLCs of the target (checkbox 'Autostart PLC Boot Project(s)').";
 
     /// <summary>After tc_activate: the PLC projects whose autostart was on for this target before and is off now; null when none.</summary>
     public static string? AutostartLost(string target, IReadOnlyDictionary<string, bool?> before, IReadOnlyDictionary<string, bool?> after)
