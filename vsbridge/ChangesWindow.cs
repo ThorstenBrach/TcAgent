@@ -557,8 +557,14 @@ namespace TcAgentBridge
                     actionsList.Children.Add(new TextBlock { Text = T("No decisions in this changeset yet.", "In diesem Changeset ist noch nichts entschieden."),
                                                              Foreground = Dim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 6, 10, 6) });
             }
+            // the cost of a changeset once, at its newest decision (#642)
+            var costs = !showActions ? new Dictionary<string, UsageStats.Usage>()
+                : actions.SelectMany(a => Lines(a, "groups")).Distinct().Select(g => (g, c: CostOf(g))).Where(x => x.c != null).ToDictionary(x => x.g, x => x.c);
+            var costAt = CostRows.Of(actions.Select(a => ((IEnumerable<string>)Lines(a, "groups"), Bool(a, "undone"))).ToList(), costs.ContainsKey);
+            int rowNo = -1;
             if (showActions) foreach (var a in actions)
             {
+                rowNo++;
                 var actGroups = Lines(a, "groups");
                 bool undone = Bool(a, "undone"), keep = Str(a, "action") == "keep";
                 var row = new Grid { Background = Brushes.Transparent, Margin = new Thickness(0, 0, 0, 0) };
@@ -566,7 +572,8 @@ namespace TcAgentBridge
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });     // cost
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });     // undo
                 var time = new TextBlock { Text = Time(Str(a, "at")), Foreground = Dim, FontSize = 11.5, Margin = new Thickness(8, 5, 2, 5) };
                 var sign = new TextBlock { Text = keep ? "✓" : "✕", FontWeight = FontWeights.Bold, Margin = new Thickness(0, 4, 2, 4),
                                            Foreground = keep ? Frozen(dark ? Color.FromRgb(0x6C, 0xCB, 0x5F) : Color.FromRgb(0x10, 0x7C, 0x10))
@@ -599,17 +606,23 @@ namespace TcAgentBridge
                 foreach (var g in actGroups.Where(csNo.ContainsKey).OrderBy(g => csNo[g]).Take(3))
                 {
                     var bd = Badge(csNo[g], dark, csEarlier.Contains(g)); bd.Margin = new Thickness(0, 0, 3, 0);
-                    bd.ToolTip = CsLabel(g) + (csEarlier.Contains(g) ? "\n" + T("from an earlier chat", "aus einem früheren Chat") : "");
+                    bd.ToolTip = CsLabel(g) + (csEarlier.Contains(g) ? "\n" + T("from an earlier chat", "aus einem früheren Chat") : "")
+                                 + (costs.TryGetValue(g, out var gc) ? "\n" + CostText(gc) + (gc.Cost != null && gc.HasTokens ? " · " + Tokens(gc) : "") : "");
                     badge.Children.Add(bd);
                 }
                 if (badge.Children.Count > 0) badge.Margin = new Thickness(0, 6, 4, 0);
                 Grid.SetColumn(time, 0); Grid.SetColumn(badge, 1); Grid.SetColumn(sign, 2); Grid.SetColumn(text, 3);
                 row.Children.Add(time); row.Children.Add(badge); row.Children.Add(sign); row.Children.Add(text);
+                if (costAt[rowNo].Count > 0)
+                {
+                    var cost = ActionCost(costAt[rowNo].Select(g => (g, costs[g])).ToList());
+                    Grid.SetColumn(cost, 4); row.Children.Add(cost);
+                }
                 if (undone)
                 {
                     row.Opacity = 0.5;
                     var tag = new TextBlock { Text = T("undone", "rückgängig gemacht"), Foreground = Dim, FontSize = 10.5, Margin = new Thickness(4, 6, 8, 0) };
-                    Grid.SetColumn(tag, 4); row.Children.Add(tag);
+                    Grid.SetColumn(tag, 5); row.Children.Add(tag);
                 }
                 else
                 {
@@ -620,7 +633,7 @@ namespace TcAgentBridge
                                    ChipKind.Neutral, () => Back(id, later));
                     btn.Width = 22; btn.Height = 20; btn.Margin = new Thickness(4, 5, 8, 0); btn.VerticalAlignment = VerticalAlignment.Top;
                     btn.Visibility = Visibility.Hidden;
-                    Grid.SetColumn(btn, 4); row.Children.Add(btn);
+                    Grid.SetColumn(btn, 5); row.Children.Add(btn);
                     var hover = Frozen(dark ? Color.FromRgb(0x2A, 0x36, 0x44) : Color.FromRgb(0xE5, 0xF1, 0xFB));
                     void Update() => row.Dispatcher.BeginInvoke(new Action(() =>
                     {
@@ -925,6 +938,32 @@ namespace TcAgentBridge
             catch { return null; }
         }
 
+        /// <summary>What the question of a changeset cost; null while its answer runs and for clients that report nothing.</summary>
+        UsageStats.Usage CostOf(string group) =>
+            ChangesetCost(Str(GroupOf(group), "questionId")) is UsageStats.Usage u && (u.Cost != null || u.HasTokens) ? u : null;
+
+        static string Tokens(UsageStats.Usage u) => UsageStats.Tok(u.Input + (u.Out ?? 0)) + " tokens";
+        static string CostText(UsageStats.Usage u) => u.Cost != null ? UsageStats.Money(u.Cost.Value) : Tokens(u);
+
+        static string CostTip(UsageStats.Usage u) =>
+            T($"Cost of this question: {UsageStats.Tok(u.Input)} tokens read, {UsageStats.Tok(u.Out ?? 0)} written, {u.ModelEffort}. As the backend reports it " +
+              "(Claude Code: API price - with a Pro/Max subscription not what was paid). ⋯ > Usage and cost in the chat has all questions.",
+              $"Kosten dieser Frage: {UsageStats.Tok(u.Input)} Tokens gelesen, {UsageStats.Tok(u.Out ?? 0)} geschrieben, {u.ModelEffort}. So wie das Backend sie meldet " +
+              "(Claude Code: API-Preis - mit einem Pro/Max-Abo nicht der bezahlte Betrag). ⋯ > Usage and cost im Chat zeigt alle Fragen.");
+
+        /// <summary>Cost and tokens at the right of a decision (#642): of its changeset, or the sum of several ("accept all").</summary>
+        UIElement ActionCost(List<(string Group, UsageStats.Usage Cost)> costs)
+        {
+            bool sum = costs.Count > 1;
+            var p = new StackPanel { Margin = new Thickness(4, 5, 2, 4), Background = Brushes.Transparent };
+            void Add(string t, double size) => p.Children.Add(new TextBlock { Text = t, FontSize = size, Foreground = Dim, TextAlignment = TextAlignment.Right });
+            if (costs.Any(c => c.Cost.Cost != null)) Add((sum ? "Σ " : "") + UsageStats.Money(costs.Sum(c => c.Cost.Cost ?? 0)), 11.5);
+            if (costs.Any(c => c.Cost.HasTokens)) Add(UsageStats.Tok(costs.Sum(c => c.Cost.Input + (c.Cost.Out ?? 0))) + " tokens", 10.5);
+            p.ToolTip = !sum ? CsLabel(costs[0].Group) + "\n" + CostTip(costs[0].Cost)
+                : T("Cost of these changesets:", "Kosten dieser Changesets:") + string.Concat(costs.Select(c => "\n" + CsLabel(c.Group) + ": " + CostText(c.Cost) + (c.Cost.Cost != null && c.Cost.HasTokens ? " · " + Tokens(c.Cost) : "")));
+            return p;
+        }
+
         /// <summary>Width of a changeset's question: the tree width minus indent and badge (it wraps to two lines).</summary>
         void FitTitle(TextBlock t) => t.Width = Math.Max(80, (tree.ActualWidth > 0 ? tree.ActualWidth : 300) - 70);
 
@@ -942,16 +981,8 @@ namespace TcAgentBridge
             top.Children.Add(new TextBlock { Text = $" · {Time(Str(GroupOf(group), "started"))} · {objects} {T(objects == 1 ? "object" : "objects", objects == 1 ? "Objekt" : "Objekte")}",
                                              Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             // the cost of the question as the usage statistics have it (#620) - known once its answer is finished
-            if (ChangesetCost(Str(GroupOf(group), "questionId")) is UsageStats.Usage u && (u.Cost != null || u.HasTokens))
-                top.Children.Add(new TextBlock
-                {
-                    Text = " · " + (u.Cost != null ? UsageStats.Money(u.Cost.Value) : UsageStats.Tok(u.Input + (u.Out ?? 0)) + " tokens"), Foreground = Dim, FontSize = 11.5,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    ToolTip = T($"Cost of this question: {UsageStats.Tok(u.Input)} tokens read, {UsageStats.Tok(u.Out ?? 0)} written, {u.ModelEffort}. As the backend reports it " +
-                                "(Claude Code: API price - with a Pro/Max subscription not what was paid). ⋯ > Usage and cost in the chat has all questions.",
-                                $"Kosten dieser Frage: {UsageStats.Tok(u.Input)} Tokens gelesen, {UsageStats.Tok(u.Out ?? 0)} geschrieben, {u.ModelEffort}. So wie das Backend sie meldet " +
-                                "(Claude Code: API-Preis - mit einem Pro/Max-Abo nicht der bezahlte Betrag). ⋯ > Usage and cost im Chat zeigt alle Fragen.")
-                });
+            if (CostOf(group) is UsageStats.Usage u)
+                top.Children.Add(new TextBlock { Text = " · " + CostText(u), Foreground = Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, ToolTip = CostTip(u) });
             outer.Children.Add(top);
             var q = new TextBlock { Text = CsTitle(group), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis,
                                     LineHeight = 17, LineStackingStrategy = LineStackingStrategy.BlockLineHeight, MaxHeight = 34,

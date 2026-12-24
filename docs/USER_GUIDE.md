@@ -1676,6 +1676,8 @@ without a number.
 
 The tab **Actions** beside **Structure** lists every accept and reject in order - line, block, object, folder,
 changeset or all, also the ones made in the editor and in the chat bar - each with the badge of its changeset. The
+newest decision of a changeset shows on the right what the question cost, with its tokens (Σ: the sum, when one decision
+covers several changesets) - so the cost stays visible after the review; details are in the tooltip. The
 mouse on a row shows **↶**: it takes that decision back; **↶** in the toolbar takes back the newest one. Undoing a
 reject puts the agent's code back in. Undo is refused when the code or the change was edited since; later decisions on
 the same objects go back with it, after asking. Selecting a changeset in the tree fades the rows of the others.

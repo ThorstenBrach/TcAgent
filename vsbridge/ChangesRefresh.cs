@@ -24,6 +24,24 @@ namespace TcAgentBridge
         internal void Taken() { lock (sync) first = last = null; }
     }
 
+    /// <summary>Which row of the tab Actions shows the cost of which changesets (TcAgent-internal#642): every changeset once, at
+    /// its newest decision; an undone decision only when the changeset has no other.</summary>
+    internal static class CostRows
+    {
+        internal static List<List<string>> Of(IList<(IEnumerable<string> Groups, bool Undone)> newestFirst, Func<string, bool> hasCost)
+        {
+            var res = new List<List<string>>();
+            foreach (var _ in newestFirst) res.Add(new List<string>());
+            var done = new HashSet<string>();
+            foreach (var undone in new[] { false, true })
+                for (int i = 0; i < newestFirst.Count; i++)
+                    if (newestFirst[i].Undone == undone)
+                        foreach (var g in newestFirst[i].Groups)
+                            if (hasCost(g) && done.Add(g)) res[i].Add(g);
+            return res;
+        }
+    }
+
     internal static class DiffPieces
     {
         internal const int PieceRows = 60;

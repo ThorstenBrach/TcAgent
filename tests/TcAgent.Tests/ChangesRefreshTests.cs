@@ -11,6 +11,14 @@ public class ChangesRefreshTests
     static DateTime At(int ms) => T0.AddMilliseconds(ms);
 
     [Fact]
+    public void Cost_of_a_changeset_is_at_its_newest_decision_only()
+    {
+        (System.Collections.Generic.IEnumerable<string>, bool) A(bool undone, params string[] groups) => (groups, undone);
+        var rows = CostRows.Of(new[] { A(true, "c"), A(false, "c", "x"), A(false, "a", "b", "c"), A(false, "a"), A(true, "d") }, g => g != "x");
+        Assert.Equal(new[] { "", "c", "a,b", "", "d" }, rows.Select(r => string.Join(",", r)));
+    }
+
+    [Fact]
     public void Gate_waits_until_the_writes_are_over()
     {
         var g = new RefreshGate();
