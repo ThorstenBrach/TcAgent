@@ -513,7 +513,8 @@ Reads declaration and implementation of a PLC object (POU, method, property, DUT
 
 ### `tc_plc_write`
 
-Overwrites declaration and/or implementation of a PLC object (ST text). With dryRun=true (always in 'propose' mode) nothing is written; a diff is returned instead.
+Changes declaration and/or implementation of a PLC object (ST text): single passages with `edits`, or a complete part with
+`declaration` / `implementation`. With dryRun=true (always in 'propose' mode) nothing is written; a diff is returned instead.
 Every written part is read back (also by `tc_plc_create` and the plain-text import): a write the IDE did not keep or that met a
 busy `.TcPOU` file is repeated once, and a text that still differs is reported instead of "written".
 
@@ -522,7 +523,27 @@ busy `.TcPOU` file is repeated once, and a text that still differs is reported i
 | `path` | string | yes | Tree path of the object |
 | `declaration` | string |  | complete declaration part |
 | `implementation` | string |  | complete implementation part |
+| `edits` | array |  | instead of `declaration` / `implementation`: list of `{part, old, new}`, see below |
 | `dryRun` | boolean |  | Only show the diff, change nothing |
+
+**Single passages (`edits`).** Each entry names the `part` (`declaration` or `implementation`), the existing text `old` and
+its replacement `new` (`""` deletes the passage):
+
+```json
+{
+  "path": "TIPC^MyPlc^MyPlc Project^POUs^FB_Cylinder",
+  "edits": [
+    { "part": "declaration", "old": "nLimit : UINT := 100;", "new": "nLimit : UINT := 200;" },
+    { "part": "implementation", "old": "IF nTicks > nLimit THEN", "new": "IF nTicks >= nLimit THEN" }
+  ]
+}
+```
+
+- `old` must occur **exactly once** in its part. Otherwise nothing is written; the answer names the lines of the hits, or
+  shows the real text when only blanks or upper/lower case differ. Line ends do not matter.
+- The edits apply in order, and all are checked before anything is written: if one does not fit, none is applied.
+- A passage that somebody changed since the agent read it no longer fits, so such a change is not overwritten.
+- Graphical bodies (SFC, FBD, LD, CFC) are refused.
 
 ### `tc_plc_create`
 

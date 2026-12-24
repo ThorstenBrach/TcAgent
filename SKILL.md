@@ -45,7 +45,10 @@ Tools are named `tc_*` and `ads_*` (in cloud sessions with the prefix `mcp__remo
    (`MotorFB`, `Speed` or `FB_Motor`, `fSpeed`): follow it, never rename existing names because of it. Without that call TcAgent rejects the first write once and returns the
    rules. Details - where rules come from, precedence, adding rules - in the section "Coding rules" below.
 4. **Change:** take the user's verb literally - "add" creates a new object, "change"/"fix" edits the named one.
-   `tc_plc_write` (always send the COMPLETE declaration or implementation part) or
+   `tc_plc_write`: **change existing code with `edits`** `[{part: declaration|implementation, old, new}]` - `old` copied
+   exactly from `tc_plc_read` and unique in that part, all edits apply or none. It keeps the rest of the code, comments and
+   the user's own changes untouched. `declaration` / `implementation` replace the part completely: always send the COMPLETE
+   part, only for new or largely rewritten code. New objects:
    `tc_plc_create` (kind: function_block, function, program, method, property, dut_struct, dut_enum, gvl,
    interface, interface_method, dut_alias, folder ...; for methods `parentPath` is the FB, for an interface_method the
    interface; dut_alias needs `baseType`, e.g. INT).

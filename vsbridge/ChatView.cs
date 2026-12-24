@@ -736,10 +736,26 @@ namespace TcAgentBridge
                 call.Target = S("path");
                 var (d, i) = SavedObject(call.Target);
                 oldDecl = d ?? ""; oldImpl = i ?? "";
+                // single passages: the whole text after them. When they do not fit the saved file (a change in the editor that is
+                // not saved yet, a wrong passage) this throws and the call has no diff - better than one without the change
+                if (call.Input.TryGetValue("edits", out var list) && list != null)
+                {
+                    var edits = EditList(list);
+                    if (edits.Any(e => e.Part == PlcEdit.Declaration)) newDecl = PlcEdits.Apply(PlcEdit.Declaration, oldDecl, edits);
+                    if (edits.Any(e => e.Part == PlcEdit.Implementation)) newImpl = PlcEdits.Apply(PlcEdit.Implementation, oldImpl, edits);
+                }
             }
             else call.Target = (S("parentPath") ?? "") + "^" + S("name");
             call.Before = "(* Declaration *)\n" + oldDecl.Trim() + "\n\n(* Implementation *)\n" + oldImpl.Trim() + "\n";
             call.After = "(* Declaration *)\n" + (newDecl ?? oldDecl).Trim() + "\n\n(* Implementation *)\n" + (newImpl ?? oldImpl).Trim() + "\n";
+        }
+
+        // the entries of `edits` (tc_plc_write); some clients send the list as a JSON string
+        static List<PlcEdit> EditList(object value)
+        {
+            if (value is string s) value = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(s);
+            var entries = value is IDictionary<string, object> one ? new List<object> { one } : ((System.Collections.IEnumerable)value).Cast<object>().ToList();
+            return entries.Select((e, n) => PlcEdit.From(k => e is IDictionary<string, object> d && d.TryGetValue(k, out var v) ? v as string : null, n + 1)).ToList();
         }
 
         // declaration and implementation of a PLC object from its file in the solution folder (TcPOU/TcGVL/TcDUT, also a

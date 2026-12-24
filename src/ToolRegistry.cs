@@ -363,16 +363,22 @@ public sealed partial class ToolRegistry
             Schema(Req(P("path", "string", "e.g. TIPC^MyPlc^MyPlc Project^POUs^FB_Axis"))),
             a => tc.Sta.Run(() => PlcRead(Str(a, "path"))));
 
-        Add("tc_plc_write", "Overwrites declaration and/or implementation of a PLC object (ST text). With dryRun=true (always in 'propose' mode) nothing is written; a diff is returned instead.",
+        Add("tc_plc_write", "Changes declaration and/or implementation of a PLC object (ST text): `edits` replaces single passages - use it to change existing code; declaration/implementation overwrite the COMPLETE part - for new or largely rewritten code. With dryRun=true (always in 'propose' mode) nothing is written; a diff is returned instead.",
             Schema(Req(P("path", "string", "Tree path of the object")), P("declaration", "string", "complete declaration part"),
                    P("implementation", "string", "complete implementation part"),
+                   P("edits", "array", "Instead of declaration/implementation: [{part: declaration|implementation, old, new}] - old = existing text, copied exactly from tc_plc_read, must occur exactly once in that part (take in neighbouring text if not); applied in order, all or none; new=\"\" deletes"),
                    P("dryRun", "boolean", "Only show diff, change nothing"),
                    P("expectSolution", "string", "Optional: the solution this call is meant for (full .sln path, its name or folder) - refused when TcAgent is attached to another one")),
             a => tc.Sta.Run(() =>
             {
                 var item = tc.Item(Str(a, "path"));
-                return DryRun(a) ? PlcDiff(item, Str(a, "declaration"), Str(a, "implementation"))
-                                 : PlcWrite(item, Str(a, "declaration"), Str(a, "implementation"));
+                string decl = Str(a, "declaration"), impl = Str(a, "implementation"), note = "";
+                if (a["edits"] != null)
+                {
+                    if (decl != null || impl != null) throw new Exception("Use either edits or declaration/implementation, not both - nothing was written");
+                    (decl, impl, note) = PlcEdited(item, PlcEditList(a["edits"]));
+                }
+                return DryRun(a) ? PlcDiff(item, decl, impl) : PlcWrite(item, decl, impl) + note;
             }));
 
         Add("tc_plc_create", "Creates a PLC object and optionally sets declaration/implementation. kind: " + string.Join(", ", PlcKinds.Keys),
@@ -868,6 +874,39 @@ public sealed partial class ToolRegistry
             done.Add(PlcText.SetAndVerify("implementation", () => i.ImplementationText, t => i.ImplementationText = t, impl));
         }
         return done.Count == 0 ? "nothing changed" : string.Join(" + ", done);
+    }
+
+    // the entries of `edits`; some clients send the list as a JSON string
+    static List<PlcEdit> PlcEditList(JsonNode node)
+    {
+        if (node is JsonValue v && v.TryGetValue<string>(out var s))
+            try { node = JsonNode.Parse(s); } catch { node = null; }
+        if (node is JsonObject single) node = new JsonArray(single.DeepClone());
+        if (node is not JsonArray { Count: > 0 } list) throw new Exception("edits must be a list [{part, old, new}] - nothing was written");
+        return list.Select((e, i) => PlcEdit.From(k => e is JsonObject o ? Str(o, k) : null, i + 1)).ToList();
+    }
+
+    // the complete parts after the edits (null = part without an edit); every edit is checked before anything is written
+    static (string Decl, string Impl, string Note) PlcEdited(ITcSmTreeItem item, List<PlcEdit> edits)
+    {
+        string decl = null, impl = null;
+        var lines = new List<int>();
+        if (edits.Any(e => e.Part == PlcEdit.Declaration))
+        {
+            if (item is not ITcPlcDeclaration d) throw new Exception("Object has no declaration part");
+            decl = PlcEdits.Apply(PlcEdit.Declaration, d.DeclarationText, edits, lines);
+        }
+        if (edits.Any(e => e.Part == PlcEdit.Implementation))
+        {
+            if (item is not ITcPlcImplementation i) throw new Exception("Object has no implementation part");
+            var current = i.ImplementationText;
+            // the text of a graphical body is the XML of the editor: never patched
+            if (GraphicalBody.IsMatch(current ?? ""))
+                throw new Exception("this object has a graphical body (SFC/CFC/FBD/LD) - its implementation cannot be edited as text. " +
+                                    "SFC: tc_sfc action=write; step actions and transitions are own objects (tc_plc_write on them).");
+            impl = PlcEdits.Apply(PlcEdit.Implementation, current, edits, lines);
+        }
+        return (decl, impl, $" ({edits.Count} edit{(edits.Count == 1 ? "" : "s")}, line {string.Join(", ", lines)})");
     }
 
     static bool IsInterfaceAccessor(ITcSmTreeItem item)

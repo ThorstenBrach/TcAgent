@@ -15,6 +15,7 @@
     <Compile Include="..\..\src\ModuleSearch.cs" Link="src\ModuleSearch.cs" />
     <Compile Include="..\..\src\KnowledgeIconCatalog.cs" Link="src\KnowledgeIconCatalog.cs" />
     <Compile Include="..\..\src\PlcText.cs" Link="src\PlcText.cs" />
+    <Compile Include="..\..\src\PlcEdits.cs" Link="src\PlcEdits.cs" />
     <Compile Include="..\..\src\StFormatter.cs" Link="src\StFormatter.cs" />
     <Compile Include="..\..\src\StFormatConfig.cs" Link="src\StFormatConfig.cs" />
     <Compile Include="..\..\src\StExpr.cs" Link="src\StExpr.cs" />

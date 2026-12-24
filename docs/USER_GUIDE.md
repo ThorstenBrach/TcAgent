@@ -1059,7 +1059,8 @@ written, jumping to a definition.
 1. Reads the coding rules (`tc_coding_rules`) once per session – see [Coding rules](#coding-rules).
 2. Reads the object it changes (`tc_plc_read`).
 3. Writes:
-   - `tc_plc_write` replaces the **complete** declaration and/or implementation part of an object.
+   - `tc_plc_write` changes an object: single passages (`edits`, the normal way for existing code) or the **complete**
+     declaration and/or implementation part (new or largely rewritten code).
    - `tc_plc_create` creates an object. `kind` is one of `folder`, `program`, `function`, `function_block`, `dut_enum`,
      `dut_struct`, `dut_union`, `dut_alias`, `gvl`, `interface`, `method`, `interface_method`, `property`,
      `interface_property`, `property_get`, `property_set`, `action`, `transition`. Language: ST (default), IL, SFC, FBD,
@@ -1129,8 +1130,8 @@ back into its original folder.
 
 ### Limits
 
-- `tc_plc_write` always sends complete parts – the agent reads first and rewrites the whole declaration or
-  implementation.
+- With single passages (`edits`) the old text must occur exactly once in the declaration or implementation; otherwise
+  `tc_plc_write` writes nothing and tells the agent why. Everything outside the passages stays as it is.
 - `tc_plc_write` refuses text for graphical bodies (FBD, LD, CFC). SFC chains go through `tc_sfc`.
 - Changes in an editor window you currently have open can collide with tool changes. Avoid typing in the same object
   while the agent writes it.
