@@ -54,6 +54,22 @@ public class PlcEditsTests
     }
 
     [Fact]
+    public void Summary_names_the_lines_per_part()
+    {
+        Assert.Equal("2 edits: declaration line 3; implementation line 1", PlcEdits.Summary(new[] { 3 }, new[] { 1 }));
+        Assert.Equal("1 edit: implementation line 7", PlcEdits.Summary(new int[0], new[] { 7 }));
+        Assert.Equal("2 edits: implementation lines 7, 9", PlcEdits.Summary(new int[0], new[] { 7, 9 }));
+    }
+
+    [Fact]
+    public void Passages_show_old_and_new()
+    {
+        var (o, n) = PlcEdits.Passages(new[] { E("a := 1;", "a := 2;"), E("x : INT;", "", PlcEdit.Declaration) });
+        Assert.Equal("(* Edit 1, implementation *)\na := 1;\n\n(* Edit 2, declaration *)\nx : INT;\n\n", o);
+        Assert.Equal("(* Edit 1, implementation *)\na := 2;\n\n(* Edit 2, declaration *)\n\n\n", n);
+    }
+
+    [Fact]
     public void Same_old_and_new_is_refused() => Assert.Contains("are the same", Fail(Impl, E("nStep", "nStep")));
 
     [Theory]

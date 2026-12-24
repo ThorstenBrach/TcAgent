@@ -117,6 +117,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   the left as speech bubbles from the TcAgent figure (see *The TcAgent figure* below); answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
   the first line of its result and the time; **details** shows its parameters and result, and a call that writes code
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
+  When only single passages change and the object has changes that are not saved yet, it compares just these passages.
   Drag the splitter above the input to make the input taller or lower (the height is kept; a double-click gives the
   input its own height back); in a narrow window the row under the input wraps onto a second line.
 

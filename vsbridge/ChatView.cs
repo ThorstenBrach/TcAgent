@@ -652,6 +652,7 @@ namespace TcAgentBridge
             public double Start, End = -1;
             public bool? Ok;
             public string Before, After, Target;     // for "diff"
+            public bool PassagesOnly;                // "diff" compares only the changed passages (tc_plc_write with edits)
             public bool Open;                        // "details" expanded
             public string Full;                      // the result, for "details"
         }
@@ -736,13 +737,22 @@ namespace TcAgentBridge
                 call.Target = S("path");
                 var (d, i) = SavedObject(call.Target);
                 oldDecl = d ?? ""; oldImpl = i ?? "";
-                // single passages: the whole text after them. When they do not fit the saved file (a change in the editor that is
-                // not saved yet, a wrong passage) this throws and the call has no diff - better than one without the change
+                // single passages: the whole text after them. When they do not fit the saved file (the object has changes that are
+                // not saved yet, or a passage is wrong) only the passages themselves are compared
                 if (call.Input.TryGetValue("edits", out var list) && list != null)
                 {
                     var edits = EditList(list);
-                    if (edits.Any(e => e.Part == PlcEdit.Declaration)) newDecl = PlcEdits.Apply(PlcEdit.Declaration, oldDecl, edits);
-                    if (edits.Any(e => e.Part == PlcEdit.Implementation)) newImpl = PlcEdits.Apply(PlcEdit.Implementation, oldImpl, edits);
+                    try
+                    {
+                        if (edits.Any(e => e.Part == PlcEdit.Declaration)) newDecl = PlcEdits.Apply(PlcEdit.Declaration, oldDecl, edits);
+                        if (edits.Any(e => e.Part == PlcEdit.Implementation)) newImpl = PlcEdits.Apply(PlcEdit.Implementation, oldImpl, edits);
+                    }
+                    catch
+                    {
+                        (call.Before, call.After) = PlcEdits.Passages(edits);
+                        call.PassagesOnly = true;
+                        return;
+                    }
                 }
             }
             else call.Target = (S("parentPath") ?? "") + "^" + S("name");
@@ -797,7 +807,7 @@ namespace TcAgentBridge
                 var diff = Microsoft.VisualStudio.Shell.Package.GetGlobalService(typeof(Microsoft.VisualStudio.Shell.Interop.SVsDifferenceService)) as Microsoft.VisualStudio.Shell.Interop.IVsDifferenceService;
                 if (diff == null) { status.Text = "No compare window in this IDE - the files are in " + dir; return; }
                 var caption = $"{call.Name}: {call.Target?.Split('^').LastOrDefault()}";
-                diff.OpenComparisonWindow2(left, right, caption, call.Target, call.Name == "tc_plc_create" ? "Before (new object)" : "Saved file",
+                diff.OpenComparisonWindow2(left, right, caption, call.Target, call.Name == "tc_plc_create" ? "Before (new object)" : call.PassagesOnly ? "Old passages (object not saved yet)" : "Saved file",
                                            "Written by the agent", caption, null,
                                            (uint)(Microsoft.VisualStudio.Shell.Interop.__VSDIFFSERVICEOPTIONS.VSDIFFOPT_LeftFileIsTemporary | Microsoft.VisualStudio.Shell.Interop.__VSDIFFSERVICEOPTIONS.VSDIFFOPT_RightFileIsTemporary));
             }
@@ -818,7 +828,7 @@ namespace TcAgentBridge
             if (c.Before != null && c.After != null)
             {
                 p.Inlines.Add(new Run("  "));
-                var d = new Hyperlink(new Run("diff")) { ToolTip = "The saved object against what the agent writes (compare window)" };
+                var d = new Hyperlink(new Run("diff")) { ToolTip = c.PassagesOnly ? "The changed passages, old against new (compare window)" : "The saved object against what the agent writes (compare window)" };
                 d.Click += (s, e) => OpenDiff(c);
                 p.Inlines.Add(d);
             }

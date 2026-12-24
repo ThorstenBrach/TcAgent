@@ -57,6 +57,23 @@ namespace TcAgent
             return crlf ? t.Replace("\n", "\r\n") : t;
         }
 
+        /// <summary>"2 edits: declaration line 3; implementation line 1".</summary>
+        public static string Summary(IList<int> declaration, IList<int> implementation)
+        {
+            int n = declaration.Count + implementation.Count;
+            var parts = new[] { (PlcEdit.Declaration, declaration), (PlcEdit.Implementation, implementation) }.Where(p => p.Item2.Count > 0)
+                .Select(p => $"{p.Item1} line{(p.Item2.Count == 1 ? "" : "s")} {string.Join(", ", p.Item2)}");
+            return $"{n} edit{(n == 1 ? "" : "s")}: {string.Join("; ", parts)}";
+        }
+
+        /// <summary>Only the passages, old and new - for a diff when the edits do not fit the saved file (the object has changes
+        /// in the IDE that are not saved yet).</summary>
+        public static (string Old, string New) Passages(IList<PlcEdit> edits)
+        {
+            string All(Func<PlcEdit, string> text) => string.Concat(edits.Select((e, i) => $"(* Edit {i + 1}, {e.Part} *)\n{Lf(text(e)).TrimEnd('\n')}\n\n"));
+            return (All(e => e.Old), All(e => e.New));
+        }
+
         static string Lf(string s) => (s ?? "").Replace("\r\n", "\n").Replace('\r', '\n');
 
         static List<int> Hits(string text, string old)

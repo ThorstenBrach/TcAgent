@@ -890,11 +890,11 @@ public sealed partial class ToolRegistry
     static (string Decl, string Impl, string Note) PlcEdited(ITcSmTreeItem item, List<PlcEdit> edits)
     {
         string decl = null, impl = null;
-        var lines = new List<int>();
+        List<int> declLines = new(), implLines = new();
         if (edits.Any(e => e.Part == PlcEdit.Declaration))
         {
             if (item is not ITcPlcDeclaration d) throw new Exception("Object has no declaration part");
-            decl = PlcEdits.Apply(PlcEdit.Declaration, d.DeclarationText, edits, lines);
+            decl = PlcEdits.Apply(PlcEdit.Declaration, d.DeclarationText, edits, declLines);
         }
         if (edits.Any(e => e.Part == PlcEdit.Implementation))
         {
@@ -904,9 +904,9 @@ public sealed partial class ToolRegistry
             if (GraphicalBody.IsMatch(current ?? ""))
                 throw new Exception("this object has a graphical body (SFC/CFC/FBD/LD) - its implementation cannot be edited as text. " +
                                     "SFC: tc_sfc action=write; step actions and transitions are own objects (tc_plc_write on them).");
-            impl = PlcEdits.Apply(PlcEdit.Implementation, current, edits, lines);
+            impl = PlcEdits.Apply(PlcEdit.Implementation, current, edits, implLines);
         }
-        return (decl, impl, $" ({edits.Count} edit{(edits.Count == 1 ? "" : "s")}, line {string.Join(", ", lines)})");
+        return (decl, impl, " (" + PlcEdits.Summary(declLines, implLines) + ")");
     }
 
     static bool IsInterfaceAccessor(ITcSmTreeItem item)
