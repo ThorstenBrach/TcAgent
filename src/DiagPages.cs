@@ -60,9 +60,9 @@ public static class DiagPages
         ["events"] = new[] { List("items", 40, true, Sym(), Text("text", 160, true), Choice("class", "error", "warning", "info")) },
         ["log"] = new[] { Items(16, Shown.Append(States()).ToArray()) },
         ["device"] = new[] { Text("sub", 80), Sym("state", false), States(), List("items", 8, false, new[] { Sym(), Text("label", 80, true) }.Concat(Shown).ToArray()) },
-        ["condition"] = new[] { new Prop("condition", Kind.Condition, true, 0, 2000), Text("pou", 120), Text("method", 120), Sym("instance", false) },
+        ["condition"] = new[] { new Prop("condition", Kind.Condition, true, 0, 2000), Text("pou", 120), Text("method", 120), Sym("instance", false), Int("port", 1, 65535) },
         ["trace"] = new[] { Items(DiagRequests.MaxTraceChannels), Int("seconds", 1, DiagRequests.MaxTraceSeconds), Int("intervalMs", DiagRequests.MinTraceIntervalMs, 1000) },
-        ["plc"] = new[] { Int("task", 1, 8) },
+        ["plc"] = new[] { Int("task", 1, 8), Int("port", 1, 65535) },
         ["advisor"] = Array.Empty<Prop>(),
         ["insight"] = new[] { new Prop("questions", Kind.Questions, true, 1, 6) },
         ["text"] = new[] { Text("text", 4000, true) },
@@ -345,19 +345,33 @@ public static class DiagPages
     // ---------------------------------------------------------------- the built-in page
     public const string ControllerPage = "controller";
 
-    /// <summary>The page every PLC can show without any setup: state, task times, last build (system variables of TwinCAT).</summary>
-    public static JsonObject Controller(bool german)
+    /// <summary>The page every PLC can show without any setup: state, task times, last build (system variables of TwinCAT). With
+    /// several PLCs a part for each, headed by its name; Port null = the PLC of the settings.</summary>
+    public static JsonObject Controller(bool german, IReadOnlyList<(int? Port, string Name)> plcs = null)
+    {
+        var blocks = new JsonArray();
+        if (plcs is not { Count: > 1 }) plcs = new (int?, string)[] { (null, null) };
+        foreach (var (port, name) in plcs.Take(6))
+        {
+            if (name != null) blocks.Add(new JsonObject { ["type"] = "section", ["title"] = name.Length > 80 ? name[..80] : name });
+            foreach (var b in ControllerBlocks(german, port)) blocks.Add(b);
+        }
+        blocks.Add(new JsonObject { ["type"] = "advisor", ["title"] = "Advisor", ["w"] = 4 });
+        return new JsonObject { ["format"] = Format, ["title"] = german ? "Steuerung" : "Controller", ["blocks"] = blocks };
+    }
+
+    static JsonObject[] ControllerBlocks(bool german, int? port)
     {
         string T(string de, string en) => german ? de : en;
-        const string task = "TwinCAT_SystemInfoVarList._TaskInfo[1].";
-        const string app = "TwinCAT_SystemInfoVarList._AppInfo.";
+        var plc = port == null ? "" : port + ":";
+        var task = plc + "TwinCAT_SystemInfoVarList._TaskInfo[1].";
+        var app = plc + "TwinCAT_SystemInfoVarList._AppInfo.";
+        var state = new JsonObject { ["type"] = "plc", ["title"] = T("Zustand", "State"), ["w"] = 4, ["task"] = 1 };
+        if (port != null) state["port"] = port;
         JsonObject Ms(string s, string label) => new() { ["symbol"] = task + s, ["label"] = label, ["unit"] = "ms", ["decimals"] = 3, ["factor"] = 0.0001 };
-        return new JsonObject
+        return new[]
         {
-            ["format"] = Format,
-            ["title"] = T("Steuerung", "Controller"),
-            ["blocks"] = new JsonArray(
-                new JsonObject { ["type"] = "plc", ["title"] = T("Zustand", "State"), ["w"] = 4, ["task"] = 1 },
+                state,
                 new JsonObject
                 {
                     ["type"] = "lamp", ["title"] = T("Task 1", "Task 1"), ["w"] = 4,
@@ -380,18 +394,20 @@ public static class DiagPages
                         new JsonObject { ["symbol"] = app + "ProjectName", ["label"] = T("Projekt", "Project") },
                         new JsonObject { ["symbol"] = app + "OnlineChangeCnt", ["label"] = T("Online-Änderungen", "Online changes"), ["decimals"] = 0 })
                 },
-                new JsonObject { ["type"] = "trend", ["title"] = T("Rechenzeit der Task 1", "Execution time of task 1"), ["w"] = 8, ["seconds"] = 60, ["min"] = 0, ["items"] = new JsonArray(Ms("LastExecTime", T("Rechenzeit", "Execution time"))) },
-                new JsonObject { ["type"] = "advisor", ["title"] = "Advisor", ["w"] = 4 })
+                new JsonObject { ["type"] = "trend", ["title"] = T("Rechenzeit der Task 1", "Execution time of task 1"), ["w"] = 8, ["seconds"] = 60, ["min"] = 0, ["items"] = new JsonArray(Ms("LastExecTime", T("Rechenzeit", "Execution time"))) }
         };
     }
 
     // ---------------------------------------------------------------- the chat proposes a page
     /// <summary>What the chat's agent gets in front of the wish when a person asks for a page (as a message, not on the command
     /// line, so quotes are fine).</summary>
-    public static string AgentGuide(bool german, JsonObject current)
+    public static string AgentGuide(bool german, JsonObject current, int plcPort = 851, string plcs = null)
     {
         var sb = new StringBuilder();
-        sb.Append("The person wants a page for the web Advisor (a dashboard for this machine). You only PROPOSE it; the person looks at a preview and saves it. ")
+        if (plcs != null)
+            sb.Append("The machine has several PLC projects: ").Append(plcs).Append($". A symbol of port {plcPort} is written as it is (MAIN.nStep); a symbol of another PLC needs its port in front in the page, e.g. 852:MAIN.nStep (")
+              .Append("only in the page: the tools take the port as a parameter and the path without it). The blocks plc and condition have a property port for it. One page can mix PLCs.\n");
+        sb.Append("The person wants a page for the web Advisor (a dashboard for this machine). You only PROPOSE it; the person looks at a preview, gives it a name there and saves it. If it is only a question, answer it without a page. ")
           .Append("First find the real signals: search the code and its comments (tc_plc_search, tc_plc_read) and check each path with ads_symbols. Never invent a path. ")
           .Append("Then answer with one or two plain sentences and exactly one fenced block that starts with ```").Append(Fence).Append(" and holds the complete page as JSON.\n\n")
           .Append("The page: {\"format\":\"").Append(Format).Append("\",\"title\":..,\"params\":[..optional..],\"blocks\":[..]}. A grid of 12 columns; every block has type, title and w (1-12, its width).\n")
@@ -408,6 +424,10 @@ public static class DiagPages
         if (current != null) sb.Append("\nThis is the page now. Change only what the person asks for and return the complete page:\n").Append(current.ToJsonString(Out)).Append('\n');
         return sb.Append("\nThe person's wish: ").ToString();
     }
+
+    /// <summary>What the agent answers in the normal chat when the person wants a page; the server then sends the guide.</summary>
+    public const string PageWish = "[PAGE]";
+    public static bool IsPageWish(string text) => (text ?? "").Split('\n').Any(l => l.Trim().Trim('`', '*') == PageWish);
 
     static string Describe(Prop p)
     {

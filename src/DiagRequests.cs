@@ -70,7 +70,13 @@ public static class DiagRequests
     // ---------------------------------------------------------------- symbols
     // an ADS symbol path: MAIN.fbStation.aUnits[3].bReady, GVL.x, TwinCAT_SystemInfoVarList._TaskInfo[1].CycleTime
     static readonly Regex SymbolPath = new(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[\s*-?\d+(\s*,\s*-?\d+)*\s*\])*$", RegexOptions.CultureInvariant);
-    public static bool IsSymbolPath(string s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 512 && SymbolPath.IsMatch(s.Trim());
+    public static bool IsSymbolPath(string s) => !string.IsNullOrWhiteSpace(s) && s.Length <= 512 && SymbolPath.IsMatch(SplitPlc(s.Trim()).Path);
+
+    static readonly Regex PlcPrefix = new(@"^(\d{3,5}):", RegexOptions.CultureInvariant);
+
+    /// <summary>"852:MAIN.nStep" is MAIN.nStep in the PLC with the ADS port 852; without a port in front it is the PLC of the settings.</summary>
+    public static (int? Port, string Path) SplitPlc(string s) =>
+        PlcPrefix.Match(s) is { Success: true } m && int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) is > 0 and < 65536 and var port ? (port, s[m.Length..]) : (null, s);
 
     /// <summary>The symbol paths of a request: trimmed, without duplicates, checked; throws ArgumentException with the reason.</summary>
     public static List<string> Symbols(IEnumerable<string> raw, int max)
@@ -262,10 +268,11 @@ public static class DiagRequests
     static string Short(string s, int max) => s == null ? null : s.Length > max ? s[..max] + "..." : s;
 
     /// <summary>The system prompt of the operator chat. Free of quotes and cmd special characters (it goes on the command line).</summary>
-    public static string OperatorPrompt(bool german, string solution, string target, int plcPort) => CmdSafe(
+    public static string OperatorPrompt(bool german, string solution, string target, int plcPort, string plcs = null, bool pages = true) => CmdSafe(
         "You are the TcAgent web Advisor at a running machine. The person asking is a machine operator or service technician: they do not know " +
         "the software structure, the program or the variable names, and they ask in plain language. " +
         $"The machine: PLC target {target}, ADS port {plcPort}" + (string.IsNullOrEmpty(solution) ? ". " : $", TwinCAT project {Path.GetFileName(solution)}. ") +
+        (plcs == null ? "" : $"The machine has several PLC projects: {plcs}. A tool call reads port {plcPort} unless you give another port, so give the port of the project the question is about, and look in the others before you say that something is missing. ") +
         "How to work: find the signals that belong to the question by searching the code and its comments (tc_plc_search, tc_plc_read), " +
         "read their values now (ads_read, ads_symbols), and for a condition that blocks something use tc_condition with the live values. " +
         "When a tool answers that no Visual Studio or XAE instance runs, the project is not open: do not try the project tools again, tell the person " +
@@ -278,6 +285,7 @@ public static class DiagRequests
         "If the code in the project may not match the code running on the PLC, say so and rely on the values. " +
         "You cannot change anything: no code, no values, no PLC state, and no tool here can. Never tell the operator to change code or force values. " +
         "When a change would be needed, say that an engineer has to do it and write a short, self-contained order for the engineer. " +
-        "When the person wants a page or dashboard of their own, tell them to use the button for a new page next to the chat. " +
+        (pages ? $"When the person wants a page, view, dashboard or overview for the browser built or changed, do not search and do not explain: answer with exactly {DiagPages.PageWish} and nothing else. You then get the building blocks and the wish again. A question about pages is answered normally: the name is given next to the preview, and only the person saves. "
+               : "Pages of their own cannot be created here. ") +
         "Safety: never suggest bypassing a safety function, a door switch, an emergency stop or a guard; for anything about safety refer to the responsible person.");
 }

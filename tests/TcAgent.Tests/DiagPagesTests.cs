@@ -173,7 +173,21 @@ public class DiagPagesTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void BuiltInPageIsValid(bool german) => Assert.Empty(DiagPages.Check(DiagPages.Controller(german)).Errors);
+    public void BuiltInPageIsValid(bool german)
+    {
+        Assert.Empty(DiagPages.Check(DiagPages.Controller(german)).Errors);
+        var two = DiagPages.Check(DiagPages.Controller(german, new (int?, string)[] { (null, "LineA"), (852, "CellB") }));
+        Assert.Empty(two.Errors);
+        Assert.Contains("852:TwinCAT_SystemInfoVarList._AppInfo.ProjectName", two.Symbols);
+        Assert.Empty(DiagPages.Check(DiagPages.Controller(german, Enumerable.Range(0, 8).Select(i => ((int?)(851 + i), "P" + i)).ToList())).Errors);
+    }
+
+    [Fact]
+    public void GuideTellsHowToNameASignalOfAnotherPlc()
+    {
+        Assert.Contains("852:MAIN.nStep", DiagPages.AgentGuide(false, null, 851, "LineA on ADS port 851, CellB on ADS port 852"));
+        Assert.DoesNotContain("852:", DiagPages.AgentGuide(false, null));
+    }
 
     // the page itself (src/diag)
     static string Asset(string f)

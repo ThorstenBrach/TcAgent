@@ -54,11 +54,7 @@ public sealed class DiagServer : IDisposable
     readonly string pagesDir;
     readonly List<string> frameAncestors;
     readonly HttpListener listener = new();
-    readonly object adsGate = new();
-    AdsClient ads;
-    ISymbolCollection<ISymbol> symbols;
-    List<SymbolSearch.Symbol> symbolList;
-    int symbolVersion = -1;
+    readonly ConcurrentDictionary<int, Plc> plcs = new();
     ProjectIndex index;
     readonly ConcurrentDictionary<string, DiagRequests.Trace> traces = new();
     readonly ConcurrentDictionary<string, DiagChat> chats = new();
@@ -143,7 +139,7 @@ public sealed class DiagServer : IDisposable
     {
         Stop();
         try { listener.Close(); } catch { }
-        lock (adsGate) { try { ads?.Dispose(); } catch { } }
+        foreach (var p in plcs.Values) lock (p.Gate) p.Drop();
     }
 
     void Audit(string what, bool ok, string detail) =>
@@ -239,7 +235,7 @@ public sealed class DiagServer : IDisposable
 
     JsonObject PageList(bool german)
     {
-        var builtIn = DiagPages.Controller(german);
+        var builtIn = ControllerPage(german);
         var a = new JsonArray();
         foreach (var (name, title, error) in DiagPages.List(pagesDir))
             a.Add(new JsonObject { ["name"] = name, ["title"] = title, ["error"] = error });
@@ -247,10 +243,13 @@ public sealed class DiagServer : IDisposable
         return new JsonObject { ["edit"] = pageEdit, ["pages"] = a };
     }
 
+    /// <summary>The built-in page, with a part for each PLC when there are several.</summary>
+    JsonObject ControllerPage(bool german) => DiagPages.Controller(german, Running().Select(p => (p.Port == plcPort ? (int?)null : p.Port, PlcName(p.Port) ?? "PLC " + p.Port)).ToList());
+
     JsonObject PageGet(string name, bool german)
     {
         bool builtIn = name == DiagPages.ControllerPage && !DiagPages.Exists(pagesDir, name);
-        return new JsonObject { ["name"] = name, ["builtIn"] = builtIn, ["page"] = builtIn ? DiagPages.Controller(german) : DiagPages.Load(pagesDir, name) };
+        return new JsonObject { ["name"] = name, ["builtIn"] = builtIn, ["page"] = builtIn ? ControllerPage(german) : DiagPages.Load(pagesDir, name) };
     }
 
     /// <summary>errors = the page cannot be used; missing = symbols the PLC does not have (it can be saved, the values stay empty).</summary>
@@ -266,16 +265,20 @@ public sealed class DiagServer : IDisposable
 
     static JsonArray Strings(IEnumerable<string> l) => new(l.Select(x => (JsonNode)x).ToArray());
 
-    List<string> MissingSymbols(DiagPages.Result r) => Ads((c, syms) =>
+    List<string> MissingSymbols(DiagPages.Result r)
     {
         var bad = new List<string>();
-        foreach (var n in r.Symbols.Take(500))
-            if (!syms.TryGetInstance(n, out var s)) bad.Add(n + ": not found in the PLC");
-            else if (s.DataType is IStructType or IArrayType) bad.Add(n + ": a structure or an array, name one of its members");
-        foreach (var n in r.Roots.Take(100))
-            if (!syms.TryGetInstance(n, out var s)) bad.Add(n + ": not found in the PLC");
+        foreach (var g in r.Symbols.Take(500).Select(n => (Name: n, Value: true)).Concat(r.Roots.Take(100).Select(n => (Name: n, Value: false)))
+                           .Select(x => (x.Name, x.Value, At: DiagRequests.SplitPlc(x.Name))).GroupBy(x => x.At.Port ?? plcPort))
+            Ads(g.Key, (c, syms) =>
+            {
+                foreach (var x in g)
+                    if (!syms.TryGetInstance(x.At.Path, out var s)) bad.Add(x.Name + ": not found in the PLC" + (Running().Count > 1 ? $" on port {g.Key}" : ""));
+                    else if (x.Value && s.DataType is IStructType or IArrayType) bad.Add(x.Name + ": a structure or an array, name one of its members");
+                return 0;
+            });
         return bad;
-    });
+    }
 
     void MayEdit() { if (!pageEdit) throw new ArgumentException("pages cannot be changed here (--no-page-edit)"); }
 
@@ -305,7 +308,13 @@ public sealed class DiagServer : IDisposable
     readonly object pagesGate = new();
 
     /// <summary>The members of a structure or an array that have a value of their own.</summary>
-    JsonObject Members(string root) => Ads((c, syms) =>
+    JsonObject Members(string name)
+    {
+        var (at, root) = DiagRequests.SplitPlc(name);
+        return Ads(at ?? plcPort, (c, syms) => Members(syms, root, at == null ? "" : at + ":"));
+    }
+
+    static JsonObject Members(ISymbolCollection<ISymbol> syms, string root, string prefix)
     {
         if (!syms.TryGetInstance(root, out var s)) throw new ArgumentException(root + ": not found in the PLC");
         var a = new JsonArray();
@@ -314,11 +323,11 @@ public sealed class DiagServer : IDisposable
         {
             if (m.DataType is IStructType or IArrayType || m is not IValueSymbol) continue;
             if (a.Count == DiagRequests.MaxMembers) { more = true; break; }
-            a.Add(new JsonObject { ["path"] = m.InstancePath, ["name"] = m.InstancePath.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? m.InstancePath[root.Length..].TrimStart('.') : m.InstanceName,
+            a.Add(new JsonObject { ["path"] = prefix + m.InstancePath, ["name"] = m.InstancePath.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? m.InstancePath[root.Length..].TrimStart('.') : m.InstanceName,
                                    ["type"] = m.TypeName, ["comment"] = string.IsNullOrWhiteSpace(m.Comment) ? null : m.Comment.Trim() });
         }
         return new JsonObject { ["members"] = a, ["more"] = more };
-    });
+    }
 
     // SSE: one "data:" line per event
     static void SseStart(HttpListenerResponse res)
@@ -335,77 +344,179 @@ public sealed class DiagServer : IDisposable
     }
 
     // ------------------------------------------------------------------ ADS (read only)
-    T Ads<T>(Func<AdsClient, ISymbolCollection<ISymbol>, T> f)
+    /// <summary>The connection to one PLC of the target with its symbol table.</summary>
+    sealed class Plc
     {
-        lock (adsGate)
+        public readonly object Gate = new();
+        public AdsClient Client;
+        public ISymbolCollection<ISymbol> Symbols;
+        public List<SymbolSearch.Symbol> List;
+        public int Version = -1;
+        public void Drop() { try { Client?.Dispose(); } catch { } Client = null; Symbols = null; List = null; }
+    }
+
+    T Ads<T>(int adsPort, Func<Plc, ISymbolCollection<ISymbol>, T> f)
+    {
+        var p = plcs.GetOrAdd(adsPort, _ => new Plc());
+        lock (p.Gate)
         {
             for (int attempt = 0; ; attempt++)
                 try
                 {
-                    if (ads == null || !ads.IsConnected)
+                    if (p.Client == null || !p.Client.IsConnected)
                     {
-                        ads?.Dispose();
-                        ads = new AdsClient { Timeout = 2000 };
-                        ads.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), plcPort);
-                        symbols = null;
+                        p.Drop();
+                        p.Client = new AdsClient { Timeout = 2000 };
+                        p.Client.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), adsPort);
                     }
                     // a download or an online change moves the variables: load the symbols again, else a page that stays open
                     // would read the old addresses
-                    var version = ads.ReadAny<byte>(DiagSymbols.VersionGroup, 0);
-                    if (version != symbolVersion) { symbols = null; symbolList = null; symbolVersion = version; }
-                    symbols ??= SymbolLoaderFactory.Create(ads, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
-                    return f(ads, symbols);
+                    var version = p.Client.ReadAny<byte>(DiagSymbols.VersionGroup, 0);
+                    if (version != p.Version) { p.Symbols = null; p.List = null; p.Version = version; }
+                    p.Symbols ??= SymbolLoaderFactory.Create(p.Client, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
+                    return f(p, p.Symbols);
                 }
-                catch (AdsErrorException) when (attempt == 0) { symbols = null; symbolList = null; try { ads?.Dispose(); } catch { } ads = null; }
+                catch (AdsErrorException) when (attempt == 0) { p.Drop(); }
         }
+    }
+
+    // ------------------------------------------------------------------ the PLCs of the target
+    // A solution can have several PLC projects, each with its own ADS port (851, 852 ...). All that run are read. A symbol of
+    // another PLC than the one of the settings is written with its port in front: 852:MAIN.nStep.
+    const int FirstPlcPort = 851, LastPlcPort = 858;
+
+    readonly object plcGate = new();
+    List<(int Port, string State)> running = new();
+    DateTime runningAt, factsAt;
+    readonly ConcurrentDictionary<int, string> plcNames = new();
+    volatile string codeFact;
+    int factsBusy;
+
+    /// <summary>The PLC of the settings first, then every other one that answers. Asked again after ten seconds.</summary>
+    List<(int Port, string State)> Running()
+    {
+        lock (plcGate)
+        {
+            if (DateTime.Now - runningAt < TimeSpan.FromSeconds(10)) return running;
+            using var r = new AdvisorReader(target);
+            var l = new List<(int, string)> { (plcPort, r.State(plcPort)) };
+            if (!r.State(10000).StartsWith("not readable"))      // else every port would wait for its timeout
+                for (int p = FirstPlcPort; p <= LastPlcPort; p++)
+                    if (p != plcPort && r.State(p) is { } st && !st.StartsWith("not readable")) l.Add((p, st));
+            runningAt = DateTime.Now;
+            return running = l;
+        }
+    }
+
+    /// <summary>Names of the PLC projects and "does the project match" need the symbols, which takes seconds in a large project:
+    /// once a minute in the background.</summary>
+    void RefreshFacts(bool wait = false)
+    {
+        if (DateTime.Now - factsAt < TimeSpan.FromMinutes(1)) return;
+        if (Interlocked.Exchange(ref factsBusy, 1) == 1) return;
+        void Work()
+        {
+            try
+            {
+                foreach (var (p, _) in Running())
+                    Try(() => plcNames[p] = Ads(p, (c, syms) => syms.TryGetInstance("TwinCAT_SystemInfoVarList._AppInfo.ProjectName", out var s) && s is IValueSymbol v ? v.ReadValue()?.ToString() : null) ?? "");
+                if (solution != null)
+                    using (var r = new AdvisorReader(target))
+                    {
+                        var all = Running().Select(p => { try { return AdvisorCode.Check(r, p.Port, solution); } catch (Exception ex) { return "not checked: " + ex.Message; } }).ToList();
+                        codeFact = all.FirstOrDefault(x => x.StartsWith("CODE MAY NOT MATCH")) ?? all[0];
+                    }
+            }
+            finally { factsAt = DateTime.Now; factsBusy = 0; }
+        }
+        if (wait) Work(); else System.Threading.Tasks.Task.Run(() => Try(Work));
+    }
+
+    string PlcName(int p) => plcNames.TryGetValue(p, out var n) && n.Length > 0 ? n : null;
+
+    /// <summary>The PLCs in one line for the agent, or null when there is only one.</summary>
+    string PlcsForAgent()
+    {
+        var l = Running();
+        if (l.Count < 2) return null;
+        Try(() => RefreshFacts(wait: true));
+        return string.Join(", ", l.Select(p => $"{PlcName(p.Port) ?? "PLC"} on ADS port {p.Port}"));
     }
 
     JsonObject Health()
     {
-        var o = new JsonObject
+        RefreshFacts();
+        var all = Running();
+        using var r = new AdvisorReader(target);
+        return new JsonObject
         {
             ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
             ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = german ? "de" : "en",
-            ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null
+            ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
+            ["runtime"] = r.State(10000), ["plc"] = r.State(plcPort), ["code"] = codeFact,
+            ["plcs"] = new JsonArray(all.Select(p => (JsonNode)new JsonObject { ["port"] = p.Port, ["state"] = p.Port == plcPort ? r.State(p.Port) : p.State, ["name"] = PlcName(p.Port) }).ToArray())
         };
-        using var r = new AdvisorReader(target);
-        o["runtime"] = r.State(10000);
-        o["plc"] = r.State(plcPort);
-        if (solution != null) try { o["code"] = AdvisorCode.Check(r, plcPort, solution); } catch (Exception ex) { o["code"] = "not checked: " + ex.Message; }
-        return o;
     }
 
     JsonObject Symbols(string q, bool refresh)
     {
-        var list = Ads((c, syms) => symbolList != null && !refresh ? symbolList : symbolList = DiagSymbols.Walk(syms));
-        var hits = SymbolSearch.Find(list, q, DiagRequests.MaxSymbolHits).Hits
-                       .Select(x => (JsonNode)new JsonObject { ["path"] = x.Path, ["type"] = x.Type, ["comment"] = string.IsNullOrWhiteSpace(x.Comment) ? null : x.Comment.Trim() }).ToArray();
-        return new JsonObject { ["total"] = list.Count, ["hits"] = new JsonArray(hits) };
-    }
-
-    JsonObject Read(List<string> names) => Ads((c, syms) =>
-    {
-        var values = new JsonArray();
-        foreach (var n in names)
-        {
-            var j = new JsonObject { ["path"] = n };
+        var (only, words) = DiagRequests.SplitPlc(q ?? "");
+        var found = new List<(int Port, SymbolSearch.Symbol Symbol)>();
+        int total = 0; bool full = false; Exception failed = null;
+        var asked = only is { } o ? new List<int> { o } : Running().Select(p => p.Port).ToList();
+        foreach (var p in asked)
             try
             {
-                if (syms.TryGetInstance(n, out var s) && s is IValueSymbol v)
-                {
-                    var val = v.ReadValue();
-                    if (s.DataType is IEnumType et && val != null)
-                        foreach (var ev in et.EnumValues) if (Convert.ToInt64(ev.Primitive) == Convert.ToInt64(val)) { val = ev.Name; break; }
-                    j["value"] = DiagRequests.Value(val); j["type"] = s.TypeName;
-                    if (!string.IsNullOrWhiteSpace(s.Comment)) j["comment"] = s.Comment.Trim();
-                }
-                else j["error"] = "not found in the PLC";
+                var list = Ads(p, (c, syms) => c.List != null && !refresh ? c.List : c.List = DiagSymbols.Walk(syms));
+                var r = SymbolSearch.Find(list, words, DiagRequests.MaxSymbolHits);
+                total += list.Count;
+                if (r.Hits.Count == 0 || r.Partial && full) continue;
+                if (!r.Partial && !full) { found.Clear(); full = true; }       // a full match in one PLC beats parts in another
+                found.AddRange(r.Hits.Select(x => (p, x)));
             }
-            catch (Exception ex) { j["error"] = ex.Message; }
-            values.Add(j);
+            catch (Exception ex) { failed = ex; }
+        if (total == 0 && failed != null) throw failed;
+        var hits = found.OrderBy(x => x.Symbol.Path.Count(c => c == '.')).Take(DiagRequests.MaxSymbolHits).Select(x => (JsonNode)new JsonObject
+        {
+            ["path"] = (x.Port == plcPort ? "" : x.Port + ":") + x.Symbol.Path, ["type"] = x.Symbol.Type,
+            ["comment"] = string.IsNullOrWhiteSpace(x.Symbol.Comment) ? null : x.Symbol.Comment.Trim(), ["plc"] = asked.Count > 1 ? PlcName(x.Port) ?? x.Port.ToString() : null
+        }).ToArray();
+        return new JsonObject { ["total"] = total, ["hits"] = new JsonArray(hits) };
+    }
+
+    /// <summary>The values in the order of the names. A PLC that does not answer costs only its own values; when none answers, it throws.</summary>
+    JsonObject Read(List<string> names)
+    {
+        var values = new JsonObject[names.Count];
+        var groups = names.Select((n, i) => (Index: i, At: DiagRequests.SplitPlc(n))).GroupBy(x => x.At.Port ?? plcPort).ToList();
+        int failed = 0;
+        foreach (var g in groups)
+            try { Ads(g.Key, (c, syms) => { foreach (var x in g) values[x.Index] = ReadOne(syms, names[x.Index], x.At.Path); return 0; }); }
+            catch (Exception ex) when (++failed < groups.Count)
+            {
+                foreach (var x in g) values[x.Index] = new JsonObject { ["path"] = names[x.Index], ["error"] = $"PLC on port {g.Key}: {ex.InnerException?.Message ?? ex.Message}" };
+            }
+        return new JsonObject { ["time"] = DateTime.Now.ToString("HH:mm:ss.fff"), ["values"] = new JsonArray(values) };
+    }
+
+    static JsonObject ReadOne(ISymbolCollection<ISymbol> syms, string name, string path)
+    {
+        var j = new JsonObject { ["path"] = name };
+        try
+        {
+            if (syms.TryGetInstance(path, out var s) && s is IValueSymbol v)
+            {
+                var val = v.ReadValue();
+                if (s.DataType is IEnumType et && val != null)
+                    foreach (var ev in et.EnumValues) if (Convert.ToInt64(ev.Primitive) == Convert.ToInt64(val)) { val = ev.Name; break; }
+                j["value"] = DiagRequests.Value(val); j["type"] = s.TypeName;
+                if (!string.IsNullOrWhiteSpace(s.Comment)) j["comment"] = s.Comment.Trim();
+            }
+            else j["error"] = "not found in the PLC";
         }
-        return new JsonObject { ["time"] = DateTime.Now.ToString("HH:mm:ss.fff"), ["values"] = values };
-    });
+        catch (Exception ex) { j["error"] = ex.Message; }
+        return j;
+    }
 
     void Stream(HttpListenerResponse res, List<string> names, int ms)
     {
@@ -443,12 +554,18 @@ public sealed class DiagServer : IDisposable
 
     void Record(DiagRequests.Trace t)
     {
+        var clients = new List<AdsClient>();        // of its own, so a trace does not wait for the live values
         try
         {
-            using var c = new AdsClient { Timeout = 2000 };
-            c.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), plcPort);
-            var syms = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
-            var vs = t.Names.Select(n => syms.TryGetInstance(n, out var s) ? s as IValueSymbol : null).ToArray();
+            var vs = new IValueSymbol[t.Names.Count];
+            foreach (var g in t.Names.Select((n, i) => (Index: i, At: DiagRequests.SplitPlc(n))).GroupBy(x => x.At.Port ?? plcPort))
+            {
+                var c = new AdsClient { Timeout = 2000 };
+                clients.Add(c);
+                c.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), g.Key);
+                var syms = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
+                foreach (var x in g) vs[x.Index] = syms.TryGetInstance(x.At.Path, out var s) ? s as IValueSymbol : null;
+            }
             if (vs.All(v => v == null)) throw new Exception("none of the symbols was found in the PLC");
             var sw = Stopwatch.StartNew();
             long next = 0;
@@ -467,7 +584,7 @@ public sealed class DiagServer : IDisposable
             }
         }
         catch (Exception ex) { t.Error = ex.InnerException?.Message ?? ex.Message; }
-        finally { t.Done = true; }
+        finally { t.Done = true; foreach (var c in clients) Try(c.Dispose); }
     }
 
     DiagRequests.Trace TraceOf(string id) => id != null && traces.TryGetValue(id, out var t) ? t : throw new ArgumentException("no such trace: " + id);
@@ -498,7 +615,11 @@ public sealed class DiagServer : IDisposable
         string S(string k) => b?[k]?.ToString() is { Length: > 0 } v ? v.Trim() : null;
         if (S("pou") != null && solution == null) throw new ArgumentException("a POU needs the project: start with --solution");
         index ??= solution != null ? SymbolResolve.Index(solution) : new ProjectIndex();
-        using var w = new ConditionWatch(text, index, S("pou"), S("method"), S("instance"), target, plcPort);
+        // which PLC: the property port, else a port in front of the instance (852:MAIN.fbStation) or of the condition
+        var (at, instance) = S("instance") is { } i ? DiagRequests.SplitPlc(i) : (null, null);
+        var (front, condition) = DiagRequests.SplitPlc(text.Trim());
+        int port = b["port"] is JsonValue pv && pv.TryGetValue<int>(out var pn) && pn is > 0 and < 65536 ? pn : at ?? front ?? plcPort;
+        using var w = new ConditionWatch(condition, index, S("pou"), S("method"), instance, target, port);
         return w.Cycle();
     }
 
@@ -509,7 +630,7 @@ public sealed class DiagServer : IDisposable
         try { if (solution != null) plugins = Plugins.Usable(solution).Where(p => p.Ready).Select(p => (p.Id, p.Folder)).ToList(); } catch { }
         var signals = solution != null ? AdvisorWatch.Load(solution, plugins).signals : new List<AdvisorWatch.Signal>();
         using var r = new AdvisorReader(target);
-        var ports = signals.Select(s => s.Port).Append(plcPort).Distinct().ToList();
+        var ports = signals.Select(s => s.Port).Concat(Running().Select(p => p.Port)).Distinct().ToList();
         lock (advisorState)
             o["now"] = new JsonArray(AdvisorLook.Look(r, ports, signals, advisorState, DateTime.Now)
                 .Select(f => (JsonNode)new JsonObject { ["text"] = f.Text, ["details"] = new JsonArray(f.Details.Select(d => (JsonNode)d).ToArray()) }).ToArray());
@@ -533,17 +654,15 @@ public sealed class DiagServer : IDisposable
         if (!chats.TryGetValue(key, out var chat))
         {
             if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
-            chat = chats.GetOrAdd(key, _ => new DiagChat(solution, target, plcPort, german));
+            chat = chats.GetOrAdd(key, _ => new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit));
         }
         var asked = text;
         bool wantsPage = b["page"] is JsonValue pv && pv.TryGetValue<bool>(out var pw) && pw;
-        if (wantsPage)
-        {
-            MayEdit();
-            var current = b["current"] as JsonObject;
-            if (current != null && !DiagPages.Check(current).Ok) current = null;
-            text = DiagPages.AgentGuide(german, current) + text;
-        }
+        if (wantsPage) MayEdit();
+        var current = b["current"] as JsonObject;
+        if (current != null && !DiagPages.Check(current).Ok) current = null;
+        string Guided() => DiagPages.AgentGuide(german, current, plcPort, PlcsForAgent()) + asked;
+        if (wantsPage) text = Guided();
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
         if (chat.German != german)
@@ -551,7 +670,7 @@ public sealed class DiagServer : IDisposable
             chat.German = german;      // switched during the conversation
             text = DiagRequests.LanguageSwitch(german) + text;
         }
-        try { AskWithPage(chat, text, e => SseSend(res, e), () => SsePing(res)); }
+        try { AskWithPage(chat, text, wantsPage || !pageEdit ? null : Guided, e => SseSend(res, e), () => SsePing(res)); }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
         finally { if (chat.Broken) Forget(key, chat); }
@@ -580,17 +699,20 @@ public sealed class DiagServer : IDisposable
     }
 
     /// <summary>One question. A page the agent proposes is taken out of the text, checked, and sent as an event of its own; with
-    /// errors the agent gets them back once. Nothing is saved here: that takes the person and /api/page/save.</summary>
-    void AskWithPage(DiagChat chat, string text, Action<JsonObject> send, Action ping)
+    /// errors the agent gets them back once. Nothing is saved here: that takes the person and /api/page/save.
+    /// The person asks for a page like for anything else: the agent then answers with a marker only, and gets the wish again with
+    /// the description of the building blocks (guided; null = it has it already, or pages cannot be changed here).</summary>
+    void AskWithPage(DiagChat chat, string text, Func<string> guided, Action<JsonObject> send, Action ping)
     {
         for (int round = 0; ; round++)
         {
-            JsonNode page = null; string broken = null; JsonObject done = null;
+            JsonNode page = null; string broken = null; JsonObject done = null; bool wish = false;
             chat.Ask(text, e =>
             {
                 if (e["kind"]?.ToString() == "done") { done = e; return; }
                 if (e["kind"]?.ToString() == "text")
                 {
+                    if (guided != null && DiagPages.IsPageWish(e["text"]?.ToString())) { wish = true; return; }
                     var (t, p, err) = DiagPages.Extract(e["text"]?.ToString());
                     if (p != null || err != null) { page = p; broken = err; }
                     if (string.IsNullOrWhiteSpace(t)) return;
@@ -598,6 +720,12 @@ public sealed class DiagServer : IDisposable
                 }
                 send(e);
             }, ping, () => stopping);
+            if (wish && page == null && broken == null && !stopping && !chat.Broken)
+            {
+                send(new JsonObject { ["kind"] = "building" });
+                text = guided(); guided = null; round = -1;
+                continue;
+            }
             if (page != null || broken != null)
             {
                 var check = broken != null ? new JsonObject { ["errors"] = Strings(new[] { broken }), ["missing"] = new JsonArray() } : PageCheck(page);
@@ -636,7 +764,7 @@ public sealed class DiagChat : IDisposable
 
     public TimeSpan IdleFor => DateTime.Now - last;
 
-    public DiagChat(string solution, string target, int plcPort, bool german)
+    public DiagChat(string solution, string target, int plcPort, bool german, string plcs, bool pages)
     {
         German = german;
         var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
@@ -647,7 +775,7 @@ public sealed class DiagChat : IDisposable
         var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor" };
         if (solution != null) env["TCAGENT_SOLUTION"] = solution;
         File.WriteAllText(mcpFile, new JsonObject { ["mcpServers"] = new JsonObject { ["tcagent"] = new JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new JsonArray(), ["env"] = env } } }.ToJsonString());
-        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort));
+        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort, plcs, pages));
         var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
             ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
             : new ProcessStartInfo(claude, args);

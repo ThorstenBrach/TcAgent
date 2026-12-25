@@ -63,7 +63,7 @@ namespace TcAgentBridge
                 {
                     var p = new Process { StartInfo = psi };
                     p.OutputDataReceived += (s, e) => { };
-                    p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) { lock (webErrors) webErrors.Add(e.Data.Trim()); Log("Web Advisor: " + e.Data.Trim()); } };
+                    p.ErrorDataReceived += (s, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) { if (!e.Data.StartsWith("[tcagent ")) lock (webErrors) webErrors.Add(e.Data.Trim()); Log("Web Advisor: " + e.Data.Trim()); } };
                     p.Start();
                     p.BeginOutputReadLine(); p.BeginErrorReadLine();
                     if (stop || webRuns != wanted) { EndTree(p); return; }     // another project meanwhile
@@ -91,9 +91,50 @@ namespace TcAgentBridge
         {
             if (!WebAllowed) return T("Switched off.", "Ausgeschaltet.");
             if (WebRunning) return T("Runs on ", "Läuft auf ") + WebUrl;
-            string error; lock (webErrors) error = webErrors.LastOrDefault();
-            if (error != null) return T("Did not start: ", "Nicht gestartet: ") + error;
+            if (WebError() is string error) return T("Did not start: ", "Nicht gestartet: ") + error;
             return string.IsNullOrEmpty(TcUnitControl.SolutionPath()) ? T("Starts as soon as a project is open.", "Startet, sobald ein Projekt offen ist.") : T("Starts in a few seconds.", "Startet in wenigen Sekunden.");
+        }
+
+        /// <summary>The state on top of the settings page: a coloured dot, the text and what can be done; looked at every second while it is shown.</summary>
+        System.Windows.FrameworkElement WebAdvisorStatusLine()
+        {
+            var dot = new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Margin = new System.Windows.Thickness(0, 0, 8, 0), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            var text = new System.Windows.Controls.TextBlock { TextWrapping = System.Windows.TextWrapping.Wrap, VerticalAlignment = System.Windows.VerticalAlignment.Center, FontWeight = System.Windows.FontWeights.SemiBold };
+            System.Windows.Controls.TextBlock Action(string label, Action act)
+            {
+                var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(label));
+                link.Click += (s, e) => { try { act(); } catch (Exception ex) { Log("Web Advisor: " + Inner(ex)); } };
+                return new System.Windows.Controls.TextBlock(link) { Margin = new System.Windows.Thickness(16, 0, 0, 0), VerticalAlignment = System.Windows.VerticalAlignment.Center };
+            }
+            var open = Action(T("Open in the browser", "Im Browser öffnen"), OpenWebAdvisor);
+            var restart = Action(T("Restart", "Neu starten"), RestartWebAdvisor);
+            var row = new System.Windows.Controls.DockPanel { Margin = new System.Windows.Thickness(0, 0, 0, 10), LastChildFill = true };
+            System.Windows.Controls.DockPanel.SetDock(restart, System.Windows.Controls.Dock.Right);
+            System.Windows.Controls.DockPanel.SetDock(open, System.Windows.Controls.Dock.Right);
+            row.Children.Add(restart); row.Children.Add(open); row.Children.Add(dot); row.Children.Add(text);
+            void Look()
+            {
+                var failed = WebAllowed && !WebRunning && WebError() != null;
+                text.Text = WebAdvisorState();
+                dot.Fill = !WebAllowed ? System.Windows.Media.Brushes.Gray : WebRunning ? System.Windows.Media.Brushes.SeaGreen : failed ? System.Windows.Media.Brushes.Firebrick : System.Windows.Media.Brushes.DarkOrange;
+                open.Visibility = WebRunning ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+                restart.Visibility = WebRunning || failed ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            }
+            Look();
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (s, e) => { try { Look(); } catch { } };
+            row.Loaded += (s, e) => timer.Start();
+            row.Unloaded += (s, e) => timer.Stop();
+            return row;
+        }
+
+        string WebError() { lock (webErrors) return webErrors.LastOrDefault(); }
+
+        void RestartWebAdvisor()
+        {
+            StopWebAdvisor();
+            webRuns = null;         // the next look, within three seconds, starts it
+            lock (webErrors) webErrors.Clear();
         }
 
         /// <summary>Tools > Web Advisor and the menu of the chat: the page in the browser, or what is missing for it.</summary>

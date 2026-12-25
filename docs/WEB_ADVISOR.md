@@ -31,8 +31,8 @@ The web Advisor comes with TcAgent and is **switched off** until a person allows
 Keep the project open while you ask: the chat reads the program through the IDE. Without it, it only has the names, comments
 and values on the PLC.
 
-The same page of the settings has the port, the language, the chat, whether pages can be changed, the PLC and the HMI addresses. The page says
-whether the web Advisor runs or why it does not (for example a port that is in use). With two projects open in two IDEs only the first one
+The same page of the settings has the port, the language, the chat, whether pages can be changed, the PLC and the HMI addresses. On top it shows
+with a coloured dot whether the web Advisor runs, or why it does not (for example a port that is in use), with **Open in the browser** and **Restart**. With two projects open in two IDEs only the first one
 gets the port.
 
 ### From the command line
@@ -47,7 +47,7 @@ It must be allowed in the settings, too. The options win over the values of the 
 |---|---|
 | `--solution <dir or .sln>` | The TwinCAT project of the machine: the chat reads its code, the page compares it with what runs on the PLC. |
 | `--target local\|<AmsNetId>` | The PLC to read from (default `local`). A remote target needs an ADS route. |
-| `--plc-port 851` | ADS port of the PLC. |
+| `--plc-port 851` | ADS port of the main PLC, see [Several PLCs](#several-plcs). |
 | `--port 8851` | Port of the page. |
 | `--no-chat` | Only the parts without AI. |
 | `--frame-ancestors <origin>,...` | Other origins that may show the page in a frame (an HMI page on another port is allowed anyway when it is on localhost). |
@@ -76,6 +76,15 @@ On the left are the saved pages, **New page**, the look (light or dark) and the 
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
+### Several PLCs
+
+A solution can have several PLC projects, each with its own ADS port (851, 852 ...). The web Advisor reads all that run on the ports 851 to 858:
+the header shows the state of each, the signal search finds signals of all, and the page **Controller** has a part for each. The chat knows their names,
+so "a status page for the packing cell" needs no port.
+
+The settings name the main PLC. A signal of another one has its port in front, in the search, in traces and in pages: `852:MAIN.nStep`. One page
+can show signals of several PLCs. The blocks `plc` and `condition` have the property `port` for it.
+
 ## Own pages
 
 ![A page of building blocks](img/web-advisor/page.png)
@@ -85,7 +94,7 @@ address, and a page cannot contain HTML or a script. So neither a person nor the
 
 The page **Controller** is always there: state, cycle and execution time of task 1, program. It needs no setup and no AI.
 
-**With the chat:** press **New page** and describe it - "a page for station 3 with air pressure, step and faults". The agent
+**With the chat:** describe the page in the normal chat, or press **New page** first - "a page for station 3 with air pressure, step and faults". The agent
 looks for the real signals in the code and on the PLC and proposes a page. You see it at once as a preview with live values,
 ask for changes in the chat ("the pressure larger, and the oil temperature next to it"), give it a name and press **Save**.
 Only you save; the agent cannot. **Change** on a saved page starts the same way with that page.
@@ -173,9 +182,9 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 | `events` | `items`* (`symbol`*, `text`*, `class`: `error`, `warning`, `info`) |
 | `log` | `items`* (`symbol`*, `label`*, shape, `states`) |
 | `device` | `sub`, `state` (a symbol), `states`, `items` (`symbol`*, `label`*, shape) |
-| `condition` | `condition`*, `pou`, `method`, `instance` |
+| `condition` | `condition`*, `pou`, `method`, `instance`, `port` |
 | `trace` | `items`* (`symbol`*, `label`*), `seconds` (10), `intervalMs` (20) |
-| `plc` | `task` (1) |
+| `plc` | `task` (1), `port` |
 | `insight` | `questions`* (up to 6 texts) |
 | `text` | `text`* |
 | `link` | `page`*, `label`*, `params` |

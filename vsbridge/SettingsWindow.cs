@@ -532,9 +532,7 @@ namespace TcAgentBridge
                 }
                 if (current == "webadvisor")
                 {
-                    var line = new TextBlock { Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
-                    line.Inlines.Add(new Run(WebAdvisorState()));
-                    if (WebRunning) { line.Inlines.Add(new Run("  ")); line.Inlines.Add(Link(T("Open in the browser", "Im Browser öffnen"), OpenWebAdvisor)); }
+                    var line = WebAdvisorStatusLine();
                     DockPanel.SetDock(line, Dock.Top); panel.Children.Add(line);
                 }
                 if (current == "search")

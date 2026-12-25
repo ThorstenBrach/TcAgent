@@ -191,9 +191,9 @@ const Blocks = (() => {
           (b.items || []).map(d => { const q = pg.v(d.symbol); return `<div title="${esc(q.error || d.symbol)}"><div class="hint">${esc(d.label)}</div><div class="mid">${q.error ? `<small class="x">${esc(pg.t.unreadable)}</small>` : esc(show(q.value, d)) + unit(d)}</div></div>`; }).join("") + "</div>"; };
     },
     plc(b, box, pg) {
-      const t = `TwinCAT_SystemInfoVarList._TaskInfo[${b.task ?? 1}].`; const ms = { factor: 0.0001, decimals: 3 };
-      return () => { const h = pg.health() || {}, row = (a, v) => `<tr><th scope="row">${esc(a)}</th><td class="v">${v}</td></tr>`, st = s => `<b class="s-${s === "Run" ? "ok" : "alarm"}">${esc(s ?? "–")}</b>`;
-        box.innerHTML = `<table><tbody>` + row("Runtime", st(h.runtime)) + row(pg.t.plc, st(h.plc)) + row(`${pg.t.cycle} (Task ${b.task ?? 1})`, esc(show(pg.v(t + "CycleTime").value, { factor: 0.0001 })) + " ms") + row(pg.t.exec, esc(show(pg.v(t + "LastExecTime").value, ms)) + " ms") + "</tbody></table>" + problem(pg.v(t + "CycleTime")); };
+      const t = (b.port ? b.port + ":" : "") + `TwinCAT_SystemInfoVarList._TaskInfo[${b.task ?? 1}].`; const ms = { factor: 0.0001, decimals: 3 };
+      return () => { const h = pg.health() || {}, state = b.port ? ((h.plcs || []).find(p => p.port === b.port) || {}).state : h.plc, row = (a, v) => `<tr><th scope="row">${esc(a)}</th><td class="v">${v}</td></tr>`, st = s => `<b class="s-${s === "Run" ? "ok" : "alarm"}">${esc(s ?? "–")}</b>`;
+        box.innerHTML = `<table><tbody>` + row("Runtime", st(h.runtime)) + row(pg.t.plc, st(state)) + row(`${pg.t.cycle} (Task ${b.task ?? 1})`, esc(show(pg.v(t + "CycleTime").value, { factor: 0.0001 })) + " ms") + row(pg.t.exec, esc(show(pg.v(t + "LastExecTime").value, ms)) + " ms") + "</tbody></table>" + problem(pg.v(t + "CycleTime")); };
     },
     text(b, box) { box.className = "md"; box.innerHTML = md(b.text); },
     section(b, box) { box.remove(); },
@@ -208,7 +208,7 @@ const Blocks = (() => {
     },
     condition(b, box, pg) {
       const head = el(esc(b.condition), "mono hint"), body = el(""); box.append(head, body);
-      pg.every(3000, async () => { try { body.innerHTML = conditionHtml(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance }), pg.t); } catch (e) { body.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; } });
+      pg.every(3000, async () => { try { body.innerHTML = conditionHtml(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port }), pg.t); } catch (e) { body.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; } });
     },
     advisor(b, box, pg) {
       const body = el(""), go = document.createElement("button"); go.type = "button"; go.className = "btn"; go.textContent = pg.t.advGo; box.append(body, go);

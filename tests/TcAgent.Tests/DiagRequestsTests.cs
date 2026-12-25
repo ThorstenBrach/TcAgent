@@ -50,6 +50,9 @@ public sealed class DiagRequestsTests
     [InlineData("MAIN.fbStation.aUnits[3].bReady", true)]
     [InlineData("TwinCAT_SystemInfoVarList._TaskInfo[1].CycleTime", true)]
     [InlineData("GVL.aMatrix[1, 2]", true)]
+    [InlineData("852:MAIN.fbCell.nStep", true)]
+    [InlineData("99999:MAIN.x", false)]
+    [InlineData("852:852:MAIN.x", false)]
     [InlineData("MAIN.x := 5", false)]
     [InlineData("MAIN.x;DROP", false)]
     [InlineData("1abc", false)]
@@ -136,6 +139,26 @@ public sealed class DiagRequestsTests
         Assert.Contains("--allowedTools mcp__tcagent ", a);
         foreach (var t in new[] { "Bash", "Edit", "Write", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task" })
             Assert.Contains(" " + t + " ", " " + a[a.IndexOf("--disallowedTools", StringComparison.Ordinal)..a.IndexOf("--append-system-prompt", StringComparison.Ordinal)] + " ");
+    }
+
+    [Fact]
+    public void APortInFrontNamesThePlc()
+    {
+        Assert.Equal((852, "MAIN.nStep"), DiagRequests.SplitPlc("852:MAIN.nStep"));
+        Assert.Equal((null, "MAIN.nStep"), DiagRequests.SplitPlc("MAIN.nStep"));
+        var p = DiagRequests.OperatorPrompt(false, null, "local", 851, "LineA on ADS port 851, CellB on ADS port 852");
+        Assert.Contains("CellB on ADS port 852", p);
+        Assert.DoesNotContain("several PLC projects", DiagRequests.OperatorPrompt(false, null, "local", 851));
+    }
+
+    [Fact]
+    public void ThePageWishIsPartOfThePromptOnlyWhenPagesCanBeChanged()
+    {
+        Assert.Contains(DiagPages.PageWish, DiagRequests.OperatorPrompt(true, null, "local", 851));
+        Assert.DoesNotContain(DiagPages.PageWish, DiagRequests.OperatorPrompt(true, null, "local", 851, null, false));
+        Assert.True(DiagPages.IsPageWish(" [PAGE]\n"));
+        Assert.False(DiagPages.IsPageWish("The page [PAGE] is ..."));
+        Assert.False(DiagPages.IsPageWish(null));
     }
 
     [Fact]

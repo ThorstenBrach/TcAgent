@@ -3,7 +3,7 @@
 "use strict";
 const T = {
   en: { connecting:"connecting ...", readonly:"READ-ONLY", askTitle:"Ask about the machine", newChat:"New conversation",
-    welcome:"Ask in your own words what the machine does or why it does not start. I read the current values and the program, but I cannot change anything.",
+    welcome:"Ask in your own words what the machine does or why it does not start. I read the current values and the program, but I cannot change anything. I also build pages with live values for you, just say what they should show.",
     question:"Question", placeholder:"Why does the station not start?", send:"Ask", tabWatch:"Live values", tabTrace:"Trace", tabCond:"Condition", tabAdvisor:"Advisor",
     searchLabel:"Search signal (name or comment)", signal:"Signal", value:"Value", watchHint:"Search a signal and add it; the values update every half second.",
     traceVars:"Signals (separated by ;)", traceInterval:"Interval ms", traceSeconds:"Duration s", traceStart:"Start trace", traceStop:"Stop", edges:"Edges",
@@ -17,12 +17,12 @@ const T = {
     building:"You are building a page: describe what it should show.", endBuild:"Finish", phBuild:"A page for station 3 with air pressure, step and faults", draft:"Preview", draftHint:"not saved yet",
     pageName:"Name (address of the page)", save:"Save", overwrite:"Replace the saved page", discard:"Discard", json:"Description (JSON)", apply:"Show", change:"Change", del:"Delete", delSure:"Really delete?",
     emptyDraft:"Describe the page in the chat, for example: ", emptyNoChat:"The chat is not available here. Enter a description below.", existsMsg:"A page with this name exists already.", problems:"The page cannot be used yet:",
-    missing:"Not found in the PLC (these places stay empty):", repairing:"correcting the draft ...", proposed:"Draft in the preview:", saved:"saved", broken:"This page cannot be shown: ",
+    missing:"Not found in the PLC (these places stay empty):", making:"building the page ...", repairing:"correcting the draft ...", proposed:"Draft in the preview:", saved:"saved", broken:"This page cannot be shown: ",
     lv_ok:"in range", lv_warn:"outside the range", lv_alarm:"critical", lim_lolo:"critical below", lim_lo:"min", lim_hi:"max", lim_hihi:"critical above", unreadable:"not readable", notInPlc:"not found in the PLC", noBit:"no bit set", last:"last", since:"for",
     more:"More members are not shown.", came:"Came", gone:"Gone", message:"Message", active:"active", evAll:"All", evActive:"Active", evErrors:"Faults", evWarnings:"Warnings", ev_error:"Fault", ev_warning:"Warning", ev_info:"Info",
     noEvents:"No messages.", watching:"Watched since", cycle:"Cycle time", exec:"Execution time", record:"Record", tooMany:"too many signals on this page", lost:"No connection to the PLC, the values are old.", serverLost:"No connection to the web Advisor, the values are old." },
   de: { connecting:"verbinde ...", readonly:"NUR LESEN", askTitle:"Frage zur Maschine", newChat:"Neues Gespräch",
-    welcome:"Fragen Sie in Ihren eigenen Worten, was die Maschine tut oder warum sie nicht startet. Ich lese die aktuellen Werte und das Programm, kann aber nichts ändern.",
+    welcome:"Fragen Sie in Ihren eigenen Worten, was die Maschine tut oder warum sie nicht startet. Ich lese die aktuellen Werte und das Programm, kann aber nichts ändern. Ich baue Ihnen auch Seiten mit Live-Werten, sagen Sie einfach, was sie zeigen sollen.",
     question:"Frage", placeholder:"Warum startet die Station nicht?", send:"Fragen", tabWatch:"Live-Werte", tabTrace:"Trace", tabCond:"Bedingung", tabAdvisor:"Advisor",
     searchLabel:"Signal suchen (Name oder Kommentar)", signal:"Signal", value:"Wert", watchHint:"Signal suchen und hinzufügen; die Werte werden jede halbe Sekunde aktualisiert.",
     traceVars:"Signale (getrennt mit ;)", traceInterval:"Intervall ms", traceSeconds:"Dauer s", traceStart:"Trace starten", traceStop:"Stopp", edges:"Flanken",
@@ -36,7 +36,7 @@ const T = {
     building:"Sie bauen eine Seite: Beschreiben Sie, was sie zeigen soll.", endBuild:"Fertig", phBuild:"Eine Seite für Station 3 mit Luftdruck, Schritt und Störungen", draft:"Vorschau", draftHint:"noch nicht gespeichert",
     pageName:"Name (Adresse der Seite)", save:"Speichern", overwrite:"Gespeicherte Seite ersetzen", discard:"Verwerfen", json:"Beschreibung (JSON)", apply:"Anzeigen", change:"Ändern", del:"Löschen", delSure:"Wirklich löschen?",
     emptyDraft:"Beschreiben Sie die Seite im Chat, zum Beispiel: ", emptyNoChat:"Der Chat ist hier nicht verfügbar. Geben Sie unten eine Beschreibung ein.", existsMsg:"Eine Seite mit diesem Namen gibt es schon.", problems:"Die Seite ist so noch nicht verwendbar:",
-    missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", repairing:"korrigiere den Entwurf ...", proposed:"Entwurf in der Vorschau:", saved:"gespeichert", broken:"Diese Seite kann nicht angezeigt werden: ",
+    missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", making:"baue die Seite ...", repairing:"korrigiere den Entwurf ...", proposed:"Entwurf in der Vorschau:", saved:"gespeichert", broken:"Diese Seite kann nicht angezeigt werden: ",
     lv_ok:"im Bereich", lv_warn:"außerhalb des Bereichs", lv_alarm:"kritisch", lim_lolo:"kritisch unter", lim_lo:"min.", lim_hi:"max.", lim_hihi:"kritisch über", unreadable:"nicht lesbar", notInPlc:"in der SPS nicht gefunden", noBit:"kein Bit gesetzt", last:"letzte", since:"seit",
     more:"Weitere Elemente werden nicht gezeigt.", came:"Gekommen", gone:"Gegangen", message:"Meldung", active:"aktiv", evAll:"Alle", evActive:"Aktiv", evErrors:"Störungen", evWarnings:"Warnungen", ev_error:"Störung", ev_warning:"Warnung", ev_info:"Info",
     noEvents:"Keine Meldungen.", watching:"Beobachtet seit", cycle:"Zykluszeit", exec:"Rechenzeit", record:"Aufzeichnen", tooMany:"zu viele Signale auf dieser Seite", lost:"Keine Verbindung zur SPS, die Werte sind alt.", serverLost:"Keine Verbindung zum Web Advisor, die Werte sind alt." }
@@ -84,7 +84,7 @@ async function refreshHealth() {
   try {
     health = await api("/api/health");
     const ok = s => s === "Run", part = (good, text) => `<span><span class="dot ${good ? "ok" : "bad"}"></span>${esc(text)}</span>`, code = health.code || "";
-    $("status").innerHTML = `<span>${esc(L.target)} <b>${esc(health.target)}</b></span>` + part(ok(health.runtime), `${L.runtime} ${health.runtime}`) + part(ok(health.plc), `${L.plc} ${health.plc}`) +
+    $("status").innerHTML = `<span>${esc(L.target)} <b>${esc(health.target)}</b></span>` + part(ok(health.runtime), `${L.runtime} ${health.runtime}`) + ((health.plcs || []).length > 1 ? health.plcs.map(p => part(ok(p.state), `${p.name || L.plc + " " + p.port} ${p.state}`)).join("") : part(ok(health.plc), `${L.plc} ${health.plc}`)) +
       (health.project ? `<span>${esc(L.project)} <b>${esc(health.project)}</b></span>` : "") + (code.startsWith("CODE MAY NOT MATCH") ? part(false, L.mismatch) : code.startsWith("the project matches") ? part(true, L.matches) : "");
     $("status").title = code;
     $("ver").textContent = "TcAgent " + health.version;
@@ -142,6 +142,7 @@ async function ask() {
     await chatEvents(page ? { text, page:true, current:draft && draft.page } : { text }, ev => {
       if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
       else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
+      else if (ev.kind === "building") { wait = L.making; draw(); }
       else if (ev.kind === "repair") { wait = L.repairing; draw(); }
       else if (ev.kind === "error") bubble("err", esc(ev.text));
       else if (ev.kind === "page") { answer += (answer ? "\n\n" : "") + "**" + L.proposed + "** " + plain(ev.page && ev.page.title); if (!building) setBuilding(true); showDraft(ev.page, ev.check); }
@@ -166,7 +167,7 @@ async function search() {
     const r = await api("/api/symbols?q=" + encodeURIComponent(q));
     h.innerHTML = ""; h.hidden = r.hits.length === 0;
     r.hits.forEach(s => { const b = document.createElement("button"); b.type = "button";
-      b.innerHTML = `<span class="mono">${esc(s.path)}</span> <small>${esc(s.type)}${s.comment ? " · " + esc(s.comment) : ""}</small>`;
+      b.innerHTML = `<span class="mono">${esc(s.path)}</span> <small>${s.plc ? esc(s.plc) + " · " : ""}${esc(s.type)}${s.comment ? " · " + esc(s.comment) : ""}</small>`;
       b.onclick = () => { if (!watched.includes(s.path) && watched.length < 20) { watched.push(s.path); saveWatch(); } h.hidden = true; $("search").value = ""; };
       h.appendChild(b); });
   } catch (e) { h.hidden = false; h.textContent = e.message; }
