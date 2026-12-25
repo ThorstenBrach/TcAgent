@@ -2947,7 +2947,7 @@ client.
 | `TCAGENT_WEB_PORT` | `8851` | Port of its page (`http://localhost:8851/`) |
 | `TCAGENT_WEB_LANGUAGE` | – | Language its page starts with: `de` or `en`; empty = as the TcAgent Chat. Can be switched on the page |
 | `TCAGENT_WEB_CHAT` | on | `0`: the page without the chat, only the parts without AI |
-| `TCAGENT_WEB_PAGE_EDIT` | on | `0`: saved pages can be opened but not created, changed or deleted |
+| `TCAGENT_WEB_PAGE_EDIT` | on | `0`: saved views and templates can be opened but not created, changed or deleted |
 | `TCAGENT_WEB_TARGET` | `local` | PLC the page reads from: `local` or an AMS Net ID |
 | `TCAGENT_WEB_PLC_PORT` | `851` | ADS port of the main PLC; the others on 851 to 858 are read as well, their signals have the port in front (`852:MAIN.nStep`) |
 | `TCAGENT_WEB_FRAME_ANCESTORS` | – | Addresses of an HMI that may show the page in a frame, comma-separated (an HMI on localhost always may) |

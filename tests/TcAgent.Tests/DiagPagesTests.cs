@@ -211,7 +211,7 @@ public class DiagPagesTests : IDisposable
     {
         foreach (var f in new[] { "index.html", "app.js", "blocks.js", "style.css" })
         {
-            var s = Asset(f);
+            var s = Asset(f).Replace("<a href=\"https://github.com/ThorstenBrach/TcAgent\" target=\"_blank\" rel=\"noopener noreferrer\">", "");      // the link in About, only followed by a click
             Assert.DoesNotMatch(@"https?://", s);
             Assert.DoesNotMatch(@"\beval\(|new Function|document\.write|@import", s);
         }
@@ -220,5 +220,24 @@ public class DiagPagesTests : IDisposable
         // blocks only read: the only addresses they ask
         var asked = Regex.Matches(Asset("blocks.js"), @"/api/[a-z/.]+").Select(m => m.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal);
         Assert.Equal(new[] { "/api/advisor", "/api/condition", "/api/members", "/api/stream", "/api/trace", "/api/trace.csv", "/api/trace/stop" }, asked);
+    }
+
+    [Fact]
+    public void ANewPageGetsAFreeNameAndTheChatHearsTheNames()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "tcagent-pages-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Assert.Equal("station", DiagPages.FreeName(dir, "station"));
+            Assert.Equal("controller-2", DiagPages.FreeName(dir, "controller"));
+            DiagPages.Save(dir, "station", Page(Good));
+            Assert.Equal("station-2", DiagPages.FreeName(dir, "station"));
+            var longName = new string('a', 40);
+            DiagPages.Save(dir, longName, Page(Good));
+            Assert.True(DiagPages.IsName(DiagPages.FreeName(dir, longName)));
+        }
+        finally { Directory.Delete(dir, true); }
+        Assert.Equal("", DiagPages.PagesFact(Array.Empty<(string, string)>(), null));
+        Assert.Contains("station = Station 3", DiagPages.PagesFact(new[] { ("station", "Station 3") }, "station"));
     }
 }

@@ -41,6 +41,7 @@
     <EmbeddedResource Include="src\diag\style.css" LogicalName="diag-style.css" />
     <EmbeddedResource Include="src\diag\blocks.js" LogicalName="diag-blocks.js" />
     <EmbeddedResource Include="src\diag\app.js" LogicalName="diag-app.js" />
+    <EmbeddedResource Include="docs\img\icon.png" LogicalName="diag-logo.png" />
     <!-- the content below is read from AppContext.BaseDirectory at runtime: ExcludeFromSingleFile keeps it as loose files next to
          TcAgent.exe - without it the single-file publish of build-vsix.ps1 packed e.g. TcUnit.library into the exe (internal#534) -->
     <!-- built-in knowledge (skills in the Agent Skills format, docs/KNOWLEDGE_LAYERS.md): next to TcAgent.exe -->

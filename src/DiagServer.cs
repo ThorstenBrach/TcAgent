@@ -8,7 +8,8 @@
 // It only reads. Its own endpoints read over ADS and read files; the chat runs an agent CLI without a window whose only tools
 // are a TcAgent MCP server in the diagnosis role (DiagnosisRole.cs: an allow list of reading tools, everything else refused),
 // with no built-in tools of the CLI (no shell, no files, no web). The pure parts (request checks, limits, trace evaluation,
-// chat events, the system prompt) are in DiagRequests.cs, the saved pages with their building blocks in DiagPages.cs.
+// chat events, the system prompt) are in DiagRequests.cs, the saved pages with their building blocks in DiagPages.cs,
+// the saved questions in DiagPrompts.cs.
 //
 // The only files it writes are the page descriptions a person saves (JSON, outside the PLC project) and the audit log.
 //
@@ -174,12 +175,16 @@ public sealed class DiagServer : IDisposable
                 case "GET /style.css": Asset(res, "diag-style.css", "text/css"); return;
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
+                case "GET /logo.png": Picture(res, "diag-logo.png"); return;
                 case "GET /api/pages": Json(res, 200, PageList(German(req.QueryString["lang"]))); return;
                 case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"], German(req.QueryString["lang"]))); return;
                 case "GET /api/members": Json(res, 200, Members(DiagRequests.Symbols(new[] { req.QueryString["s"] }, 1)[0])); return;
                 case "POST /api/page/check": Json(res, 200, PageCheck(body?["page"])); return;
                 case "POST /api/page/save": Json(res, 200, PageSave(body)); return;
                 case "POST /api/page/delete": Json(res, 200, PageDelete(body?["name"]?.ToString())); return;
+                case "GET /api/prompts": Json(res, 200, Prompts()); return;
+                case "POST /api/prompt/save": Json(res, 200, PromptSave(body)); return;
+                case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
                 case "GET /api/health": Json(res, 200, Health()); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
@@ -227,6 +232,13 @@ public sealed class DiagServer : IDisposable
     {
         using var st = typeof(DiagServer).Assembly.GetManifestResourceStream(resource) ?? throw new Exception(resource + " missing in the build");
         Send(res, 200, type, new StreamReader(st, Encoding.UTF8).ReadToEnd());
+    }
+
+    static void Picture(HttpListenerResponse res, string resource)
+    {
+        using var st = typeof(DiagServer).Assembly.GetManifestResourceStream(resource) ?? throw new Exception(resource + " missing in the build");
+        res.StatusCode = 200; res.ContentType = "image/png"; res.ContentLength64 = st.Length;
+        st.CopyTo(res.OutputStream);
     }
 
     // ------------------------------------------------------------------ pages of building blocks (DiagPages.cs)
@@ -282,14 +294,17 @@ public sealed class DiagServer : IDisposable
 
     void MayEdit() { if (!pageEdit) throw new ArgumentException("pages cannot be changed here (--no-page-edit)"); }
 
+    /// <summary>overwrite = replace the page of this name; fresh = a new page, under another name when this one is taken.</summary>
     JsonObject PageSave(JsonObject b)
     {
         MayEdit();
         if (b?["page"] is not JsonObject page) throw new ArgumentException("no page");
         var name = b["name"]?.ToString() is { Length: > 0 } n ? n : DiagPages.Slug(page["title"]?.ToString());
-        var overwrite = b["overwrite"] is JsonValue v && v.TryGetValue<bool>(out var ow) && ow;
+        bool Is(string key) => b[key] is JsonValue v && v.TryGetValue<bool>(out var on) && on;
+        var overwrite = Is("overwrite");
         lock (pagesGate)
         {
+            if (Is("fresh")) name = DiagPages.FreeName(pagesDir, name);
             if (!overwrite && DiagPages.Exists(pagesDir, name)) return new JsonObject { ["exists"] = name };
             DiagPages.Save(pagesDir, name, page);
         }
@@ -306,6 +321,30 @@ public sealed class DiagServer : IDisposable
     }
 
     readonly object pagesGate = new();
+
+    // the questions a person has kept (DiagPrompts.cs)
+    JsonObject Prompts()
+    {
+        lock (pagesGate)
+            return new JsonObject { ["prompts"] = new JsonArray(DiagPrompts.List(pagesDir).Select(p => (JsonNode)new JsonObject { ["name"] = p.Name, ["text"] = p.Text }).ToArray()) };
+    }
+
+    JsonObject PromptSave(JsonObject b)
+    {
+        MayEdit();
+        var name = b?["name"]?.ToString();
+        lock (pagesGate) DiagPrompts.Save(pagesDir, name, b?["text"]?.ToString());
+        Audit("question save", ok: true, name);
+        return Prompts();
+    }
+
+    JsonObject PromptDelete(string name)
+    {
+        MayEdit();
+        lock (pagesGate) DiagPrompts.Delete(pagesDir, name);
+        Audit("question delete", ok: true, name);
+        return Prompts();
+    }
 
     /// <summary>The members of a structure or an array that have a value of their own.</summary>
     JsonObject Members(string name)
@@ -657,12 +696,23 @@ public sealed class DiagServer : IDisposable
             chat = chats.GetOrAdd(key, _ => new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit));
         }
         var asked = text;
-        bool wantsPage = b["page"] is JsonValue pv && pv.TryGetValue<bool>(out var pw) && pw;
+        // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
+        string Known(string name) => DiagPages.IsName(name) && (name == DiagPages.ControllerPage || DiagPages.Exists(pagesDir, name)) ? name : null;
+        var changes = Known(b["change"]?.ToString());
+        bool wantsPage = changes != null;
         if (wantsPage) MayEdit();
-        var current = b["current"] as JsonObject;
-        if (current != null && !DiagPages.Check(current).Ok) current = null;
-        string Guided() => DiagPages.AgentGuide(german, current, plcPort, PlcsForAgent()) + asked;
-        if (wantsPage) text = Guided();
+        string Guided(string name)
+        {
+            JsonObject current = null;
+            if (name != null) Try(() => current = (JsonObject)PageGet(name, german)["page"]);
+            return DiagPages.AgentGuide(german, current, plcPort, PlcsForAgent()) + asked;
+        }
+        if (wantsPage) text = Guided(changes);
+        else if (pageEdit)
+        {
+            var fact = DiagPages.PagesFact(DiagPages.List(pagesDir).Where(p => p.Error == null).Select(p => (p.Name, p.Title)), Known(b["view"]?.ToString()));
+            if (fact != chat.PagesFact) { chat.PagesFact = fact; text = fact + text; }
+        }
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
         if (chat.German != german)
@@ -670,7 +720,7 @@ public sealed class DiagServer : IDisposable
             chat.German = german;      // switched during the conversation
             text = DiagRequests.LanguageSwitch(german) + text;
         }
-        try { AskWithPage(chat, text, wantsPage || !pageEdit ? null : Guided, e => SseSend(res, e), () => SsePing(res)); }
+        try { AskWithPage(chat, text, changes, wantsPage || !pageEdit ? null : n => (Known(n), Guided(Known(n))), e => SseSend(res, e), () => SsePing(res)); }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
         finally { if (chat.Broken) Forget(key, chat); }
@@ -699,20 +749,21 @@ public sealed class DiagServer : IDisposable
     }
 
     /// <summary>One question. A page the agent proposes is taken out of the text, checked, and sent as an event of its own; with
-    /// errors the agent gets them back once. Nothing is saved here: that takes the person and /api/page/save.
+    /// errors the agent gets them back once. Nothing is saved here: the page in the browser does that with /api/page/save, where
+    /// the page is checked again. changes = the saved page this one replaces.
     /// The person asks for a page like for anything else: the agent then answers with a marker only, and gets the wish again with
     /// the description of the building blocks (guided; null = it has it already, or pages cannot be changed here).</summary>
-    void AskWithPage(DiagChat chat, string text, Func<string> guided, Action<JsonObject> send, Action ping)
+    void AskWithPage(DiagChat chat, string text, string changes, Func<string, (string Changes, string Text)> guided, Action<JsonObject> send, Action ping)
     {
         for (int round = 0; ; round++)
         {
-            JsonNode page = null; string broken = null; JsonObject done = null; bool wish = false;
+            JsonNode page = null; string broken = null; JsonObject done = null; bool wish = false; string wished = null;
             chat.Ask(text, e =>
             {
                 if (e["kind"]?.ToString() == "done") { done = e; return; }
                 if (e["kind"]?.ToString() == "text")
                 {
-                    if (guided != null && DiagPages.IsPageWish(e["text"]?.ToString())) { wish = true; return; }
+                    if (guided != null && DiagPages.IsPageWish(e["text"]?.ToString(), out var name)) { wish = true; wished = name; return; }
                     var (t, p, err) = DiagPages.Extract(e["text"]?.ToString());
                     if (p != null || err != null) { page = p; broken = err; }
                     if (string.IsNullOrWhiteSpace(t)) return;
@@ -723,7 +774,7 @@ public sealed class DiagServer : IDisposable
             if (wish && page == null && broken == null && !stopping && !chat.Broken)
             {
                 send(new JsonObject { ["kind"] = "building" });
-                text = guided(); guided = null; round = -1;
+                (changes, text) = guided(wished); guided = null; round = -1;
                 continue;
             }
             if (page != null || broken != null)
@@ -736,7 +787,7 @@ public sealed class DiagServer : IDisposable
                     text = DiagPages.RepairRequest(problems);
                     continue;
                 }
-                send(new JsonObject { ["kind"] = "page", ["page"] = page?.DeepClone(), ["check"] = check });
+                send(new JsonObject { ["kind"] = "page", ["name"] = changes, ["page"] = page?.DeepClone(), ["check"] = check });
             }
             send(done ?? new JsonObject { ["kind"] = "done" });
             return;
@@ -754,6 +805,9 @@ public sealed class DiagChat : IDisposable
     readonly object turn = new();
     DateTime last = DateTime.Now;
     volatile bool disposed;
+
+    /// <summary>The saved pages as this conversation knows them.</summary>
+    public string PagesFact = "";
 
     /// <summary>true when an answer was left before its end: what is still to come would be taken for the answer of the next question.</summary>
     public bool Broken { get; private set; }

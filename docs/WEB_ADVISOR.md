@@ -8,14 +8,14 @@ program or its variables. They ask in their own words - "why does the station no
 language, with the signals named by what they mean and the evidence below it. Next to the chat the page shows, without any
 AI, live values, a trace, why a condition is FALSE and what the Advisor sees right now.
 
-The page is plain HTML: it works in any browser, offline, and inside an HMI page (an iFrame control). On top of the chat you
-can build **pages of your own** - station overviews with values, lamps, trends, messages - by describing them in the chat.
+The page is plain HTML: it works in any browser, offline, and inside an HMI page (an iFrame control). You can
+build **views of your own** - station overviews with values, lamps, trends, messages - by describing them in the chat.
 
 **It only reads.** Nothing on the page and nothing the chat can call changes code, values or the PLC state.
 
 - [Start](#start)
 - [The operator page](#the-operator-page)
-- [Own pages](#own-pages): [building blocks](#building-blocks), [page format](#page-format), [files](#where-pages-are-stored)
+- [Own views](#own-views): [building blocks](#building-blocks), [view format](#view-format), [files](#where-views-are-stored)
 - [In an HMI page](#in-an-hmi-page)
 - [What keeps it read-only](#what-keeps-it-read-only)
 - [Limits of this version](#limits-of-this-version)
@@ -31,7 +31,7 @@ The web Advisor comes with TcAgent and is **switched off** until a person allows
 Keep the project open while you ask: the chat reads the program through the IDE. Without it, it only has the names, comments
 and values on the PLC.
 
-The same page of the settings has the port, the language, the chat, whether pages can be changed, the PLC and the HMI addresses. On top it shows
+The same page of the settings has the port, the language, the chat, whether views can be changed, the PLC and the HMI addresses. On top it shows
 with a coloured dot whether the web Advisor runs, or why it does not (for example a port that is in use), with **Open in the browser** and **Restart**. With two projects open in two IDEs only the first one
 gets the port.
 
@@ -51,8 +51,8 @@ It must be allowed in the settings, too. The options win over the values of the 
 | `--port 8851` | Port of the page. |
 | `--no-chat` | Only the parts without AI. |
 | `--frame-ancestors <origin>,...` | Other origins that may show the page in a frame (an HMI page on another port is allowed anyway when it is on localhost). |
-| `--pages <dir>` | Folder of the saved pages (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
-| `--no-page-edit` | Saved pages can be opened but not created, changed or deleted. |
+| `--pages <dir>` | Folder of the saved views (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
+| `--no-page-edit` | Saved views can be opened but not created, changed or deleted. |
 | `--lang de\|en` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
 
 The chat uses **Claude Code**, signed in on this PC (`claude auth login`). Questions go to the AI service of that login,
@@ -64,8 +64,11 @@ together with the values and code the agent reads to answer them.
 
 *All pictures show simulated values.*
 
-On the left are the saved pages and **New page**. The icons on the right of the header switch between light and dark
-colours and between German and English (also for the answers of the chat); the browser keeps both choices. **Ask the machine** is the start page:
+The page has two tabs: **Chat**, and **Views** with the [views of your own](#own-views). The icons on the right of the header switch between light
+and dark colours and between German and English (also for the answers of the chat); the browser keeps both choices. A click on the TcAgent
+picture opens **About**: the version, the PLCs with port and state, the project, whether the chat is available.
+
+The tab **Chat**:
 
 | Part | What it does |
 |---|---|
@@ -77,35 +80,49 @@ colours and between German and English (also for the answers of the chat); the b
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
+### Earlier questions and templates
+
+- **Arrow up** in the input box brings back the questions asked before, arrow down goes forward again. The browser keeps the last 50.
+- **The star** on a question you have asked saves it as a template with a name.
+- **"/"** at the start of the input box offers the templates; the words behind it narrow them down. Arrow keys and Enter or Tab (or a click) take one, the
+  × deletes it. It is put into the input box, so you can change it before you send it.
+- A place in curly brackets, as in `Why does station {station} not start?`, is selected when the template is taken: just type the value.
+
+Templates are kept per project in `prompts\prompts.json` below the [folder of the views](#where-views-are-stored) and are the same for everybody who opens this
+web Advisor. `--no-page-edit` allows to use them, but not to save or delete them.
+
 ### Several PLCs
 
 A solution can have several PLC projects, each with its own ADS port (851, 852 ...). The web Advisor reads all that run on the ports 851 to 858:
-the header shows the state of each, the signal search finds signals of all, and the page **Controller** has a part for each. The chat knows their names,
+the header shows the state of each, the signal search finds signals of all, and the view **Controller** has a part for each. The chat knows their names,
 so "a status page for the packing cell" needs no port.
 
-The settings name the main PLC. A signal of another one has its port in front, in the search, in traces and in pages: `852:MAIN.nStep`. One page
+The settings name the main PLC. A signal of another one has its port in front, in the search, in traces and in views: `852:MAIN.nStep`. One view
 can show signals of several PLCs. The blocks `plc` and `condition` have the property `port` for it.
 
-## Own pages
+## Own views
 
-![A page of building blocks](img/web-advisor/page.png)
+![A view of building blocks](img/web-advisor/page.png)
 
-A page is made of a **fixed kit of building blocks**. There is no block that writes a value, starts something or loads a web
-address, and a page cannot contain HTML or a script. So neither a person nor the AI can build a page that touches the machine.
+A view is made of a **fixed kit of building blocks**. There is no block that writes a value, starts something or loads a web
+address, and a view cannot contain HTML or a script. So neither a person nor the AI can build a view that touches the machine.
 
-The page **Controller** is always there: state, cycle and execution time of task 1, program. It needs no setup and no AI.
+The view **Controller** is always there: state, cycle and execution time of task 1, program. It needs no setup and no AI.
 
-**With the chat:** describe the page in the normal chat, or press **New page** first - "a page for station 3 with air pressure, step and faults". The agent
-looks for the real signals in the code and on the PLC and proposes a page. You see it at once as a preview with live values,
-ask for changes in the chat ("the pressure larger, and the oil temperature next to it"), give it a name and press **Save**.
-Only you save; the agent cannot. **Change** on a saved page starts the same way with that page.
+**With the chat:** say what you want to see - "a view for station 3 with air pressure, step and faults". The agent looks for the real signals in
+the code and on the PLC and describes the view; the page checks it, keeps it, and puts **a link below the answer** that opens it in the tab
+Views. To change it, say so in the same chat ("the pressure larger, and the oil temperature next to it"), or press **Change in the chat** on
+any view. **Undo the change** below the answer brings the version before back.
 
-![The chat proposes a page, the preview shows it with live values](img/web-advisor/new-page.png)
+![The answer of the chat has the link to the new view](img/web-advisor/new-page.png)
 
-**Without AI:** open **Description (JSON)** below the name, write or paste the page and press **Show**. In the same way you
-copy a page to another PC.
+In the tab **Views** the pencil **renames** a view. Its address stays the same, so links and HMI pages that show it keep working. **Delete** asks once
+more; deleted and replaced versions stay in the [history](#where-views-are-stored).
 
-When a signal does not exist on the PLC, the preview names it. When a value cannot be read later on, its place says so; when the
+**Without AI:** open **Description (JSON)** below a view, change the text and press **Apply**. Without the chat the tab has a button for a new view.
+To take a view to another PC, copy its file.
+
+When a signal does not exist on the PLC, the chat names it below the link. When a value cannot be read later on, its place says so; when the
 connection to the PLC is lost, the page says that its values are old and fades them. An unknown value is never shown as FALSE or 0.
 
 ### Building blocks
@@ -131,13 +148,13 @@ connection to the PLC is lost, the page says that its values are old and fades t
 | `advisor` | What the Advisor sees now and its open findings |
 | `insight` | Your own questions as buttons; the chat answers in the block |
 | `text` | A note in Markdown (bold, lists, headings, code - no HTML) |
-| `section`, `tabs`, `link` | A heading, blocks in tabs, a button to another saved page |
+| `section`, `tabs`, `link` | A heading, blocks in tabs, a button to another view |
 
 `trend`, `timeline`, `log` and `events` collect **while the page is open**, with two readings a second. They start empty and
 miss a pulse that is shorter than half a second; for that use `trace` or the TwinCAT Scope. `events` watches the BOOL signals
 you name; it does not read the messages of the TwinCAT EventLogger yet.
 
-### Page format
+### View format
 
 ```json
 {
@@ -160,7 +177,7 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 ```
 
 - **Grid:** 12 columns; `w` is the width of a block. On a narrow screen the blocks go below each other.
-- **`params`** (up to 3) give the page a selector. `{station}` in a symbol, title, text or question is replaced by the chosen
+- **`params`** (up to 3) give the view a selector. `{station}` in a symbol, title, text or question is replaced by the chosen
   value. The address keeps the choice: `/p/station?station=2`.
 - **Numbers:** shown value = value * `factor`, with `decimals` and `unit`. **Limits** are in the shown unit: outside `lo`/`hi`
   is a warning, outside `lolo`/`hihi` is critical.
@@ -194,32 +211,32 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 A property that is not in the table is an error, not a hint: the page is then neither shown nor saved. At most 40 blocks and 60
 symbols at once per page.
 
-### Where pages are stored
+### Where views are stored
 
-One JSON file per page in `%LOCALAPPDATA%\TcAgent\web-advisor\pages\<project>\`, outside the PLC project; `--pages <dir>` takes
-another folder. A replaced or deleted page stays in `history` below it (the last 20 versions per page). Files that were copied there are checked
-like any other page. `--no-page-edit` takes the buttons New page, Change and Delete away and refuses saving.
+One JSON file per view in `%LOCALAPPDATA%\TcAgent\web-advisor\pages\<project>\`, outside the PLC project; `--pages <dir>` takes
+another folder. A replaced or deleted view stays in `history` below it (the last 20 versions per view). Files that were copied there are checked
+like any other view. `--no-page-edit` takes the buttons to change, rename and delete away and refuses saving.
 
 ## In an HMI page
 
-Put an iFrame control on the HMI page with the address of the chat or of one saved page:
+Put an iFrame control on the HMI page with the address of the chat or of one view:
 
 | Address | Shows |
 |---|---|
 | `http://localhost:8851/` | The whole web Advisor |
-| `http://localhost:8851/p/station?station=2&embed=1` | One page without header, list of pages and edit buttons |
+| `http://localhost:8851/p/station?station=2&embed=1` | One view without header, tabs, list and edit buttons |
 | `...&look=dark` | The same in the dark look (`look=light` for the light one) |
 | `...&lang=en` | The same in English (`lang=de` for German), whatever the settings say |
 
 The page allows frames from localhost origins; an HMI served from another host needs
 `--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on the same PC as the server). For a panel where nobody
-should change pages, start the server with `--no-page-edit`; `embed=1` only hides the buttons.
+should change views, start the server with `--no-page-edit`; `embed=1` only hides the buttons.
 
 ## What keeps it read-only
 
-- **The page's own endpoints** only read over ADS and read files; the only files they write are the pages a person saves
+- **The page's own endpoints** only read over ADS and read files; the only files they write are the views and templates
   and the audit log. A test checks that their code has no ADS write call.
-- **Pages** are data: only the blocks and properties of the kit are accepted, and none of them can express a write. Texts of a page
+- **Views** are data: only the blocks and properties of the kit are accepted, and none of them can express a write. Texts of a view
   and of the PLC are shown as text. The browser runs only the scripts TcAgent brings along (content security policy).
 - **The chat** runs Claude Code without a window with **no built-in tools** (no shell, no file access, no web) and with one MCP
   server only: TcAgent started in the **diagnosis role** (`TCAGENT_ROLE=diagnosis`, `TCAGENT_MODE=ask`). That server lists

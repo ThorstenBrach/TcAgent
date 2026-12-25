@@ -6,12 +6,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TcAgent Web Advisor</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" href="/logo.png">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-  <div class="logo"><i aria-hidden="true">Tc</i><span>TcAgent Web Advisor</span></div>
+  <div class="logo"><button type="button" id="aboutbtn" aria-haspopup="dialog"><img src="/logo.png" alt="" width="44" height="44"></button><span>TcAgent Web Advisor</span></div>
   <div class="status" id="status"><span data-t="connecting"></span></div>
   <span class="badge" data-t="readonly"></span>
   <div class="icons">
@@ -19,13 +19,8 @@
     <button type="button" id="langbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9Z"/></svg></button>
   </div>
 </header>
+<nav id="tabs" data-ta="tabs"><a href="/" id="tabchat" data-t="tabChat"></a><a href="/p/controller" id="tabviews" data-t="tabViews"></a></nav>
 <div id="shell">
-  <nav data-ta="pages">
-    <a href="/" id="navhome" data-t="navHome"></a>
-    <div class="cap" data-t="pages"></div>
-    <div id="navpages"></div>
-    <button class="btn primary edit" id="newpage" type="button" data-t="newPage"></button>
-  </nav>
   <main>
     <div id="home">
       <section class="card" id="chat" data-ta="askTitle">
@@ -33,10 +28,12 @@
         <div id="msgs" aria-live="polite">
           <div class="msg bot"><p data-t="welcome"></p><div class="examples" id="examples"></div></div>
         </div>
-        <div id="mode" hidden><span data-t="building"></span><button class="btn" id="endbuild" type="button" data-t="endBuild"></button></div>
+        <div id="mode" hidden><span id="modetext"></span><button class="btn" id="endchange" type="button" data-t="cancel"></button></div>
+        <div id="suggest" role="listbox" data-ta="templates" hidden></div>
         <form id="ask"><label for="q" class="off" data-t="question"></label>
-          <textarea id="q" maxlength="2000"></textarea>
+          <textarea id="q" maxlength="2000" aria-controls="suggest" aria-describedby="qhint"></textarea>
           <button class="btn primary" id="send" type="submit" data-t="send"></button><button class="btn" id="stop" type="button" data-t="stopAsk" hidden></button></form>
+        <p class="hint" id="qhint" data-t="keys"></p>
       </section>
 
       <div id="side">
@@ -76,27 +73,35 @@
           </div>
         </section>
       </div>
-
-      <div id="draft" hidden>
-        <div class="card pane">
-          <div class="bar"><b data-t="draft"></b><span class="hint" data-t="draftHint"></span></div>
-          <div class="row" style="margin:10px 0 0"><div><label for="pname" data-t="pageName"></label><input type="text" id="pname" class="mono" maxlength="40" autocomplete="off"></div>
-            <button class="btn primary" id="psave" type="button" data-t="save"></button><button class="btn" id="pdrop" type="button" data-t="discard"></button></div>
-          <div id="pmsg" role="status"></div>
-          <details class="ev"><summary data-t="json"></summary><label for="pjson" class="off" data-t="json"></label><textarea id="pjson" class="cond mono" rows="14" spellcheck="false"></textarea>
-            <button class="btn" id="papply" type="button" data-t="apply" style="margin-top:6px"></button></details>
-        </div>
-        <div id="preview"></div>
-      </div>
     </div>
 
-    <div id="page" hidden>
-      <div class="bar"><h1 id="ptitle"></h1><div class="bar" id="pparams"></div><span class="gap"></span>
-        <button class="btn edit" id="pchange" type="button" data-t="change"></button><button class="btn edit" id="pdelete" type="button" data-t="del"></button></div>
-      <div id="pagebox"></div>
+    <div id="views" hidden>
+      <aside data-ta="tabViews" role="navigation">
+        <div id="navpages"></div>
+        <button class="btn edit" id="newjson" type="button" data-t="newJson" hidden></button>
+      </aside>
+      <div id="page">
+        <div class="bar"><h1 id="ptitle"></h1>
+          <button class="iconbtn edit" id="prename" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3"/></svg></button>
+          <form class="bar" id="prenameform" hidden><label for="pname" class="off" data-t="viewName"></label><input type="text" id="pname" maxlength="80" autocomplete="off">
+            <button class="btn primary" type="submit" data-t="save"></button><button class="btn" id="pcancel" type="button" data-t="cancel"></button></form>
+          <div class="bar" id="pparams"></div><span class="gap"></span>
+          <button class="btn edit" id="pchange" type="button" data-t="change"></button><button class="btn edit" id="pdelete" type="button" data-t="del"></button></div>
+        <div id="pmsg" role="status"></div>
+        <div id="pagebox"></div>
+        <details class="ev edit" id="pdesc"><summary data-t="json"></summary><label for="pjson" class="off" data-t="json"></label><textarea id="pjson" class="cond mono" rows="14" spellcheck="false"></textarea>
+          <button class="btn" id="papply" type="button" data-t="apply" style="margin-top:6px"></button></details>
+      </div>
     </div>
   </main>
 </div>
+<dialog id="about" aria-labelledby="abouttitle">
+  <div class="abouthead"><img src="/logo.png" alt="" width="96" height="96"><div><h2 id="abouttitle">TcAgent Web Advisor</h2><p id="aboutver"></p><p data-t="aboutText"></p></div></div>
+  <table><tbody id="aboutrows"></tbody></table>
+  <p class="hint"><b data-t="roTitle"></b> <span data-t="roText"></span></p>
+  <p class="hint"><span data-t="author"></span>: Thorsten Brach · MIT License · <a href="https://github.com/ThorstenBrach/TcAgent" target="_blank" rel="noopener noreferrer">github.com/ThorstenBrach/TcAgent</a></p>
+  <form method="dialog"><button class="btn primary" data-t="close"></button></form>
+</dialog>
 <footer><b data-t="roTitle"></b> <span data-t="roText"></span> <span id="ver"></span></footer>
 <script src="/blocks.js"></script>
 <script src="/app.js"></script>

@@ -285,7 +285,7 @@ public static class DiagRequests
         "If the code in the project may not match the code running on the PLC, say so and rely on the values. " +
         "You cannot change anything: no code, no values, no PLC state, and no tool here can. Never tell the operator to change code or force values. " +
         "When a change would be needed, say that an engineer has to do it and write a short, self-contained order for the engineer. " +
-        (pages ? $"When the person wants a page, view, dashboard or overview for the browser built or changed, do not search and do not explain: answer with exactly {DiagPages.PageWish} and nothing else. You then get the building blocks and the wish again. A question about pages is answered normally: the name is given next to the preview, and only the person saves. "
+        (pages ? $"When the person wants a page, view, dashboard or overview for the browser built, do not search and do not explain: answer with exactly {DiagPages.PageWish} and nothing else; to change a saved view answer with its name, for example [PAGE station-3]. You then get the building blocks and the wish again. A question about views is answered normally: they are in the tab Views, where the person can rename and delete them. "
                : "Pages of their own cannot be created here. ") +
         "Safety: never suggest bypassing a safety function, a door switch, an emergency stop or a guard; for anything about safety refer to the responsible person.");
 }

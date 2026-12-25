@@ -181,8 +181,8 @@ public static class SettingsSchema
         // ---------------------------------------------------------------- web Advisor (DiagOptions.cs, docs/WEB_ADVISOR.md)
         new("TCAGENT_WEB", "webadvisor", "onoff", "0", OnOff,
             "Allow the web Advisor", "Web Advisor erlauben",
-            "On: the IDE starts the web Advisor with the open project - a page for the browser that only reads (chat, live values, trace, own pages) - and ends it with the project. Only this PC can open it. Off: it does not start, not from the command line either.",
-            "An: Die IDE startet den Web Advisor mit dem offenen Projekt - eine Seite für den Browser, die nur liest (Chat, Live-Werte, Trace, eigene Seiten) - und beendet ihn mit dem Projekt. Nur dieser PC kann sie öffnen. Aus: Er startet nicht, auch nicht über die Kommandozeile.")
+            "On: the IDE starts the web Advisor with the open project - a page for the browser that only reads (chat, live values, trace, own views) - and ends it with the project. Only this PC can open it. Off: it does not start, not from the command line either.",
+            "An: Die IDE startet den Web Advisor mit dem offenen Projekt - eine Seite für den Browser, die nur liest (Chat, Live-Werte, Trace, eigene Ansichten) - und beendet ihn mit dem Projekt. Nur dieser PC kann sie öffnen. Aus: Er startet nicht, auch nicht über die Kommandozeile.")
         { ValueLabels = OnOffLabels, UserOnly = true },
         new("TCAGENT_WEB_PORT", "webadvisor", "number", "8851", null,
             "Port of the page", "Port der Seite",
@@ -198,9 +198,9 @@ public static class SettingsSchema
             "Questions in plain language, answered by Claude Code with the login of this PC. Off: only the parts without AI.",
             "Fragen in normaler Sprache, beantwortet von Claude Code mit der Anmeldung dieses PCs. Aus: nur die Teile ohne KI.") { ValueLabels = OnOffLabels, UserOnly = true },
         new("TCAGENT_WEB_PAGE_EDIT", "webadvisor", "onoff", "1", OnOff,
-            "Own pages can be changed", "Eigene Seiten änderbar",
-            "Off: saved pages can be opened but not created, changed or deleted - for a panel at the machine.",
-            "Aus: Gespeicherte Seiten lassen sich öffnen, aber nicht anlegen, ändern oder löschen - für ein Panel an der Maschine.") { ValueLabels = OnOffLabels, UserOnly = true },
+            "Own views can be changed", "Eigene Ansichten änderbar",
+            "Off: saved views and templates can be opened but not created, changed or deleted - for a panel at the machine.",
+            "Aus: Gespeicherte Ansichten und Vorlagen lassen sich öffnen, aber nicht anlegen, ändern oder löschen - für ein Panel an der Maschine.") { ValueLabels = OnOffLabels, UserOnly = true },
         new("TCAGENT_WEB_TARGET", "webadvisor", "text", "local", null,
             "PLC to read from", "SPS, aus der gelesen wird",
             "local or an AMS Net ID (a remote PLC needs an ADS route).",

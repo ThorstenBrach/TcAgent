@@ -159,6 +159,11 @@ public sealed class DiagRequestsTests
         Assert.True(DiagPages.IsPageWish(" [PAGE]\n"));
         Assert.False(DiagPages.IsPageWish("The page [PAGE] is ..."));
         Assert.False(DiagPages.IsPageWish(null));
+        Assert.True(DiagPages.IsPageWish("`[PAGE station-3]`", out var name));
+        Assert.Equal("station-3", name);
+        Assert.True(DiagPages.IsPageWish("[PAGE]", out name));
+        Assert.Null(name);
+        Assert.False(DiagPages.IsPageWish("[PAGE ../x]"));
     }
 
     [Fact]

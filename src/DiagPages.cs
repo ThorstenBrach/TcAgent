@@ -407,7 +407,7 @@ public static class DiagPages
         if (plcs != null)
             sb.Append("The machine has several PLC projects: ").Append(plcs).Append($". A symbol of port {plcPort} is written as it is (MAIN.nStep); a symbol of another PLC needs its port in front in the page, e.g. 852:MAIN.nStep (")
               .Append("only in the page: the tools take the port as a parameter and the path without it). The blocks plc and condition have a property port for it. One page can mix PLCs.\n");
-        sb.Append("The person wants a page for the web Advisor (a dashboard for this machine). You only PROPOSE it; the person looks at a preview, gives it a name there and saves it. If it is only a question, answer it without a page. ")
+        sb.Append("The person wants a page for the web Advisor (a dashboard for this machine). You only describe it; the page of the web Advisor checks it, keeps it in the tab Views and puts a link to it below your answer, and the person can rename, change or delete it there. If it is only a question, answer it without a page. ")
           .Append("First find the real signals: search the code and its comments (tc_plc_search, tc_plc_read) and check each path with ads_symbols. Never invent a path. ")
           .Append("Then answer with one or two plain sentences and exactly one fenced block that starts with ```").Append(Fence).Append(" and holds the complete page as JSON.\n\n")
           .Append("The page: {\"format\":\"").Append(Format).Append("\",\"title\":..,\"params\":[..optional..],\"blocks\":[..]}. A grid of 12 columns; every block has type, title and w (1-12, its width).\n")
@@ -425,9 +425,38 @@ public static class DiagPages
         return sb.Append("\nThe person's wish: ").ToString();
     }
 
-    /// <summary>What the agent answers in the normal chat when the person wants a page; the server then sends the guide.</summary>
+    /// <summary>What the agent answers in the normal chat when the person wants a new page; to change a saved one it adds its
+    /// name: [PAGE station-3]. The server then sends the guide.</summary>
     public const string PageWish = "[PAGE]";
-    public static bool IsPageWish(string text) => (text ?? "").Split('\n').Any(l => l.Trim().Trim('`', '*') == PageWish);
+    static readonly Regex Wish = new(@"^[`*\s]*\[PAGE(?:[ \t]+(?<name>[a-z0-9\-]+))?\][`*\s]*$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    public static bool IsPageWish(string text) => IsPageWish(text, out _);
+    public static bool IsPageWish(string text, out string name)
+    {
+        var m = Wish.Match(text ?? "");
+        name = m.Groups["name"].Success && IsName(m.Groups["name"].Value) ? m.Groups["name"].Value : null;
+        return m.Success;
+    }
+
+    /// <summary>What the agent hears in front of a question when the saved pages are others than it knows, so that "make the
+    /// pressure larger" finds its page.</summary>
+    public static string PagesFact(IEnumerable<(string Name, string Title)> pages, string open)
+    {
+        var l = pages.Take(60).Select(p => $"{p.Name} = {Cut(p.Title)}").ToList();
+        return l.Count == 0 ? "" : "[The saved views (name = title): " + string.Join("; ", l) + (open != null ? ". Last built or opened: " + open : "") + "]\n";
+    }
+
+    /// <summary>The name, or with -2, -3 ... behind it when a page has it already.</summary>
+    public static string FreeName(string folder, string name)
+    {
+        if (name != ControllerPage && !Exists(folder, name)) return name;
+        for (int i = 2; ; i++)
+        {
+            var end = "-" + i;
+            var n = name[..Math.Min(name.Length, 40 - end.Length)].TrimEnd('-') + end;
+            if (!Exists(folder, n)) return n;
+        }
+    }
 
     static string Describe(Prop p)
     {
