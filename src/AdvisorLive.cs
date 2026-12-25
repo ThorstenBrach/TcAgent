@@ -80,6 +80,7 @@ public static class AdvisorCode
     /// <summary>"matches" or the reason why the code in the IDE may not be the code that runs on this PLC port.</summary>
     public static string Check(AdvisorReader r, int port, string solutionDir, bool ideHasUnsavedChanges = false)
     {
+        if (string.IsNullOrEmpty(solutionDir)) return "not compared, no TwinCAT project is open";
         var name = r.Read(port, "TwinCAT_SystemInfoVarList._AppInfo.ProjectName", out _);
         var ts = r.Read(port, "TwinCAT_SystemInfoVarList._AppInfo.AppTimestamp", out _);
         DateTime? plcBuild = DateTime.TryParse(ts, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;

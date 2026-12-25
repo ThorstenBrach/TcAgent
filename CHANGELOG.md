@@ -8,8 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- **Web Advisor in the settings:** the new page **Web Advisor** allows it (default off) and sets port, chat, pages, PLC and HMI addresses. When it is allowed, the IDE starts it with the open project and ends it with it; **Tools > Web Advisor (TcAgent)** opens the page. (TcAgent-internal#654)
 - **Web Advisor** (experimental): `TcAgent.exe serve --solution <sln>` opens a page on `http://localhost:8851/` for the person at a running machine - in a browser or inside an HMI page. The operator asks in plain language and the chat answers with the signals named by what they mean and the evidence below; next to it, without AI, live values, a trace with edges and CSV, why a condition is FALSE and what the Advisor sees now. It only reads: the chat runs Claude Code without built-in tools and with TcAgent in the new diagnosis role (`TCAGENT_ROLE=diagnosis`), which lists and runs only an allow list of reading tools. Only this PC can open it for now. [docs/WEB_ADVISOR.md](docs/WEB_ADVISOR.md) (TcAgent-internal#647)
 - **Web Advisor, pages of your own:** describe a page in the chat - "station 3 with air pressure, step and faults" - and the agent proposes it with the real signals; you see a live preview, ask for changes and save it. Pages are made of 22 fixed building blocks (values, lamps, gauges, trends, state timeline, error word, tables, messages, condition, questions, tabs ...) without HTML or scripts, and no block can write. A selector shows the same page for several stations, `/p/<name>?embed=1` puts one page into an HMI, light and dark look. The page Controller works without any setup. `--pages`, `--no-page-edit`. (TcAgent-internal#651)
+
+### Changed
+
+- `ads_symbols` shows the first 500 matches and says how many there are (`max` for more); in a large project one call returned 16 MB. (TcAgent-internal#647)
 
 ## [0.65.0] – 2026-12-24
 

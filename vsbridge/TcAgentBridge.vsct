@@ -101,6 +101,15 @@
           <ButtonText>TcAgent settings ...</ButtonText>
         </Strings>
       </Button>
+      <!-- the page of the web Advisor in the browser (WebAdvisorHost.cs, #654) -->
+      <Button guid="guidTcAgentCmdSet" id="cmdidWebAdvisor" priority="0x0107" type="Button">
+        <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
+        <Icon guid="ImageCatalogGuid" id="Web" />
+        <CommandFlag>IconIsMoniker</CommandFlag>
+        <Strings>
+          <ButtonText>Web Advisor (TcAgent)</ButtonText>
+        </Strings>
+      </Button>
       <Button guid="guidTcAgentCmdSet" id="cmdidCondition" priority="0x0103" type="Button">
         <Parent guid="guidSHLMainMenu" id="IDG_VS_TOOLS_EXT_TOOLS" />
         <Icon guid="ImageCatalogGuid" id="ConditionalRule" />
@@ -348,6 +357,7 @@
       <IDSymbol name="cmdidStExport" value="0x0108" />
       <IDSymbol name="cmdidStImport" value="0x0109" />
       <IDSymbol name="cmdidChanges" value="0x0130" />
+      <IDSymbol name="cmdidWebAdvisor" value="0x0131" />
       <IDSymbol name="menuLogs" value="0x0110" />
       <IDSymbol name="grpLogs" value="0x0111" />
       <IDSymbol name="cmdidLogToday" value="0x0112" />

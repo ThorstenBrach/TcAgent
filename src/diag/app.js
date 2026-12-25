@@ -9,7 +9,7 @@ const T = {
     traceVars:"Signals (separated by ;)", traceInterval:"Interval ms", traceSeconds:"Duration s", traceStart:"Start trace", traceStop:"Stop", edges:"Edges",
     condText:"Condition (as in the code)", condPou:"POU (optional)", condInst:"Instance (optional)", condGo:"Check", advGo:"Look now",
     roTitle:"Read-only.", roText:"This page cannot change code, values or the PLC state. Questions, traces and saved pages are logged.",
-    evidence:"What I looked at", thinking:"looking ...", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
+    evidence:"What I looked at", thinking:"looking ...", step:{ search:"searching signals", read:"reading values", code:"reading the program", cond:"checking a condition", plant:"checking the plant state", io:"looking at the I/O" }, stopAsk:"Stop", stopped:"Stopped. The next question starts a new conversation.", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
     matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", order:"Copy order for engineer",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", target:"Target",
@@ -28,7 +28,7 @@ const T = {
     traceVars:"Signale (getrennt mit ;)", traceInterval:"Intervall ms", traceSeconds:"Dauer s", traceStart:"Trace starten", traceStop:"Stopp", edges:"Flanken",
     condText:"Bedingung (wie im Code)", condPou:"POU (optional)", condInst:"Instanz (optional)", condGo:"Prüfen", advGo:"Jetzt prüfen",
     roTitle:"Nur lesen.", roText:"Diese Seite kann weder Code noch Werte noch den SPS-Zustand ändern. Fragen, Traces und gespeicherte Seiten werden protokolliert.",
-    evidence:"Was ich angesehen habe", thinking:"sehe nach ...", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
+    evidence:"Was ich angesehen habe", thinking:"sehe nach ...", step:{ search:"suche Signale", read:"lese Werte", code:"lese das Programm", cond:"prüfe eine Bedingung", plant:"prüfe den Anlagenzustand", io:"sehe die E/A an" }, stopAsk:"Stopp", stopped:"Gestoppt. Die nächste Frage beginnt ein neues Gespräch.", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
     matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", order:"Auftrag fürs Engineering kopieren",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", target:"Ziel",
@@ -103,28 +103,40 @@ async function chatEvents(body, on) {
     let i; while ((i = buf.indexOf("\n\n")) >= 0) { const chunk = buf.slice(0, i); buf = buf.slice(i + 2); if (chunk.startsWith("data: ")) on(JSON.parse(chunk.slice(6))); }
   }
 }
-const answerHtml = (answer, tools, wait) => (answer ? Blocks.md(answer) : "") + (wait ? `<p class="hint">${esc(wait)}</p>` : "") +
+const answerHtml = (answer, tools, wait) => (answer ? Blocks.md(answer) : "") + (wait ? `<p class="hint wait">${esc(wait)}</p>` : "") +
   (tools.length ? `<details class="ev"><summary>${esc(L.evidence)} (${tools.length})</summary><ul>${tools.map(t => `<li>${esc(t)}</li>`).join("")}</ul></details>` : "");
+
+// what a tool call means to the person who asked
+const STEP = { ads_symbols:"search", ads_read:"read", tc_plc_search:"code", tc_plc_read:"code", tc_plc_references:"code", tc_tree:"code", tc_lib_signatures:"code",
+  tc_condition:"cond", tc_plc_state:"plant", tc_advisor:"plant", tc_status:"plant", tc_io_vars:"io" };
+
+let stopping = false;
+$("stop").onclick = async () => {
+  stopping = true; $("stop").disabled = true;
+  try { await api("/api/chat/stop", { session }); } catch { }
+};
 
 async function ask() {
   const text = $("q").value.trim();
   if (!text || $("send").disabled) return;
-  $("send").disabled = true;
+  $("send").disabled = true; $("send").hidden = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false;
   const me = bubble("me", esc(text)), box = bubble("bot", ""), page = building;
   let answer = "", tools = [], wait = L.thinking;
-  const draw = () => { box.innerHTML = answerHtml(answer, tools, wait); $("msgs").scrollTop = 1e9; };
+  const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
+  const draw = () => { const open = box.querySelector("details[open]"); box.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) box.querySelector("details").open = true; $("msgs").scrollTop = 1e9; };
+  const tick = setInterval(() => { const h = box.querySelector(".hint.wait"); if (h && wait) h.textContent = wait + " (" + seconds() + ")"; }, 1000);
   draw(); $("q").value = "";
   try {
     await chatEvents(page ? { text, page:true, current:draft && draft.page } : { text }, ev => {
       if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
-      else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); draw(); }
+      else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
       else if (ev.kind === "repair") { wait = L.repairing; draw(); }
       else if (ev.kind === "error") bubble("err", esc(ev.text));
       else if (ev.kind === "page") { answer += (answer ? "\n\n" : "") + "**" + L.proposed + "** " + plain(ev.page && ev.page.title); if (!building) setBuilding(true); showDraft(ev.page, ev.check); }
     });
-    wait = ""; if (answer || tools.length) draw(); else box.remove();
+    wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length) draw(); else box.remove();
   } catch (e) { box.remove(); me.remove(); $("q").value = text; bubble("err", esc(e.message)); }
-  finally { $("send").disabled = false; $("q").focus(); }
+  finally { clearInterval(tick); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
 }
 
 // ------------------------------------------------------------------ the tools next to the chat

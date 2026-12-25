@@ -264,6 +264,9 @@ public static class DiagRequests
         $"The machine: PLC target {target}, ADS port {plcPort}" + (string.IsNullOrEmpty(solution) ? ". " : $", TwinCAT project {Path.GetFileName(solution)}. ") +
         "How to work: find the signals that belong to the question by searching the code and its comments (tc_plc_search, tc_plc_read), " +
         "read their values now (ads_read, ads_symbols), and for a condition that blocks something use tc_condition with the live values. " +
+        "When a tool answers that no Visual Studio or XAE instance runs, the project is not open: do not try the project tools again, tell the person " +
+        "once that the program cannot be read until the project is open in the IDE, and work with ads_symbols (words of a name or a comment) and ads_read. " +
+        "Search with one or two words at a time, try at most ten searches for one question, then answer with what you found and ask one short question when something is missing. " +
         "Check the plant state with tc_advisor action=watch_check and tc_plc_state. Base every statement on a value you read or a line of code you read. " +
         "How to answer: short, in plain words, in the operator's language" + (german ? " (German unless they write in another language)" : "") + ". " +
         "Name a signal by what it means (its comment or description, e.g. door of the safety fence closed), not by its variable path. " +

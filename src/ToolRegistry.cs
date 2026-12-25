@@ -641,19 +641,24 @@ public sealed partial class ToolRegistry
                 return $"{Format(current)} -> {Format(sym.ReadValue())}";
             }));
 
-        Add("ads_symbols", "Lists runtime symbols via ADS (optionally filtered). Arrays with more than 100 elements are listed as one symbol; name an element in the filter to look inside.",
-            Schema(P("filter", "string", "Substring, e.g. MAIN. or MAIN.aUnits[3]"), P("netId", "string", "AmsNetId"), P("port", "integer", "ADS port (851)")),
+        Add("ads_symbols", "Lists runtime symbols via ADS (optionally filtered). Arrays with more than 100 elements are listed as one symbol; name an element in the filter to look inside. Shows the first 500 matches (max for more).",
+            Schema(P("filter", "string", DiagnosisRole.Active ? "Words of the name or the comment, e.g. safety door; or a path, e.g. MAIN.aUnits[3]" : "Substring, e.g. MAIN. or MAIN.aUnits[3]"),
+                   P("netId", "string", "AmsNetId"), P("port", "integer", "ADS port (851)"), P("max", "integer", "Most symbols to list (default 500)")),
             a =>
             {
                 using var c = Connect(a);
+                int max = Math.Max(1, Int(a, "max", SymbolSearch.DefaultMax));
+                // the operator chat searches many times and in words: the kept table, comments included (DiagSymbols.cs)
+                if (DiagnosisRole.Active && !(Str(a, "filter") ?? "").Contains('['))
+                    return SymbolSearch.Text(SymbolSearch.Find(DiagSymbols.List(c), Str(a, "filter"), Math.Min(max, SymbolSearch.DefaultMax)));
                 var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree));
                 var f = Str(a, "filter") ?? "";
                 var sb = new StringBuilder();
-                int closed = 0;
+                int closed = 0, found = 0;
                 void Walk(ISymbol s, int lvl)
                 {
                     if (lvl > 3) return;
-                    if (s.InstancePath.Contains(f, StringComparison.OrdinalIgnoreCase))
+                    if (s.InstancePath.Contains(f, StringComparison.OrdinalIgnoreCase) && found++ < max)
                         sb.AppendLine($"{s.InstancePath}\t{s.TypeName}");
                     // the elements of a large array only when the filter names one (SymbolFilter.cs)
                     long elements = lvl < 3 && s is IArrayInstance arr ? arr.Dimensions.ElementCount : 0;
@@ -663,6 +668,7 @@ public sealed partial class ToolRegistry
                 }
                 foreach (ISymbol s in loader.Symbols) Walk(s, 0);
                 if (sb.Length == 0) sb.AppendLine("no symbols");
+                if (found > max) sb.AppendLine(SymbolSearch.More(max, found));
                 if (closed > 0) sb.AppendLine($"({closed} array(s) with more than {SymbolFilter.MaxElements} elements not searched inside - filter with the element, e.g. MAIN.aUnits[3])");
                 return sb.ToString();
             });

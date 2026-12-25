@@ -22,11 +22,26 @@ can build **pages of your own** - station overviews with values, lamps, trends, 
 
 ## Start
 
+The web Advisor comes with TcAgent and is **switched off** until a person allows it:
+
+1. **Tools > TcAgent settings ...**, page **Web Advisor**: set **Allow the web Advisor** to on and save.
+2. Open the TwinCAT project. The IDE starts the web Advisor with it within a few seconds and ends it with the project or the IDE.
+3. **Tools > Web Advisor (TcAgent)** (also in the menu ⋯ of the TcAgent Chat) opens the page, <http://localhost:8851/>.
+
+Keep the project open while you ask: the chat reads the program through the IDE. Without it, it only has the names, comments
+and values on the PLC.
+
+The same page of the settings has the port, the chat, whether pages can be changed, the PLC and the HMI addresses. The page says
+whether the web Advisor runs or why it does not (for example a port that is in use). With two projects open in two IDEs only the first one
+gets the port.
+
+### From the command line
+
 ```
 TcAgent.exe serve --solution D:\Projects\LineA --target local
 ```
 
-Then open <http://localhost:8851/>. Ctrl+C ends the server.
+It must be allowed in the settings, too. The options win over the values of the settings page. Ctrl+C ends the server.
 
 | Option | Meaning |
 |---|---|
@@ -53,7 +68,7 @@ On the left are the saved pages, **New page** and the look (light or dark). **As
 
 | Part | What it does |
 |---|---|
-| Chat | The question in plain language. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used. |
+| Chat | The question in plain language. While it works, the page shows the current step and the time; **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used. |
 | Live values | Search a signal by name or comment and watch its value (twice a second). |
 | Trace | Records up to 8 signals for up to 120 s, shows them, counts edges and gaps, CSV download. The samples are read in an interval (at best about 10-20 ms on Windows), not every PLC cycle. |
 | Condition | A condition as in the code: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |

@@ -1469,13 +1469,14 @@ symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual
 
 ### `ads_symbols`
 
-Lists runtime symbols via ADS (optionally filtered). An array with more than 100 elements is listed as one symbol; name an element in the filter (`MAIN.aUnits[3]`) to look inside.
+Lists runtime symbols via ADS (optionally filtered). An array with more than 100 elements is listed as one symbol; name an element in the filter (`MAIN.aUnits[3]`) to look inside. The answer shows the first 500 matches and says how many there are.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `filter` | string |  | Substring, e.g. MAIN. |
 | `netId` | string |  | AmsNetId |
 | `port` | integer |  | ADS port (851) |
+| `max` | integer |  | Most symbols to list (default 500) |
 
 ### `tc_backup`
 

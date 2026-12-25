@@ -72,6 +72,8 @@ namespace TcAgentBridge
                 ui?.BeginInvoke(new Action(StartGhostText), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // review of agent changes directly in the ST editor (ChangeOverlay.cs, TcAgent-internal#434)
                 ui?.BeginInvoke(new Action(StartChangeOverlay), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                // web Advisor of the open project (WebAdvisorHost.cs, TcAgent-internal#654), only when the settings allow it
+                ui?.BeginInvoke(new Action(StartWebAdvisor), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 // VSIX installation: deploy TcAgent, generate interop, set up AI clients (first time after confirmation)
                 System.Threading.Tasks.Task.Run(() =>
                 {
@@ -110,6 +112,7 @@ namespace TcAgentBridge
         protected override void Dispose(bool disposing)
         {
             stop = true;
+            try { webTimer?.Stop(); StopWebAdvisor(); } catch { }
             SessionMarker.End();                   // a clean end: the next start does not report this session
             try { if (hookHandle != IntPtr.Zero) UnhookWindowsHookEx(hookHandle); hookHandle = IntPtr.Zero; } catch { }
             base.Dispose(disposing);
@@ -772,6 +775,7 @@ namespace TcAgentBridge
                 {
                     try { ShowSettings(); } catch (Exception ex) { Log("TcAgent settings: " + Inner(ex)); }
                 }, new System.ComponentModel.Design.CommandID(CommandSet, CmdSettings)));
+                AddWebAdvisorCommand(mcs);
                 mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
                 {
                     try { ShowConditionFromEditor(); } catch (Exception ex) { Log("Condition: " + Inner(ex)); }

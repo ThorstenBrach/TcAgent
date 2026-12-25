@@ -419,6 +419,8 @@ namespace TcAgentBridge
             menu.Items.Add(Item("Tests", () => tests.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), tests.ToolTip as string, icon: 3100));
             menu.Items.Add(Item("Knowledge", () => { try { BridgePackage.Instance?.ShowKnowledge(true); } catch { } },
                                 "TcAgent Knowledge window: what the agent gets (rules, skills, workflows, lessons) and how the workflows develop", icon: 1697));
+            menu.Items.Add(Item("Web Advisor", () => { try { BridgePackage.Instance?.OpenWebAdvisor(); } catch (Exception ex) { status.Text = "Web Advisor: " + ex.Message; } },
+                                "The diagnosis page of this project in the browser: only reads. It is switched on in the settings, page Web Advisor", icon: 3480));
             menu.Items.Add(Item("Formatter settings …", () => { try { BridgePackage.Instance?.ShowFormatSettings(); } catch { } },
                                 "The rules of the ST formatter (Ctrl+Alt+F) with a preview", icon: 2768));
             menu.Items.Add(new Separator());

@@ -2943,6 +2943,13 @@ client.
 | `TCAGENT_BUILTIN` | – | `package`: always the built-in knowledge of the package, never a newer version taken over (pipelines do this anyway) |
 | `TCAGENT_KNOWLEDGE` | – | Additional knowledge sources (URLs/folders, `;`-separated) |
 | `TCAGENT_SEARCH` | – | Web search service for `tc_docs`: `user-defined` or the id of another own service – see [Web search service](#web-search-service). Empty: the AI client searches the web itself. `searxng:<url>` (an own server) from older versions still works |
+| `TCAGENT_WEB` | off | `1` allows the [web Advisor](WEB_ADVISOR.md): the IDE starts it with the open project and ends it with it. Read only from your own settings and the Windows variables, not from an MCP configuration |
+| `TCAGENT_WEB_PORT` | `8851` | Port of its page (`http://localhost:8851/`) |
+| `TCAGENT_WEB_CHAT` | on | `0`: the page without the chat, only the parts without AI |
+| `TCAGENT_WEB_PAGE_EDIT` | on | `0`: saved pages can be opened but not created, changed or deleted |
+| `TCAGENT_WEB_TARGET` | `local` | PLC the page reads from: `local` or an AMS Net ID |
+| `TCAGENT_WEB_PLC_PORT` | `851` | ADS port of that PLC |
+| `TCAGENT_WEB_FRAME_ANCESTORS` | – | Addresses of an HMI that may show the page in a frame, comma-separated (an HMI on localhost always may) |
 | `TCAGENT_PROXY` | – (inherit) | Proxy for the command-line clients the TcAgent Chat starts (Copilot, Claude Code, Gemini, Codex, OpenCode); they read `HTTPS_PROXY`/`HTTP_PROXY`, not the Windows proxy. Empty: the IDE's environment · `system`: the Windows proxy (also a PAC script) · `none`: no proxy · an address such as `http://proxy.example.com:8080`. Only the started client gets it (nothing on the PC changes); **Test** in the settings connects to api.github.com. From the next New chat |
 | `TCAGENT_NO_PROXY` | `localhost,127.0.0.1,::1` | Hosts the chat's clients reach without the proxy (`NO_PROXY`), only with `TCAGENT_PROXY` = `system` or an address |
 | `TCAGENT_LOCAL_LLM_URL` | – | Server of the chat backend *Local model*: Ollama `http://127.0.0.1:11434/v1`, LM Studio `http://127.0.0.1:1234/v1`, another PC `http://<name>:1234/v1` ([docs/OFFLINE.md](OFFLINE.md)) |

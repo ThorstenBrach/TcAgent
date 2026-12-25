@@ -45,7 +45,8 @@ public sealed class DiagServer : IDisposable
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
         "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit]\n" +
         "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
-        "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).";
+        "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).\n" +
+        "      It must be allowed in the TcAgent settings, page Web Advisor; without options the values of that page apply.";
 
     readonly string solution, target;
     readonly int plcPort, port;
@@ -56,8 +57,7 @@ public sealed class DiagServer : IDisposable
     readonly object adsGate = new();
     AdsClient ads;
     ISymbolCollection<ISymbol> symbols;
-    List<(string Path, string Type, string Comment)> symbolList;
-    const uint SymbolVersionGroup = 0xF008;         // ADS index group ADSIGRP_SYM_VERSION
+    List<SymbolSearch.Symbol> symbolList;
     int symbolVersion = -1;
     ProjectIndex index;
     readonly ConcurrentDictionary<string, DiagRequests.Trace> traces = new();
@@ -80,6 +80,8 @@ public sealed class DiagServer : IDisposable
         if (F("--help") || F("-h")) { Console.WriteLine(Usage); return Cli.Ok; }
         if (args.Any(a => a.Equals("--bind", StringComparison.OrdinalIgnoreCase) || a.Equals("--host", StringComparison.OrdinalIgnoreCase)))
         { Console.Error.WriteLine("The web Advisor listens on localhost only in this version (ADR 0024: LAN only with TLS and a login, not built yet)."); return Cli.Usage; }
+        var set = DiagOptions.Load(Path.Combine(KnowledgeLayers.UserRoot, "settings.json"));
+        if (!set.Allowed) { Console.Error.WriteLine(DiagOptions.NotAllowed); return Cli.Usage; }
         var sln = O("--solution");
         if (sln != null && File.Exists(sln)) sln = Path.GetDirectoryName(Path.GetFullPath(sln));
         if (sln != null && !Directory.Exists(sln)) { Console.Error.WriteLine("Solution folder not found: " + sln); return Cli.Usage; }
@@ -87,14 +89,24 @@ public sealed class DiagServer : IDisposable
         int Int(string n, int d) => int.TryParse(O(n), out var v) ? v : d;
         var lang = O("--lang") ?? ToolRegistry.AnswerLanguage() ?? "en";
         bool de = lang.StartsWith("de", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("ger", StringComparison.OrdinalIgnoreCase);
-        var anc = (O("--frame-ancestors") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var anc = (O("--frame-ancestors") ?? set.FrameAncestors).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         foreach (var a in anc.Where(a => !DiagRequests.IsOrigin(a))) { Console.Error.WriteLine("Not an origin (https://host:port): " + a); return Cli.Usage; }
         // one folder per project, outside the PLC project: the pages of one machine show signals of its program only
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? "local").Trim(), Int("--plc-port", 851), Int("--port", DiagRequests.DefaultPort), !F("--no-chat"), anc, de, pages, !F("--no-page-edit"));
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"));
+        if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
+    }
+
+    /// <summary>Ends the server when the IDE that started it is gone, also after a crash of it.</summary>
+    void EndWith(int processId)
+    {
+        System.Diagnostics.Process p;
+        try { p = System.Diagnostics.Process.GetProcessById(processId); }
+        catch (ArgumentException) { stopping = true; return; }
+        new Thread(() => { try { p.WaitForExit(); } catch { return; } Stop(); }) { IsBackground = true, Name = "parent" }.Start();
     }
 
     int Serve()
@@ -183,6 +195,7 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/condition": Json(res, 200, Condition(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
                 case "POST /api/chat": Chat(res, body); return;
+                case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
                     if (req.HttpMethod == "GET" && path.StartsWith("/p/") && DiagPages.IsName(path[3..])) { Page(res); return; }
                     Send(res, 404, "text/plain", "not found"); return;
@@ -335,7 +348,7 @@ public sealed class DiagServer : IDisposable
                     }
                     // a download or an online change moves the variables: load the symbols again, else a page that stays open
                     // would read the old addresses
-                    var version = ads.ReadAny<byte>(SymbolVersionGroup, 0);
+                    var version = ads.ReadAny<byte>(DiagSymbols.VersionGroup, 0);
                     if (version != symbolVersion) { symbols = null; symbolList = null; symbolVersion = version; }
                     symbols ??= SymbolLoaderFactory.Create(ads, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
                     return f(ads, symbols);
@@ -361,24 +374,8 @@ public sealed class DiagServer : IDisposable
 
     JsonObject Symbols(string q, bool refresh)
     {
-        var list = Ads((c, syms) =>
-        {
-            if (symbolList != null && !refresh) return symbolList;
-            var l = new List<(string, string, string)>();
-            void Walk(ISymbol s, int lvl)
-            {
-                if (l.Count >= 50_000 || lvl > 4) return;
-                l.Add((s.InstancePath, s.TypeName, s.Comment));
-                long elements = s is IArrayInstance arr ? arr.Dimensions.ElementCount : 0;
-                if (!SymbolFilter.Expand(s.InstancePath, elements, "")) return;
-                foreach (ISymbol sub in s.SubSymbols) Walk(sub, lvl + 1);
-            }
-            foreach (ISymbol s in syms) Walk(s, 0);
-            return symbolList = l;
-        });
-        var words = (q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var hits = list.Where(x => words.All(w => x.Path.Contains(w, StringComparison.OrdinalIgnoreCase) || (x.Comment ?? "").Contains(w, StringComparison.OrdinalIgnoreCase)))
-                       .Take(DiagRequests.MaxSymbolHits)
+        var list = Ads((c, syms) => symbolList != null && !refresh ? symbolList : symbolList = DiagSymbols.Walk(syms));
+        var hits = SymbolSearch.Find(list, q, DiagRequests.MaxSymbolHits).Hits
                        .Select(x => (JsonNode)new JsonObject { ["path"] = x.Path, ["type"] = x.Type, ["comment"] = string.IsNullOrWhiteSpace(x.Comment) ? null : x.Comment.Trim() }).ToArray();
         return new JsonObject { ["total"] = list.Count, ["hits"] = new JsonArray(hits) };
     }
@@ -545,15 +542,37 @@ public sealed class DiagServer : IDisposable
         }
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
-        try { AskWithPage(chat, text, e => SseSend(res, e)); }
-        catch (HttpListenerException) { }
-        catch (IOException) { }
+        try { AskWithPage(chat, text, e => SseSend(res, e), () => SsePing(res)); }
+        catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
+        finally { if (chat.Broken) Forget(key, chat); }
+    }
+
+    /// <summary>The person stops the answer. The conversation ends with it; the next question starts a new one.</summary>
+    JsonObject ChatStop(JsonObject b)
+    {
+        var key = b?["session"]?.ToString() ?? "";
+        bool there = chats.TryGetValue(key, out var chat);
+        if (there) { Forget(key, chat); Audit("chat stop", ok: true, ""); }
+        return new JsonObject { ["stopped"] = there };
+    }
+
+    void Forget(string key, DiagChat chat)
+    {
+        chats.TryRemove(new KeyValuePair<string, DiagChat>(key, chat));
+        chat.Dispose();
+    }
+
+    /// <summary>Keeps the connection alive and notices a page that is gone while the agent works.</summary>
+    static void SsePing(HttpListenerResponse res)
+    {
+        res.OutputStream.Write(": ping\n\n"u8);
+        res.OutputStream.Flush();
     }
 
     /// <summary>One question. A page the agent proposes is taken out of the text, checked, and sent as an event of its own; with
     /// errors the agent gets them back once. Nothing is saved here: that takes the person and /api/page/save.</summary>
-    void AskWithPage(DiagChat chat, string text, Action<JsonObject> send)
+    void AskWithPage(DiagChat chat, string text, Action<JsonObject> send, Action ping)
     {
         for (int round = 0; ; round++)
         {
@@ -569,7 +588,7 @@ public sealed class DiagServer : IDisposable
                     e["text"] = t;
                 }
                 send(e);
-            }, () => stopping);
+            }, ping, () => stopping);
             if (page != null || broken != null)
             {
                 var check = broken != null ? new JsonObject { ["errors"] = Strings(new[] { broken }), ["missing"] = new JsonArray() } : PageCheck(page);
@@ -597,6 +616,11 @@ public sealed class DiagChat : IDisposable
     readonly string mcpFile, workDir;
     readonly object turn = new();
     DateTime last = DateTime.Now;
+    volatile bool disposed;
+
+    /// <summary>true when an answer was left before its end: what is still to come would be taken for the answer of the next question.</summary>
+    public bool Broken { get; private set; }
+
 
     public TimeSpan IdleFor => DateTime.Now - last;
 
@@ -628,9 +652,10 @@ public sealed class DiagChat : IDisposable
     }
 
     /// <summary>One question; every event of the answer goes to send until "done". One question at a time per conversation.</summary>
-    public void Ask(string text, Action<JsonObject> send, Func<bool> cancelled)
+    public void Ask(string text, Action<JsonObject> send, Action ping, Func<bool> cancelled)
     {
         if (!Monitor.TryEnter(turn)) throw new Exception("the previous question is still being answered");
+        bool finished = false;
         try
         {
             last = DateTime.Now;
@@ -639,9 +664,10 @@ public sealed class DiagChat : IDisposable
             proc.StandardInput.WriteLine(DiagRequests.ClaudeUserLine(text));
             proc.StandardInput.Flush();
             var until = DateTime.Now.AddMinutes(10);
-            while (!cancelled() && DateTime.Now < until)
+            while (!cancelled() && !disposed && DateTime.Now < until)
             {
-                if (!lines.TryTake(out var line, 1000)) continue;
+                if (!lines.TryTake(out var line, 1000)) { ping(); continue; }
+                if (disposed) break;
                 if (line == null) { send(new JsonObject { ["kind"] = "error", ["text"] = "Claude Code ended (signed in? claude auth login)" }); break; }
                 foreach (var e in DiagRequests.ClaudeEvents(line))
                 {
@@ -651,16 +677,17 @@ public sealed class DiagChat : IDisposable
                     if (e.Tool != null) { j["tool"] = e.Tool; j["input"] = e.Input; }
                     if (e.Cost != null) j["cost"] = e.Cost;
                     send(j);
-                    if (e.Kind == "done") return;
+                    if (e.Kind == "done") { finished = true; return; }
                 }
             }
             send(new JsonObject { ["kind"] = "done" });
         }
-        finally { last = DateTime.Now; Monitor.Exit(turn); }
+        finally { Broken |= !finished; last = DateTime.Now; Monitor.Exit(turn); }
     }
 
     public void Dispose()
     {
+        disposed = true;
         try { if (!proc.HasExited) proc.Kill(true); } catch { }
         try { proc.Dispose(); } catch { }
         try { Directory.Delete(workDir, true); } catch { }

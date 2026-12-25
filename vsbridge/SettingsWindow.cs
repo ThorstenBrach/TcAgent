@@ -469,6 +469,7 @@ namespace TcAgentBridge
                 "knowledge" => T("where the agent's rules and knowledge come from", "woher Regeln und Wissen des Agenten kommen"),
                 "search" => T("the service tc_docs asks, only for the web sites of the reference sources", "der Dienst, den tc_docs fragt, nur für die Webseiten der Referenzquellen"),
                 "localmodel" => T("the model server of the chat backend 'Local model' (OpenCode)", "der Modellserver des Chat-Backends „Local model“ (OpenCode)"),
+                "webadvisor" => T("the diagnosis page in the browser for the open project - it only reads", "die Diagnoseseite im Browser zum offenen Projekt - sie liest nur"),
                 "proxy" => T("how the AI clients the TcAgent Chat starts reach the internet", "wie die KI-Clients, die der TcAgent Chat startet, ins Internet kommen"),
                 "advanced" => T("for finding problems - normally not needed", "zur Fehlersuche - normalerweise nicht nötig"),
                 "sounds" => T("notices of the TcAgent Chat, the answer language and the voice", "Hinweise des TcAgent Chats, die Antwortsprache und die Stimme"),
@@ -528,6 +529,13 @@ namespace TcAgentBridge
                     var links = new TextBlock { Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Right };
                     links.Inlines.Add(Link(T("Export …", "Exportieren …"), Export)); links.Inlines.Add(new Run(" · ")); links.Inlines.Add(Link(T("Import …", "Importieren …"), Import));
                     DockPanel.SetDock(links, Dock.Top); panel.Children.Add(links);
+                }
+                if (current == "webadvisor")
+                {
+                    var line = new TextBlock { Margin = new Thickness(0, 0, 0, 6), TextWrapping = TextWrapping.Wrap };
+                    line.Inlines.Add(new Run(WebAdvisorState()));
+                    if (WebRunning) { line.Inlines.Add(new Run("  ")); line.Inlines.Add(Link(T("Open in the browser", "Im Browser öffnen"), OpenWebAdvisor)); }
+                    DockPanel.SetDock(line, Dock.Top); panel.Children.Add(line);
                 }
                 if (current == "search")
                 {

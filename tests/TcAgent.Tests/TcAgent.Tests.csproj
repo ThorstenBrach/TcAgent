@@ -81,6 +81,7 @@
     <Compile Include="..\..\src\OilProtocol.cs" Link="src\OilProtocol.cs" />
     <Compile Include="..\..\src\PolicyClasses.cs" Link="src\PolicyClasses.cs" />
     <Compile Include="..\..\src\DiagnosisRole.cs" Link="src\DiagnosisRole.cs" />
+    <Compile Include="..\..\src\DiagOptions.cs" Link="src\DiagOptions.cs" />
     <Compile Include="..\..\src\DiagRequests.cs" Link="src\DiagRequests.cs" />
     <Compile Include="..\..\src\DiagPages.cs" Link="src\DiagPages.cs" />
     <Compile Include="..\..\src\AuditCheck.cs" Link="src\AuditCheck.cs" />
@@ -97,6 +98,7 @@
     <Compile Include="..\..\src\SfcEmbedded.cs" Link="src\SfcEmbedded.cs" />
     <Compile Include="..\..\src\SfcNames.cs" Link="src\SfcNames.cs" />
     <Compile Include="..\..\src\SymbolFilter.cs" Link="src\SymbolFilter.cs" />
+    <Compile Include="..\..\src\SymbolSearch.cs" Link="src\SymbolSearch.cs" />
     <Compile Include="..\..\src\LicenseFiles.cs" Link="src\LicenseFiles.cs" />
     <Compile Include="..\..\src\TcUnitOutput.cs" Link="src\TcUnitOutput.cs" />
     <Compile Include="..\..\src\SpeechCore.cs" Link="src\SpeechCore.cs" />
