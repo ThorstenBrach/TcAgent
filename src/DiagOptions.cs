@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 
 namespace TcAgent;
 
-public sealed record DiagOptions(bool Allowed, int Port, string Target, int PlcPort, bool Chat, bool PageEdit, string FrameAncestors)
+public sealed record DiagOptions(bool Allowed, int Port, string Target, int PlcPort, bool Chat, bool PageEdit, string FrameAncestors, string Language = null)
 {
     public const string NotAllowed =
         "The web Advisor is switched off. A person allows it in the TcAgent settings, page Web Advisor (or: TcAgent.exe settings --set TCAGENT_WEB=1).";
@@ -27,6 +27,7 @@ public sealed record DiagOptions(bool Allowed, int Port, string Target, int PlcP
         string V(string key) => value(key) is { } v && v.Trim().Length > 0 ? v.Trim() : SettingsSchema.Find(key)!.Default;
         int Port(string key) => int.TryParse(V(key), out var n) && n is > 0 and < 65536 ? n : int.Parse(SettingsSchema.Find(key)!.Default);
         return new DiagOptions(V("TCAGENT_WEB") == "1", Port("TCAGENT_WEB_PORT"), V("TCAGENT_WEB_TARGET"), Port("TCAGENT_WEB_PLC_PORT"),
-                               V("TCAGENT_WEB_CHAT") != "0", V("TCAGENT_WEB_PAGE_EDIT") != "0", V("TCAGENT_WEB_FRAME_ANCESTORS"));
+                               V("TCAGENT_WEB_CHAT") != "0", V("TCAGENT_WEB_PAGE_EDIT") != "0", V("TCAGENT_WEB_FRAME_ANCESTORS"),
+                               V("TCAGENT_WEB_LANGUAGE") is { Length: > 0 } l ? l : null);
     }
 }

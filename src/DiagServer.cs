@@ -87,7 +87,7 @@ public sealed class DiagServer : IDisposable
         if (sln != null && !Directory.Exists(sln)) { Console.Error.WriteLine("Solution folder not found: " + sln); return Cli.Usage; }
         sln = sln == null ? null : Path.GetFullPath(sln);
         int Int(string n, int d) => int.TryParse(O(n), out var v) ? v : d;
-        var lang = O("--lang") ?? ToolRegistry.AnswerLanguage() ?? "en";
+        var lang = O("--lang") ?? set.Language ?? ToolRegistry.AnswerLanguage() ?? "en";
         bool de = lang.StartsWith("de", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("ger", StringComparison.OrdinalIgnoreCase);
         var anc = (O("--frame-ancestors") ?? set.FrameAncestors).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         foreach (var a in anc.Where(a => !DiagRequests.IsOrigin(a))) { Console.Error.WriteLine("Not an origin (https://host:port): " + a); return Cli.Usage; }
@@ -178,8 +178,8 @@ public sealed class DiagServer : IDisposable
                 case "GET /style.css": Asset(res, "diag-style.css", "text/css"); return;
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
-                case "GET /api/pages": Json(res, 200, PageList()); return;
-                case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"])); return;
+                case "GET /api/pages": Json(res, 200, PageList(German(req.QueryString["lang"]))); return;
+                case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"], German(req.QueryString["lang"]))); return;
                 case "GET /api/members": Json(res, 200, Members(DiagRequests.Symbols(new[] { req.QueryString["s"] }, 1)[0])); return;
                 case "POST /api/page/check": Json(res, 200, PageCheck(body?["page"])); return;
                 case "POST /api/page/save": Json(res, 200, PageSave(body)); return;
@@ -234,7 +234,10 @@ public sealed class DiagServer : IDisposable
     }
 
     // ------------------------------------------------------------------ pages of building blocks (DiagPages.cs)
-    JsonObject PageList()
+    /// <summary>The language the person chose on the page; without a choice the one of the settings.</summary>
+    bool German(string lang) => lang switch { "de" => true, "en" => false, _ => german };
+
+    JsonObject PageList(bool german)
     {
         var builtIn = DiagPages.Controller(german);
         var a = new JsonArray();
@@ -244,7 +247,7 @@ public sealed class DiagServer : IDisposable
         return new JsonObject { ["edit"] = pageEdit, ["pages"] = a };
     }
 
-    JsonObject PageGet(string name)
+    JsonObject PageGet(string name, bool german)
     {
         bool builtIn = name == DiagPages.ControllerPage && !DiagPages.Exists(pagesDir, name);
         return new JsonObject { ["name"] = name, ["builtIn"] = builtIn, ["page"] = builtIn ? DiagPages.Controller(german) : DiagPages.Load(pagesDir, name) };
@@ -524,6 +527,7 @@ public sealed class DiagServer : IDisposable
         var text = b?["text"]?.ToString()?.Trim();
         if (string.IsNullOrEmpty(text)) throw new ArgumentException("no question");
         if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
+        bool german = German(b?["lang"]?.ToString());
         var key = b?["session"]?.ToString() is { Length: >= 8 and <= 64 } s && s.All(ch => char.IsLetterOrDigit(ch) || ch == '-') ? s : throw new ArgumentException("session id missing");
         foreach (var idle in chats.Where(c => c.Value.IdleFor > TimeSpan.FromMinutes(30)).ToList()) { chats.TryRemove(idle.Key, out _); idle.Value.Dispose(); }
         if (!chats.TryGetValue(key, out var chat))
@@ -542,6 +546,11 @@ public sealed class DiagServer : IDisposable
         }
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
+        if (chat.German != german)
+        {
+            chat.German = german;      // switched during the conversation
+            text = DiagRequests.LanguageSwitch(german) + text;
+        }
         try { AskWithPage(chat, text, e => SseSend(res, e), () => SsePing(res)); }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
@@ -622,10 +631,14 @@ public sealed class DiagChat : IDisposable
     public bool Broken { get; private set; }
 
 
+    /// <summary>The language of the answers, unless the person writes in another one.</summary>
+    public bool German { get; set; }
+
     public TimeSpan IdleFor => DateTime.Now - last;
 
     public DiagChat(string solution, string target, int plcPort, bool german)
     {
+        German = german;
         var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
         // an empty working folder of its own: the CLI finds no project files there
         workDir = Path.Combine(Path.GetTempPath(), "tcagent-web-advisor", Guid.NewGuid().ToString("N")[..8]);

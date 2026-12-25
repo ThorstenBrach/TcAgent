@@ -13,7 +13,7 @@ const T = {
     matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", order:"Copy order for engineer",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", target:"Target",
-    navHome:"Ask the machine", pages:"Pages", newPage:"New page", look:"Look", light:"Light", dark:"Dark",
+    navHome:"Ask the machine", pages:"Pages", newPage:"New page", look:"Look", light:"Light", dark:"Dark", language:"Language",
     building:"You are building a page: describe what it should show.", endBuild:"Finish", phBuild:"A page for station 3 with air pressure, step and faults", draft:"Preview", draftHint:"not saved yet",
     pageName:"Name (address of the page)", save:"Save", overwrite:"Replace the saved page", discard:"Discard", json:"Description (JSON)", apply:"Show", change:"Change", del:"Delete", delSure:"Really delete?",
     emptyDraft:"Describe the page in the chat, for example: ", emptyNoChat:"The chat is not available here. Enter a description below.", existsMsg:"A page with this name exists already.", problems:"The page cannot be used yet:",
@@ -32,7 +32,7 @@ const T = {
     matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", order:"Auftrag fürs Engineering kopieren",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", target:"Ziel",
-    navHome:"Maschine fragen", pages:"Seiten", newPage:"Neue Seite", look:"Aussehen", light:"Hell", dark:"Dunkel",
+    navHome:"Maschine fragen", pages:"Seiten", newPage:"Neue Seite", look:"Aussehen", light:"Hell", dark:"Dunkel", language:"Sprache",
     building:"Sie bauen eine Seite: Beschreiben Sie, was sie zeigen soll.", endBuild:"Fertig", phBuild:"Eine Seite für Station 3 mit Luftdruck, Schritt und Störungen", draft:"Vorschau", draftHint:"noch nicht gespeichert",
     pageName:"Name (Adresse der Seite)", save:"Speichern", overwrite:"Gespeicherte Seite ersetzen", discard:"Verwerfen", json:"Beschreibung (JSON)", apply:"Anzeigen", change:"Ändern", del:"Löschen", delSure:"Wirklich löschen?",
     emptyDraft:"Beschreiben Sie die Seite im Chat, zum Beispiel: ", emptyNoChat:"Der Chat ist hier nicht verfügbar. Geben Sie unten eine Beschreibung ein.", existsMsg:"Eine Seite mit diesem Namen gibt es schon.", problems:"Die Seite ist so noch nicht verwendbar:",
@@ -52,9 +52,14 @@ const api = async (path, body) => {
 const store = { get:(k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set:(k, v) => { try { localStorage.setItem(k, v); } catch { } } };   // a framed page may have no storage
 
 // ------------------------------------------------------------------ language, look, state of the machine
+// the address (an HMI that embeds the page) before the choice on this device before the settings of the server
+let lang = null;
+{ const known = x => T[x] ? x : null; lang = known(new URLSearchParams(location.search).get("lang")) || known(store.get("tcagent-lang", "")); }
+const langNow = () => lang || (health && health.language === "de" ? "de" : "en");
 function applyLang() {
-  document.documentElement.lang = health && health.language === "de" ? "de" : "en";
-  L = T[document.documentElement.lang];
+  document.documentElement.lang = langNow();
+  L = T[langNow()];
+  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === langNow()));
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = L[e.dataset.t]; });
   document.querySelectorAll("[data-ta]").forEach(e => e.setAttribute("aria-label", L[e.dataset.ta]));
   $("q").placeholder = building ? L.phBuild : L.placeholder;
@@ -67,6 +72,13 @@ function setLook(name, keep) {
   document.querySelectorAll("[data-look]").forEach(b => b.setAttribute("aria-pressed", b.dataset.look === name));
 }
 document.querySelectorAll("[data-look]").forEach(b => b.onclick = () => setLook(b.dataset.look, true));
+
+document.querySelectorAll("[data-lang]").forEach(b => b.onclick = async () => {
+  lang = b.dataset.lang; store.set("tcagent-lang", lang);
+  const q = new URLSearchParams(location.search); q.delete("lang"); history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
+  applyLang(); armSave(false); refreshHealth(); await loadPages();
+  if (location.pathname !== "/") route();
+});
 
 async function refreshHealth() {
   try {
@@ -94,7 +106,7 @@ $("q").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing
 /** One question to the chat; every event of the answer goes to on(event). */
 async function chatEvents(body, on) {
   if (health && !health.chat) throw new Error(L.chatOff + (health.chatOff || ""));
-  const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session, ...body }) });
+  const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session, lang:langNow(), ...body }) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
   for (;;) {
@@ -226,7 +238,7 @@ function paramButtons(box, page, params, change) {
   });
 }
 
-async function loadPages() { try { pages = await api("/api/pages"); } catch { } drawNav(); }
+async function loadPages() { try { pages = await api("/api/pages?lang=" + langNow()); } catch { } drawNav(); }
 function drawNav() {
   const now = location.pathname; $("navpages").innerHTML = "";
   pages.pages.forEach(p => { const a = document.createElement("a"); a.href = "/p/" + p.name; a.textContent = p.title; if (p.error) a.title = p.error; if (now === a.getAttribute("href")) a.setAttribute("aria-current", "page"); a.onclick = e => { e.preventDefault(); go(p.name); }; $("navpages").append(a); });
@@ -235,10 +247,10 @@ function drawNav() {
 }
 $("navhome").onclick = e => { e.preventDefault(); go(null); };
 
-/** The address keeps what embeds the page (embed, look) and the parameters of the page. */
+/** The address keeps what embeds the page (embed, look, lang) and the parameters of the page. */
 function go(name, params) {
   const keep = new URLSearchParams(location.search), q = new URLSearchParams();
-  ["embed", "look"].forEach(k => keep.has(k) && q.set(k, keep.get(k)));
+  ["embed", "look", "lang"].forEach(k => keep.has(k) && q.set(k, keep.get(k)));
   Object.entries(params || {}).forEach(([k, v]) => q.set(k, v));
   history.pushState(null, "", (name ? "/p/" + name : "/") + (q.size ? "?" + q : "")); route();
 }
@@ -253,7 +265,7 @@ async function route() {
   stopStream(); closePreview();
   $("ptitle").textContent = ""; $("pparams").innerHTML = ""; $("pagebox").innerHTML = ""; $("pdelete").textContent = L.del; $("pchange").hidden = $("pdelete").hidden = true;
   try {
-    const r = await api("/api/page?name=" + m[1]); if (mine !== routing) return;
+    const r = await api("/api/page?name=" + m[1] + "&lang=" + langNow()); if (mine !== routing) return;
     const given = new URLSearchParams(location.search), params = firstOptions(r.page);
     (r.page.params || []).forEach(p => { if (p.options.some(o => o.value === given.get(p.name))) params[p.name] = given.get(p.name); });
     const title = Blocks.fill(r.page.title, params);

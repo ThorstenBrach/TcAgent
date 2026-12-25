@@ -209,6 +209,10 @@ public static class DiagRequests
     /// <summary>Text that passes cmd.exe and the argument parser unchanged: no quotes, no cmd special characters, one line.</summary>
     public static string CmdSafe(string s) => Regex.Replace((s ?? "").Replace("\r", " ").Replace("\n", " "), "[\"&|<>^%!]", " ").Trim();
 
+    /// <summary>In front of the first question after the language of the page was switched.</summary>
+    public static string LanguageSwitch(bool german) =>
+        $"[The person switched the page to {(german ? "German" : "English")}: from now on answer in {(german ? "German" : "English")} unless they write in another language.]\n";
+
     /// <summary>One question of the operator as a line for Claude Code's stream-json input.</summary>
     public static string ClaudeUserLine(string text) => new JsonObject
     {
@@ -268,7 +272,7 @@ public static class DiagRequests
         "once that the program cannot be read until the project is open in the IDE, and work with ads_symbols (words of a name or a comment) and ads_read. " +
         "Search with one or two words at a time, try at most ten searches for one question, then answer with what you found and ask one short question when something is missing. " +
         "Check the plant state with tc_advisor action=watch_check and tc_plc_state. Base every statement on a value you read or a line of code you read. " +
-        "How to answer: short, in plain words, in the operator's language" + (german ? " (German unless they write in another language)" : "") + ". " +
+        "How to answer: short, in plain words, in the operator's language" + (german ? " (German unless they write in another language)" : " (English unless they write in another language)") + ". " +
         "Name a signal by what it means (its comment or description, e.g. door of the safety fence closed), not by its variable path. " +
         "End with a line Evidence: that lists the variable paths and values you used. Say clearly what you do not know. " +
         "If the code in the project may not match the code running on the PLC, say so and rely on the values. " +

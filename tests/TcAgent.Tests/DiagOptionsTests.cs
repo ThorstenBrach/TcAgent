@@ -21,6 +21,7 @@ public class DiagOptionsTests
     {
         Assert.Equal(new DiagOptions(false, DiagRequests.DefaultPort, "local", 851, true, true, ""), From());
         var o = From(("TCAGENT_WEB_PORT", "99999"), ("TCAGENT_WEB_PLC_PORT", "852"), ("TCAGENT_WEB_CHAT", "0"), ("TCAGENT_WEB_PAGE_EDIT", "0"));
+        Assert.Equal("de", From(("TCAGENT_WEB_LANGUAGE", "de")).Language);
         Assert.Equal((DiagRequests.DefaultPort, 852, false, false), (o.Port, o.PlcPort, o.Chat, o.PageEdit));
     }
 

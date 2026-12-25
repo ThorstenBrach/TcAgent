@@ -188,6 +188,11 @@ public static class SettingsSchema
             "Port of the page", "Port der Seite",
             "The page is at http://localhost:<port>/. Another number when a program uses this port already.",
             "Die Seite liegt auf http://localhost:<Port>/. Eine andere Zahl, wenn ein Programm diesen Port schon benutzt.") { UserOnly = true },
+        new("TCAGENT_WEB_LANGUAGE", "webadvisor", "choice", "", new[] { "", "de", "en" },
+            "Language of the page", "Sprache der Seite",
+            "The language the page starts with, also for the answers of its chat. Everyone can switch it on the page; the browser keeps that choice.",
+            "Die Sprache, mit der die Seite startet, auch für die Antworten im Chat. Auf der Seite kann jeder umschalten; der Browser merkt sich diese Wahl.")
+        { ValueLabels = new[] { ("as the TcAgent Chat", "wie der TcAgent Chat"), ("German", "Deutsch"), ("English", "Englisch") }, UserOnly = true },
         new("TCAGENT_WEB_CHAT", "webadvisor", "onoff", "1", OnOff,
             "Chat on the page", "Chat auf der Seite",
             "Questions in plain language, answered by Claude Code with the login of this PC. Off: only the parts without AI.",

@@ -124,7 +124,7 @@ public static class DiagPages
             Unknown(o, at, w, "name", "label", "options");
             var name = Str(o["name"]);
             if (name == null || !ParamName.IsMatch(name)) { w.R.Errors.Add($"{at}.name: lower case letters and digits"); continue; }
-            if (name is "embed" or "look") w.R.Errors.Add($"{at}.name: \"{name}\" is taken by the address of the page");
+            if (name is "embed" or "look" or "lang") w.R.Errors.Add($"{at}.name: \"{name}\" is taken by the address of the page");
             if (w.Params.ContainsKey(name)) w.R.Errors.Add($"{at}.name: \"{name}\" is there twice");
             CheckText(o["label"], at + ".label", 1, 40, null, w.R);
             var values = new List<string>();

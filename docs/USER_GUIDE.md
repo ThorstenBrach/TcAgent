@@ -2945,6 +2945,7 @@ client.
 | `TCAGENT_SEARCH` | – | Web search service for `tc_docs`: `user-defined` or the id of another own service – see [Web search service](#web-search-service). Empty: the AI client searches the web itself. `searxng:<url>` (an own server) from older versions still works |
 | `TCAGENT_WEB` | off | `1` allows the [web Advisor](WEB_ADVISOR.md): the IDE starts it with the open project and ends it with it. Read only from your own settings and the Windows variables, not from an MCP configuration |
 | `TCAGENT_WEB_PORT` | `8851` | Port of its page (`http://localhost:8851/`) |
+| `TCAGENT_WEB_LANGUAGE` | – | Language its page starts with: `de` or `en`; empty = as the TcAgent Chat. Can be switched on the page |
 | `TCAGENT_WEB_CHAT` | on | `0`: the page without the chat, only the parts without AI |
 | `TCAGENT_WEB_PAGE_EDIT` | on | `0`: saved pages can be opened but not created, changed or deleted |
 | `TCAGENT_WEB_TARGET` | `local` | PLC the page reads from: `local` or an AMS Net ID |

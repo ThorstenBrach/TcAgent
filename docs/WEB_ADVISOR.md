@@ -31,7 +31,7 @@ The web Advisor comes with TcAgent and is **switched off** until a person allows
 Keep the project open while you ask: the chat reads the program through the IDE. Without it, it only has the names, comments
 and values on the PLC.
 
-The same page of the settings has the port, the chat, whether pages can be changed, the PLC and the HMI addresses. The page says
+The same page of the settings has the port, the language, the chat, whether pages can be changed, the PLC and the HMI addresses. The page says
 whether the web Advisor runs or why it does not (for example a port that is in use). With two projects open in two IDEs only the first one
 gets the port.
 
@@ -53,7 +53,7 @@ It must be allowed in the settings, too. The options win over the values of the 
 | `--frame-ancestors <origin>,...` | Other origins that may show the page in a frame (an HMI page on another port is allowed anyway when it is on localhost). |
 | `--pages <dir>` | Folder of the saved pages (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
 | `--no-page-edit` | Saved pages can be opened but not created, changed or deleted. |
-| `--lang de\|en` | Language of the page (default: the answer language of the TcAgent Chat). |
+| `--lang de\|en` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
 
 The chat uses **Claude Code**, signed in on this PC (`claude auth login`). Questions go to the AI service of that login,
 together with the values and code the agent reads to answer them.
@@ -64,7 +64,7 @@ together with the values and code the agent reads to answer them.
 
 *All pictures show simulated values.*
 
-On the left are the saved pages, **New page** and the look (light or dark). **Ask the machine** is the start page:
+On the left are the saved pages, **New page**, the look (light or dark) and the **language** (German or English, also for the answers of the chat). The browser keeps both choices. **Ask the machine** is the start page:
 
 | Part | What it does |
 |---|---|
@@ -199,6 +199,7 @@ Put an iFrame control on the HMI page with the address of the chat or of one sav
 | `http://localhost:8851/` | The whole web Advisor |
 | `http://localhost:8851/p/station?station=2&embed=1` | One page without header, list of pages and edit buttons |
 | `...&look=dark` | The same in the dark look (`look=light` for the light one) |
+| `...&lang=en` | The same in English (`lang=de` for German), whatever the settings say |
 
 The page allows frames from localhost origins; an HMI served from another host needs
 `--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on the same PC as the server). For a panel where nobody
