@@ -10,12 +10,14 @@ const Blocks = (() => {
   const clock = t => new Date(t).toLocaleTimeString(document.documentElement.lang);
   const span = s => s < 60 ? Math.floor(s) + " s" : s < 3600 ? Math.floor(s / 60) + " min" + (s % 60 >= 1 ? " " + Math.floor(s % 60) + " s" : "") : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
 
-  /** a small, safe markdown: paragraphs, headings, bullet lists, **bold**, `code` */
+  /** a small, safe markdown: paragraphs, headings, bullet lists, **bold**, `code`, a page of a reference document */
+  const docLink = (id, page, name) => `<a class="doclink" href="/doc/${id}${+page ? "#page=" + +page : ""}" target="_blank" rel="noopener">${name}${+page ? ", " + (document.documentElement.lang === "de" ? "Seite " : "page ") + +page : ""}</a>`;
   function md(text) {
     const out = []; let list = null;
     const close = () => { if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; } };
     for (const raw of String(text ?? "").split("\n")) {
-      const line = esc(raw).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>');
+      const line = esc(raw).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>')
+        .replace(/\[\[doc:([0-9a-f]{16}):(\d{1,5}):([^\]]*)\]\]/g, (m, id, page, name) => docLink(id, page, name));
       const li = /^\s*[-*]\s+(.*)/.exec(line), h = /^#{1,4}\s+(.*)/.exec(line);
       if (li) { (list ??= []).push(`<li>${li[1]}</li>`); continue; }
       close();
@@ -367,6 +369,6 @@ const Blocks = (() => {
     return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); } };
   }
 
-  return { mount, fill, md, esc, show, level, stateOf, conditionHtml, gatesHtml, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
+  return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
 })();
 if (typeof module !== "undefined") module.exports = Blocks;

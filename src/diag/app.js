@@ -4,12 +4,12 @@
 const T = {
   en: { connecting:"connecting ...", readonly:"READ-ONLY", askTitle:"Ask about the machine", newChat:"New conversation",
     welcome:"Ask in your own words what the machine does or why it does not start. I read the current values and the program, but I cannot change anything. I also build views with live values for you, just say what they should show.",
-    question:"Question", placeholder:"Why does the station not start?", send:"Ask", tabWatch:"Live values", tabTrace:"Trace", tabCond:"Condition", tabAdvisor:"Advisor",
+    question:"Question", placeholder:"Why does the station not start?", send:"Ask", tabWatch:"Live values", tabTrace:"Trace", tabCond:"Condition", tabAdvisor:"Advisor", tabDocs:"Documents", docLabel:"Search the wiring diagram and the manuals", docGo:"Search", docNone:"Nothing found. Try the device tag or the name on the drawing.", docEmpty:"No documents are registered yet (IDE: Knowledge window, tab Reference).", docReading:"searching - the first time takes longer ...",
     searchLabel:"Search signal (name or comment)", signal:"Signal", value:"Value", watchHint:"Search a signal and add it; the values update every half second.",
     traceVars:"Signals (separated by ;)", traceInterval:"Interval ms", traceSeconds:"Duration s", traceStart:"Start trace", traceStop:"Stop", edges:"Edges",
     condText:"Condition (as in the code)", condPou:"POU (optional)", condInst:"Instance (optional)", condGo:"Check", advGo:"Look now",
     roTitle:"Read-only.", roText:"This page cannot change code, values or the PLC state. Questions, traces and saved views are logged.",
-    evidence:"What I looked at", thinking:"looking ...", step:{ search:"searching signals", read:"reading values", code:"reading the program", cond:"checking a condition", plant:"checking the plant state", io:"looking at the I/O" }, stopAsk:"Stop", stopped:"Stopped. The next question starts a new conversation.", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
+    evidence:"What I looked at", thinking:"looking ...", step:{ search:"searching signals", read:"reading values", code:"reading the program", cond:"checking a condition", plant:"checking the plant state", io:"looking at the I/O", docs:"looking in the documents" }, stopAsk:"Stop", stopped:"Stopped. The next question starts a new conversation.", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
     matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", orderShow:"Show the order", orderHint:"For the engineer: it is already in the tab Advisor of the Knowledge window in the IDE.", copy:"Copy", orderTitle:"Order for the engineer", orderGive:"Hand over to engineering", orderGiven:"Handed over. In the IDE: Knowledge window, tab Advisor.", orderCopyOnly:"No project is open here, so it can only be copied.",
     missingFor:"Missing:", and:"and", or:"or", condUnknown:"Unknown: a part cannot be read.", asList:"As a list with the values",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
@@ -23,12 +23,12 @@ const T = {
     noEvents:"No messages.", watching:"Watched since", cycle:"Cycle time", exec:"Execution time", record:"Record", tooMany:"too many signals in this view", lost:"No connection to the PLC, the values are old.", serverLost:"No connection to the web Advisor, the values are old." },
   de: { connecting:"verbinde ...", readonly:"NUR LESEN", askTitle:"Frage zur Maschine", newChat:"Neues Gespräch",
     welcome:"Fragen Sie in Ihren eigenen Worten, was die Maschine tut oder warum sie nicht startet. Ich lese die aktuellen Werte und das Programm, kann aber nichts ändern. Ich baue Ihnen auch Ansichten mit Live-Werten, sagen Sie einfach, was sie zeigen sollen.",
-    question:"Frage", placeholder:"Warum startet die Station nicht?", send:"Fragen", tabWatch:"Live-Werte", tabTrace:"Trace", tabCond:"Bedingung", tabAdvisor:"Advisor",
+    question:"Frage", placeholder:"Warum startet die Station nicht?", send:"Fragen", tabWatch:"Live-Werte", tabTrace:"Trace", tabCond:"Bedingung", tabAdvisor:"Advisor", tabDocs:"Dokumente", docLabel:"Im Stromlaufplan und in den Handbüchern suchen", docGo:"Suchen", docNone:"Nichts gefunden. Versuche es mit dem Betriebsmittelkennzeichen oder dem Namen auf der Zeichnung.", docEmpty:"Es sind noch keine Dokumente eingetragen (IDE: Knowledge-Fenster, Tab Reference).", docReading:"suche - beim ersten Mal dauert es länger ...",
     searchLabel:"Signal suchen (Name oder Kommentar)", signal:"Signal", value:"Wert", watchHint:"Signal suchen und hinzufügen; die Werte werden jede halbe Sekunde aktualisiert.",
     traceVars:"Signale (getrennt mit ;)", traceInterval:"Intervall ms", traceSeconds:"Dauer s", traceStart:"Trace starten", traceStop:"Stopp", edges:"Flanken",
     condText:"Bedingung (wie im Code)", condPou:"POU (optional)", condInst:"Instanz (optional)", condGo:"Prüfen", advGo:"Jetzt prüfen",
     roTitle:"Nur lesen.", roText:"Diese Seite kann weder Code noch Werte noch den SPS-Zustand ändern. Fragen, Traces und gespeicherte Ansichten werden protokolliert.",
-    evidence:"Was ich angesehen habe", thinking:"sehe nach ...", step:{ search:"suche Signale", read:"lese Werte", code:"lese das Programm", cond:"prüfe eine Bedingung", plant:"prüfe den Anlagenzustand", io:"sehe die E/A an" }, stopAsk:"Stopp", stopped:"Gestoppt. Die nächste Frage beginnt ein neues Gespräch.", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
+    evidence:"Was ich angesehen habe", thinking:"sehe nach ...", step:{ search:"suche Signale", read:"lese Werte", code:"lese das Programm", cond:"prüfe eine Bedingung", plant:"prüfe den Anlagenzustand", io:"sehe die E/A an", docs:"sehe in den Dokumenten nach" }, stopAsk:"Stopp", stopped:"Gestoppt. Die nächste Frage beginnt ein neues Gespräch.", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
     matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", orderShow:"Auftrag anzeigen", orderHint:"Für das Engineering: Er steht in der IDE schon im Knowledge-Fenster, Tab Advisor.", copy:"Kopieren", orderTitle:"Auftrag fürs Engineering", orderGive:"An Engineering geben", orderGiven:"Übergeben. In der IDE: Knowledge-Fenster, Tab Advisor.", orderCopyOnly:"Hier ist kein Projekt offen, deshalb lässt er sich nur kopieren.",
     missingFor:"Es fehlt:", and:"und", or:"oder", condUnknown:"Unbekannt: Ein Teil ist nicht lesbar.", asList:"Als Liste mit den Werten",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
@@ -91,6 +91,7 @@ async function refreshHealth() {
     $("status").innerHTML = `<span>${esc(L.target)} <b>${esc(health.target)}</b></span>` + part(ok(health.runtime), `${L.runtime} ${health.runtime}`) + ((health.plcs || []).length > 1 ? health.plcs.map(p => part(ok(p.state), `${p.name || L.plc + " " + p.port} ${p.state}`)).join("") : part(ok(health.plc), `${L.plc} ${health.plc}`)) +
       (health.project ? `<span>${esc(L.project)} <b>${esc(health.project)}</b></span>` : "") + (code.startsWith("CODE MAY NOT MATCH") ? part(false, L.mismatch) : code.startsWith("the project matches") ? part(true, L.matches) : "");
     $("status").title = code;
+    $("tabdocs").hidden = !health.docs;
     $("ver").textContent = "TcAgent " + health.version;
     drawAbout();
   } catch (e) { $("status").textContent = e.message; }
@@ -207,7 +208,7 @@ const answerHtml = (answer, tools, wait) => (answer ? Blocks.md(answer) : "") + 
 
 // what a tool call means to the person who asked
 const STEP = { ads_symbols:"search", ads_read:"read", tc_plc_search:"code", tc_plc_read:"code", tc_plc_references:"code", tc_tree:"code", tc_lib_signatures:"code",
-  tc_condition:"cond", tc_plc_state:"plant", tc_advisor:"plant", tc_status:"plant", tc_io_vars:"io" };
+  tc_condition:"cond", tc_plc_state:"plant", tc_advisor:"plant", tc_status:"plant", tc_io_vars:"io", tc_docs:"docs" };
 
 let stopping = false;
 $("stop").onclick = async () => {
@@ -345,6 +346,17 @@ $("ago").onclick = async () => {
   $("ares").innerHTML = `<p class="hint">${esc(L.thinking)}</p>`;
   try { Blocks.advisorInto($("ares"), await api("/api/advisor"), L); } catch (e) { $("ares").textContent = e.message; }
 };
+
+/** The reference documents: all of them, or the pages with the words; a click opens the page in the browser. */
+async function showDocs(q) {
+  const box = $("dres"); box.innerHTML = `<p class="hint">${esc(q ? L.docReading : L.thinking)}</p>`;
+  try {
+    const r = await api("/api/docs" + (q ? "?q=" + encodeURIComponent(q) : ""));
+    box.innerHTML = (r.hits.length ? r.hits.map(h => `<div class="find">${Blocks.docLink(encodeURIComponent(h.id), h.page, esc(h.name))}${h.text ? `<div class="hint">${esc(h.text)}</div>` : ""}</div>`).join("") : `<p>${esc(r.count ? L.docNone : L.docEmpty)}</p>`) + (r.note ? `<p class="hint">${esc(r.note)}</p>` : "");
+  } catch (e) { box.innerHTML = `<p class="x">${esc(e.message)}</p>`; }
+}
+$("p-docs").onsubmit = e => { e.preventDefault(); showDocs($("dq").value.trim()); };
+$("tabdocs").addEventListener("click", () => { if (!$("dres").children.length) showDocs(""); });
 
 // ------------------------------------------------------------------ the tab Views
 let shown = null;       // {name, page, view}

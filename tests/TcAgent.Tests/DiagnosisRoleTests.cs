@@ -9,6 +9,7 @@ using Xunit;
 
 namespace TcAgent.Tests;
 
+[Collection("diagnosis role")]      // one variable of the process
 public sealed class DiagnosisRoleTests
 {
     static string SrcDir()

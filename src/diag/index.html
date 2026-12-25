@@ -43,6 +43,7 @@
             <button type="button" role="tab" aria-selected="false" data-pane="p-trace" data-t="tabTrace"></button>
             <button type="button" role="tab" aria-selected="false" data-pane="p-cond" data-t="tabCond"></button>
             <button type="button" role="tab" aria-selected="false" data-pane="p-adv" data-t="tabAdvisor"></button>
+            <button type="button" role="tab" aria-selected="false" data-pane="p-docs" data-t="tabDocs" id="tabdocs" hidden></button>
           </div>
           <div class="pane" id="p-watch">
             <label for="search" data-t="searchLabel"></label>
@@ -71,6 +72,11 @@
             <div class="row"><button class="btn primary" id="ago" type="button" data-t="advGo"></button></div>
             <div id="ares"></div>
           </div>
+          <form class="pane" id="p-docs" hidden>
+            <label for="dq" data-t="docLabel"></label>
+            <div class="row"><input type="text" id="dq" autocomplete="off" maxlength="200" style="flex:1"><button class="btn primary" type="submit" data-t="docGo"></button></div>
+            <div id="dres"></div>
+          </form>
         </section>
       </div>
     </div>

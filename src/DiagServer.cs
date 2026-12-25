@@ -24,6 +24,7 @@
 //   GET  /api/pages             the saved pages             GET  /api/page?name=      one page
 //   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
+//   GET  /api/docs?q=           the reference documents, or the pages with these words; GET /doc/<id> opens one
 //   GET  /api/members?s=        members of a structure or array (table block)
 //
 // SPDX-License-Identifier: MIT
@@ -44,14 +45,14 @@ public sealed class DiagServer : IDisposable
 {
     public const string Usage =
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
-        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit]\n" +
+        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--no-docs]\n" +
         "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
         "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).\n" +
         "      It must be allowed in the TcAgent settings, page Web Advisor; without options the values of that page apply.";
 
     readonly string solution, target;
     readonly int plcPort, port;
-    readonly bool chatOn, german, pageEdit;
+    readonly bool chatOn, german, pageEdit, docsOn;
     readonly string pagesDir;
     readonly List<string> frameAncestors;
     readonly HttpListener listener = new();
@@ -63,11 +64,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit, bool docsOn)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.german = german;
-        this.pagesDir = pagesDir; this.pageEdit = pageEdit;
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn;
     }
 
     public static int Run(string[] args)
@@ -92,7 +93,7 @@ public sealed class DiagServer : IDisposable
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"));
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"));
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -189,6 +190,7 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/page/check": Json(res, 200, PageCheck(body?["page"])); return;
                 case "POST /api/page/save": Json(res, 200, PageSave(body)); return;
                 case "POST /api/page/delete": Json(res, 200, PageDelete(body?["name"]?.ToString())); return;
+                case "GET /api/docs": Json(res, 200, DocSearch(req.QueryString["q"])); return;
                 case "GET /api/prompts": Json(res, 200, Prompts()); return;
                 case "POST /api/prompt/save": Json(res, 200, PromptSave(body)); return;
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
@@ -206,6 +208,7 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/chat": Chat(res, body); return;
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
+                    if (req.HttpMethod == "GET" && path.StartsWith("/doc/")) { Document(res, path[5..]); return; }
                     if (req.HttpMethod == "GET" && path.StartsWith("/p/") && DiagPages.IsName(path[3..])) { Page(res); return; }
                     Send(res, 404, "text/plain", "not found"); return;
             }
@@ -502,7 +505,7 @@ public sealed class DiagServer : IDisposable
         {
             ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
             ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = german ? "de" : "en",
-            ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
+            ["docs"] = docsOn, ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
             ["runtime"] = r.State(10000), ["plc"] = r.State(plcPort), ["code"] = codeFact,
             ["plcs"] = new JsonArray(all.Select(p => (JsonNode)new JsonObject { ["port"] = p.Port, ["state"] = p.Port == plcPort ? r.State(p.Port) : p.State, ["name"] = PlcName(p.Port) }).ToArray())
         };
@@ -711,6 +714,56 @@ public sealed class DiagServer : IDisposable
         return new JsonObject { ["id"] = it.Id };
     }
 
+    // ------------------------------------------------------------------ the reference documents (DiagDocs.cs)
+    readonly object docsGate = new();
+    Dictionary<string, string> docs = new();
+    DateTime docsAt;
+
+    /// <summary>The registered documents by id; looked at again after a minute (a folder can be a slow network drive).</summary>
+    Dictionary<string, string> Docs()
+    {
+        if (!docsOn) throw new ArgumentException("the reference documents are switched off (TcAgent settings, page Web Advisor)");
+        lock (docsGate)
+        {
+            if (DateTime.Now - docsAt > TimeSpan.FromMinutes(1)) { docs = Knowledge.Documents(solution); docsAt = DateTime.Now; }
+            return docs;
+        }
+    }
+
+    readonly SemaphoreSlim docSearch = new(1, 1);
+
+    /// <summary>Without words the list of the documents, else the best pages.</summary>
+    JsonObject DocSearch(string query)
+    {
+        var known = Docs();
+        JsonObject Doc(string path, int page, string text) => new() { ["id"] = DiagDocs.IdOf(path), ["name"] = Path.GetFileName(path), ["page"] = page, ["text"] = text };
+        if (string.IsNullOrWhiteSpace(query))
+            return new JsonObject { ["count"] = known.Count, ["hits"] = new JsonArray(known.Values.OrderBy(Path.GetFileName, StringComparer.CurrentCultureIgnoreCase).Take(100).Select(f => (JsonNode)Doc(f, 0, null)).ToArray()) };
+        if (query.Length > DiagDocs.MaxQueryChars) throw new ArgumentException($"at most {DiagDocs.MaxQueryChars} characters");
+        if (!docSearch.Wait(0)) throw new ArgumentException("a search is still running");       // the first one reads every document
+        try
+        {
+            var (hits, note) = Knowledge.SearchPages(known.Values, query);
+            return new JsonObject { ["count"] = known.Count, ["hits"] = new JsonArray(hits.Select(h => (JsonNode)Doc(h.Path, h.Page, h.Snippet)).ToArray()), ["note"] = note };
+        }
+        finally { docSearch.Release(); }
+    }
+
+    /// <summary>One document for the viewer of the browser. The address holds the id, never a path; an id is only known when
+    /// its document is in a registered folder right now.</summary>
+    void Document(HttpListenerResponse res, string id)
+    {
+        if (!Docs().TryGetValue(id, out var path) || !File.Exists(path)) { Send(res, 404, "text/plain", "no such document"); return; }
+        var (type, download) = DiagDocs.ContentOf(path);
+        res.Headers["Content-Security-Policy"] = (type == "application/pdf" ? "" : "default-src 'none'; ") + "frame-ancestors 'self'";
+        res.Headers["Content-Disposition"] = DiagDocs.Disposition(path, download);
+        Audit("document", ok: true, Path.GetFileName(path));
+        if (type == "text/plain") { Send(res, 200, type, Knowledge.DocumentText(path)); return; }
+        using var f = Knowledge.Open(path);
+        res.StatusCode = 200; res.ContentType = type; res.ContentLength64 = f.Length;
+        try { f.CopyTo(res.OutputStream); } catch (HttpListenerException) { }       // closed before it was loaded
+    }
+
     // ------------------------------------------------------------------ the operator chat
     void Chat(HttpListenerResponse res, JsonObject b)
     {
@@ -726,7 +779,7 @@ public sealed class DiagServer : IDisposable
             if (!chats.TryGetValue(key, out chat))
             {
                 if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
-                chats[key] = chat = new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit);
+                chats[key] = chat = new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit, docsOn);
             }
         var asked = text;
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
@@ -800,7 +853,7 @@ public sealed class DiagServer : IDisposable
                     var (t, p, err) = DiagPages.Extract(e["text"]?.ToString());
                     if (p != null || err != null) { page = p; broken = err; }
                     var (rest, orders) = DiagAdvice.Extract(t);
-                    if (!string.IsNullOrWhiteSpace(rest)) { e["text"] = rest; send(e); }
+                    if (!string.IsNullOrWhiteSpace(rest)) { e["text"] = docsOn ? DiagDocs.WithNames(rest, id => Docs().TryGetValue(id, out var f) ? Path.GetFileName(f) : null) : rest; send(e); }
                     foreach (var o in orders) send(new JsonObject { ["kind"] = "advice", ["advice"] = o });
                     return;
                 }
@@ -853,7 +906,7 @@ public sealed class DiagChat : IDisposable
 
     public TimeSpan IdleFor => DateTime.Now - last;
 
-    public DiagChat(string solution, string target, int plcPort, bool german, string plcs, bool pages)
+    public DiagChat(string solution, string target, int plcPort, bool german, string plcs, bool pages, bool docs)
     {
         German = german;
         var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
@@ -861,10 +914,10 @@ public sealed class DiagChat : IDisposable
         workDir = Path.Combine(Path.GetTempPath(), "tcagent-web-advisor", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(workDir);
         mcpFile = Path.Combine(workDir, "mcp.json");
-        var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor", [DiagnosisRole.TargetEnvName] = target };
+        var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor", [DiagnosisRole.TargetEnvName] = target, [DiagnosisRole.DocsEnvName] = docs ? "1" : "0" };
         if (solution != null) env["TCAGENT_SOLUTION"] = solution;
         File.WriteAllText(mcpFile, new JsonObject { ["mcpServers"] = new JsonObject { ["tcagent"] = new JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new JsonArray(), ["env"] = env } } }.ToJsonString());
-        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort, plcs, pages));
+        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort, plcs, pages, docs));
         var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
             ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
             : new ProcessStartInfo(claude, args);

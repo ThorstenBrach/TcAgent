@@ -17,6 +17,7 @@ build **views of your own** - station overviews with values, lamps, trends, mess
 - [The operator page](#the-operator-page)
 - [Own views](#own-views): [building blocks](#building-blocks), [view format](#view-format), [files](#where-views-are-stored)
 - [In an HMI page](#in-an-hmi-page)
+- [Reference documents](#reference-documents)
 - [What keeps it read-only](#what-keeps-it-read-only)
 - [Limits of this version](#limits-of-this-version)
 
@@ -52,6 +53,7 @@ It must be allowed in the settings, too. The options win over the values of the 
 | `--no-chat` | Only the parts without AI. |
 | `--frame-ancestors <origin>,...` | Other origins that may show the page in a frame (an HMI page on another port is allowed anyway when it is on localhost). |
 | `--pages <dir>` | Folder of the saved views (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
+| `--no-docs` | Without the reference documents, although the settings allow them. |
 | `--no-page-edit` | Saved views can be opened but not created, changed or deleted. |
 | `--lang de\|en` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
 
@@ -76,6 +78,7 @@ The tab **Chat**:
 | Live values | Search a signal by name or comment and watch its value (twice a second). |
 | Trace | Records up to 8 signals for up to 120 s, shows them, counts edges and gaps, CSV download. The samples are read in an interval (at best about 10-20 ms on Windows), not every PLC cycle. |
 | Condition | A condition as in the code, drawn as logic gates: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |
+| Documents | Searches the reference documents and opens a page of them, when it is allowed: [Reference documents](#reference-documents). |
 | Advisor | What is wrong now (runtime, PLC, cycle time, the fault signals of `.tcagent\advisor-watch.json`) and the open findings of the project (the list of the tab Advisor in the IDE) with the text of their orders. |
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
@@ -242,6 +245,23 @@ The page allows frames from localhost origins; an HMI served from another host n
 `--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on the same PC as the server). For a panel where nobody
 should change views, start the server with `--no-page-edit`; `embed=1` only hides the buttons.
 
+## Reference documents
+
+With the setting **Reference documents** (`TCAGENT_WEB_DOCS`, page Web Advisor, default off) the page uses the documents that are
+registered in the tab **Reference** of the Knowledge window - the wiring diagram, manuals, lists:
+
+- **In the chat:** "Which fuse belongs to the belt drive?" - the answer names the document and the page as a link.
+- **In the tab Documents** next to the chat: search without AI, with the best pages of all documents.
+- **A click** opens the document in a new tab of the browser, a PDF on the page of the hit (the viewer is the one of the browser).
+  A Word document is downloaded.
+
+What to know:
+
+- Everyone who can open the page can read **all** of these documents, and the text the chat reads goes to its AI.
+- Only files: web addresses and the folders you share with the TcAgent Chat are left out.
+- The text of a drawing is searched - device tags, terminals, part lists - not its lines. A scan without text cannot be searched,
+  a file over 50 MB neither; the search says so. The first search reads all documents and takes longer.
+
 ## What keeps it read-only
 
 - **The page's own endpoints** only read over ADS and read files; the only files they write are the views and templates,
@@ -262,6 +282,8 @@ should change views, start the server with `--no-page-edit`; `embed=1` only hide
   own name at this PC is refused). A request that starts something (`POST`) needs JSON and the header `X-TcAgent-Request: 1`,
   which a foreign page cannot send. The browser marks requests from another web page; those get no data either (`/api/...`).
   There is **no login**: whoever can start a program or a browser on this PC, also as another Windows user, can read and ask here.
+- **Reference documents** are off until you allow them. The server hands out only files of the registered folders; an address holds an
+  id, never a path. HTML and XML are shown as plain text, so nothing of a document runs in the page.
 - **Limits** protect the runtime: at most 50 symbols per read, 60 live values
   per page (more than 20: at most twice a second), 8 trace channels, 10 ms interval, 120 s per trace,
   2 traces, 2 chats and 12 open live views at a time, and only the PLCs on the ADS ports 851 to 858 and the one of the settings.

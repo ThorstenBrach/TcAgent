@@ -86,6 +86,7 @@
     <Compile Include="..\..\src\DiagPages.cs" Link="src\DiagPages.cs" />
     <Compile Include="..\..\src\DiagPrompts.cs" Link="src\DiagPrompts.cs" />
     <Compile Include="..\..\src\DiagAdvice.cs" Link="src\DiagAdvice.cs" />
+    <Compile Include="..\..\src\DiagDocs.cs" Link="src\DiagDocs.cs" />
     <Compile Include="..\..\src\AuditCheck.cs" Link="src\AuditCheck.cs" />
     <Compile Include="..\..\src\AuditLog.cs" Link="src\AuditLog.cs" />
     <Compile Include="..\..\src\SharedFile.cs" Link="src\SharedFile.cs" />

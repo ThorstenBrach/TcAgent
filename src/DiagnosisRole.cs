@@ -36,11 +36,16 @@ public static class DiagnosisRole
         ["tc_advisor"] = new[] { "list", "stats", "watch_list", "watch_check" },
     };
 
+    /// <summary>The reference documents only when the person allowed them (setting TCAGENT_WEB_DOCS); the chat passes it on with this variable.</summary>
+    public const string DocsEnvName = "TCAGENT_ROLE_DOCS";
+    static readonly string[] DocsActions = { "search", "read" };
+    static bool Docs => Environment.GetEnvironmentVariable(DocsEnvName) == "1";
+
     /// <summary>The tools the role lists, sorted.</summary>
     public static IReadOnlyList<string> Tools => Allowed.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
 
     /// <summary>The actions an allowed tool may run (null = no action parameter).</summary>
-    public static IReadOnlyList<string> ActionsOf(string tool) => Allowed.TryGetValue(tool ?? "", out var a) ? a : null;
+    public static IReadOnlyList<string> ActionsOf(string tool) => tool == "tc_docs" ? DocsActions : Allowed.TryGetValue(tool ?? "", out var a) ? a : null;
 
     /// <summary>true when this process runs with the diagnosis role.</summary>
     public static bool Active => Is(Environment.GetEnvironmentVariable(EnvName));
@@ -48,7 +53,7 @@ public static class DiagnosisRole
     public static bool Is(string role) => string.Equals((role ?? "").Trim(), Name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Does the role list this tool?</summary>
-    public static bool Lists(string tool) => tool != null && Allowed.ContainsKey(tool);
+    public static bool Lists(string tool) => tool != null && (Allowed.ContainsKey(tool) || tool == "tc_docs" && Docs);
 
     public static string Target => Environment.GetEnvironmentVariable(TargetEnvName);
 

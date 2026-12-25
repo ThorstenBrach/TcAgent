@@ -128,7 +128,7 @@ public static class Knowledge
                 o.Add((e, null, 0, n, n > 0 ? $"{n} page(s) read" : "no page read yet"));
                 continue;
             }
-            var count = System.Threading.Tasks.Task.Run(() => Directory.Exists(e.Value) ? Files(e.Value).Take(MaxFilesPerFolder).Count() : -1);
+            var count = System.Threading.Tasks.Task.Run(() => Directory.Exists(e.Value) || File.Exists(e.Value) ? Files(e.Value).Take(MaxFilesPerFolder).Count() : -1);
             if (!count.Wait(TimeSpan.FromSeconds(4))) { o.Add((e, null, 0, 0, "no answer within 4 s")); continue; }
             if (count.IsFaulted) { o.Add((e, false, 0, 0, "error: " + count.Exception?.GetBaseException().Message)); continue; }
             o.Add((e, count.Result >= 0, Math.Max(0, count.Result), 0,
@@ -182,7 +182,9 @@ public static class Knowledge
     public static (string file, string result) Add(string solutionDir, string scope, string source, string note) =>
         AddTo(Path.GetDirectoryName(ListFile(solutionDir, scope))!, source, note);
 
+    /// <summary>The documents of a source: those of a folder, or the one document that is named itself.</summary>
     static IEnumerable<string> Files(string folder) =>
+        File.Exists(folder) ? new[] { folder }.Where(f => Exts.Contains(Path.GetExtension(f).ToLowerInvariant())) :
         Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System })
                  .Where(f => Exts.Contains(Path.GetExtension(f).ToLowerInvariant()));
 
@@ -205,7 +207,7 @@ public static class Knowledge
         var deadline = DateTime.UtcNow.AddSeconds(25);
         foreach (var folder in s.Folders)
         {
-            if (!Directory.Exists(folder)) continue;
+            if (!Directory.Exists(folder) && !File.Exists(folder)) continue;
             int n = 0;
             try
             {
@@ -270,6 +272,42 @@ public static class Knowledge
         return o.ToString();
     }
 
+    // ------------------------------------------------------------------ the web Advisor (DiagDocs.cs)
+    /// <summary>The registered documents by id. Without the folders a person shared with the chat of the IDE: those are theirs.</summary>
+    public static Dictionary<string, string> Documents(string solutionDir)
+    {
+        var o = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var e in Inventory(solutionDir).Where(e => e.Type is "folder" or "share" or "documents" && e.Origin != null))
+            try { if (Directory.Exists(e.Value) || File.Exists(e.Value)) foreach (var f in Files(e.Value).Take(MaxFilesPerFolder)) o[DiagDocs.IdOf(f)] = f; }
+            catch (Exception ex) { Log.Info($"documents of {e.Value}: {ex.Message}"); }
+        return o;
+    }
+
+    /// <summary>The best pages, and what was not searched (null: everything was). The text of a document is kept, so only the
+    /// first search of a large one is slow.</summary>
+    public static (List<DiagDocs.Hit> Hits, string Note) SearchPages(IEnumerable<string> documents, string query)
+    {
+        var until = DateTime.UtcNow.AddSeconds(40);
+        var left = new List<string>();
+        IEnumerable<(string, string)> Texts()
+        {
+            foreach (var f in documents)
+            {
+                var t = DateTime.UtcNow > until ? null : TextOf(f);
+                if (string.IsNullOrWhiteSpace(t) || Path.GetExtension(f).Equals(".pdf", StringComparison.OrdinalIgnoreCase) && DiagDocs.Pages(t).All(p => string.IsNullOrWhiteSpace(p.Text))) left.Add(Path.GetFileName(f));
+                else yield return (f, t);
+            }
+        }
+        var hits = DiagDocs.Search(Texts(), query);
+        return (hits, left.Count == 0 ? null : $"Not searched ({left.Count}; no text in it such as a scan, larger than {MaxFileBytes >> 20} MB, or no time left): " + string.Join(", ", left.Take(5)) + (left.Count > 5 ? " ..." : ""));
+    }
+
+    /// <summary>Opens a document to hand it out, also while another program has it open.</summary>
+    public static FileStream Open(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    /// <summary>The extracted text of a registered document.</summary>
+    public static string DocumentText(string path) => TextOf(path) ?? throw new ArgumentException("the document cannot be read (too large or damaged)");
+
     // ------------------------------------------------------------------ Web search via a configured search service
     // TCAGENT_SEARCH = the id of a service (SearchServices.cs); empty: the AI client searches itself.
     // The search is always restricted to the reference sources.
@@ -303,7 +341,7 @@ public static class Knowledge
         else
         {
             var full = Path.GetFullPath(Environment.ExpandEnvironmentVariables(target));
-            if (!s.Folders.Any(f => full.StartsWith(Path.GetFullPath(f).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)))
+            if (!s.Folders.Any(f => full.Equals(Path.GetFullPath(f), StringComparison.OrdinalIgnoreCase) || full.StartsWith(Path.GetFullPath(f).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)))
                 throw new Exception("File is outside the allowed folders: " + string.Join(", ", s.Folders));
             text = TextOf(full) ?? throw new Exception("File type not readable or file too large: " + full);
         }
@@ -354,7 +392,7 @@ public static class Knowledge
         {
             var fi = new FileInfo(path);
             if (!fi.Exists || fi.Length > MaxFileBytes) return null;
-            var key = Path.Combine(Cache, "files", Hash(path.ToLowerInvariant() + "|" + fi.LastWriteTimeUtc.Ticks + "|" + fi.Length) + ".txt");
+            var key = Path.Combine(Cache, "files", Hash((fi.Extension.Equals(".pdf", StringComparison.OrdinalIgnoreCase) ? "2|" : "") + path.ToLowerInvariant() + "|" + fi.LastWriteTimeUtc.Ticks + "|" + fi.Length) + ".txt");
             if (File.Exists(key)) return File.ReadAllText(key);
             var ext = fi.Extension.ToLowerInvariant();
             string t = ext switch
@@ -375,7 +413,12 @@ public static class Knowledge
     {
         using var doc = UglyToad.PdfPig.PdfDocument.Open(bytes);
         var sb = new StringBuilder();
-        foreach (var page in doc.GetPages()) sb.AppendLine($"--- Page {page.Number} ---").AppendLine(page.Text);
+        foreach (var page in doc.GetPages()) {
+            // page.Text puts the words of a table or a drawing together without a space (-17F1Fuse10 A)
+            string t;
+            try { t = UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor.ContentOrderTextExtractor.GetText(page); } catch { t = page.Text; }
+            sb.AppendLine($"--- Page {page.Number} ---").AppendLine(t);
+        }
         return sb.ToString();
     }
 
