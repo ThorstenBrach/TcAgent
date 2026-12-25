@@ -207,8 +207,9 @@ const Blocks = (() => {
           q.querySelectorAll("button").forEach(y => y.disabled = false); }; });
     },
     condition(b, box, pg) {
-      const head = el(esc(b.condition), "mono hint"), body = el(""); box.append(head, body);
-      pg.every(3000, async () => { try { body.innerHTML = conditionHtml(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port }), pg.t); } catch (e) { body.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; } });
+      const list = b.style === "list", head = el(esc(b.condition), "mono hint"), body = el(""); if (list) box.append(head); box.append(body); if (!list) body.title = b.condition;
+      const draw = r => { body.innerHTML = list ? conditionHtml(r, pg.t) : gatesHtml(r, pg.t, body.clientWidth, b.labels); };
+      pg.every(3000, async () => { try { draw(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port })); } catch (e) { body.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; } });
     },
     advisor(b, box, pg) {
       const body = el(""), go = document.createElement("button"); go.type = "button"; go.className = "btn"; go.textContent = pg.t.advGo; box.append(body, go);
@@ -251,6 +252,54 @@ const Blocks = (() => {
       ? `<div style="padding-left:${d * 16}px" class="${blocking.has(n.atom) ? "blk" : ""}"><span class="mono">${esc(r.atoms[n.atom].text)}</span> ${val(n.value)}${blocking.has(n.atom) ? " ← " + esc(t.blocks) : ""}</div>`
       : `<div style="padding-left:${d * 16}px"><b>${esc(n.op.toUpperCase())}</b> ${val(n.value)}</div>` + n.kids.map(k => node(k, d + 1)).join("");
     return `<div class="tree"><b>${esc(t.result)}:</b> ${val(r.result)} <span class="hint">${esc(r.time)}</span>${node(r.tree, 0)}</div>`;
+  }
+
+  const measure = (() => { let c; return (s, font) => { c ??= document.createElement("canvas").getContext("2d"); c.font = font; return c.measureText(s).width; }; })();
+  const FONT = '"Segoe UI",system-ui,sans-serif', cut = (s, w, font) => { if (measure(s, font) <= w) return s; let n = s.length; while (n > 1 && measure(s.slice(0, n) + "…", font) > w) n--; return s.slice(0, n) + "…"; };
+
+  /** The condition as logic gates, drawn like the condition view of the IDE: the parts on the left with a lamp, gates (&, ≥1, =1)
+      with right-angled lines, NOT as a dot. What is TRUE is green and thicker, what is not readable grey and dashed, the parts
+      that keep the result FALSE are marked. labels: [{part, label}] in plain words; else the comment of the declaration. */
+  function gatesHtml(r, t, width, labels) {
+    const same = s => String(s ?? "").replace(/\s+/g, "").toLowerCase(), given = new Map((labels || []).map(l => [same(l.part), l.label]));
+    const blocking = new Map((r.missing || []).flat().map(m => [m.atom, m.want]));
+    // NOT is no gate but a dot at the input it belongs to
+    const op = n => String(n.op).toLowerCase(), build = n => { let not = false; while (op(n) === "not" && n.kids.length) { not = !not; n = n.kids[0]; }
+      const g = { op: op(n), atom: n.atom, value: n.value ?? null, kids: [], not: false }; if (n.op !== "atom" && n.op !== "const") g.kids = (n.kids || []).map(k => { const x = build(k); return { ...x.g, not: x.not }; }); return { g, not }; };
+    const { g: root, not: rootNot } = build(r.tree), leaves = [], text = i => (r.atoms[i] || {}).text ?? "?";
+    const name = i => given.get(same(text(i))) ?? comment(i) ?? text(i);
+    const opsOf = i => (r.operands || []).filter(o => o.atom === i && !o.constant);
+    const comment = i => { const o = opsOf(i); return o.length === 1 && o[0].comment ? o[0].comment : null; };
+    const walk = g => g.kids.length ? g.kids.forEach(walk) : leaves.push(g); walk(root);
+    const depth = g => g.h = g.kids.length ? 1 + Math.max(...g.kids.map(depth)) : 0, levels = depth(root);
+    const room = width || 600, tight = room < 480, rowH = 44, colW = tight ? 48 : 66, gateW = tight ? 30 : 38, right = levels * colW + (tight ? 80 : 92), big = "600 13px " + FONT, small = "11.5px " + FONT;
+    leaves.forEach((g, i) => { g.y = 24 + i * rowH;
+      if (g.op === "const") { g.top = g.value ? "TRUE" : "FALSE"; g.sub = ""; return; }
+      const o = opsOf(g.atom), bad = o.find(x => x.error), compare = o.length > 1 || /[<>=]/.test(text(g.atom));
+      g.top = name(g.atom); g.bad = !!bad; g.sub = bad ? t.unreadable + ": " + bad.error : [g.top === text(g.atom) ? "" : text(g.atom), compare ? o.map(x => show(x.value)).join(" · ") : ""].filter(Boolean).join("  →  "); });
+    const natural = Math.max(...leaves.map(g => Math.max(measure(g.top, big), measure(g.sub, small)))) + 12;
+    const labelW = Math.max(110, Math.min(natural, Math.max(110, room - right - 46), 420)), start = 24 + labelW + 22, W = start + right, H = leaves.length * rowH + 6;
+    const place = g => { if (!g.kids.length) return g.y; const ys = g.kids.map(place); g.x = start + (g.h - 1) * colW; return g.y = (ys[0] + ys[ys.length - 1]) / 2; }; place(root);
+    const ink = v => v === true ? "var(--ok)" : v === false ? "var(--ink)" : "var(--mut)", pen = v => `stroke="${ink(v)}" stroke-width="${v === true ? 2.6 : 1.4}"${v === null ? ' stroke-dasharray="4 3"' : ""}`;
+    const wire = (x1, x2, y, v) => `<line x1="${x1}" x2="${x2}" y1="${y}" y2="${y}" ${pen(v)}/>`, dot = (x, y, v) => `<circle cx="${x}" cy="${y}" r="4" fill="var(--card)" ${pen(v === null ? null : !v)}/>`;
+    const out = g => g.kids.length ? g.x + gateW : start - 18;
+    let s = "";
+    leaves.forEach(g => { const stop = blocking.has(g.atom) && g.op === "atom", v = g.bad ? null : g.value;
+      if (stop) s += `<rect x="1" y="${g.y - 19}" width="${start - 20}" height="38" rx="6" fill="var(--badT)"/>`;
+      s += `<circle cx="13" cy="${g.y}" r="7" fill="${v === true ? "var(--ok)" : "none"}" ${pen(v)}/><g><title>${esc([g.top, g.sub].filter(Boolean).join("\n"))}</title><text x="28" y="${g.sub ? g.y - 2 : g.y + 5}" style="font:${esc(big)}" fill="var(--${g.bad ? "mut" : "ink"})">${esc(cut(g.top, labelW - 8, big))}</text>` +
+        (g.sub ? `<text x="28" y="${g.y + 13}" style="font:${esc(small)}" fill="var(--mut)">${esc(cut(g.sub, labelW - 8, small))}</text>` : "") + "</g>"; });
+    const gate = g => { if (!g.kids.length) return; g.kids.forEach(gate);
+      const a = Math.min(g.kids[0].y - 14, g.y - 18), z = Math.max(g.kids[g.kids.length - 1].y + 14, g.y + 18), sym = { and: "&", and_then: "&", or: "≥1", or_else: "≥1", xor: "=1" }[g.op] ?? g.op;
+      g.kids.forEach(k => { s += wire(out(k), g.x - (k.not ? 8 : 0), k.y, k.value) + (k.not ? dot(g.x - 4, k.y, k.value) : ""); });
+      s += `<rect x="${g.x}" y="${a}" width="${gateW}" height="${z - a}" rx="3" fill="var(--${g.value === true ? "okT" : "card"})" ${pen(g.value)}/><text x="${g.x + gateW / 2}" y="${g.y + 5}" text-anchor="middle" style="font:${esc("600 15px " + FONT)}" fill="${ink(g.value)}">${esc(sym)}</text>`; };
+    gate(root);
+    const res = r.result ?? null, rx = W - 74, word = res === true ? "TRUE" : res === false ? "FALSE" : "?", tone = res === true ? "ok" : res === false ? "bad" : "mut";
+    s += wire(out(root), rx - (rootNot ? 8 : 0), root.y, root.value) + (rootNot ? dot(rx - 4, root.y, root.value) : "") +
+      `<rect x="${rx}" y="${root.y - 13}" width="70" height="26" rx="13" fill="var(--${tone === "mut" ? "card" : tone + "T"})" stroke="var(--${tone})" stroke-width="1.6"/><text x="${rx + 35}" y="${root.y + 5}" text-anchor="middle" style="font:${esc("700 13px " + FONT)}" fill="var(--${tone})">${word}</text>`;
+    // in words what is missing: the shortest two ways
+    const way = w => w.slice(0, 4).map(m => name(m.atom) + (m.want === false ? " = FALSE" : "")).join(` ${t.and} `) + (w.length > 4 ? " …" : ""), ways = r.missing || [];
+    const lines = res === true ? [] : res === null ? [t.condUnknown] : ways.slice(0, 2).map((w, i) => (i ? t.or : t.missingFor) + " " + way(w)); if (ways.length > 2 && lines.length > 1) lines.push(t.or + " …");
+    return `<div class="scroll"><svg viewBox="0 0 ${W} ${H}" style="display:block;width:${Math.round(Math.max(Math.min(W, room), W * .72))}px" role="img" aria-label="${esc(`${t.result}: ${word}. ${lines.join(" ")}`)}">${s}</svg></div>` + lines.map(l => `<div class="missing">${esc(l)}</div>`).join("") + `<div class="hint">${esc(r.time)}</div>`;
   }
 
   /** The order of a finding: closed at first, with what it is for and a button that copies the text one sees. */
@@ -318,6 +367,6 @@ const Blocks = (() => {
     return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); } };
   }
 
-  return { mount, fill, md, esc, show, level, stateOf, conditionHtml, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
+  return { mount, fill, md, esc, show, level, stateOf, conditionHtml, gatesHtml, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
 })();
 if (typeof module !== "undefined") module.exports = Blocks;

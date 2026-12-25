@@ -75,7 +75,7 @@ The tab **Chat**:
 | Chat | The question in plain language. While it works, the page shows the current step and the time; thought bubbles rise from the figure of the agent (the mouse on it shows the details). **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used. |
 | Live values | Search a signal by name or comment and watch its value (twice a second). |
 | Trace | Records up to 8 signals for up to 120 s, shows them, counts edges and gaps, CSV download. The samples are read in an interval (at best about 10-20 ms on Windows), not every PLC cycle. |
-| Condition | A condition as in the code: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |
+| Condition | A condition as in the code, drawn as logic gates: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |
 | Advisor | What is wrong now (runtime, PLC, cycle time, the fault signals of `.tcagent\advisor-watch.json`) and the open findings of the project (the list of the tab Advisor in the IDE) with the text of their orders. |
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
@@ -152,7 +152,7 @@ connection to the PLC is lost, the page says that its values are old and fades t
 | `events` | Fault signals (BOOL) with the time they came and went, filter by class |
 | `log` | Every change of the chosen signals with its time |
 | `device` | A card for an axis, a cylinder or a drive: state and a few values |
-| `condition` | A condition as in the code, with the part that keeps it FALSE |
+| `condition` | A condition as in the code, drawn as logic gates like the condition view of the IDE (Ctrl+Alt+B): what is TRUE is green, the part that keeps it FALSE is marked. `labels` names the parts in plain words, else the comments of the declarations are shown; `style: list` shows it as text |
 | `trace` | A short recording at the press of a button |
 | `plc` | Runtime and PLC state, cycle and execution time of a task |
 | `advisor` | What the Advisor sees now and its open findings |
@@ -210,7 +210,7 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 | `events` | `items`* (`symbol`*, `text`*, `class`: `error`, `warning`, `info`) |
 | `log` | `items`* (`symbol`*, `label`*, shape, `states`) |
 | `device` | `sub`, `state` (a symbol), `states`, `items` (`symbol`*, `label`*, shape) |
-| `condition` | `condition`*, `pou`, `method`, `instance`, `port` |
+| `condition` | `condition`*, `pou`, `method`, `instance`, `port`, `style` (`gates`/`list`), `labels` (`part`*, `label`*) |
 | `trace` | `items`* (`symbol`*, `label`*), `seconds` (10), `intervalMs` (20) |
 | `plc` | `task` (1), `port` |
 | `insight` | `questions`* (up to 6 texts) |

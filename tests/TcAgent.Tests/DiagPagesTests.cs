@@ -23,7 +23,7 @@ public class DiagPagesTests : IDisposable
     {
         var r = DiagPages.Check(Page(Good + """
             ,{"type":"lamp","items":[{"symbol":"MAIN.bDoor","label":"Door","states":[{"value":true,"text":"closed","state":"ok"},{"value":"Auto","text":"x"},{"value":3,"text":"y"}]}]}
-            ,{"type":"condition","condition":"bA AND (nB > 3)","pou":"FB_Station","instance":"MAIN.fbStation"}
+            ,{"type":"condition","condition":"bA AND (nB > 3)","pou":"FB_Station","instance":"MAIN.fbStation","style":"gates","labels":[{"part":"bA","label":"Door closed"}]}
             ,{"type":"tabs","tabs":[{"title":"A","blocks":[{"type":"table","symbol":"MAIN.stAxis"}]}]}
             ,{"type":"insight","questions":["Why?"]},{"type":"advisor"},{"type":"plc"},{"type":"section","title":"More"}
             ,{"type":"link","page":"controller","label":"Controller"}

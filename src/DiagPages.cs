@@ -60,7 +60,8 @@ public static class DiagPages
         ["events"] = new[] { List("items", 40, true, Sym(), Text("text", 160, true), Choice("class", "error", "warning", "info")) },
         ["log"] = new[] { Items(16, Shown.Append(States()).ToArray()) },
         ["device"] = new[] { Text("sub", 80), Sym("state", false), States(), List("items", 8, false, new[] { Sym(), Text("label", 80, true) }.Concat(Shown).ToArray()) },
-        ["condition"] = new[] { new Prop("condition", Kind.Condition, true, 0, 2000), Text("pou", 120), Text("method", 120), Sym("instance", false), Int("port", 1, 65535) },
+        ["condition"] = new[] { new Prop("condition", Kind.Condition, true, 0, 2000), Text("pou", 120), Text("method", 120), Sym("instance", false), Int("port", 1, 65535),
+                                Choice("style", "gates", "list"), List("labels", 32, false, Text("part", 200, true), Text("label", 80, true)) },
         ["trace"] = new[] { Items(DiagRequests.MaxTraceChannels), Int("seconds", 1, DiagRequests.MaxTraceSeconds), Int("intervalMs", DiagRequests.MinTraceIntervalMs, 1000) },
         ["plc"] = new[] { Int("task", 1, 8), Int("port", 1, 65535) },
         ["advisor"] = Array.Empty<Prop>(),
@@ -415,7 +416,7 @@ public static class DiagPages
         foreach (var (type, props) in Kit) sb.Append("- ").Append(type).Append(": ").Append(props.Length == 0 ? "(no further properties)" : string.Join(", ", props.Select(Describe))).Append('\n');
         sb.Append("Meaning: value = one large number or text; kpi = several small ones; lamp = states of BOOLs or enums; bits = an error or status word; trend, timeline, log and events collect while the page is open ")
           .Append("(two readings a second); events = BOOL fault signals that are TRUE when active; table with symbol = all members of a structure or array; device = card of an axis, cylinder or drive; ")
-          .Append("condition = a condition as in the code, with the part that keeps it FALSE; trace = a short recording on demand; insight = questions the person can put to you with one click; text = markdown, no HTML.\n")
+          .Append("condition = a condition as in the code, drawn as logic gates (AND, OR, NOT) with the live values and the part that keeps it FALSE marked - the block for why something does not start; labels names its parts in plain words (part = the text of the part exactly as in the condition, without a NOT in front), without them the comment of the declaration is shown; give it w 8 to 12; style list = the same as text; trace = a short recording on demand; insight = questions the person can put to you with one click; text = markdown, no HTML.\n")
           .Append("unit, decimals and factor shape a number (shown = value * factor); limits are in the shown unit. states maps a value (true, false, a number, or the NAME of an enum member) to a text and one of ok, warn, alarm, off, info. ")
           .Append("Use alarm only for faults and dangerous limits, not for a normal FALSE.\n")
           .Append("params: [{\"name\":\"station\",\"label\":\"Station\",\"options\":[{\"value\":\"1\",\"label\":\"Station 1\"}]}] gives the page a selector; {station} in a symbol, a title or a question is replaced by the chosen value.\n")
