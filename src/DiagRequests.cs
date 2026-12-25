@@ -23,6 +23,7 @@ public static class DiagRequests
     public const int MinTraceIntervalMs = 10;
     public const int MaxTraceSeconds = 120;
     public const int MaxParallelTraces = 2;
+    public const int MaxStreams = 12;              // open live streams of all pages together
     public const int MaxChatSessions = 2;
     public const int MaxChatQuestionChars = 2000;
     public const int MaxBodyBytes = 64 * 1024;
@@ -53,6 +54,18 @@ public static class DiagRequests
         if (requestHeader != "1") return $"header {RequestHeader}: 1 missing";
         return null;
     }
+
+    /// <summary>The data of /api belongs to our own page. A foreign page could not read an answer, but its request would still cost a
+    /// thread and ADS load - so what the browser marks as coming from another page is refused (Sec-Fetch-Site; our page inside
+    /// the frame of an HMI is same-origin). null = accepted.</summary>
+    public static string ForeignPageRefusal(string path, string secFetchSite) =>
+        (path ?? "").StartsWith("/api/", StringComparison.OrdinalIgnoreCase) && (secFetchSite ?? "").Trim().ToLowerInvariant() is "cross-site" or "same-site"
+            ? "requests from another web page are refused" : null;
+
+    /// <summary>The ports a request may name: the PLCs of the target, not every ADS service of it. null = accepted.</summary>
+    public const int FirstPlcPort = 851, LastPlcPort = 858;
+    public static string PortRefusal(int port, int plcPort) =>
+        port == plcPort || port is >= FirstPlcPort and <= LastPlcPort ? null : $"port {port} is no PLC of this machine ({FirstPlcPort} to {LastPlcPort})";
 
     /// <summary>The page may be shown inside a frame of these origins (an HMI page): the own origin, localhost, and the given ones.</summary>
     public static string ContentSecurityPolicy(IEnumerable<string> frameAncestors)
@@ -201,15 +214,18 @@ public static class DiagRequests
     }
 
     // ---------------------------------------------------------------- the operator chat (Claude Code, stream-json)
-    /// <summary>The built-in tools of the agent CLI the chat switches off: no shell, no files, no web, no sub-agents.</summary>
+    /// <summary>The built-in tools of the agent CLI the chat denies by name. The first line of defence is --tools "" (no built-in tool at
+    /// all, also none that a later version of the CLI brings along); this list is the second one.</summary>
     public static readonly string[] DisallowedClaudeTools =
-        { "Bash", "BashOutput", "KillShell", "Edit", "MultiEdit", "Write", "NotebookEdit", "Read", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "TodoWrite", "SlashCommand", "ExitPlanMode" };
+        { "Bash", "BashOutput", "KillShell", "Edit", "MultiEdit", "Write", "NotebookEdit", "Read", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "Task", "TodoWrite", "SlashCommand", "ExitPlanMode",
+          "PowerShell", "Monitor", "Agent", "Skill", "Workflow", "Artifact", "CronCreate", "ScheduleWakeup", "SendMessage", "SendUserFile", "EnterWorktree" };
 
     /// <summary>The arguments of Claude Code for the chat (without a window, stream-json both ways, only the MCP server of the
-    /// diagnosis role, no built-in tools).</summary>
+    /// diagnosis role, no built-in tools, no skills or commands; what is not allowed is refused, whatever mode the person's own
+    /// settings name).</summary>
     public static string ClaudeArgs(string mcpConfigFile, string systemPrompt) =>
         "-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config " +
-        $"--mcp-config \"{mcpConfigFile}\" --allowedTools mcp__tcagent --disallowedTools {string.Join(" ", DisallowedClaudeTools)} " +
+        $"--mcp-config \"{mcpConfigFile}\" --tools \"\" --disable-slash-commands --permission-mode dontAsk --allowedTools mcp__tcagent --disallowedTools {string.Join(" ", DisallowedClaudeTools)} " +
         $"--append-system-prompt \"{CmdSafe(systemPrompt)}\"";
 
     /// <summary>Text that passes cmd.exe and the argument parser unchanged: no quotes, no cmd special characters, one line.</summary>

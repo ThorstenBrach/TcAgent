@@ -248,19 +248,23 @@ should change views, start the server with `--no-page-edit`; `embed=1` only hide
   the orders a person hands over (`.tcagent\advisor` in the project, never code) and the audit log. A test checks that their code has no ADS write call.
 - **Views** are data: only the blocks and properties of the kit are accepted, and none of them can express a write. Texts of a view
   and of the PLC are shown as text. The browser runs only the scripts TcAgent brings along (content security policy).
-- **The chat** runs Claude Code without a window with **no built-in tools** (no shell, no file access, no web) and with one MCP
+- **The chat** runs Claude Code without a window with **no built-in tools** (`--tools ""`: no shell, no file access, no web, no skills;
+  what is not allowed is refused, whatever mode your own Claude settings name; needs a current Claude Code) and with one MCP
   server only: TcAgent started in the **diagnosis role** (`TCAGENT_ROLE=diagnosis`, `TCAGENT_MODE=ask`). That server lists
   and runs only an allow list of reading tools - `ads_read`, `ads_symbols`, `tc_plc_state`, `tc_condition`, `tc_plc_read`,
   `tc_plc_search`, `tc_plc_references`, `tc_tree`, `tc_status`, `tc_io_vars`, `tc_lib_signatures`, `tc_version` and
   `tc_advisor` with `list`, `stats`, `watch_list`, `watch_check` - and refuses every other tool by name, plugin tools too.
   Tools that read but compile, open a project, move the editor or write files (`tc_build`, `tc_check`, `tc_open`,
-  `tc_editor_open`, `tc_export` ...) are not in the list.
-- **Only this PC:** the server answers only requests for `localhost`, `127.0.0.1` or `[::1]` (a foreign web page that points its
+  `tc_editor_open`, `tc_export` ...) are not in the list. The chat reads the target of the settings only, no other controller.
+- **An order** the chat writes is shown in full before a person hands it over. Invisible characters are removed, and the order says in
+  its first line that it comes from the operator chat and has to be checked.
+- **Only this PC:** the server answers only requests from this PC for `localhost`, `127.0.0.1` or `[::1]` (a foreign web page that points its
   own name at this PC is refused). A request that starts something (`POST`) needs JSON and the header `X-TcAgent-Request: 1`,
-  which a foreign page cannot send.
+  which a foreign page cannot send. The browser marks requests from another web page; those get no data either (`/api/...`).
+  There is **no login**: whoever can start a program or a browser on this PC, also as another Windows user, can read and ask here.
 - **Limits** protect the runtime: at most 50 symbols per read, 60 live values
   per page (more than 20: at most twice a second), 8 trace channels, 10 ms interval, 120 s per trace,
-  2 traces and 2 chats at a time.
+  2 traces, 2 chats and 12 open live views at a time, and only the PLCs on the ADS ports 851 to 858 and the one of the settings.
 - **Audit:** the server's start and stop, every trace, every question and every saved or
   deleted page go to `audit.jsonl`.
 

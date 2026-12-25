@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **Web Advisor, templates:** arrow up brings back earlier questions; the star on a question saves it as a template, and "/" in the input box offers the templates. (TcAgent-internal#650)
 - **Web Advisor, orders for the engineer:** when something has to be changed, the chat shows the order as a card; **Hand over to engineering** puts it into the tab **Advisor** of the Knowledge window, with a tile and a filter of its own. The agent itself still writes nothing. (TcAgent-internal#656)
 
+### Security
+
+- **Web Advisor:** the operator chat starts without any built-in tool of Claude Code (before, only the known ones were denied) and reads only the target of the settings. Requests from other web pages get no data and no longer cost PLC load, open live views are limited, and an order for the engineer is shown in full, without invisible characters and with its origin. (TcAgent-internal#658)
+- `tc_lib_signatures` refuses a library name or version with path characters. (TcAgent-internal#658)
+
 ### Changed
 
 - `ads_symbols` shows the first 500 matches and says how many there are (`max` for more); in a large project one call returned 16 MB. (TcAgent-internal#647)

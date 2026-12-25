@@ -361,7 +361,7 @@ public static class CliAdvisor
         foreach (var d in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries))
             foreach (var ext in new[] { ".exe", ".cmd" })
             {
-                try { var f = Path.Combine(d.Trim('"'), name + ext); if (File.Exists(f)) return f; } catch { }
+                try { var f = Path.Combine(d.Trim('"'), name + ext); if (Path.IsPathFullyQualified(f) && File.Exists(f)) return f; } catch { }
             }
         return null;
     }

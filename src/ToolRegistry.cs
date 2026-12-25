@@ -951,6 +951,9 @@ public sealed partial class ToolRegistry
     string LibSignatures(JsonObject a)
     {
         var lib = Str(a, "library");
+        // both become part of a file name in the cache: no way into another folder or onto another PC (a share)
+        if (LibApi.BadName(lib) || Str(a, "version") is { Length: > 0 } wantedVersion && wantedVersion != "*" && LibApi.BadName(wantedVersion))
+            throw new ArgumentException("library and version: a name without path characters");
         var (pid, referenced) = tc.Sta.Run(() =>
         {
             string v = null;
@@ -2231,7 +2234,7 @@ public sealed partial class ToolRegistry
     public JsonObject Call(string name, JsonObject args)
     {
         // the diagnosis role (web Advisor) refuses every tool outside its allow list, before anything else runs (DiagnosisRole.cs)
-        if (DiagnosisRole.Active && DiagnosisRole.Refusal(name, args, Policy.ClassOf(name, args)) is { } notInRole)
+        if (DiagnosisRole.Active && DiagnosisRole.Refusal(name, args, Policy.ClassOf(name, args), DiagnosisRole.Target) is { } notInRole)
         {
             Log.Info($"{name} not executed: diagnosis role");
             return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = notInRole }), ["isError"] = true };

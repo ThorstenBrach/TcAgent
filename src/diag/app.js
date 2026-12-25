@@ -242,7 +242,7 @@ async function keepView(cards, page, name, check) {
 /** An order for the engineer below the answer. It is written only when the person presses the button. */
 function orderCard(cards, a) {
   const c = document.createElement("div"); c.className = "ordercard";
-  c.innerHTML = `<b>${esc(L.orderTitle)}</b><p>${esc(a.finding)}</p><details class="ev order"><summary>${esc(L.orderShow)}</summary><pre>${esc(a.order)}</pre></details><div class="bar"><button class="btn primary" type="button">${esc(L.orderGive)}</button><button class="btn" type="button">${esc(L.copy)}</button></div><p role="status"></p>`;
+  c.innerHTML = `<b>${esc(L.orderTitle)}</b><p>${esc(a.finding)}</p><details class="ev order"><summary>${esc(L.orderShow)}</summary><pre>${esc([a.order, a.proposal, (a.evidence || []).map(e => "- " + e).join("\n")].filter(Boolean).join("\n\n"))}</pre></details><div class="bar"><button class="btn primary" type="button">${esc(L.orderGive)}</button><button class="btn" type="button">${esc(L.copy)}</button></div><p role="status"></p>`;
   const [give, copy] = c.querySelectorAll("button"), say = t => { c.querySelector("[role=status]").textContent = t; c.scrollIntoView({ block:"nearest" }); };
   if (!(health && health.project)) { give.hidden = true; say(L.orderCopyOnly); }
   give.onclick = async () => { give.disabled = true; try { const r = await api("/api/advice", a); say(L.orderGiven + " (" + r.id + ")"); } catch (e) { give.disabled = false; say(e.message); } };

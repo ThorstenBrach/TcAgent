@@ -52,6 +52,9 @@ public sealed class LibApi
         return parts.Length == 2 ? parts[1].Split('(')[0].Trim() : null;
     }
 
+    /// <summary>A name or version that cannot be part of a file name on Windows.</summary>
+    public static bool BadName(string s) => string.IsNullOrWhiteSpace(s) || s.IndexOfAny(new[] { '\\', '/', ':', '*', '?', '"', '<', '>', '|' }) >= 0 || s.Any(char.IsControl);
+
     /// <summary>Empty and * stand for "any version".</summary>
     public static bool SameVersion(string a, string b) =>
         string.IsNullOrEmpty(a) || a == "*" || string.IsNullOrEmpty(b) || b == "*" || a.Trim().Equals(b.Trim(), StringComparison.OrdinalIgnoreCase);

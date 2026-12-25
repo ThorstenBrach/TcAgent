@@ -15,6 +15,8 @@ public static class DiagnosisRole
 {
     public const string EnvName = "TCAGENT_ROLE";
     public const string Name = "diagnosis";
+    /// <summary>The one target the session may read: "local" or an AmsNetId. Not set: no limit.</summary>
+    public const string TargetEnvName = "TCAGENT_ROLE_TARGET";
 
     // tool -> the actions that may run (null = the tool has no action parameter, every call reads)
     static readonly Dictionary<string, string[]> Allowed = new(StringComparer.Ordinal)
@@ -48,8 +50,11 @@ public static class DiagnosisRole
     /// <summary>Does the role list this tool?</summary>
     public static bool Lists(string tool) => tool != null && Allowed.ContainsKey(tool);
 
-    /// <summary>null when the call may run; otherwise the text the client gets. classOfCall: Policy.ClassOf(name, args).</summary>
-    public static string Refusal(string tool, JsonObject args, ToolClass classOfCall)
+    public static string Target => Environment.GetEnvironmentVariable(TargetEnvName);
+
+    /// <summary>null when the call may run; otherwise the text the client gets. classOfCall: Policy.ClassOf(name, args);
+    /// target: the only one that may be read (null = no limit).</summary>
+    public static string Refusal(string tool, JsonObject args, ToolClass classOfCall, string target = null)
     {
         if (!Lists(tool))
             return $"NOT executed: {tool} is not available here. This session only reads for diagnosis (web Advisor) - it cannot change code, " +
@@ -63,8 +68,14 @@ public static class DiagnosisRole
         }
         if (classOfCall != ToolClass.Read)
             return $"NOT executed: this call of {tool} would change something. This session only reads for diagnosis (web Advisor).";
+        // another controller with a route on this PC is not the machine the person stands at
+        var net = args?["netId"]?.ToString().Trim();
+        if (!string.IsNullOrEmpty(net) && !string.IsNullOrWhiteSpace(target) && !net.Equals(target.Trim(), StringComparison.OrdinalIgnoreCase) && !(IsLocal(net) && IsLocal(target)))
+            return $"NOT executed: this session reads the target {target} only. " + (IsLocal(target) ? "Leave netId out." : $"Use netId={target}.");
         return null;
     }
+
+    static bool IsLocal(string net) => net.Trim().ToLowerInvariant() is "local" or "127.0.0.1.1.1";
 
     /// <summary>The MCP instructions of a server in the diagnosis role.</summary>
     public const string Instructions =

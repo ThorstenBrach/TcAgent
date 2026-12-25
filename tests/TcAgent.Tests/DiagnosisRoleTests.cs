@@ -107,10 +107,28 @@ public sealed class DiagnosisRoleTests
         // tools/call: the refusal is the first thing Call does
         var call = reg[reg.IndexOf("public JsonObject Call(string name, JsonObject args)", StringComparison.Ordinal)..];
         call = call[..call.IndexOf("Modules.Refusal", StringComparison.Ordinal)];
-        Assert.Contains("DiagnosisRole.Refusal(name, args, Policy.ClassOf(name, args))", call);
+        Assert.Contains("DiagnosisRole.Refusal(name, args, Policy.ClassOf(name, args), DiagnosisRole.Target)", call);
         var program = File.ReadAllText(Path.Combine(SrcDir(), "Program.cs"));
         Assert.Contains("DiagnosisRole.Active ? new JsonObject { [\"prompts\"] = new JsonArray() }", program);
     }
+
+    [Theory]
+    [InlineData("{}", "local", true)]
+    [InlineData("""{"netId":"127.0.0.1.1.1"}""", "local", true)]
+    [InlineData("""{"netId":"5.1.2.3.1.1"}""", "local", false)]
+    [InlineData("""{"netId":"5.1.2.3.1.1"}""", "5.1.2.3.1.1", true)]
+    [InlineData("""{"netId":"local"}""", "5.1.2.3.1.1", false)]
+    [InlineData("""{"netId":"5.1.2.3.1.1"}""", null, true)]
+    public void OnlyTheTargetOfTheMachine(string args, string target, bool ok) =>
+        Assert.Equal(ok, DiagnosisRole.Refusal("ads_read", A(args), ToolClass.Read, target) == null);
+
+    [Theory]
+    [InlineData("Tc2_Standard", false)]
+    [InlineData("3.4.5.0", false)]
+    [InlineData(@"\\host\share\x", true)]
+    [InlineData("../x", true)]
+    [InlineData("C:x", true)]
+    public void ALibraryIsNoPath(string name, bool bad) => Assert.Equal(bad, LibApi.BadName(name));
 
     [Fact]
     public void WebAdvisorNeverWritesOverAds()
@@ -131,6 +149,7 @@ public sealed class DiagnosisRoleTests
     {
         var code = File.ReadAllText(Path.Combine(SrcDir(), "DiagServer.cs"));
         Assert.Contains("[\"TCAGENT_ROLE\"] = DiagnosisRole.Name", code);
+        Assert.Contains("[DiagnosisRole.TargetEnvName] = target", code);
         Assert.Contains("[\"TCAGENT_MODE\"] = \"ask\"", code);
         Assert.Contains("[\"TCAGENT_ADVISOR\"] = \"web\"", code);
         // localhost only: no other prefix

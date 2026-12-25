@@ -22,6 +22,24 @@ public sealed class DiagRequestsTests
     [InlineData(null, false)]
     public void OnlyLocalHostNames(string host, bool ok) => Assert.Equal(ok, DiagRequests.IsLocalHost(host, 8851));
 
+    [Theory]
+    [InlineData("/api/stream", "cross-site", true)]
+    [InlineData("/api/stream", "same-site", true)]          // another port of this PC is another page
+    [InlineData("/API/stream", "cross-site", true)]
+    [InlineData("/api/stream", "same-origin", false)]
+    [InlineData("/api/stream", "none", false)]              // typed into the address bar
+    [InlineData("/api/stream", null, false)]                // no browser
+    [InlineData("/p/station-3", "cross-site", false)]       // an HMI shows the page in a frame
+    public void DataOnlyForOurOwnPage(string path, string site, bool refused) => Assert.Equal(refused, DiagRequests.ForeignPageRefusal(path, site) != null);
+
+    [Theory]
+    [InlineData(851, true)]
+    [InlineData(858, true)]
+    [InlineData(801, true)]         // the one of the settings
+    [InlineData(850, false)]
+    [InlineData(10000, false)]      // the system service
+    public void OnlyThePlcs(int port, bool ok) => Assert.Equal(ok, DiagRequests.PortRefusal(port, 801) == null);
+
     [Fact]
     public void PostNeedsJsonAndTheHeader()
     {
@@ -137,7 +155,10 @@ public sealed class DiagRequestsTests
         Assert.Contains("--strict-mcp-config", a);
         Assert.Contains("--mcp-config \"C:\\t\\mcp.json\"", a);
         Assert.Contains("--allowedTools mcp__tcagent ", a);
-        foreach (var t in new[] { "Bash", "Edit", "Write", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task" })
+        Assert.Contains(" --tools \"\" ", a);                    // none at all, also none a later version of the CLI brings along
+        Assert.Contains(" --disable-slash-commands ", a);
+        Assert.Contains(" --permission-mode dontAsk ", a);      // the person's own settings could name a mode that allows everything
+        foreach (var t in new[] { "Bash", "Edit", "Write", "Read", "Glob", "Grep", "WebFetch", "WebSearch", "Task", "Agent", "PowerShell", "Artifact" })
             Assert.Contains(" " + t + " ", " " + a[a.IndexOf("--disallowedTools", StringComparison.Ordinal)..a.IndexOf("--append-system-prompt", StringComparison.Ordinal)] + " ");
     }
 

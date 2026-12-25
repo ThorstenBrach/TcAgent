@@ -30,6 +30,27 @@ public class DiagAdviceTests
     }
 
     [Fact]
+    public void NothingInvisibleReachesTheEngineersAgent()
+    {
+        var hidden = "\u200B\u202E" + char.ConvertFromUtf32(0xE0041) + "\u0007";      // zero width, right-to-left, tag letter, bell
+        var o = (JsonObject)JsonNode.Parse(Order);
+        o["order"] = "Tür" + hidden + " prüfen\n\tzweite Zeile";
+        o["evidence"] = new JsonArray("a" + hidden);
+        var it = DiagAdvice.Read(o);
+        Assert.Equal("Tür prüfen\n\tzweite Zeile", it.Order);
+        Assert.Equal("a", it.Evidence[0]);
+        o["order"] = hidden;
+        Assert.Throws<ArgumentException>(() => DiagAdvice.Read(o));
+    }
+
+    [Fact]
+    public void TheOrderSaysWhereItComesFrom()
+    {
+        var it = DiagAdvice.ForHandOver(DiagAdvice.ForHandOver(DiagAdvice.Read((JsonObject)JsonNode.Parse(Order))));
+        Assert.Equal(DiagAdvice.Origin + "\n\nAdd a filter time to bDoor.", it.Order);
+    }
+
+    [Fact]
     public void ItBecomesAnOpenAdviceOfTheProject()
     {
         var dir = Path.Combine(Path.GetTempPath(), "tcagent-advice-" + Guid.NewGuid().ToString("N"));

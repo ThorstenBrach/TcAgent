@@ -108,6 +108,9 @@ public sealed class DiagServer : IDisposable
 
     int Serve()
     {
+        // streams and chats hold a thread each: enough of them at once, so that other requests do not wait for a new one
+        ThreadPool.GetMinThreads(out var workers, out var io);
+        ThreadPool.SetMinThreads(Math.Max(workers, DiagRequests.MaxStreams + 20), io);
         listener.Prefixes.Add($"http://localhost:{port}/");
         try { listener.Start(); }
         catch (Exception ex) { Console.Error.WriteLine($"Port {port} could not be opened: {ex.Message} (another program? --port <n>)"); return Cli.Infra; }
@@ -155,9 +158,13 @@ public sealed class DiagServer : IDisposable
             res.Headers["X-Content-Type-Options"] = "nosniff";
             res.Headers["Referrer-Policy"] = "no-referrer";
             res.Headers["Cache-Control"] = "no-store";
+            res.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+            // the Host header is what the client says, the address is where it is: both have to be this PC
+            if (!req.IsLocal) { Send(res, 403, "text/plain", "Only from this PC"); return; }
             // only requests for localhost (DNS rebinding) and no other method than GET/POST
             if (!DiagRequests.IsLocalHost(req.Headers["Host"], port)) { Send(res, 421, "text/plain", "Only http://localhost:" + port + "/"); return; }
             if (req.HttpMethod is not ("GET" or "POST")) { Send(res, 405, "text/plain", "GET or POST"); return; }
+            if (DiagRequests.ForeignPageRefusal(req.Url!.AbsolutePath, req.Headers["Sec-Fetch-Site"]) is { } foreign) { Json(res, 403, Err(foreign)); return; }
             JsonObject body = null;
             if (req.HttpMethod == "POST")
             {
@@ -395,8 +402,12 @@ public sealed class DiagServer : IDisposable
         public void Drop() { try { Client?.Dispose(); } catch { } Client = null; Symbols = null; List = null; }
     }
 
+    /// <summary>The port, or an ArgumentException when it is no PLC of the target.</summary>
+    int Allowed(int adsPort) => DiagRequests.PortRefusal(adsPort, plcPort) is { } no ? throw new ArgumentException(no) : adsPort;
+
     T Ads<T>(int adsPort, Func<Plc, ISymbolCollection<ISymbol>, T> f)
     {
+        Allowed(adsPort);
         var p = plcs.GetOrAdd(adsPort, _ => new Plc());
         lock (p.Gate)
         {
@@ -423,7 +434,6 @@ public sealed class DiagServer : IDisposable
     // ------------------------------------------------------------------ the PLCs of the target
     // A solution can have several PLC projects, each with its own ADS port (851, 852 ...). All that run are read. A symbol of
     // another PLC than the one of the settings is written with its port in front: 852:MAIN.nStep.
-    const int FirstPlcPort = 851, LastPlcPort = 858;
 
     readonly object plcGate = new();
     List<(int Port, string State)> running = new();
@@ -441,7 +451,7 @@ public sealed class DiagServer : IDisposable
             using var r = new AdvisorReader(target);
             var l = new List<(int, string)> { (plcPort, r.State(plcPort)) };
             if (!r.State(10000).StartsWith("not readable"))      // else every port would wait for its timeout
-                for (int p = FirstPlcPort; p <= LastPlcPort; p++)
+                for (int p = DiagRequests.FirstPlcPort; p <= DiagRequests.LastPlcPort; p++)
                     if (p != plcPort && r.State(p) is { } st && !st.StartsWith("not readable")) l.Add((p, st));
             runningAt = DateTime.Now;
             return running = l;
@@ -561,9 +571,16 @@ public sealed class DiagServer : IDisposable
     void Stream(HttpListenerResponse res, List<string> names, int ms)
     {
         ms = DiagRequests.StreamInterval(ms, names.Count);
-        SseStart(res);
+        // each open stream holds a thread and reads from the PLC
+        if (Interlocked.Increment(ref streams) > DiagRequests.MaxStreams)
+        {
+            Interlocked.Decrement(ref streams);
+            Json(res, 503, Err($"at most {DiagRequests.MaxStreams} live views at a time - close another page"));
+            return;
+        }
         try
         {
+            SseStart(res);
             while (!stopping)
             {
                 JsonObject e;
@@ -575,7 +592,10 @@ public sealed class DiagServer : IDisposable
         }
         catch (HttpListenerException) { }       // the page closed the stream
         catch (IOException) { }
+        finally { Interlocked.Decrement(ref streams); }
     }
+
+    int streams;
 
     // ------------------------------------------------------------------ traces (polling; cycle-exact with ADS notifications: #551)
     JsonObject TraceStart(JsonObject b)
@@ -584,6 +604,7 @@ public sealed class DiagServer : IDisposable
         var vars = b?["vars"] is JsonArray a ? a.Select(x => x?.ToString()) : new[] { b?["vars"]?.ToString() };
         int? I(string k) => b?[k] is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
         var (names, interval, seconds) = DiagRequests.TraceSettings(vars, I("intervalMs"), I("seconds"));
+        foreach (var n in names) Allowed(DiagRequests.SplitPlc(n).Port ?? plcPort);
         var t = new DiagRequests.Trace { Id = "T-" + Guid.NewGuid().ToString("N")[..8], Names = names, IntervalMs = interval, Seconds = seconds, Started = DateTime.Now };
         traces[t.Id] = t;
         foreach (var old in traces.Values.Where(x => x.Done).OrderByDescending(x => x.Started).Skip(10).ToList()) traces.TryRemove(old.Id, out _);
@@ -659,7 +680,7 @@ public sealed class DiagServer : IDisposable
         var (at, instance) = S("instance") is { } i ? DiagRequests.SplitPlc(i) : (null, null);
         var (front, condition) = DiagRequests.SplitPlc(text.Trim());
         int port = b["port"] is JsonValue pv && pv.TryGetValue<int>(out var pn) && pn is > 0 and < 65536 ? pn : at ?? front ?? plcPort;
-        using var w = new ConditionWatch(condition, index, S("pou"), S("method"), instance, target, port);
+        using var w = new ConditionWatch(condition, index, S("pou"), S("method"), instance, target, Allowed(port));
         return w.Cycle();
     }
 
@@ -685,7 +706,7 @@ public sealed class DiagServer : IDisposable
     JsonObject AdviceKeep(JsonObject b)
     {
         if (solution == null) throw new ArgumentException("the order belongs to a project: start with --solution");
-        var it = Advisor.Record(solution, DiagAdvice.Read(b));
+        var it = Advisor.Record(solution, DiagAdvice.ForHandOver(DiagAdvice.Read(b)));
         Audit("order handed over", ok: true, it.Id + " " + it.Finding);
         return new JsonObject { ["id"] = it.Id };
     }
@@ -700,11 +721,13 @@ public sealed class DiagServer : IDisposable
         bool german = German(b?["lang"]?.ToString());
         var key = b?["session"]?.ToString() is { Length: >= 8 and <= 64 } s && s.All(ch => char.IsLetterOrDigit(ch) || ch == '-') ? s : throw new ArgumentException("session id missing");
         foreach (var idle in chats.Where(c => c.Value.IdleFor > TimeSpan.FromMinutes(30)).ToList()) { chats.TryRemove(idle.Key, out _); idle.Value.Dispose(); }
-        if (!chats.TryGetValue(key, out var chat))
-        {
-            if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
-            chat = chats.GetOrAdd(key, _ => new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit));
-        }
+        DiagChat chat;
+        lock (chats)        // two requests at once would start a process too many
+            if (!chats.TryGetValue(key, out chat))
+            {
+                if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
+                chats[key] = chat = new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit);
+            }
         var asked = text;
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
         string Known(string name) => DiagPages.IsName(name) && (name == DiagPages.ControllerPage || DiagPages.Exists(pagesDir, name)) ? name : null;
@@ -838,7 +861,7 @@ public sealed class DiagChat : IDisposable
         workDir = Path.Combine(Path.GetTempPath(), "tcagent-web-advisor", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(workDir);
         mcpFile = Path.Combine(workDir, "mcp.json");
-        var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor" };
+        var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor", [DiagnosisRole.TargetEnvName] = target };
         if (solution != null) env["TCAGENT_SOLUTION"] = solution;
         File.WriteAllText(mcpFile, new JsonObject { ["mcpServers"] = new JsonObject { ["tcagent"] = new JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new JsonArray(), ["env"] = env } } }.ToJsonString());
         var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort, plcs, pages));
