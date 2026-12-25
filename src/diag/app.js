@@ -13,7 +13,7 @@ const T = {
     matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", orderShow:"Show the order", orderHint:"For the engineer: it is already in the tab Advisor of the Knowledge window in the IDE.", copy:"Copy", orderTitle:"Order for the engineer", orderGive:"Hand over to engineering", orderGiven:"Handed over. In the IDE: Knowledge window, tab Advisor.", orderCopyOnly:"No project is open here, so it can only be copied.",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", ex4:"Build a view with the most important values", target:"Target",
-    about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
+    about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
     changing:"You are changing the view:", phChange:"The pressure larger, and the oil temperature next to it", viewName:"Name of the view", rename:"Rename", renameHint:"The place in curly brackets is filled in with the choice", save:"Save", cancel:"Cancel", json:"Description (JSON)", apply:"Apply", change:"Change in the chat", del:"Delete", delSure:"Really delete?",
     viewNew:"Open the view:", viewChanged:"Changed, open the view:", undo:"Undo the change", undone:"undone", problems:"The view cannot be used yet:",
     missing:"Not found in the PLC (these places stay empty):", making:"building the view ...", repairing:"correcting the view ...", broken:"This view cannot be shown: ",
@@ -31,7 +31,7 @@ const T = {
     matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", orderShow:"Auftrag anzeigen", orderHint:"Für das Engineering: Er steht in der IDE schon im Knowledge-Fenster, Tab Advisor.", copy:"Kopieren", orderTitle:"Auftrag fürs Engineering", orderGive:"An Engineering geben", orderGiven:"Übergeben. In der IDE: Knowledge-Fenster, Tab Advisor.", orderCopyOnly:"Hier ist kein Projekt offen, deshalb lässt er sich nur kopieren.",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", ex4:"Baue eine Ansicht mit den wichtigsten Werten", target:"Ziel",
-    about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
+    about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
     changing:"Sie ändern die Ansicht:", phChange:"Den Druck größer und daneben die Öltemperatur", viewName:"Name der Ansicht", rename:"Umbenennen", renameHint:"Die Stelle in geschweiften Klammern wird mit der Auswahl gefüllt", save:"Speichern", cancel:"Abbrechen", json:"Beschreibung (JSON)", apply:"Übernehmen", change:"Im Chat ändern", del:"Löschen", delSure:"Wirklich löschen?",
     viewNew:"Ansicht öffnen:", viewChanged:"Geändert, Ansicht öffnen:", undo:"Änderung zurücknehmen", undone:"zurückgenommen", problems:"Die Ansicht ist so noch nicht verwendbar:",
     missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", making:"baue die Ansicht ...", repairing:"korrigiere die Ansicht ...", broken:"Diese Ansicht kann nicht angezeigt werden: ",
@@ -114,7 +114,13 @@ function newSession() { const s = [...crypto.getRandomValues(new Uint32Array(4))
 session ||= newSession();
 $("newchat").onclick = () => { setChanging(null); session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
 
-function bubble(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; $("msgs").appendChild(d); $("msgs").scrollTop = 1e9; return d; }
+/** The figure of the agent in front of its answers, the same drawing as in the chat of the IDE (vsbridge/ChatView.cs AgentIcon), with the thought bubbles that rise from
+    its hat while it works (class working), and a cloud with the details for the mouse. */
+const FIGURE = `<div class="figure"><svg viewBox="0 0 100 100" aria-hidden="true"><g fill="currentColor" opacity=".5"><path d="M16,98C18,86 26,79 36,75L42,86L50,81L58,86L64,75C74,79 82,86 84,98Z"/><path d="M35,44L35,58C35,69 42,76 50,76C58,76 65,69 65,58L65,44" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><path d="M33,48.5L67,48.5L67,51.5L65,51.5L65,55C65,58 63.5,60 61,60L56.5,60C54,60 52.5,58 52.5,55L52.5,52.5L47.5,52.5L47.5,55C47.5,58 46,60 43.5,60L39,60C36.5,60 35,58 35,55L35,51.5L33,51.5Z"/><path d="M30,37C30,22 35,11 43,11C46,11 48,14 50,15C52,14 54,11 57,11C65,11 70,22 70,37Z"/></g><path d="M30,31L70,31L70,37L30,37Z" fill="#E0312B" opacity=".9"/><path d="M12,42C12,37.5 28,36 50,36C72,36 88,37.5 88,42C88,44.5 84,45 78,44C70,42.8 60,42.5 50,42.5C40,42.5 30,42.8 22,44C16,45 12,44.5 12,42Z" fill="currentColor" opacity=".5"/></svg><div class="thoughts" aria-hidden="true"><i></i><i></i><i><u></u><u></u><u></u></i></div><div class="cloud"><b>TcAgent</b><span></span></div></div>`;
+const withFigure = msg => { msg.insertAdjacentHTML("beforeend", FIGURE); return msg; };
+withFigure($("msgs").firstElementChild);
+
+function bubble(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; if (cls === "bot") withFigure(d); $("msgs").appendChild(d); $("msgs").scrollTop = 1e9; return d; }
 
 $("ask").onsubmit = e => { e.preventDefault(); ask(); };
 // ---- earlier questions (arrow up) and saved ones ("/")
@@ -249,11 +255,12 @@ async function ask() {
   if (!text || $("send").disabled) return;
   $("send").disabled = true; $("send").hidden = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false;
   const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [];
-  cards.className = "cards"; box.append(cards);
+  cards.className = "cards"; body.after(cards); box.classList.add("working");
   let answer = "", tools = [], wait = L.thinking;
   const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
-  const draw = () => { const open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; $("msgs").scrollTop = 1e9; };
-  const tick = setInterval(() => { const h = box.querySelector(".hint.wait"); if (h && wait) h.textContent = wait + " (" + seconds() + ")"; }, 1000);
+  const draw = () => { const open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); $("msgs").scrollTop = 1e9; };
+  const cloud = () => { box.querySelector(".cloud b").textContent = wait || "TcAgent"; box.querySelector(".cloud span").textContent = seconds() + " · " + L.lookups + ": " + tools.length; };
+  const tick = setInterval(() => { cloud(); const h = box.querySelector(".hint.wait"); if (h && wait) h.textContent = wait + " (" + seconds() + ")"; }, 1000);
   draw(); $("q").value = ""; remember(text); starOn(me, text);
   try {
     await chatEvents(changing ? { text, change:changing.name } : { text, view:lastView() }, ev => {
@@ -267,7 +274,7 @@ async function ask() {
     });
     await Promise.all(jobs); wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
   } catch (e) { box.remove(); me.remove(); $("q").value = text; bubble("err", esc(e.message)); }
-  finally { clearInterval(tick); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
+  finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
 }
 
 // ------------------------------------------------------------------ the tools next to the chat

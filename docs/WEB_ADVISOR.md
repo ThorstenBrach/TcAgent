@@ -72,7 +72,7 @@ The tab **Chat**:
 
 | Part | What it does |
 |---|---|
-| Chat | The question in plain language. While it works, the page shows the current step and the time; **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used. |
+| Chat | The question in plain language. While it works, the page shows the current step and the time; thought bubbles rise from the figure of the agent (the mouse on it shows the details). **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used. |
 | Live values | Search a signal by name or comment and watch its value (twice a second). |
 | Trace | Records up to 8 signals for up to 120 s, shows them, counts edges and gaps, CSV download. The samples are read in an interval (at best about 10-20 ms on Windows), not every PLC cycle. |
 | Condition | A condition as in the code: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |

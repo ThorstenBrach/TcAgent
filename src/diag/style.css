@@ -65,6 +65,27 @@ main{flex:999 1 560px;min-width:0}
 .me{align-self:flex-end;background:var(--acc);color:var(--on)}
 .bot{align-self:flex-start;background:var(--sub);border:1px solid var(--soft)}
 .bot p,.md p{margin:0 0 6px}.bot p:last-child,.md p:last-child{margin:0}.bot ul,.md ul{margin:4px 0 6px;padding-left:20px}.md h3{margin:8px 0 4px;font-size:14px}
+/* the agent speaks: its figure left of the bubble, the tip toward its mouth, the thoughts above its hat (ChatBubbles.cs) */
+.bot{position:relative;margin-left:38px;max-width:calc(85% - 38px)}
+.bot::before{content:"";position:absolute;left:-6px;bottom:8px;width:10px;height:10px;background:var(--sub);border:solid var(--soft);border-width:0 0 1px 1px;transform:rotate(45deg)}
+.bot.working{min-height:74px}
+.figure{position:absolute;left:-38px;bottom:0;width:30px;height:30px;border-radius:50%;background:var(--soft);padding:2px}
+.figure>svg{display:block;width:26px;height:26px}
+.thoughts{display:none}.working .thoughts{display:block}
+.thoughts i{position:absolute;border:1.5px solid var(--mut);border-radius:9px;background:var(--card);animation:think 3s ease-in-out infinite both}
+.thoughts i:nth-child(1){width:6px;height:6px;left:21px;bottom:30px}
+.thoughts i:nth-child(2){width:8px;height:8px;left:22px;bottom:38px;animation-delay:.25s}
+.thoughts i:nth-child(3){width:27px;height:17px;left:3px;bottom:48px;animation-delay:.5s;display:flex;align-items:center;justify-content:center;gap:2.5px}
+.thoughts u{width:3px;height:3px;border-radius:50%;background:var(--ink);animation:dot .5s ease-in-out infinite alternate both}
+.thoughts u:nth-child(2){animation-delay:.2s}.thoughts u:nth-child(3){animation-delay:.4s}
+@keyframes think{0%{opacity:0;transform:translateY(3px) scale(.6)}10%,72%{opacity:1;transform:none}86%,100%{opacity:0;transform:translateY(-3px)}}
+@keyframes dot{from{opacity:.25}to{opacity:.9}}
+@media (prefers-reduced-motion:reduce){.thoughts i,.thoughts u{animation:none}}
+.cloud{display:none;position:absolute;left:0;bottom:46px;z-index:2;width:max-content;max-width:260px;padding:8px 14px;border:1.5px solid var(--mut);border-radius:16px;background:var(--card);font-size:13px}
+.cloud b,.cloud span{display:block}.cloud span{color:var(--mut)}
+.cloud::before,.cloud::after{content:"";position:absolute;border:1.5px solid var(--mut);border-radius:50%;background:var(--card)}
+.cloud::before{width:9px;height:9px;left:18px;bottom:-11px}.cloud::after{width:6px;height:6px;left:12px;bottom:-18px}
+.figure:hover .cloud{display:block}.figure:hover .thoughts{display:none}
 .err{align-self:flex-start;background:var(--badT);color:var(--bad);border:1px solid var(--bad)}
 details.ev{margin-top:8px;font-size:12px;color:var(--mut)}
 details.ev summary{cursor:pointer;min-height:28px}
