@@ -10,7 +10,7 @@ const T = {
     condText:"Condition (as in the code)", condPou:"POU (optional)", condInst:"Instance (optional)", condGo:"Check", advGo:"Look now",
     roTitle:"Read-only.", roText:"This page cannot change code, values or the PLC state. Questions, traces and saved views are logged.",
     evidence:"What I looked at", thinking:"looking ...", step:{ search:"searching signals", read:"reading values", code:"reading the program", cond:"checking a condition", plant:"checking the plant state", io:"looking at the I/O" }, stopAsk:"Stop", stopped:"Stopped. The next question starts a new conversation.", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
-    matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", order:"Copy order for engineer",
+    matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", orderShow:"Show the order", orderHint:"For the engineer: it is already in the tab Advisor of the Knowledge window in the IDE.", copy:"Copy", orderTitle:"Order for the engineer", orderGive:"Hand over to engineering", orderGiven:"Handed over. In the IDE: Knowledge window, tab Advisor.", orderCopyOnly:"No project is open here, so it can only be copied.",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", ex4:"Build a view with the most important values", target:"Target",
     about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
@@ -28,7 +28,7 @@ const T = {
     condText:"Bedingung (wie im Code)", condPou:"POU (optional)", condInst:"Instanz (optional)", condGo:"Prüfen", advGo:"Jetzt prüfen",
     roTitle:"Nur lesen.", roText:"Diese Seite kann weder Code noch Werte noch den SPS-Zustand ändern. Fragen, Traces und gespeicherte Ansichten werden protokolliert.",
     evidence:"Was ich angesehen habe", thinking:"sehe nach ...", step:{ search:"suche Signale", read:"lese Werte", code:"lese das Programm", cond:"prüfe eine Bedingung", plant:"prüfe den Anlagenzustand", io:"sehe die E/A an" }, stopAsk:"Stopp", stopped:"Gestoppt. Die nächste Frage beginnt ein neues Gespräch.", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
-    matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", order:"Auftrag fürs Engineering kopieren",
+    matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", orderShow:"Auftrag anzeigen", orderHint:"Für das Engineering: Er steht in der IDE schon im Knowledge-Fenster, Tab Advisor.", copy:"Kopieren", orderTitle:"Auftrag fürs Engineering", orderGive:"An Engineering geben", orderGiven:"Übergeben. In der IDE: Knowledge-Fenster, Tab Advisor.", orderCopyOnly:"Hier ist kein Projekt offen, deshalb lässt er sich nur kopieren.",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", ex4:"Baue eine Ansicht mit den wichtigsten Werten", target:"Ziel",
     about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
@@ -159,7 +159,6 @@ $("q").onfocus = suggest;
 
 /** The star on an own question: a name, and it is among the suggestions. */
 function starOn(bubble, text) {
-  if (!pages.edit) return;
   const b = document.createElement("button"); b.type = "button"; b.className = "star"; tip(b, L.keep);
   b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8Z"/></svg>`;
   bubble.prepend(b);
@@ -234,6 +233,17 @@ async function keepView(cards, page, name, check) {
   } catch (e) { note(`<p class="x">${esc(e.message)}</p>`); }
 }
 
+/** An order for the engineer below the answer. It is written only when the person presses the button. */
+function orderCard(cards, a) {
+  const c = document.createElement("div"); c.className = "ordercard";
+  c.innerHTML = `<b>${esc(L.orderTitle)}</b><p>${esc(a.finding)}</p><details class="ev order"><summary>${esc(L.orderShow)}</summary><pre>${esc(a.order)}</pre></details><div class="bar"><button class="btn primary" type="button">${esc(L.orderGive)}</button><button class="btn" type="button">${esc(L.copy)}</button></div><p role="status"></p>`;
+  const [give, copy] = c.querySelectorAll("button"), say = t => { c.querySelector("[role=status]").textContent = t; c.scrollIntoView({ block:"nearest" }); };
+  if (!(health && health.project)) { give.hidden = true; say(L.orderCopyOnly); }
+  give.onclick = async () => { give.disabled = true; try { const r = await api("/api/advice", a); say(L.orderGiven + " (" + r.id + ")"); } catch (e) { give.disabled = false; say(e.message); } };
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(a.order); copy.textContent = L.copied; } catch { copy.textContent = L.notCopied; } };
+  cards.append(c);
+}
+
 async function ask() {
   const text = $("q").value.trim();
   if (!text || $("send").disabled) return;
@@ -252,6 +262,7 @@ async function ask() {
       else if (ev.kind === "building") { wait = L.making; draw(); }
       else if (ev.kind === "repair") { wait = L.repairing; draw(); }
       else if (ev.kind === "error") bubble("err", esc(ev.text));
+      else if (ev.kind === "advice") orderCard(cards, ev.advice);
       else if (ev.kind === "page") jobs.push(keepView(cards, ev.page, ev.name, ev.check));
     });
     await Promise.all(jobs); wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
@@ -356,6 +367,7 @@ function drawNav() {
   const now = location.pathname; $("navpages").innerHTML = "";
   pages.pages.forEach(p => { const a = document.createElement("a"); a.href = "/p/" + p.name; a.textContent = p.title; if (p.error) a.title = p.error; if (now === a.getAttribute("href")) a.setAttribute("aria-current", "page"); a.onclick = e => { e.preventDefault(); go(p.name); }; $("navpages").append(a); });
   [["tabchat", now === "/"], ["tabviews", now !== "/"]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
+  document.body.classList.toggle("noedit", !pages.edit);
   $("newjson").hidden = !pages.edit || !health || health.chat;       // with the chat nobody needs it
 }
 $("tabchat").onclick = e => { e.preventDefault(); if (location.pathname !== "/") go(null); };

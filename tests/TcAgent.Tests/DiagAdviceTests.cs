@@ -1,0 +1,53 @@
+using System.Text.Json.Nodes;
+using Xunit;
+
+namespace TcAgent.Tests;
+
+public class DiagAdviceTests
+{
+    const string Order = "{\"finding\":\"The door signal chatters\",\"evidence\":[\"MAIN.bDoor = FALSE\"],\"order\":\"Add a filter time to bDoor.\",\"confidence\":\"HIGH\"}";
+
+    [Fact]
+    public void AnOrderIsTakenOutOfTheAnswer()
+    {
+        var (text, orders) = DiagAdvice.Extract("An engineer has to look.\n\n```tcagent-advice\n" + Order + "\n```\nEvidence: x");
+        Assert.DoesNotContain("tcagent-advice", text);
+        Assert.Contains("Evidence: x", text);
+        var it = DiagAdvice.Read(Assert.Single(orders));
+        Assert.Equal(("The door signal chatters", "high", "web advisor"), (it.Finding, it.Confidence, it.Trigger));
+    }
+
+    [Fact]
+    public void AnOrderThatCannotBeReadStaysInTheText()
+    {
+        foreach (var bad in new[] { "{ broken", "{\"finding\":\"x\"}", "[1]" })
+        {
+            var (text, orders) = DiagAdvice.Extract("```tcagent-advice\n" + bad + "\n```");
+            Assert.Empty(orders);
+            Assert.Contains(bad, text);
+        }
+        Assert.Equal("plain", DiagAdvice.Extract("plain").Text);
+    }
+
+    [Fact]
+    public void ItBecomesAnOpenAdviceOfTheProject()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "tcagent-advice-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Advisor.Record(dir, DiagAdvice.Read((JsonObject)JsonNode.Parse(Order)));
+            var i = Assert.Single(Advisor.Load(dir));
+            Assert.Equal("advice:operator", KnowledgeIconCatalog.Advice(i.Kind).Key);
+            Assert.Equal(("open", "operator", "Add a filter time to bDoor."), (i.State, i.Kind, i.Order));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void ThePromptAsksForItOnlyWithAProject()
+    {
+        Assert.Contains(DiagAdvice.Fence, DiagRequests.OperatorPrompt(true, @"D:\Plants\Line 1", "local", 851));
+        Assert.DoesNotContain(DiagAdvice.Fence, DiagRequests.OperatorPrompt(true, null, "local", 851));
+        Assert.True(DiagRequests.OperatorPrompt(true, @"D:\Plants\Line 1", "local", 851, "LineA on ADS port 851, CellB on ADS port 852").Length < 6500);     // cmd.exe takes 8191 characters
+    }
+}

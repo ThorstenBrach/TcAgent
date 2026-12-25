@@ -284,7 +284,11 @@ public static class DiagRequests
         "End with a line Evidence: that lists the variable paths and values you used. Say clearly what you do not know. " +
         "If the code in the project may not match the code running on the PLC, say so and rely on the values. " +
         "You cannot change anything: no code, no values, no PLC state, and no tool here can. Never tell the operator to change code or force values. " +
-        "When a change would be needed, say that an engineer has to do it and write a short, self-contained order for the engineer. " +
+        "When a change would be needed, or the person asks for an order for the engineer, say that an engineer has to do it and write a short, self-contained order: " +
+        (string.IsNullOrEmpty(solution) ? "as normal text. " :
+         $"exactly one fenced block that starts with ```{DiagAdvice.Fence} and holds one JSON object with the properties finding (one sentence: what is wrong), evidence (a list of texts, each a variable path with its value or a line of code), " +
+         "proposal (what to change, one or two sentences), order (the complete order for the engineer and their agent: what happens at the machine, where in the code, what to do, how to prove it) and confidence (high, medium or low). " +
+         "The page shows it as a card, and the person hands it over with a button; you cannot hand it over yourself, so never say that you did. ") +
         (pages ? $"When the person wants a page, view, dashboard or overview for the browser built, do not search and do not explain: answer with exactly {DiagPages.PageWish} and nothing else; to change a saved view answer with its name, for example [PAGE station-3]. You then get the building blocks and the wish again. A question about views is answered normally: they are in the tab Views, where the person can rename and delete them. "
                : "Pages of their own cannot be created here. ") +
         "Safety: never suggest bypassing a safety function, a door switch, an emergency stop or a guard; for anything about safety refer to the responsible person.");

@@ -253,12 +253,18 @@ const Blocks = (() => {
     return `<div class="tree"><b>${esc(t.result)}:</b> ${val(r.result)} <span class="hint">${esc(r.time)}</span>${node(r.tree, 0)}</div>`;
   }
 
+  /** The order of a finding: closed at first, with what it is for and a button that copies the text one sees. */
+  const orderHtml = (f, t) => `<details class="ev order"><summary>${esc(t.orderShow)}</summary><p>${esc(t.orderHint)}</p><pre>${esc(f.order)}</pre><button class="btn" type="button" data-copy>${esc(t.copy)}</button></details>`;
+  function copyButtons(box, t) {
+    box.querySelectorAll("button[data-copy]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.parentElement.querySelector("pre").textContent); b.textContent = t.copied; } catch { b.textContent = t.notCopied; } });
+  }
+
   function advisorInto(box, r, t) {
     let h = r.now.length ? r.now.map(f => `<div class="find"><b class="x">●</b> ${esc(f.text)}${f.details.map(d => `<div class="hint mono">${esc(d)}</div>`).join("")}</div>`).join("") : `<p>${esc(t.nothingWrong)}</p>`;
     const open = r.open || [];
-    if (open.length) h += `<h3 style="font-size:13px;margin:12px 0 4px">${esc(t.openFindings)}</h3>` + open.map((f, i) => `<div class="find"><b>${esc(f.finding)}</b><div class="hint">${esc([f.time, f.confidence].filter(Boolean).join(" · "))}</div><button class="btn" type="button" data-i="${i}" style="margin-top:4px">${esc(t.order)}</button></div>`).join("");
+    if (open.length) h += `<h3 style="font-size:13px;margin:12px 0 4px">${esc(t.openFindings)}</h3>` + open.map((f, i) => `<div class="find"><b>${esc(f.finding)}</b><div class="hint">${esc([f.time, f.confidence].filter(Boolean).join(" · "))}</div>${f.order ? orderHtml(f, t) : ""}</div>`).join("");
     box.innerHTML = h;
-    box.querySelectorAll("button[data-i]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(open[+b.dataset.i].order || ""); b.textContent = t.copied; } catch { b.textContent = t.notCopied; } });
+    copyButtons(box, t);
   }
 
   function traceInto(box, t, labels, tx) {
@@ -312,6 +318,6 @@ const Blocks = (() => {
     return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); } };
   }
 
-  return { mount, fill, md, esc, show, level, stateOf, conditionHtml, advisorInto, traceInto, types: Object.keys(kinds) };
+  return { mount, fill, md, esc, show, level, stateOf, conditionHtml, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
 })();
 if (typeof module !== "undefined") module.exports = Blocks;

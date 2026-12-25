@@ -51,7 +51,7 @@ public sealed class KnowledgeIconCatalogTests : IDisposable
         Assert.Equal("place:folder", KnowledgeIconCatalog.Reference("folder").Key);
         Assert.Equal("place:share", KnowledgeIconCatalog.Reference("share").Key);
         foreach (var t in new[] { "bug", "missing_feature", "usability", "docs" }) Assert.Equal("feedback:" + t, KnowledgeIconCatalog.Feedback(t).Key);
-        foreach (var k in new[] { "review", "diagnose", "cause", "code" }) Assert.Equal("advice:" + k, KnowledgeIconCatalog.Advice(k).Key);
+        foreach (var k in new[] { "review", "diagnose", "cause", "code", "operator" }) Assert.Equal("advice:" + k, KnowledgeIconCatalog.Advice(k).Key);
         foreach (var (a, _) in Storage.Rules()) Assert.Equal("storage:" + a.Key, KnowledgeIconCatalog.Storage(a.Key).Key);
         foreach (var l in new[] { "built-in", "company", "team", "user", "platform", "project" }) Assert.NotNull(KnowledgeIconCatalog.Find("level:" + l));
         Assert.NotNull(KnowledgeIconCatalog.Find("platform:default"));

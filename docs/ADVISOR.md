@@ -54,6 +54,8 @@ Advice that stays unrated for 14 days no longer counts as open.
   "sent", and the agent marks it done when the work is proven (`tc_advisor action=done`) – or you do (**Mark as done**).
   **Delete …** removes an advice from the list; it stays in the Git history. Ctrl or Shift select several: rating, **Mark as
   done**, **Delete …** and **Act on it …** apply to all of them (one order with all findings in the chat).
+  Orders that a person at the machine has handed over from the [web Advisor](WEB_ADVISOR.md#orders-for-the-engineer) are listed here too: kind **operator**, with
+  a tile of their own; **Show: from operators** lists only them.
 - `TcAgent.exe advise list|stats --solution <sln> [--open] [--json]`, `tc_advisor action=list|stats`. `advise rate`, `acted`,
   `done` and `delete` take several ids at once (`--id AD-1,AD-2`).
 

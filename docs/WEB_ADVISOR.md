@@ -76,7 +76,7 @@ The tab **Chat**:
 | Live values | Search a signal by name or comment and watch its value (twice a second). |
 | Trace | Records up to 8 signals for up to 120 s, shows them, counts edges and gaps, CSV download. The samples are read in an interval (at best about 10-20 ms on Windows), not every PLC cycle. |
 | Condition | A condition as in the code: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |
-| Advisor | What is wrong now (runtime, PLC, cycle time, the fault signals of `.tcagent\advisor-watch.json`) and the open findings of the project, with the order for an engineer to copy. |
+| Advisor | What is wrong now (runtime, PLC, cycle time, the fault signals of `.tcagent\advisor-watch.json`) and the open findings of the project (the list of the tab Advisor in the IDE) with the text of their orders. |
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
@@ -90,6 +90,16 @@ The header shows the PLC state and whether the project matches the code on the P
 
 Templates are kept per project in `prompts\prompts.json` below the [folder of the views](#where-views-are-stored) and are the same for everybody who opens this
 web Advisor. `--no-page-edit` allows to use them, but not to save or delete them.
+
+### Orders for the engineer
+
+The chat cannot change anything. When something has to be changed - or when you ask for it: "write an order for the engineer" - the answer has a
+card with the finding and the order: what happens at the machine, where in the code, what to do, how to prove it. **Show the order** opens
+the text, **Copy** takes it for an e-mail.
+
+**Hand over to engineering** puts it into the project: in the IDE it is listed in the **Knowledge window, tab Advisor**, as the kind **operator** with a
+tile of its own. The engineer reads it there and starts it with **Act on it …** ([ADVISOR.md](ADVISOR.md)). Only this button writes it, never the
+agent.
 
 ### Several PLCs
 
@@ -234,8 +244,8 @@ should change views, start the server with `--no-page-edit`; `embed=1` only hide
 
 ## What keeps it read-only
 
-- **The page's own endpoints** only read over ADS and read files; the only files they write are the views and templates
-  and the audit log. A test checks that their code has no ADS write call.
+- **The page's own endpoints** only read over ADS and read files; the only files they write are the views and templates,
+  the orders a person hands over (`.tcagent\advisor` in the project, never code) and the audit log. A test checks that their code has no ADS write call.
 - **Views** are data: only the blocks and properties of the kit are accepted, and none of them can express a write. Texts of a view
   and of the PLC are shown as text. The browser runs only the scripts TcAgent brings along (content security policy).
 - **The chat** runs Claude Code without a window with **no built-in tools** (no shell, no file access, no web) and with one MCP

@@ -80,6 +80,7 @@ namespace TcAgent
             C("advice:diagnose",    "\uE9D9", "#00728A", "Diagnose",      "Looks at a fault or an alarm"),
             C("advice:cause",       "\uE721", "#6D4C41", "Cause",         "Looks for the cause of a problem"),
             C("advice:code",        "\uE943", "#7A3FB0", "Code",          "Advises on code to write"),
+            C("advice:operator",    "\uE77B", "#B3471D", "Operator",      "Handed over by a person at the machine from the web Advisor"),
 
             // what TcAgent keeps on this PC (Storage, Storage.cs areas)
             C("storage:chats",       "\uE8F2", "#3F51B5", "Chat conversations", "The chats of the TcAgent Chat window"),

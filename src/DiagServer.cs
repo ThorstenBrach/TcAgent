@@ -9,7 +9,7 @@
 // are a TcAgent MCP server in the diagnosis role (DiagnosisRole.cs: an allow list of reading tools, everything else refused),
 // with no built-in tools of the CLI (no shell, no files, no web). The pure parts (request checks, limits, trace evaluation,
 // chat events, the system prompt) are in DiagRequests.cs, the saved pages with their building blocks in DiagPages.cs,
-// the saved questions in DiagPrompts.cs.
+// the saved questions in DiagPrompts.cs, the orders for the engineer in DiagAdvice.cs.
 //
 // The only files it writes are the page descriptions a person saves (JSON, outside the PLC project) and the audit log.
 //
@@ -194,6 +194,7 @@ public sealed class DiagServer : IDisposable
                 case "GET /api/trace": Json(res, 200, TraceGet(req.QueryString["id"])); return;
                 case "GET /api/trace.csv": TraceCsv(res, req.QueryString["id"]); return;
                 case "POST /api/condition": Json(res, 200, Condition(body)); return;
+                case "POST /api/advice": Json(res, 200, AdviceKeep(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
                 case "POST /api/chat": Chat(res, body); return;
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
@@ -680,6 +681,15 @@ public sealed class DiagServer : IDisposable
         return o;
     }
 
+    /// <summary>An order from the chat becomes an advice of the project - because a person pressed the button.</summary>
+    JsonObject AdviceKeep(JsonObject b)
+    {
+        if (solution == null) throw new ArgumentException("the order belongs to a project: start with --solution");
+        var it = Advisor.Record(solution, DiagAdvice.Read(b));
+        Audit("order handed over", ok: true, it.Id + " " + it.Finding);
+        return new JsonObject { ["id"] = it.Id };
+    }
+
     // ------------------------------------------------------------------ the operator chat
     void Chat(HttpListenerResponse res, JsonObject b)
     {
@@ -766,8 +776,10 @@ public sealed class DiagServer : IDisposable
                     if (guided != null && DiagPages.IsPageWish(e["text"]?.ToString(), out var name)) { wish = true; wished = name; return; }
                     var (t, p, err) = DiagPages.Extract(e["text"]?.ToString());
                     if (p != null || err != null) { page = p; broken = err; }
-                    if (string.IsNullOrWhiteSpace(t)) return;
-                    e["text"] = t;
+                    var (rest, orders) = DiagAdvice.Extract(t);
+                    if (!string.IsNullOrWhiteSpace(rest)) { e["text"] = rest; send(e); }
+                    foreach (var o in orders) send(new JsonObject { ["kind"] = "advice", ["advice"] = o });
+                    return;
                 }
                 send(e);
             }, ping, () => stopping);

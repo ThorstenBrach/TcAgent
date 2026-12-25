@@ -28,7 +28,7 @@ namespace TcAgentBridge
     {
         readonly ListView adviceList = MultiList();
         readonly ComboBox adviceShow = new ComboBox { MinWidth = 110, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
-                                                      ItemsSource = new[] { "open", "not rated", "done", "all" }, SelectedIndex = 0 };
+                                                      ItemsSource = new[] { "open", "from operators", "not rated", "done", "all" }, SelectedIndex = 0 };
         readonly TextBox adviceText = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(6),
                                                     BorderThickness = new Thickness(0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
         readonly TextBlock adviceHeading = Heading("");
@@ -52,7 +52,7 @@ namespace TcAgentBridge
 
         FrameworkElement AdvisorPage()
         {
-            if (advisorPage != null) return advisorPage;
+            if (advisorPage != null) { LoadAdvice(); return advisorPage; }      // an operator may have handed over an order meanwhile (web Advisor)
             bool Sel() => SelectedAdvice != null;
             var acts = new[] {
                 A("Act on it …", "Opens the TcAgent Chat with the order of the selected advice (several: one order with all of them) - read it, change it, send it", ActOnAdvice, Sel),
@@ -81,7 +81,7 @@ namespace TcAgentBridge
             var show = new WrapPanel { Margin = new Thickness(6, 6, 6, 0) };
             show.Children.Add(Label("Show:"));
             show.Children.Add(adviceShow);
-            var list = WithEmpty(adviceList, "No advice - start an Advisor run in the chat with /advise, or in the pipeline with TcAgent.exe advise.");
+            var list = WithEmpty(adviceList, "No advice - start an Advisor run in the chat with /advise, or in the pipeline with TcAgent.exe advise; operators hand over orders from the web Advisor.");
             Heading(adviceHeading, "Advisor", "advice with an order - the Advisor reads and advises, it changes nothing");
             LoadAdvice();
             var detail = Rows((adviceHead, AutoH, 0), (adviceText, Star(1), 80));      // head and text in one row below the splitter (see FeedbackPage)
@@ -116,7 +116,7 @@ namespace TcAgentBridge
         {
             var keep = new HashSet<string>(SelectedAdvices.Select(a => S(a, "id")));
             var show = adviceShow.SelectedItem as string ?? "open";
-            var lines = advice.Where(a => show == "all" || show == "open" && S(a, "state") != "done" || show == "not rated" && S(a, "rating") == null
+            var lines = advice.Where(a => show == "all" || show == "open" && S(a, "state") != "done" || show == "from operators" && S(a, "kind") == "operator" && S(a, "state") != "done" || show == "not rated" && S(a, "rating") == null
                                          || show == "done" && S(a, "state") == "done").Select(a => new Line
             {
                 D = a,
