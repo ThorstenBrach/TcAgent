@@ -8,9 +8,17 @@ program or its variables. They ask in their own words - "why does the station no
 language, with the signals named by what they mean and the evidence below it. Next to the chat the page shows, without any
 AI, live values, a trace, why a condition is FALSE and what the Advisor sees right now.
 
-The page is plain HTML: it works in any browser, offline, and inside an HMI page (an iFrame control).
+The page is plain HTML: it works in any browser, offline, and inside an HMI page (an iFrame control). On top of the chat you
+can build **pages of your own** - station overviews with values, lamps, trends, messages - by describing them in the chat.
 
 **It only reads.** Nothing on the page and nothing the chat can call changes code, values or the PLC state.
+
+- [Start](#start)
+- [The operator page](#the-operator-page)
+- [Own pages](#own-pages): [building blocks](#building-blocks), [page format](#page-format), [files](#where-pages-are-stored)
+- [In an HMI page](#in-an-hmi-page)
+- [What keeps it read-only](#what-keeps-it-read-only)
+- [Limits of this version](#limits-of-this-version)
 
 ## Start
 
@@ -28,29 +36,20 @@ Then open <http://localhost:8851/>. Ctrl+C ends the server.
 | `--port 8851` | Port of the page. |
 | `--no-chat` | Only the parts without AI. |
 | `--frame-ancestors <origin>,...` | Other origins that may show the page in a frame (an HMI page on another port is allowed anyway when it is on localhost). |
+| `--pages <dir>` | Folder of the saved pages (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
+| `--no-page-edit` | Saved pages can be opened but not created, changed or deleted. |
 | `--lang de\|en` | Language of the page (default: the answer language of the TcAgent Chat). |
 
 The chat uses **Claude Code**, signed in on this PC (`claude auth login`). Questions go to the AI service of that login,
 together with the values and code the agent reads to answer them.
 
-## What keeps it read-only
+## The operator page
 
-- **The page's own endpoints** only read over ADS and read files. A test checks that their code has no ADS write call.
-- **The chat** runs Claude Code without a window with **no built-in tools** (no shell, no file access, no web) and with one MCP
-  server only: TcAgent started in the **diagnosis role** (`TCAGENT_ROLE=diagnosis`, `TCAGENT_MODE=ask`). That server lists
-  and runs only an allow list of reading tools - `ads_read`, `ads_symbols`, `tc_plc_state`, `tc_condition`, `tc_plc_read`,
-  `tc_plc_search`, `tc_plc_references`, `tc_tree`, `tc_status`, `tc_io_vars`, `tc_lib_signatures`, `tc_version` and
-  `tc_advisor` with `list`, `stats`, `watch_list`, `watch_check` - and refuses every other tool by name, plugin tools too.
-  Tools that read but compile, open a project, move the editor or write files (`tc_build`, `tc_check`, `tc_open`,
-  `tc_editor_open`, `tc_export` ...) are not in the list.
-- **Only this PC:** the server answers only requests for `localhost`, `127.0.0.1` or `[::1]` (a foreign web page that points its
-  own name at this PC is refused). A request that starts something (`POST`) needs JSON and the header `X-TcAgent-Request: 1`,
-  which a foreign page cannot send.
-- **Limits** protect the runtime: at most 50 symbols per read, 20 live values, 8 trace channels, 10 ms interval, 120 s per trace,
-  2 traces and 2 chats at a time.
-- **Audit:** the server's start and stop, every trace and every question go to `audit.jsonl`.
+![The operator chat with live values next to it](img/web-advisor/chat.png)
 
-## The page
+*All pictures show simulated values.*
+
+On the left are the saved pages, **New page** and the look (light or dark). **Ask the machine** is the start page:
 
 | Part | What it does |
 |---|---|
@@ -62,8 +61,159 @@ together with the values and code the agent reads to answer them.
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
+## Own pages
+
+![A page of building blocks](img/web-advisor/page.png)
+
+A page is made of a **fixed kit of building blocks**. There is no block that writes a value, starts something or loads a web
+address, and a page cannot contain HTML or a script. So neither a person nor the AI can build a page that touches the machine.
+
+The page **Controller** is always there: state, cycle and execution time of task 1, program. It needs no setup and no AI.
+
+**With the chat:** press **New page** and describe it - "a page for station 3 with air pressure, step and faults". The agent
+looks for the real signals in the code and on the PLC and proposes a page. You see it at once as a preview with live values,
+ask for changes in the chat ("the pressure larger, and the oil temperature next to it"), give it a name and press **Save**.
+Only you save; the agent cannot. **Change** on a saved page starts the same way with that page.
+
+![The chat proposes a page, the preview shows it with live values](img/web-advisor/new-page.png)
+
+**Without AI:** open **Description (JSON)** below the name, write or paste the page and press **Show**. In the same way you
+copy a page to another PC.
+
+When a signal does not exist on the PLC, the preview names it. When a value cannot be read later on, its place says so; when the
+connection to the PLC is lost, the page says that its values are old and fades them. An unknown value is never shown as FALSE or 0.
+
+### Building blocks
+
+| Block | Shows |
+|---|---|
+| `value` | One large number or text with unit, limits (in range, outside, critical) and an optional small curve |
+| `kpi` | Several small values side by side |
+| `lamp` | States of BOOLs and enums as lamps with your own text |
+| `bits` | The bits of an error or status word with their meaning |
+| `gauge` | A round or straight instrument with limits |
+| `progress` | A bar from min to max |
+| `trend` | A curve of up to 8 signals over 10 to 600 s |
+| `timeline` | Which state was active when, e.g. the steps of a sequence |
+| `chart` | Bars or a pie of several values |
+| `table` | Chosen signals, or all members of a structure or an array (up to 40) |
+| `events` | Fault signals (BOOL) with the time they came and went, filter by class |
+| `log` | Every change of the chosen signals with its time |
+| `device` | A card for an axis, a cylinder or a drive: state and a few values |
+| `condition` | A condition as in the code, with the part that keeps it FALSE |
+| `trace` | A short recording at the press of a button |
+| `plc` | Runtime and PLC state, cycle and execution time of a task |
+| `advisor` | What the Advisor sees now and its open findings |
+| `insight` | Your own questions as buttons; the chat answers in the block |
+| `text` | A note in Markdown (bold, lists, headings, code - no HTML) |
+| `section`, `tabs`, `link` | A heading, blocks in tabs, a button to another saved page |
+
+`trend`, `timeline`, `log` and `events` collect **while the page is open**, with two readings a second. They start empty and
+miss a pulse that is shorter than half a second; for that use `trace` or the TwinCAT Scope. `events` watches the BOOL signals
+you name; it does not read the messages of the TwinCAT EventLogger yet.
+
+### Page format
+
+```json
+{
+  "format": "tcagent.page/1",
+  "title": "Station {station}",
+  "params": [
+    { "name": "station", "label": "Station",
+      "options": [ { "value": "1", "label": "Station 1" }, { "value": "2", "label": "Station 2" } ] }
+  ],
+  "blocks": [
+    { "type": "value", "title": "Air pressure", "w": 4, "symbol": "GVL.fPressure", "unit": "bar", "decimals": 2,
+      "limits": { "lo": 5.5, "hi": 6.3, "lolo": 5.0, "hihi": 6.6 } },
+    { "type": "lamp", "title": "Interlocks", "w": 4, "items": [
+      { "symbol": "MAIN.aStations[{station}].bDoorClosed", "label": "Safety door",
+        "states": [ { "value": true, "text": "closed", "state": "ok" }, { "value": false, "text": "open", "state": "alarm" } ] } ] },
+    { "type": "condition", "title": "May start", "w": 4, "condition": "bDoorClosed AND bAirOk", "pou": "FB_Station",
+      "instance": "MAIN.aStations[{station}]" }
+  ]
+}
+```
+
+- **Grid:** 12 columns; `w` is the width of a block. On a narrow screen the blocks go below each other.
+- **`params`** (up to 3) give the page a selector. `{station}` in a symbol, title, text or question is replaced by the chosen
+  value. The address keeps the choice: `/p/station?station=2`.
+- **Numbers:** shown value = value * `factor`, with `decimals` and `unit`. **Limits** are in the shown unit: outside `lo`/`hi`
+  is a warning, outside `lolo`/`hihi` is critical.
+- **`states`** give a value (`true`, `false`, a number, or the name of an enum member) a text and one of `ok`, `warn`, `alarm`,
+  `off`, `info`.
+- **Properties per block** (* = required; *shape* = `unit`, `decimals`, `factor`):
+
+| Block | Properties |
+|---|---|
+| `value` | `symbol`*, shape, `limits`, `spark`, `note` |
+| `kpi` | `items`* (`symbol`*, `label`*, shape, `limits`, `note`) |
+| `lamp` | `items`* (`symbol`*, `label`*, `states`) |
+| `bits` | `symbol`*, `count` (1-32, default 16), `bits` (`bit`*, `text`*, `state`) |
+| `gauge` | `symbol`*, `min`*, `max`*, shape, `limits`, `style` (`radial`, `linear`) |
+| `progress` | `symbol`*, `min` (0), `max` (100), shape, `note` |
+| `trend` | `items`* (`symbol`*, `label`*, shape), `seconds` (60), `min`, `max` |
+| `timeline` | `symbol`*, `states`*, `seconds` (60) |
+| `chart` | `items`* (`symbol`*, `label`*), shape, `style` (`bar`, `pie`) |
+| `table` | `symbol` (a structure or an array) or `items` (`symbol`*, `label`*, shape) |
+| `events` | `items`* (`symbol`*, `text`*, `class`: `error`, `warning`, `info`) |
+| `log` | `items`* (`symbol`*, `label`*, shape, `states`) |
+| `device` | `sub`, `state` (a symbol), `states`, `items` (`symbol`*, `label`*, shape) |
+| `condition` | `condition`*, `pou`, `method`, `instance` |
+| `trace` | `items`* (`symbol`*, `label`*), `seconds` (10), `intervalMs` (20) |
+| `plc` | `task` (1) |
+| `insight` | `questions`* (up to 6 texts) |
+| `text` | `text`* |
+| `link` | `page`*, `label`*, `params` |
+| `tabs` | `tabs`* (`title`*, `blocks`*) |
+
+A property that is not in the table is an error, not a hint: the page is then neither shown nor saved. At most 40 blocks and 60
+symbols at once per page.
+
+### Where pages are stored
+
+One JSON file per page in `%LOCALAPPDATA%\TcAgent\web-advisor\pages\<project>\`, outside the PLC project; `--pages <dir>` takes
+another folder. A replaced or deleted page stays in `history` below it (the last 20 versions per page). Files that were copied there are checked
+like any other page. `--no-page-edit` takes the buttons New page, Change and Delete away and refuses saving.
+
 ## In an HMI page
 
-Put an iFrame control on the HMI page with the address `http://localhost:8851/`. The page allows frames from localhost
-origins; an HMI served from another host needs `--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on
-the same PC as the server).
+Put an iFrame control on the HMI page with the address of the chat or of one saved page:
+
+| Address | Shows |
+|---|---|
+| `http://localhost:8851/` | The whole web Advisor |
+| `http://localhost:8851/p/station?station=2&embed=1` | One page without header, list of pages and edit buttons |
+| `...&look=dark` | The same in the dark look (`look=light` for the light one) |
+
+The page allows frames from localhost origins; an HMI served from another host needs
+`--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on the same PC as the server). For a panel where nobody
+should change pages, start the server with `--no-page-edit`; `embed=1` only hides the buttons.
+
+## What keeps it read-only
+
+- **The page's own endpoints** only read over ADS and read files; the only files they write are the pages a person saves
+  and the audit log. A test checks that their code has no ADS write call.
+- **Pages** are data: only the blocks and properties of the kit are accepted, and none of them can express a write. Texts of a page
+  and of the PLC are shown as text. The browser runs only the scripts TcAgent brings along (content security policy).
+- **The chat** runs Claude Code without a window with **no built-in tools** (no shell, no file access, no web) and with one MCP
+  server only: TcAgent started in the **diagnosis role** (`TCAGENT_ROLE=diagnosis`, `TCAGENT_MODE=ask`). That server lists
+  and runs only an allow list of reading tools - `ads_read`, `ads_symbols`, `tc_plc_state`, `tc_condition`, `tc_plc_read`,
+  `tc_plc_search`, `tc_plc_references`, `tc_tree`, `tc_status`, `tc_io_vars`, `tc_lib_signatures`, `tc_version` and
+  `tc_advisor` with `list`, `stats`, `watch_list`, `watch_check` - and refuses every other tool by name, plugin tools too.
+  Tools that read but compile, open a project, move the editor or write files (`tc_build`, `tc_check`, `tc_open`,
+  `tc_editor_open`, `tc_export` ...) are not in the list.
+- **Only this PC:** the server answers only requests for `localhost`, `127.0.0.1` or `[::1]` (a foreign web page that points its
+  own name at this PC is refused). A request that starts something (`POST`) needs JSON and the header `X-TcAgent-Request: 1`,
+  which a foreign page cannot send.
+- **Limits** protect the runtime: at most 50 symbols per read, 60 live values
+  per page (more than 20: at most twice a second), 8 trace channels, 10 ms interval, 120 s per trace,
+  2 traces and 2 chats at a time.
+- **Audit:** the server's start and stop, every trace, every question and every saved or
+  deleted page go to `audit.jsonl`.
+
+## Limits of this version
+
+- Only this PC can open the page; a phone or another PC needs the network access with a login that is not built yet.
+- The chat needs Claude Code. Two conversations at a time.
+- No messages of the TwinCAT EventLogger, no recording with the TwinCAT Scope, no history from before the page was opened.
+- Colours and logo of your own are not adjustable yet, only light and dark.

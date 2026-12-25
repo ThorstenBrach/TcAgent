@@ -15,8 +15,10 @@ public static class DiagRequests
     // ---------------------------------------------------------------- limits (protect the runtime, ADR 0024 decision 6)
     public const int DefaultPort = 8851;
     public const int MaxReadSymbols = 50;          // one /api/read
-    public const int MaxStreamSymbols = 20;        // one live stream
+    public const int MaxStreamSymbols = 60;        // one live stream (a page of building blocks)
     public const int MinStreamIntervalMs = 100;
+    public const int FastStreamSymbols = 20;       // more symbols than this: at most twice a second
+    public const int MaxMembers = 40;              // members of a structure or array in a table
     public const int MaxTraceChannels = 8;
     public const int MinTraceIntervalMs = 10;
     public const int MaxTraceSeconds = 120;
@@ -26,6 +28,9 @@ public static class DiagRequests
     public const int MaxBodyBytes = 64 * 1024;
     public const int MaxSymbolHits = 200;
     public const string RequestHeader = "X-TcAgent-Request";
+
+    /// <summary>The interval of a live stream: never faster than 100 ms, and with many symbols not faster than 500 ms.</summary>
+    public static int StreamInterval(int ms, int symbols) => Math.Clamp(ms, symbols > FastStreamSymbols ? 500 : MinStreamIntervalMs, 60_000);
 
     // ---------------------------------------------------------------- which requests are let in
     /// <summary>Only requests addressed to this PC by a loopback name: blocks DNS rebinding (a foreign page that resolves its
@@ -55,7 +60,7 @@ public static class DiagRequests
         var anc = new List<string> { "'self'", "http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*" };
         foreach (var a in frameAncestors ?? Enumerable.Empty<string>())
             if (IsOrigin(a) && !anc.Contains(a.Trim())) anc.Add(a.Trim());
-        return "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+        return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
                "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " + string.Join(" ", anc);
     }
 
@@ -266,5 +271,6 @@ public static class DiagRequests
         "If the code in the project may not match the code running on the PLC, say so and rely on the values. " +
         "You cannot change anything: no code, no values, no PLC state, and no tool here can. Never tell the operator to change code or force values. " +
         "When a change would be needed, say that an engineer has to do it and write a short, self-contained order for the engineer. " +
+        "When the person wants a page or dashboard of their own, tell them to use the button for a new page next to the chat. " +
         "Safety: never suggest bypassing a safety function, a door switch, an emergency stop or a guard; for anything about safety refer to the responsible person.");
 }

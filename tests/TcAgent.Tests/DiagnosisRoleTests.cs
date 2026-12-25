@@ -116,7 +116,7 @@ public sealed class DiagnosisRoleTests
     public void WebAdvisorNeverWritesOverAds()
     {
         // the server's own endpoints only read: no write call of the ADS client anywhere in its files
-        foreach (var f in new[] { "DiagServer.cs", "DiagRequests.cs", "DiagnosisRole.cs" })
+        foreach (var f in new[] { "DiagServer.cs", "DiagRequests.cs", "DiagPages.cs", "DiagnosisRole.cs" })
         {
             var code = File.ReadAllText(Path.Combine(SrcDir(), f));
             foreach (var bad in new[] { "WriteValue", "WriteControl", "ReadWrite", "WriteAny", "WriteSymbol", "TryWrite", "InvokeRpcMethod", "ToolRegistry(" })

@@ -3,20 +3,27 @@
 // to it what needs no AI - live values, a trace, why a condition is FALSE, the Advisor's look at the plant and its findings.
 //
 //   TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]
-//                     [--frame-ancestors https://hmi-host:1010,...] [--lang de|en]
+//                     [--frame-ancestors https://hmi-host:1010,...] [--lang de|en] [--pages <dir>] [--no-page-edit]
 //
 // It only reads. Its own endpoints read over ADS and read files; the chat runs an agent CLI without a window whose only tools
 // are a TcAgent MCP server in the diagnosis role (DiagnosisRole.cs: an allow list of reading tools, everything else refused),
 // with no built-in tools of the CLI (no shell, no files, no web). The pure parts (request checks, limits, trace evaluation,
-// chat events, the system prompt) are in DiagRequests.cs.
+// chat events, the system prompt) are in DiagRequests.cs, the saved pages with their building blocks in DiagPages.cs.
 //
-//   GET  /                      the page                    GET  /api/health          target, PLC state, project matches PLC
+// The only files it writes are the page descriptions a person saves (JSON, outside the PLC project) and the audit log.
+//
+//   GET  /, /p/<name>           the page                    GET  /api/health          target, PLC state, project matches PLC
 //   GET  /api/symbols?q=        symbols with type, comment  GET  /api/read?s=a;b      values now
 //   GET  /api/stream?s=a;b&ms=  live values (SSE)           POST /api/trace           {vars, intervalMs, seconds} -> id
 //   GET  /api/trace?id=         evaluation + points         GET  /api/trace.csv?id=   all samples
 //   POST /api/trace/stop        {id}                        POST /api/condition       {text, pou, method, instance}
 //   GET  /api/advisor           what is wrong now + open findings
-//   POST /api/chat              {session, text} -> the answer as SSE (text, tool, error, done)
+//   POST /api/chat              {session, text} -> the answer as SSE (text, tool, error, done); with page: true (and
+//                               current: the page now) the agent proposes a page of building blocks -> event page
+//   GET  /api/pages             the saved pages             GET  /api/page?name=      one page
+//   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
+//   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
+//   GET  /api/members?s=        members of a structure or array (table block)
 //
 // SPDX-License-Identifier: MIT
 using System.Collections.Concurrent;
@@ -36,19 +43,22 @@ public sealed class DiagServer : IDisposable
 {
     public const string Usage =
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
-        "                    [--frame-ancestors <origin>,...] [--lang de|en]\n" +
+        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit]\n" +
         "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
-        "      trace, why a condition is FALSE, Advisor findings. Only reads; only this PC can open it (localhost).";
+        "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).";
 
     readonly string solution, target;
     readonly int plcPort, port;
-    readonly bool chatOn, german;
+    readonly bool chatOn, german, pageEdit;
+    readonly string pagesDir;
     readonly List<string> frameAncestors;
     readonly HttpListener listener = new();
     readonly object adsGate = new();
     AdsClient ads;
     ISymbolCollection<ISymbol> symbols;
     List<(string Path, string Type, string Comment)> symbolList;
+    const uint SymbolVersionGroup = 0xF008;         // ADS index group ADSIGRP_SYM_VERSION
+    int symbolVersion = -1;
     ProjectIndex index;
     readonly ConcurrentDictionary<string, DiagRequests.Trace> traces = new();
     readonly ConcurrentDictionary<string, DiagChat> chats = new();
@@ -56,10 +66,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.german = german;
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit;
     }
 
     public static int Run(string[] args)
@@ -78,8 +89,11 @@ public sealed class DiagServer : IDisposable
         bool de = lang.StartsWith("de", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("ger", StringComparison.OrdinalIgnoreCase);
         var anc = (O("--frame-ancestors") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         foreach (var a in anc.Where(a => !DiagRequests.IsOrigin(a))) { Console.Error.WriteLine("Not an origin (https://host:port): " + a); return Cli.Usage; }
+        // one folder per project, outside the PLC project: the pages of one machine show signals of its program only
+        var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? "local").Trim(), Int("--plc-port", 851), Int("--port", DiagRequests.DefaultPort), !F("--no-chat"), anc, de);
+        using var s = new DiagServer(sln, (O("--target") ?? "local").Trim(), Int("--plc-port", 851), Int("--port", DiagRequests.DefaultPort), !F("--no-chat"), anc, de, pages, !F("--no-page-edit"));
         return s.Serve();
     }
 
@@ -90,6 +104,7 @@ public sealed class DiagServer : IDisposable
         catch (Exception ex) { Console.Error.WriteLine($"Port {port} could not be opened: {ex.Message} (another program? --port <n>)"); return Cli.Infra; }
         Audit("start", ok: true, $"localhost:{port}, target {target}:{plcPort}, solution {solution ?? "-"}, chat {(chatOn ? "on" : "off")}");
         Console.WriteLine($"Web Advisor on http://localhost:{port}/  (target {target}, PLC port {plcPort}{(solution != null ? ", project " + Path.GetFileName(solution) : "")})");
+        Console.WriteLine($"Pages: {pagesDir}{(pageEdit ? "" : " (not editable, --no-page-edit)")}");
         Console.WriteLine("It only reads. Only this PC can open it. Ctrl+C ends it.");
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
         while (!stopping)
@@ -148,6 +163,15 @@ public sealed class DiagServer : IDisposable
             switch (req.HttpMethod + " " + path)
             {
                 case "GET /": case "GET /index.html": Page(res); return;
+                case "GET /style.css": Asset(res, "diag-style.css", "text/css"); return;
+                case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
+                case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
+                case "GET /api/pages": Json(res, 200, PageList()); return;
+                case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"])); return;
+                case "GET /api/members": Json(res, 200, Members(DiagRequests.Symbols(new[] { req.QueryString["s"] }, 1)[0])); return;
+                case "POST /api/page/check": Json(res, 200, PageCheck(body?["page"])); return;
+                case "POST /api/page/save": Json(res, 200, PageSave(body)); return;
+                case "POST /api/page/delete": Json(res, 200, PageDelete(body?["name"]?.ToString())); return;
                 case "GET /api/health": Json(res, 200, Health()); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
@@ -159,7 +183,9 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/condition": Json(res, 200, Condition(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
                 case "POST /api/chat": Chat(res, body); return;
-                default: Send(res, 404, "text/plain", "not found"); return;
+                default:
+                    if (req.HttpMethod == "GET" && path.StartsWith("/p/") && DiagPages.IsName(path[3..])) { Page(res); return; }
+                    Send(res, 404, "text/plain", "not found"); return;
             }
         }
         catch (ArgumentException ex) { Try(() => Json(res, 400, Err(ex.Message))); }
@@ -184,11 +210,99 @@ public sealed class DiagServer : IDisposable
 
     void Page(HttpListenerResponse res)
     {
-        using var st = typeof(DiagServer).Assembly.GetManifestResourceStream("diag-index.html") ?? throw new Exception("page missing in the build");
-        var html = new StreamReader(st, Encoding.UTF8).ReadToEnd();
         res.Headers["Content-Security-Policy"] = DiagRequests.ContentSecurityPolicy(frameAncestors);
-        Send(res, 200, "text/html", html);
+        Asset(res, "diag-index.html", "text/html");
     }
+
+    static void Asset(HttpListenerResponse res, string resource, string type)
+    {
+        using var st = typeof(DiagServer).Assembly.GetManifestResourceStream(resource) ?? throw new Exception(resource + " missing in the build");
+        Send(res, 200, type, new StreamReader(st, Encoding.UTF8).ReadToEnd());
+    }
+
+    // ------------------------------------------------------------------ pages of building blocks (DiagPages.cs)
+    JsonObject PageList()
+    {
+        var builtIn = DiagPages.Controller(german);
+        var a = new JsonArray();
+        foreach (var (name, title, error) in DiagPages.List(pagesDir))
+            a.Add(new JsonObject { ["name"] = name, ["title"] = title, ["error"] = error });
+        if (!DiagPages.Exists(pagesDir, DiagPages.ControllerPage)) a.Add(new JsonObject { ["name"] = DiagPages.ControllerPage, ["title"] = builtIn["title"]!.ToString(), ["builtIn"] = true });
+        return new JsonObject { ["edit"] = pageEdit, ["pages"] = a };
+    }
+
+    JsonObject PageGet(string name)
+    {
+        bool builtIn = name == DiagPages.ControllerPage && !DiagPages.Exists(pagesDir, name);
+        return new JsonObject { ["name"] = name, ["builtIn"] = builtIn, ["page"] = builtIn ? DiagPages.Controller(german) : DiagPages.Load(pagesDir, name) };
+    }
+
+    /// <summary>errors = the page cannot be used; missing = symbols the PLC does not have (it can be saved, the values stay empty).</summary>
+    JsonObject PageCheck(JsonNode page)
+    {
+        var r = DiagPages.Check(page);
+        var o = new JsonObject { ["errors"] = Strings(r.Errors) };
+        if (!r.Ok) return o;
+        try { o["missing"] = Strings(MissingSymbols(r)); }
+        catch (Exception ex) { o["missing"] = new JsonArray(); o["notChecked"] = "the PLC could not be asked: " + (ex.InnerException?.Message ?? ex.Message); }
+        return o;
+    }
+
+    static JsonArray Strings(IEnumerable<string> l) => new(l.Select(x => (JsonNode)x).ToArray());
+
+    List<string> MissingSymbols(DiagPages.Result r) => Ads((c, syms) =>
+    {
+        var bad = new List<string>();
+        foreach (var n in r.Symbols.Take(500))
+            if (!syms.TryGetInstance(n, out var s)) bad.Add(n + ": not found in the PLC");
+            else if (s.DataType is IStructType or IArrayType) bad.Add(n + ": a structure or an array, name one of its members");
+        foreach (var n in r.Roots.Take(100))
+            if (!syms.TryGetInstance(n, out var s)) bad.Add(n + ": not found in the PLC");
+        return bad;
+    });
+
+    void MayEdit() { if (!pageEdit) throw new ArgumentException("pages cannot be changed here (--no-page-edit)"); }
+
+    JsonObject PageSave(JsonObject b)
+    {
+        MayEdit();
+        if (b?["page"] is not JsonObject page) throw new ArgumentException("no page");
+        var name = b["name"]?.ToString() is { Length: > 0 } n ? n : DiagPages.Slug(page["title"]?.ToString());
+        var overwrite = b["overwrite"] is JsonValue v && v.TryGetValue<bool>(out var ow) && ow;
+        lock (pagesGate)
+        {
+            if (!overwrite && DiagPages.Exists(pagesDir, name)) return new JsonObject { ["exists"] = name };
+            DiagPages.Save(pagesDir, name, page);
+        }
+        Audit("page save", ok: true, name);
+        return new JsonObject { ["saved"] = name };
+    }
+
+    JsonObject PageDelete(string name)
+    {
+        MayEdit();
+        lock (pagesGate) DiagPages.Delete(pagesDir, name);
+        Audit("page delete", ok: true, name);
+        return new JsonObject { ["deleted"] = name };
+    }
+
+    readonly object pagesGate = new();
+
+    /// <summary>The members of a structure or an array that have a value of their own.</summary>
+    JsonObject Members(string root) => Ads((c, syms) =>
+    {
+        if (!syms.TryGetInstance(root, out var s)) throw new ArgumentException(root + ": not found in the PLC");
+        var a = new JsonArray();
+        bool more = false;
+        foreach (ISymbol m in s.SubSymbols)
+        {
+            if (m.DataType is IStructType or IArrayType || m is not IValueSymbol) continue;
+            if (a.Count == DiagRequests.MaxMembers) { more = true; break; }
+            a.Add(new JsonObject { ["path"] = m.InstancePath, ["name"] = m.InstancePath.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? m.InstancePath[root.Length..].TrimStart('.') : m.InstanceName,
+                                   ["type"] = m.TypeName, ["comment"] = string.IsNullOrWhiteSpace(m.Comment) ? null : m.Comment.Trim() });
+        }
+        return new JsonObject { ["members"] = a, ["more"] = more };
+    });
 
     // SSE: one "data:" line per event
     static void SseStart(HttpListenerResponse res)
@@ -219,6 +333,10 @@ public sealed class DiagServer : IDisposable
                         ads.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), plcPort);
                         symbols = null;
                     }
+                    // a download or an online change moves the variables: load the symbols again, else a page that stays open
+                    // would read the old addresses
+                    var version = ads.ReadAny<byte>(SymbolVersionGroup, 0);
+                    if (version != symbolVersion) { symbols = null; symbolList = null; symbolVersion = version; }
                     symbols ??= SymbolLoaderFactory.Create(ads, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
                     return f(ads, symbols);
                 }
@@ -291,14 +409,17 @@ public sealed class DiagServer : IDisposable
 
     void Stream(HttpListenerResponse res, List<string> names, int ms)
     {
-        ms = Math.Max(DiagRequests.MinStreamIntervalMs, ms);
+        ms = DiagRequests.StreamInterval(ms, names.Count);
         SseStart(res);
         try
         {
             while (!stopping)
             {
-                SseSend(res, Read(names));
-                Thread.Sleep(ms);
+                JsonObject e;
+                try { e = Read(names); }
+                catch (Exception ex) { e = Err(ex.InnerException?.Message ?? ex.Message); }     // PLC away: the page says so, and it goes on when it is back
+                SseSend(res, e);
+                Thread.Sleep(e["error"] != null ? Math.Max(ms, 2000) : ms);
             }
         }
         catch (HttpListenerException) { }       // the page closed the stream
@@ -413,12 +534,57 @@ public sealed class DiagServer : IDisposable
             if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
             chat = chats.GetOrAdd(key, _ => new DiagChat(solution, target, plcPort, german));
         }
-        Audit("chat", ok: true, text.Length > 300 ? text[..300] + "..." : text);
+        var asked = text;
+        bool wantsPage = b["page"] is JsonValue pv && pv.TryGetValue<bool>(out var pw) && pw;
+        if (wantsPage)
+        {
+            MayEdit();
+            var current = b["current"] as JsonObject;
+            if (current != null && !DiagPages.Check(current).Ok) current = null;
+            text = DiagPages.AgentGuide(german, current) + text;
+        }
+        Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
-        try { chat.Ask(text, e => SseSend(res, e), () => stopping); }
+        try { AskWithPage(chat, text, e => SseSend(res, e)); }
         catch (HttpListenerException) { }
         catch (IOException) { }
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
+    }
+
+    /// <summary>One question. A page the agent proposes is taken out of the text, checked, and sent as an event of its own; with
+    /// errors the agent gets them back once. Nothing is saved here: that takes the person and /api/page/save.</summary>
+    void AskWithPage(DiagChat chat, string text, Action<JsonObject> send)
+    {
+        for (int round = 0; ; round++)
+        {
+            JsonNode page = null; string broken = null; JsonObject done = null;
+            chat.Ask(text, e =>
+            {
+                if (e["kind"]?.ToString() == "done") { done = e; return; }
+                if (e["kind"]?.ToString() == "text")
+                {
+                    var (t, p, err) = DiagPages.Extract(e["text"]?.ToString());
+                    if (p != null || err != null) { page = p; broken = err; }
+                    if (string.IsNullOrWhiteSpace(t)) return;
+                    e["text"] = t;
+                }
+                send(e);
+            }, () => stopping);
+            if (page != null || broken != null)
+            {
+                var check = broken != null ? new JsonObject { ["errors"] = Strings(new[] { broken }), ["missing"] = new JsonArray() } : PageCheck(page);
+                var problems = ((JsonArray)check["errors"]).Concat(check["missing"] as JsonArray ?? new JsonArray()).Select(x => x!.ToString()).ToList();
+                if (problems.Count > 0 && round == 0 && !stopping)
+                {
+                    send(new JsonObject { ["kind"] = "repair", ["count"] = problems.Count });
+                    text = DiagPages.RepairRequest(problems);
+                    continue;
+                }
+                send(new JsonObject { ["kind"] = "page", ["page"] = page?.DeepClone(), ["check"] = check });
+            }
+            send(done ?? new JsonObject { ["kind"] = "done" });
+            return;
+        }
     }
 }
 

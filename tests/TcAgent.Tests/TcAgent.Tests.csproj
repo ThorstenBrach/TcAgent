@@ -82,6 +82,7 @@
     <Compile Include="..\..\src\PolicyClasses.cs" Link="src\PolicyClasses.cs" />
     <Compile Include="..\..\src\DiagnosisRole.cs" Link="src\DiagnosisRole.cs" />
     <Compile Include="..\..\src\DiagRequests.cs" Link="src\DiagRequests.cs" />
+    <Compile Include="..\..\src\DiagPages.cs" Link="src\DiagPages.cs" />
     <Compile Include="..\..\src\AuditCheck.cs" Link="src\AuditCheck.cs" />
     <Compile Include="..\..\src\AuditLog.cs" Link="src\AuditLog.cs" />
     <Compile Include="..\..\src\SharedFile.cs" Link="src\SharedFile.cs" />

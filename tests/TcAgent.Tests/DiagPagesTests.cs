@@ -1,0 +1,210 @@
+// Saved pages of the web Advisor (src/DiagPages.cs, TcAgent-internal#651): only the known building blocks and properties, no
+// way to express a write, a script or an address; names, files, the proposal of the chat.
+// SPDX-License-Identifier: MIT
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace TcAgent.Tests;
+
+public class DiagPagesTests : IDisposable
+{
+    readonly string dir = Path.Combine(Path.GetTempPath(), "tcagent-pages-" + Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(dir, true); } catch { } }
+
+    static JsonObject Page(string blocks, string extra = "") =>
+        (JsonObject)JsonNode.Parse("{\"format\":\"tcagent.page/1\",\"title\":\"Test\"" + extra + ",\"blocks\":[" + blocks + "]}")!;
+    static List<string> Errors(string blocks, string extra = "") => DiagPages.Check(Page(blocks, extra)).Errors;
+    const string Station = """,  "params":[{"name":"station","label":"Station","options":[{"value":"1","label":"1"},{"value":"2","label":"2"}]}]""";
+    const string Good = """{"type":"value","title":"Pressure","w":3,"symbol":"GVL.fPressure","unit":"bar","decimals":2,"limits":{"lo":5.5,"hihi":6.6}}""";
+
+    [Fact]
+    public void GoodPage()
+    {
+        var r = DiagPages.Check(Page(Good + """
+            ,{"type":"lamp","items":[{"symbol":"MAIN.bDoor","label":"Door","states":[{"value":true,"text":"closed","state":"ok"},{"value":"Auto","text":"x"},{"value":3,"text":"y"}]}]}
+            ,{"type":"condition","condition":"bA AND (nB > 3)","pou":"FB_Station","instance":"MAIN.fbStation"}
+            ,{"type":"tabs","tabs":[{"title":"A","blocks":[{"type":"table","symbol":"MAIN.stAxis"}]}]}
+            ,{"type":"insight","questions":["Why?"]},{"type":"advisor"},{"type":"plc"},{"type":"section","title":"More"}
+            ,{"type":"link","page":"controller","label":"Controller"}
+            """));
+        Assert.Empty(r.Errors);
+        Assert.Equal(new[] { "GVL.fPressure", "MAIN.bDoor" }, r.Symbols);
+        Assert.Equal(new[] { "MAIN.stAxis" }, r.Roots);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"button","symbol":"MAIN.bStart"}""")]                                      // no such block
+    [InlineData("""{"type":"html","text":"<b>x</b>"}""")]
+    [InlineData("""{"type":"iframe","url":"http://x"}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x","write":true}""")]                                // no property that writes
+    [InlineData("""{"type":"value","symbol":"MAIN.x","onClick":"alert(1)"}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x := 5"}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x;MAIN.y"}""")]
+    [InlineData("""{"type":"value"}""")]
+    [InlineData("""{"type":"value","symbol":5}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x","w":13}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x","w":2.5}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x","decimals":"2"}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.x","limits":{"max":3}}""")]
+    [InlineData("""{"type":"value","symbol":"MAIN.a[{station}].x"}""")]                                // the page has no such parameter
+    [InlineData("""{"type":"lamp","items":[]}""")]
+    [InlineData("""{"type":"lamp","items":[{"symbol":"MAIN.x","label":"x","states":[{"value":1,"text":"a","state":"red;background:url(x)"}]}]}""")]
+    [InlineData("""{"type":"gauge","symbol":"MAIN.x","min":5,"max":5}""")]
+    [InlineData("""{"type":"table"}""")]
+    [InlineData("""{"type":"table","symbol":"MAIN.st","items":[{"symbol":"MAIN.x","label":"x"}]}""")]
+    [InlineData("""{"type":"link","page":"javascript:alert(1)","label":"x"}""")]
+    [InlineData("""{"type":"link","page":"../x","label":"x"}""")]
+    [InlineData("""{"type":"link","page":"other","label":"x","params":{"station":"1&embed=1"}}""")]
+    [InlineData("""{"type":"tabs","tabs":[{"title":"A","blocks":[{"type":"tabs","tabs":[{"title":"B","blocks":[{"type":"plc"}]}]}]}]}""")]
+    [InlineData("""{"type":"trace","seconds":9999,"items":[{"symbol":"MAIN.x","label":"x"}]}""")]
+    [InlineData("""{"type":"section"}""")]
+    [InlineData("\"text\"")]
+    public void BadBlock(string block) => Assert.NotEmpty(Errors(block));
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("""{"title":"x","blocks":[{"type":"plc"}]}""")]
+    [InlineData("""{"format":"tcagent.page/2","title":"x","blocks":[{"type":"plc"}]}""")]
+    [InlineData("""{"format":"tcagent.page/1","title":"","blocks":[{"type":"plc"}]}""")]
+    [InlineData("""{"format":"tcagent.page/1","title":"x","blocks":[]}""")]
+    [InlineData("""{"format":"tcagent.page/1","title":"x","script":"x","blocks":[{"type":"plc"}]}""")]
+    [InlineData("""{"format":"tcagent.page/1","title":"x","params":[{"name":"embed","label":"x","options":[{"value":"1","label":"1"}]}],"blocks":[{"type":"plc"}]}""")]
+    [InlineData("""{"format":"tcagent.page/1","title":"x","params":[{"name":"s","label":"x","options":[{"value":"1].x","label":"1"}]}],"blocks":[{"type":"plc"}]}""")]
+    [InlineData("""{"format":"tcagent.page/1","title":"x","params":[{"name":"s","label":"x","options":[{"value":"1\n","label":"1"}]}],"blocks":[{"type":"plc"}]}""")]
+    public void BadPage(string json) => Assert.False(DiagPages.Check(JsonNode.Parse(json)).Ok);
+
+    [Fact]
+    public void ParametersGiveEverySymbol()
+    {
+        var r = DiagPages.Check(Page("""{"type":"value","symbol":"MAIN.aStation[{station}].bRun"}""", Station));
+        Assert.Empty(r.Errors);
+        Assert.Equal(new[] { "MAIN.aStation[1].bRun", "MAIN.aStation[2].bRun" }, r.Symbols);
+    }
+
+    [Fact]
+    public void Limits()
+    {
+        string Values(int n, string idx = "") => string.Join(",", Enumerable.Range(0, n / 10).Select(k => "{\"type\":\"kpi\",\"items\":[" +
+            string.Join(",", Enumerable.Range(0, 10).Select(i => $"{{\"symbol\":\"GVL.a{k * 10 + i}{idx}\",\"label\":\"x\"}}")) + "]}"));
+        Assert.Empty(Errors(Values(60)));
+        Assert.Empty(Errors(Values(60, "[{station}]"), Station));                     // counted for one choice: that is what is read at once
+        Assert.Contains(Errors(Values(70)), e => e.Contains("70 symbols"));
+        Assert.Contains(Errors(string.Join(",", Enumerable.Repeat("""{"type":"plc"}""", DiagPages.MaxBlocks + 1))), e => e.Contains("blocks"));
+        Assert.Contains(Errors(string.Join(",", Enumerable.Repeat("{\"type\":\"text\",\"text\":\"" + new string('a', 3900) + "\"}", 14))), e => e.Contains("KB"));
+        Assert.Equal(500, DiagRequests.StreamInterval(100, 60));
+        Assert.Equal(100, DiagRequests.StreamInterval(1, 5));
+    }
+
+    [Theory]
+    [InlineData("Übersicht Station 3", "uebersicht-station-3")]
+    [InlineData("Station {station}", "station")]
+    [InlineData("  Größe / Maß  ", "groesse-mass")]
+    [InlineData("CON", "page-con")]
+    [InlineData("!!!", "page")]
+    public void NameFromTitle(string title, string name) => Assert.Equal(name, DiagPages.Slug(title));
+
+    [Theory]
+    [InlineData("station-3", true)]
+    [InlineData("a", true)]
+    [InlineData("Station", false)]
+    [InlineData("..", false)]
+    [InlineData("a/b", false)]
+    [InlineData("a\\b", false)]
+    [InlineData("nul", false)]
+    [InlineData("com1", false)]
+    [InlineData("a\n", false)]
+    [InlineData("-a", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Names(string s, bool ok) => Assert.Equal(ok, DiagPages.IsName(s));
+
+    [Fact]
+    public void SaveLoadReplaceDelete()
+    {
+        Assert.Empty(DiagPages.List(dir));
+        DiagPages.Save(dir, "one", Page(Good));
+        Assert.Equal("Test", DiagPages.Load(dir, "one")["title"]!.ToString());
+        DiagPages.Save(dir, "one", Page("""{"type":"plc"}"""));
+        Assert.Single(Directory.GetFiles(Path.Combine(dir, "history")));              // the version before is kept
+        Assert.Single(DiagPages.List(dir));
+        DiagPages.Delete(dir, "one");
+        Assert.Empty(DiagPages.List(dir));
+        Assert.Equal(2, Directory.GetFiles(Path.Combine(dir, "history")).Length);
+        Assert.Throws<ArgumentException>(() => DiagPages.Load(dir, "one"));
+        Assert.Throws<ArgumentException>(() => DiagPages.Save(dir, "../one", Page(Good)));
+        Assert.Throws<ArgumentException>(() => DiagPages.Save(dir, "two", Page("""{"type":"button"}""")));
+        Assert.False(DiagPages.Exists(dir, "two"));
+    }
+
+    [Fact]
+    public void AFileFromElsewhereIsCheckedToo()
+    {
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "bad.json"), """{"format":"tcagent.page/1","title":"x","blocks":[{"type":"html"}]}""");
+        File.WriteAllText(Path.Combine(dir, "broken.json"), "{");
+        Assert.Throws<ArgumentException>(() => DiagPages.Load(dir, "bad"));
+        Assert.All(DiagPages.List(dir), p => Assert.NotNull(p.Error));
+    }
+
+    [Fact]
+    public void ProposalIsTakenOutOfTheAnswer()
+    {
+        var (text, page, error) = DiagPages.Extract("Here it is.\n\n```tcagent-page\n{\"title\":\"x\"}\n```\nDone.");
+        Assert.Equal("x", page!["title"]!.ToString());
+        Assert.Null(error);
+        Assert.DoesNotContain("```", text);
+        Assert.Contains("Done.", text);
+        Assert.NotNull(DiagPages.Extract("```tcagent-page\n{\"title\":\n```").error);
+        Assert.Null(DiagPages.Extract("```json\n{}\n```").page);
+        Assert.Equal((null, null, null), DiagPages.Extract(null));
+    }
+
+    [Fact]
+    public void GuideNamesEveryBlock()
+    {
+        var g = DiagPages.AgentGuide(true, Page(Good));
+        foreach (var t in DiagPages.BlockTypes) Assert.Contains("\n- " + t + ": ", g);
+        Assert.Contains("GVL.fPressure", g);
+        Assert.Contains("German", g);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BuiltInPageIsValid(bool german) => Assert.Empty(DiagPages.Check(DiagPages.Controller(german)).Errors);
+
+    // the page itself (src/diag)
+    static string Asset(string f)
+    {
+        var d = AppContext.BaseDirectory;
+        while (d != null && !File.Exists(Path.Combine(d, "src", "diag", f))) d = Path.GetDirectoryName(d);
+        return File.ReadAllText(Path.Combine(d!, "src", "diag", f));
+    }
+
+    [Fact]
+    public void EveryBlockIsDrawn()
+    {
+        var js = Asset("blocks.js");
+        js = js[js.IndexOf("const kinds = {", StringComparison.Ordinal)..js.IndexOf("function build(", StringComparison.Ordinal)];
+        var drawn = Regex.Matches(js, @"^    (\w+)\(b, box", RegexOptions.Multiline).Select(m => m.Groups[1].Value).OrderBy(x => x);
+        Assert.Equal(DiagPages.BlockTypes.OrderBy(x => x), drawn);
+    }
+
+    [Fact]
+    public void ThePageLoadsNothingFromOutsideAndRunsNoText()
+    {
+        foreach (var f in new[] { "index.html", "app.js", "blocks.js", "style.css" })
+        {
+            var s = Asset(f);
+            Assert.DoesNotMatch(@"https?://", s);
+            Assert.DoesNotMatch(@"\beval\(|new Function|document\.write|@import", s);
+        }
+        Assert.DoesNotMatch(@"<script>|\son\w+=", Asset("index.html"));                // the content policy allows no inline script
+        Assert.Contains("script-src 'self';", DiagRequests.ContentSecurityPolicy(null));
+        // blocks only read: the only addresses they ask
+        var asked = Regex.Matches(Asset("blocks.js"), @"/api/[a-z/.]+").Select(m => m.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal);
+        Assert.Equal(new[] { "/api/advisor", "/api/condition", "/api/members", "/api/stream", "/api/trace", "/api/trace.csv", "/api/trace/stop" }, asked);
+    }
+}
