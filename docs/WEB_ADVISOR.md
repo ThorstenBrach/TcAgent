@@ -64,7 +64,8 @@ together with the values and code the agent reads to answer them.
 
 *All pictures show simulated values.*
 
-On the left are the saved pages, **New page**, the look (light or dark) and the **language** (German or English, also for the answers of the chat). The browser keeps both choices. **Ask the machine** is the start page:
+On the left are the saved pages and **New page**. The icons on the right of the header switch between light and dark
+colours and between German and English (also for the answers of the chat); the browser keeps both choices. **Ask the machine** is the start page:
 
 | Part | What it does |
 |---|---|

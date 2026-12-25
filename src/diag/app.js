@@ -13,7 +13,7 @@ const T = {
     matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", order:"Copy order for engineer",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", target:"Target",
-    navHome:"Ask the machine", pages:"Pages", newPage:"New page", look:"Look", light:"Light", dark:"Dark", language:"Language",
+    navHome:"Ask the machine", pages:"Pages", newPage:"New page", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
     building:"You are building a page: describe what it should show.", endBuild:"Finish", phBuild:"A page for station 3 with air pressure, step and faults", draft:"Preview", draftHint:"not saved yet",
     pageName:"Name (address of the page)", save:"Save", overwrite:"Replace the saved page", discard:"Discard", json:"Description (JSON)", apply:"Show", change:"Change", del:"Delete", delSure:"Really delete?",
     emptyDraft:"Describe the page in the chat, for example: ", emptyNoChat:"The chat is not available here. Enter a description below.", existsMsg:"A page with this name exists already.", problems:"The page cannot be used yet:",
@@ -32,7 +32,7 @@ const T = {
     matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", order:"Auftrag fürs Engineering kopieren",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", target:"Ziel",
-    navHome:"Maschine fragen", pages:"Seiten", newPage:"Neue Seite", look:"Aussehen", light:"Hell", dark:"Dunkel", language:"Sprache",
+    navHome:"Maschine fragen", pages:"Seiten", newPage:"Neue Seite", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
     building:"Sie bauen eine Seite: Beschreiben Sie, was sie zeigen soll.", endBuild:"Fertig", phBuild:"Eine Seite für Station 3 mit Luftdruck, Schritt und Störungen", draft:"Vorschau", draftHint:"noch nicht gespeichert",
     pageName:"Name (Adresse der Seite)", save:"Speichern", overwrite:"Gespeicherte Seite ersetzen", discard:"Verwerfen", json:"Beschreibung (JSON)", apply:"Anzeigen", change:"Ändern", del:"Löschen", delSure:"Wirklich löschen?",
     emptyDraft:"Beschreiben Sie die Seite im Chat, zum Beispiel: ", emptyNoChat:"Der Chat ist hier nicht verfügbar. Geben Sie unten eine Beschreibung ein.", existsMsg:"Eine Seite mit diesem Namen gibt es schon.", problems:"Die Seite ist so noch nicht verwendbar:",
@@ -56,10 +56,12 @@ const store = { get:(k, d) => { try { return localStorage.getItem(k) ?? d; } cat
 let lang = null;
 { const known = x => T[x] ? x : null; lang = known(new URLSearchParams(location.search).get("lang")) || known(store.get("tcagent-lang", "")); }
 const langNow = () => lang || (health && health.language === "de" ? "de" : "en");
+const tip = (b, text) => { b.title = text; b.setAttribute("aria-label", text); };
+const isDark = () => document.documentElement.dataset.theme === "dark", lookTip = () => tip($("lookbtn"), isDark() ? L.toLight : L.toDark);
 function applyLang() {
   document.documentElement.lang = langNow();
   L = T[langNow()];
-  document.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === langNow()));
+  tip($("langbtn"), L.toLang); $("langbtn").lang = langNow() === "de" ? "en" : "de"; lookTip();
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = L[e.dataset.t]; });
   document.querySelectorAll("[data-ta]").forEach(e => e.setAttribute("aria-label", L[e.dataset.ta]));
   $("q").placeholder = building ? L.phBuild : L.placeholder;
@@ -69,16 +71,16 @@ function applyLang() {
 function setLook(name, keep) {
   document.documentElement.dataset.theme = name;
   if (keep) store.set("tcagent-look", name);
-  document.querySelectorAll("[data-look]").forEach(b => b.setAttribute("aria-pressed", b.dataset.look === name));
+  lookTip();
 }
-document.querySelectorAll("[data-look]").forEach(b => b.onclick = () => setLook(b.dataset.look, true));
+$("lookbtn").onclick = () => setLook(isDark() ? "light" : "dark", true);
 
-document.querySelectorAll("[data-lang]").forEach(b => b.onclick = async () => {
-  lang = b.dataset.lang; store.set("tcagent-lang", lang);
+$("langbtn").onclick = async () => {
+  lang = langNow() === "de" ? "en" : "de"; store.set("tcagent-lang", lang);
   const q = new URLSearchParams(location.search); q.delete("lang"); history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
   applyLang(); armSave(false); refreshHealth(); await loadPages();
   if (location.pathname !== "/") route();
-});
+};
 
 async function refreshHealth() {
   try {

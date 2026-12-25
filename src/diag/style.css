@@ -23,12 +23,18 @@ header{background:var(--head);color:#fff;display:flex;flex-wrap:wrap;align-items
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#8A9199}
 .dot.ok{background:#5FD38D}.dot.bad{background:#FF6B6B}
 .badge{border:1px solid #fff;border-radius:4px;padding:2px 8px;font-weight:600;font-size:12px}
+.icons{display:flex;gap:4px;margin:-6px -10px -6px -8px}
+.icons button{width:44px;height:44px;padding:0;border:0;border-radius:6px;background:none;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.icons button:hover{background:rgba(255,255,255,.14)}
+.icons button:focus-visible{outline-color:#fff;outline-offset:-3px}
+.icons svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sun,:root[data-theme=dark] .moon{display:none}
+:root[data-theme=dark] .sun{display:block}
 #shell{display:flex;flex-wrap:wrap;gap:16px;padding:16px 20px;max-width:1600px;margin:0 auto;align-items:flex-start}
 nav{flex:0 1 220px;display:flex;flex-direction:column;gap:4px}
 nav a{display:block;padding:11px 12px;border-radius:min(6px,var(--r));color:var(--ink);text-decoration:none;overflow-wrap:anywhere}
 nav a[aria-current=page]{background:var(--card);box-shadow:inset 0 0 0 1px var(--line);font-weight:600}
 nav .cap{font-size:12px;color:var(--mut);padding:10px 12px 2px}
-nav .looks{display:flex;gap:6px;margin-top:4px}
 .btn{min-height:44px;padding:0 14px;border-radius:min(6px,var(--r));border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn.primary,.btn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
 .btn:disabled{opacity:.5;cursor:default}
@@ -120,4 +126,4 @@ svg.plot{width:100%;display:block;background:var(--sub);border:1px solid var(--s
 .stale .grid{opacity:.55}
 body.embed header,body.embed nav,body.embed .edit{display:none}
 body.embed #shell{padding:10px}
-@media (max-width:820px){nav{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:center}nav .cap{display:none}nav .looks{margin:0}#chat{height:auto;min-height:70vh}.msg{max-width:100%}}
+@media (max-width:820px){nav{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:center}nav .cap{display:none}#chat{height:auto;min-height:70vh}.msg{max-width:100%}}

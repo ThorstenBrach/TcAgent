@@ -14,6 +14,10 @@
   <div class="logo"><i aria-hidden="true">Tc</i><span>TcAgent Web Advisor</span></div>
   <div class="status" id="status"><span data-t="connecting"></span></div>
   <span class="badge" data-t="readonly"></span>
+  <div class="icons">
+    <button type="button" id="lookbtn"><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg><svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7"/></svg></button>
+    <button type="button" id="langbtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9s1.3-6.4 3.8-9Z"/></svg></button>
+  </div>
 </header>
 <div id="shell">
   <nav data-ta="pages">
@@ -21,10 +25,6 @@
     <div class="cap" data-t="pages"></div>
     <div id="navpages"></div>
     <button class="btn primary edit" id="newpage" type="button" data-t="newPage"></button>
-    <div class="cap" data-t="look"></div>
-    <div class="looks" role="group" data-ta="look"><button class="btn" type="button" data-look="light" data-t="light"></button><button class="btn" type="button" data-look="dark" data-t="dark"></button></div>
-    <div class="cap" data-t="language"></div>
-    <div class="looks" role="group" data-ta="language"><button class="btn" type="button" data-lang="de" lang="de">Deutsch</button><button class="btn" type="button" data-lang="en" lang="en">English</button></div>
   </nav>
   <main>
     <div id="home">
