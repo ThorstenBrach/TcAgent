@@ -75,6 +75,7 @@ public class DiagDocsTests
         }
         finally { Environment.SetEnvironmentVariable(DiagnosisRole.DocsEnvName, null); }
         Assert.DoesNotContain("tc_docs", DiagRequests.OperatorPrompt("en", null, "local", 851));
+        Assert.Contains("Reference documents", DiagRequests.OperatorPrompt("en", null, "local", 851));          // where a person switches them on
         Assert.Contains("tc_docs", DiagRequests.OperatorPrompt("en", null, "local", 851, docs: true));
         Assert.Equal("a%0D%0Ab.pdf", DiagDocs.Disposition("a\r\nb.pdf", false).Split("''")[1]);
     }
