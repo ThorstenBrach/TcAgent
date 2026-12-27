@@ -5,8 +5,8 @@
 
 The web Advisor is a page for the person at a running machine: an operator or a service technician who does not know the
 program or its variables. They ask in their own words - "why does the station not start?" - and get an answer in plain
-language, with the signals named by what they mean and the evidence below it. Next to the chat the page shows, without any
-AI, live values, a trace, why a condition is FALSE and what the Advisor sees right now.
+language, with the signals named by what they mean and the evidence below it. What they want to keep an eye on becomes
+a view: live values, a trace, why a condition is FALSE, what the Advisor sees right now.
 
 The page is plain HTML: it works in any browser, offline, and inside an HMI page (an iFrame control). You can
 build **views of your own** - station overviews with values, lamps, trends, messages - by describing them in the chat.
@@ -65,24 +65,19 @@ together with the values and code the agent reads to answer them.
 
 ## The operator page
 
-![The operator chat with live values next to it](img/web-advisor/chat.png)
+![The operator chat](img/web-advisor/chat.png)
 
 *All pictures show simulated values.*
 
-The page has two tabs: **Chat**, and **Views** with the [views of your own](#own-views). The icons on the right of the header switch between light
-and dark colours and between German and English (also for the answers of the chat); the browser keeps both choices. A click on the TcAgent
+The page has the tabs **Chat**, **Views** with the [views of your own](#own-views), and **Knowledge** with the [reference documents](#reference-documents), when they are allowed. The icons on the right of the header switch between light
+and dark colours and between the [languages](#languages) (also for the answers of the chat); the browser keeps both choices. A click on the TcAgent
 picture opens **About**: the version, the PLCs with port and state, the project, whether the chat is available.
 
-The tab **Chat**:
+**The chat.** The question in plain language. While it works, the page shows the current step and the time; thought bubbles rise from the figure of the agent (the mouse on it shows the details). **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used.
 
-| Part | What it does |
-|---|---|
-| Chat | The question in plain language. While it works, the page shows the current step and the time; thought bubbles rise from the figure of the agent (the mouse on it shows the details). **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used. |
-| Live values | Search a signal by name or comment and watch its value (twice a second). |
-| Trace | Records up to 8 signals for up to 120 s, shows them, counts edges and gaps, CSV download. The samples are read in an interval (at best about 10-20 ms on Windows), not every PLC cycle. |
-| Condition | A condition as in the code, drawn as logic gates: the value of each part and which part keeps it FALSE (as `TcAgent.exe condition --online`). With POU and instance the names are resolved like in the code. |
-| Documents | Searches the reference documents and opens a page of them, when it is allowed: [Reference documents](#reference-documents). |
-| Advisor | What is wrong now (runtime, PLC, cycle time, the fault signals of `.tcagent\advisor-watch.json`) and the open findings of the project (the list of the tab Advisor in the IDE) with the text of their orders. |
+When an answer is based on values it read, **Build a view of this** below it makes a view with these values and conditions, live. The
+same goes for everything else you want to watch: ask for a view with the signals, a recording (trace), a condition as logic gates or
+the findings of the Advisor. Nobody has to know the name of a signal for it.
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
@@ -340,13 +335,15 @@ With the setting **Reference documents** (`TCAGENT_WEB_DOCS`, page Web Advisor, 
 registered in the tab **Reference** of the Knowledge window - the wiring diagram, manuals, lists:
 
 - **In the chat:** "Which fuse belongs to the belt drive?" - the answer names the document and the page as a link.
-- **In the tab Documents** next to the chat: search without AI, with the best pages of all documents.
+- **In the tab Knowledge**: the list of the documents, and a search without AI with the best pages of all of them. Its address is `/docs`.
 - **A click** opens the document in a new tab of the browser, a PDF on the page of the hit (the viewer is the one of the browser).
   A Word document is downloaded.
 
 What to know:
 
 - Everyone who can open the page can read **all** of these documents, and the text the chat reads goes to its AI.
+- Markdown files (`.md`) are written for the agent: the chat uses them, but the tab Knowledge does not show them and an answer has no
+  link to them. Give the operator a PDF, Word, HTML or text file.
 - Only files: web addresses and the folders you share with the TcAgent Chat are left out.
 - The text of a drawing is searched - device tags, terminals, part lists - not its lines. A scan without text cannot be searched,
   a file over 50 MB neither; the search says so. The first search reads all documents and takes longer.

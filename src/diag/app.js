@@ -276,20 +276,21 @@ function orderCard(cards, a) {
   cards.append(c);
 }
 
-async function ask() {
-  const text = $("q").value.trim();
+async function ask(given) {
+  const text = given || $("q").value.trim();
   if (!text || $("send").disabled) return;
   $("send").disabled = true; $("send").hidden = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false;
-  const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [];
+  const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [], normal = !changing; let read = false;
   cards.className = "cards"; body.after(cards); box.classList.add("working");
   let answer = "", tools = [], wait = L.thinking;
   const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
   const draw = () => { const open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); $("msgs").scrollTop = 1e9; };
   const cloud = () => { box.querySelector(".cloud b").textContent = wait || "TcAgent"; box.querySelector(".cloud span").textContent = seconds() + " · " + L.lookups + ": " + tools.length; };
   const tick = setInterval(() => { cloud(); const h = box.querySelector(".hint.wait"); if (h && wait) h.textContent = wait + " (" + seconds() + ")"; }, 1000);
-  draw(); $("q").value = ""; remember(text); starOn(me, text);
+  draw(); if (!given) { $("q").value = ""; remember(text); } starOn(me, text);
   try {
     await chatEvents(changing ? { text, change:changing.name } : { text, view:lastView() }, ev => {
+      if (ev.tool === "ads_read" || ev.tool === "tc_condition") read = true;
       if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
       else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
       else if (ev.kind === "fresh") box.insertAdjacentHTML("beforebegin", `<p class="hint">${esc(L.fresh)}</p>`);
@@ -300,78 +301,17 @@ async function ask() {
       else if (ev.kind === "page") jobs.push(keepView(cards, ev.page, ev.name, ev.check));
     });
     if (!stopping) turns++;
-    await Promise.all(jobs); wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
-  } catch (e) { box.remove(); me.remove(); $("q").value = text; bubble("err", esc(e.message)); }
+    await Promise.all(jobs);
+    if (read && normal && pages.edit && !stopping && !jobs.length && answer) {      // what the answer is based on, as a view with live values
+      const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.buildThis; cards.append(b);
+      b.onclick = () => { if ($("send").disabled) return; b.remove(); setChanging(null); ask(L.buildThisAsk.replace("{q}", () => text.slice(0, 500))); };
+    }
+    wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
+  } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
   finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
 }
 
-// ------------------------------------------------------------------ the tools next to the chat
-$("tools").querySelectorAll("button").forEach(b => b.onclick = () => {
-  $("tools").querySelectorAll("button").forEach(x => { x.setAttribute("aria-selected", x === b); $(x.dataset.pane).hidden = x !== b; });
-});
-
-let watched = [], es = null, searchTimer = null;
-try { watched = JSON.parse(store.get("tcagent-watch", "[]")); } catch { }
-$("search").oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(search, 250); };
-async function search() {
-  const q = $("search").value.trim(), h = $("hits");
-  if (q.length < 2) { h.hidden = true; return; }
-  try {
-    const r = await api("/api/symbols?q=" + encodeURIComponent(q));
-    h.innerHTML = ""; h.hidden = r.hits.length === 0;
-    r.hits.forEach(s => { const b = document.createElement("button"); b.type = "button";
-      b.innerHTML = `<span class="mono">${esc(s.path)}</span> <small>${s.plc ? esc(s.plc) + " · " : ""}${esc(s.type)}${s.comment ? " · " + esc(s.comment) : ""}</small>`;
-      b.onclick = () => { if (!watched.includes(s.path) && watched.length < 20) { watched.push(s.path); saveWatch(); } h.hidden = true; $("search").value = ""; };
-      h.appendChild(b); });
-  } catch (e) { h.hidden = false; h.textContent = e.message; }
-}
-function saveWatch() { store.set("tcagent-watch", JSON.stringify(watched)); startStream(); }
-function stopStream() { if (es) es.close(); es = null; }
-function startStream() {
-  stopStream();
-  const tb = $("watch"), rows = new Map(); tb.innerHTML = "";
-  $("watchHint").hidden = watched.length > 0;
-  watched.forEach(p => { const tr = document.createElement("tr"); rows.set(p, tr);
-    tr.innerHTML = `<td><span class="mono">${esc(p)}</span><div class="hint"></div></td><td class="v">…</td><td><button class="btn" type="button" aria-label="${esc(L.remove)}">×</button></td>`;
-    tr.querySelector("button").onclick = () => { watched = watched.filter(x => x !== p); saveWatch(); };
-    tb.appendChild(tr); });
-  if (!watched.length) return;
-  es = new EventSource("/api/stream?ms=500&s=" + encodeURIComponent(watched.join(";")));
-  const all = html => rows.forEach(tr => { tr.children[1].innerHTML = html; });
-  es.onerror = () => all("–");
-  es.onmessage = m => { const d = JSON.parse(m.data);
-    if (d.error) { all("–"); return; }
-    d.values.forEach(v => { const tr = rows.get(v.path); if (!tr) return;
-      tr.children[1].innerHTML = v.error ? `<span class="x">${esc(v.error)}</span>` : v.value === true ? `<span class="t">TRUE</span>` : esc(Blocks.show(v.value));
-      tr.querySelector(".hint").textContent = v.comment || ""; }); };
-}
-
-let traceId = null;
-$("tvars").value = store.get("tcagent-trace", "");
-$("tstart").onclick = async () => {
-  $("tstart").disabled = true;
-  try {
-    store.set("tcagent-trace", $("tvars").value);
-    traceId = (await api("/api/trace", { vars:$("tvars").value.split(";").map(s => s.trim()).filter(Boolean), intervalMs:+$("tiv").value, seconds:+$("tsec").value })).id;
-    $("tstop").disabled = false;
-    for (;;) { await new Promise(r => setTimeout(r, 700)); const t = await api("/api/trace?id=" + traceId); Blocks.traceInto($("tres"), t, null, L); if (t.done) break; }
-  } catch (e) { $("tres").innerHTML = `<p class="x">${esc(e.message)}</p>`; }
-  $("tstart").disabled = false; $("tstop").disabled = true;
-};
-$("tstop").onclick = () => traceId && api("/api/trace/stop", { id:traceId }).catch(() => { });
-
-$("cgo").onclick = async () => {
-  try {
-    const r = await api("/api/condition", { text:$("ctext").value, pou:$("cpou").value, instance:$("cinst").value });
-    const ops = (r.operands || []).filter(o => !o.constant).map(o => `<tr><td class="mono">${esc(o.path || o.text)}</td><td class="v">${o.error ? `<span class="x">${esc(o.error)}</span>` : esc(Blocks.show(o.value))}</td></tr>`).join("");
-    $("cres").innerHTML = Blocks.gatesHtml(r, L, $("cres").clientWidth) + `<details class="ev"><summary>${esc(L.asList)}</summary>` + Blocks.conditionHtml(r, L) + (ops ? `<table style="margin-top:10px"><tbody>${ops}</tbody></table>` : "") + "</details>";
-  } catch (e) { $("cres").textContent = e.message; }
-};
-$("ago").onclick = async () => {
-  $("ares").innerHTML = `<p class="hint">${esc(L.thinking)}</p>`;
-  try { Blocks.advisorInto($("ares"), await api("/api/advisor"), L); } catch (e) { $("ares").textContent = e.message; }
-};
-
+// ------------------------------------------------------------------ the tab Knowledge
 /** The reference documents: all of them, or the pages with the words; a click opens the page in the browser. */
 async function showDocs(q) {
   const box = $("dres"); box.innerHTML = `<p class="hint">${esc(q ? L.docReading : L.thinking)}</p>`;
@@ -380,8 +320,8 @@ async function showDocs(q) {
     box.innerHTML = (r.hits.length ? r.hits.map(h => `<div class="find">${Blocks.docLink(encodeURIComponent(h.id), h.page, esc(h.name))}${h.text ? `<div class="hint">${esc(h.text)}</div>` : ""}</div>`).join("") : `<p>${esc(r.count ? L.docNone : L.docEmpty)}</p>`) + (r.note ? `<p class="hint">${esc(r.note)}</p>` : "");
   } catch (e) { box.innerHTML = `<p class="x">${esc(e.message)}</p>`; }
 }
-$("p-docs").onsubmit = e => { e.preventDefault(); showDocs($("dq").value.trim()); };
-$("tabdocs").addEventListener("click", () => { if (!$("dres").children.length) showDocs(""); });
+$("docs").onsubmit = e => { e.preventDefault(); const q = $("dq").value.trim(); $("dall").hidden = !q; showDocs(q); };
+$("dall").onclick = () => { $("dq").value = ""; $("dall").hidden = true; showDocs(""); };
 
 // ------------------------------------------------------------------ the tab Views
 let shown = null;       // {name, page, view}
@@ -413,19 +353,20 @@ function drawNav() {
   const now = location.pathname; $("navpages").innerHTML = "";
   pages.pages.forEach(p => { const a = document.createElement("a"); a.href = "/p/" + p.name; a.textContent = p.title; if (p.error) a.title = p.error; if (now === a.getAttribute("href")) a.setAttribute("aria-current", "page"); a.onclick = e => { e.preventDefault(); go(p.name); }; $("navpages").append(a); });
   { const a = document.querySelector("#navpages [aria-current]"), list = document.querySelector("aside"); if (a && list.scrollHeight > list.clientHeight + 1) { const r = a.getBoundingClientRect(), l = list.getBoundingClientRect(); if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += r.top - l.top - l.height / 2; } }
-  [["tabchat", now === "/"], ["tabviews", now !== "/"]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
+  [["tabchat", now === "/"], ["tabdocs", now === "/docs"], ["tabviews", now.startsWith("/p/")]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
   document.body.classList.toggle("noedit", !pages.edit);
   $("newjson").hidden = !pages.edit || !health || health.chat;       // with the chat nobody needs it
 }
 $("tabchat").onclick = e => { e.preventDefault(); if (location.pathname !== "/") go(null); };
-$("tabviews").onclick = e => { e.preventDefault(); if (location.pathname === "/") go(lastView()); };
+$("tabviews").onclick = e => { e.preventDefault(); if (!location.pathname.startsWith("/p/")) go(lastView()); };
+$("tabdocs").onclick = e => { e.preventDefault(); if (location.pathname !== "/docs") go("", null, "/docs"); };
 
 /** The address keeps what embeds the page (embed, look, lang) and the parameters of the page. */
-function go(name, params) {
+function go(name, params, path) {
   const keep = new URLSearchParams(location.search), q = new URLSearchParams();
   ["embed", "look", "lang"].forEach(k => keep.has(k) && q.set(k, keep.get(k)));
   Object.entries(params || {}).forEach(([k, v]) => q.set(k, v));
-  history.pushState(null, "", (name ? "/p/" + name : "/") + (q.size ? "?" + q : "")); route();
+  history.pushState(null, "", (path || (name ? "/p/" + name : "/")) + (q.size ? "?" + q : "")); route();
 }
 window.onpopstate = () => route();
 
@@ -433,9 +374,11 @@ let routing = 0;
 async function route() {
   const mine = ++routing, m = /^\/p\/([a-z0-9-]+)$/.exec(location.pathname);
   if (shown) { shown.view.close(); shown = null; }
-  $("home").hidden = !!m; $("views").hidden = !m; drawNav();
-  if (!m) { document.title = "TcAgent Web Advisor"; startStream(); $("msgs").scrollTop = 1e9; return; }
-  stopStream(); renaming(false); arranging(false); $("page").scrollTop = 0;
+  const docs = location.pathname === "/docs";
+  $("home").hidden = !!m || docs; $("docs").hidden = !docs; $("views").hidden = !m; drawNav();
+  if (docs) { document.title = L.tabDocs + " - TcAgent Web Advisor"; if (!$("dres").children.length) showDocs(""); return; }
+  if (!m) { document.title = "TcAgent Web Advisor"; $("msgs").scrollTop = 1e9; return; }
+  renaming(false); arranging(false); $("page").scrollTop = 0;
   ["ptitle", "pparams", "pagebox", "pmsg"].forEach(id => { $(id).innerHTML = ""; }); $("pdelete").textContent = L.del;
   document.querySelectorAll("#page .edit").forEach(b => { b.hidden = true; });
   try {
@@ -504,5 +447,5 @@ $("pdelete").onclick = async () => {
   setLook(look === "dark" || look === "light" ? look : store.get("tcagent-look", "light") === "dark" ? "dark" : "light");
 }
 applyLang();
-refreshHealth().then(async () => { applyLang(); refreshHealth(); await Promise.all([loadPages(), loadTemplates()]); route(); });
+refreshHealth().then(async () => { applyLang(); refreshHealth(); await Promise.all([loadPages(), loadTemplates()]); if (location.pathname === "/" && health && !health.chat) go(lastView()); else route(); });
 setInterval(refreshHealth, 5000);

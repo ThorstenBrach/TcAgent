@@ -22,7 +22,7 @@
   </div>
 </header>
 <div id="langmsg" role="status" hidden></div>
-<nav id="tabs" data-ta="tabs"><a href="/" id="tabchat" data-t="tabChat"></a><a href="/p/controller" id="tabviews" data-t="tabViews"></a></nav>
+<nav id="tabs" data-ta="tabs"><a href="/" id="tabchat" data-t="tabChat"></a><a href="/p/controller" id="tabviews" data-t="tabViews"></a><a href="/docs" id="tabdocs" data-t="tabDocs" hidden></a></nav>
 <div id="shell">
   <main>
     <div id="home">
@@ -39,51 +39,18 @@
           <button class="btn primary" id="send" type="submit" data-t="send"></button><button class="btn" id="stop" type="button" data-t="stopAsk" hidden></button></form>
         <p class="hint" id="qhint" data-t="keys"></p>
       </section>
-
-      <div id="side">
-        <section class="card">
-          <div class="tabs" role="tablist" id="tools">
-            <button type="button" role="tab" aria-selected="true" data-pane="p-watch" data-t="tabWatch"></button>
-            <button type="button" role="tab" aria-selected="false" data-pane="p-trace" data-t="tabTrace"></button>
-            <button type="button" role="tab" aria-selected="false" data-pane="p-cond" data-t="tabCond"></button>
-            <button type="button" role="tab" aria-selected="false" data-pane="p-adv" data-t="tabAdvisor"></button>
-            <button type="button" role="tab" aria-selected="false" data-pane="p-docs" data-t="tabDocs" id="tabdocs" hidden></button>
-          </div>
-          <div class="pane" id="p-watch">
-            <label for="search" data-t="searchLabel"></label>
-            <input type="text" id="search" autocomplete="off">
-            <div class="sym" id="hits" hidden></div>
-            <table><thead><tr><th data-t="signal"></th><th class="v" data-t="value"></th><th></th></tr></thead><tbody id="watch"></tbody></table>
-            <p class="hint" id="watchHint" data-t="watchHint"></p>
-          </div>
-          <div class="pane" id="p-trace" hidden>
-            <div class="row"><div><label for="tvars" data-t="traceVars"></label><input type="text" id="tvars" class="mono"></div></div>
-            <div class="row"><div><label for="tiv" data-t="traceInterval"></label><input type="text" id="tiv" value="20"></div>
-              <div><label for="tsec" data-t="traceSeconds"></label><input type="text" id="tsec" value="10"></div>
-              <button class="btn primary" id="tstart" type="button" data-t="traceStart"></button>
-              <button class="btn" id="tstop" type="button" disabled data-t="traceStop"></button></div>
-            <div id="tres"></div>
-          </div>
-          <div class="pane" id="p-cond" hidden>
-            <label for="ctext" data-t="condText"></label>
-            <textarea id="ctext" class="cond mono" rows="3" placeholder="bDriveReady AND bPartPresent AND NOT bError"></textarea>
-            <div class="row" style="margin-top:8px"><div><label for="cpou" data-t="condPou"></label><input type="text" id="cpou" class="mono" placeholder="FB_Station"></div>
-              <div><label for="cinst" data-t="condInst"></label><input type="text" id="cinst" class="mono" placeholder="MAIN.fbStation"></div>
-              <button class="btn primary" id="cgo" type="button" data-t="condGo"></button></div>
-            <div id="cres"></div>
-          </div>
-          <div class="pane" id="p-adv" hidden>
-            <div class="row"><button class="btn primary" id="ago" type="button" data-t="advGo"></button></div>
-            <div id="ares"></div>
-          </div>
-          <form class="pane" id="p-docs" hidden>
-            <label for="dq" data-t="docLabel"></label>
-            <div class="row"><input type="text" id="dq" autocomplete="off" maxlength="200" style="flex:1"><button class="btn primary" type="submit" data-t="docGo"></button></div>
-            <div id="dres"></div>
-          </form>
-        </section>
-      </div>
     </div>
+
+    <form id="docs" hidden>
+      <section class="card">
+        <div class="cardhead"><h2 data-t="tabDocs"></h2></div>
+        <div class="pane">
+          <label for="dq" data-t="docLabel"></label>
+          <div class="row"><input type="text" id="dq" autocomplete="off" maxlength="200" style="flex:1"><button class="btn primary" type="submit" data-t="docGo"></button><button class="btn" type="button" id="dall" data-t="docAll" hidden></button></div>
+        </div>
+        <div class="pane" id="dres" aria-live="polite"></div>
+      </section>
+    </form>
 
     <div id="views" hidden>
       <aside data-ta="tabViews" role="navigation">

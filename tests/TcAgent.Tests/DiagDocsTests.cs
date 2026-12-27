@@ -79,4 +79,12 @@ public class DiagDocsTests
         Assert.Contains("tc_docs", DiagRequests.OperatorPrompt("en", null, "local", 851, docs: true));
         Assert.Equal("a%0D%0Ab.pdf", DiagDocs.Disposition("a\r\nb.pdf", false).Split("''")[1]);
     }
+
+    [Theory]
+    [InlineData(@"D:\docs\Eplan.pdf", true)]
+    [InlineData("Manual.docx", true)]
+    [InlineData("notes.txt", true)]
+    [InlineData("SKILL.md", false)]
+    [InlineData("overview.MD", false)]
+    public void TheOperatorSeesNoFilesOfTheAgent(string file, bool shown) => Assert.Equal(shown, DiagDocs.ForPeople(file));
 }

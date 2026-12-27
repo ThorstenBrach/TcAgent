@@ -199,6 +199,7 @@ public sealed class DiagServer : IDisposable
                 case "GET /api/style": Json(res, 200, Style() ?? new JsonObject()); return;
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
+                case "GET /docs": Page(res); return;
                 case "GET /texts.js": Asset(res, "diag-texts.js", "text/javascript"); return;
                 case "GET /logo.png": Picture(res, "diag-logo.png"); return;
                 case "GET /api/pages": Json(res, 200, PageList(Lang(req.QueryString["lang"]))); return;
@@ -1036,7 +1037,7 @@ public sealed class DiagServer : IDisposable
         if (!docsOn) throw new ArgumentException("the reference documents are switched off (TcAgent settings, page Web Advisor)");
         lock (docsGate)
         {
-            if (DateTime.Now - docsAt > TimeSpan.FromMinutes(1)) { docs = Knowledge.Documents(solution); docsAt = DateTime.Now; }
+            if (DateTime.Now - docsAt > TimeSpan.FromMinutes(1)) { docs = Knowledge.Documents(solution).Where(d => DiagDocs.ForPeople(d.Value)).ToDictionary(d => d.Key, d => d.Value); docsAt = DateTime.Now; }
             return docs;
         }
     }

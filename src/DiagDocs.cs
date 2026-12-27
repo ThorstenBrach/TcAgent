@@ -20,6 +20,10 @@ public static class DiagDocs
 
     public static string IdOf(string path) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(path.ToLowerInvariant())))[..16].ToLowerInvariant();
 
+    /// <summary>Markdown files are written for the agent (knowledge of a platform, skills, notes): the chat reads them, the
+    /// operator does not get them in the list, as a hit or as a link.</summary>
+    public static bool ForPeople(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() is not (".md" or ".markdown");
+
     static readonly Regex PageMark = new(@"^--- Page (\d+) ---\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     /// <summary>The pages of an extracted text: a PDF has a mark in front of each page.</summary>
