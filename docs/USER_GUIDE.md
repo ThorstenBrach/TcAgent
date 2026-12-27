@@ -2952,6 +2952,9 @@ client.
 | `TCAGENT_WEB_DOCS` | off | `1`: the page and its chat search the documents of the tab **Reference** and open them, a PDF on the page of the hit – see [WEB_ADVISOR.md](WEB_ADVISOR.md#reference-documents) |
 | `TCAGENT_WEB_DOC_FOLDER` | – | Where the page keeps an answer as a document: empty = a folder of TcAgent per project, `project` = `.tcagent\knowledge` of the project, or a folder – see [WEB_ADVISOR.md](WEB_ADVISOR.md#explanations-as-documents) |
 | `TCAGENT_WEB_VOICE` | off | `1`: a microphone button in the chat of the page; the browser records, the speech recognition of TcAgent writes the text – see [WEB_ADVISOR.md](WEB_ADVISOR.md#voice-input) |
+| `TCAGENT_WEB_PHONE` | off | Trial: phones may be connected with a QR code from the About window of the page. `view`: views only, `chat`: also chat and documents – see [WEB_ADVISOR.md](WEB_ADVISOR.md#a-phone-trial) |
+| `TCAGENT_WEB_PHONE_ADDRESS` | – | The address of this PC in the network of the phones; empty: the network with the way to the internet |
+| `TCAGENT_WEB_PHONE_PORT` | `8852` | Port for the phones; the Windows firewall must let it through |
 | `TCAGENT_WEB_CODE` | on | `0`: a step of a step chain shows what it waits for, but not its program code – see [WEB_ADVISOR.md](WEB_ADVISOR.md#step-chains) |
 | `TCAGENT_WEB_CSS` | – | CSS file with a look of its own for the page, loaded after the built-in style; a saved change shows at once – see [WEB_ADVISOR.md](WEB_ADVISOR.md#a-look-of-its-own) |
 | `TCAGENT_WEB_PAGE_EDIT` | on | `0`: saved views and templates can be opened but not created, changed or deleted |

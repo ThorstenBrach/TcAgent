@@ -352,6 +352,29 @@ The window behind the TcAgent picture says why there is no button.
 - An HMI program with a browser of its own (WebView2, CEF) has to answer the question for the permission, or it is refused.
 - Windows: Settings > Privacy > Microphone, for desktop apps, too.
 
+## A phone (trial)
+
+> For trying it in your own network. For a plant in production some things are still missing, among them a certificate of your company
+> and a confirmation at the PC.
+
+With the setting **Connect a phone** (`TCAGENT_WEB_PHONE`, page Web Advisor, default off) the About window of the page - a click on the
+TcAgent picture - has the button **Connect a phone**. It opens an encrypted access from the network and shows a QR code:
+
+1. The phone must be in the same network as the PC. Many guest networks keep devices apart.
+2. The Windows firewall must let the port through. The About window shows the command; an administrator runs it once.
+3. Scan the code with the camera of the phone and open the address.
+4. The phone warns about the certificate, because TcAgent made it itself. Compare the fingerprint if you want to be sure, and go on.
+   The certificate is new each time the access is opened, so the warning comes back then.
+
+- A code is good for one phone and for two minutes. **New code** connects another one, up to five.
+- The access closes by itself after an hour, with **End access**, and when the web Advisor ends.
+- The About window lists the connected phones; **Disconnect** removes one at once.
+- A phone never changes anything: no saving or deleting of views, documents and templates, no orders for the engineer. The setting says whether
+  it sees views only or may also use the chat and the documents.
+- The access listens on one address of the PC only: the network with the way to the internet, or `TCAGENT_WEB_PHONE_ADDRESS`.
+  The port is `TCAGENT_WEB_PHONE_PORT` (8852).
+- Who can open the page on this PC or in its HMI can also connect a phone while the setting is on.
+
 ## Reference documents
 
 With the setting **Reference documents** (`TCAGENT_WEB_DOCS`, page Web Advisor, default off) the page uses the documents that are
@@ -434,6 +457,6 @@ They are Markdown files with a small head (question, date, checked), so any edit
 
 ## Limits of this version
 
-- Only this PC can open the page; a phone or another PC needs the network access with a login that is not built yet.
+- Only this PC can open the page, and phones connected as a [trial](#a-phone-trial). Access for a plant, with users and roles, is not built yet.
 - The chat needs Claude Code. Two conversations at a time; a third one takes the place of the one that was quiet longest.
 - No messages of the TwinCAT EventLogger, no recording with the TwinCAT Scope, no history from before the page was opened.

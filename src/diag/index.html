@@ -82,6 +82,12 @@
   <table><tbody id="aboutrows"></tbody></table>
   <p class="hint"><b data-t="roTitle"></b> <span data-t="roText"></span></p>
   <p class="hint"><span data-t="author"></span>: Thorsten Brach · MIT License · <a href="https://github.com/ThorstenBrach/TcAgent" target="_blank" rel="noopener noreferrer">github.com/ThorstenBrach/TcAgent</a></p>
+  <section id="phone" hidden>
+    <h3 data-t="phTitle"></h3><p class="hint" id="phsay" role="status"></p>
+    <div id="phqr"></div><p id="phaddress" class="hint"></p><div id="phlist"></div>
+    <div class="bar"><button class="btn" id="phcode" type="button"></button><button class="btn" id="phend" type="button" data-t="phEnd" hidden></button></div>
+    <details class="ev" id="phhelp" hidden><summary data-t="phHelp"></summary><p class="hint" data-t="phHelpText"></p><pre class="code" id="phfw"></pre></details>
+  </section>
   <form method="dialog"><button class="btn primary" data-t="close"></button></form>
 </dialog>
 <dialog id="docview" aria-labelledby="docname">
@@ -91,6 +97,7 @@
 <footer><b data-t="roTitle"></b> <span data-t="roText"></span> <span id="ver"></span></footer>
 <script src="/blocks.js"></script>
 <script src="/texts.js"></script>
+<script src="/qr.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -28,6 +28,7 @@
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
 //   POST /api/page/translate    {name, lang}
 //   POST /api/voice             a recording (16 kHz mono 16-bit PCM) -> {text}; /load gets the recognition ready (DiagStt.cs)
+//   POST /api/phone/code        opens the access for phones and gives a code (DiagPhone.cs); GET /api/phone, /remove {id}, /end
 //   GET  /api/docs?q=           the reference documents, or the pages with these words; GET /doc/<id> opens one
 //   POST /api/doc/save          keeps an answer as a document (a person's button), /change, /delete; GET /pdf/<id> as a PDF
 //   GET  /own.css               the look of its own (DiagStyle.cs)   GET /api/style   its stamp: changed = load it again
@@ -60,6 +61,8 @@ public sealed class DiagServer : IDisposable
     readonly string solution, target;
     readonly bool voiceOn;
     readonly DiagStt stt;
+    readonly DiagOptions set;
+    DiagPhone phone;
     readonly int plcPort, port;
     readonly bool chatOn, pageEdit, docsOn, codeOn;
     readonly string pagesDir;
@@ -74,11 +77,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style, string docFolder, bool voiceOn)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style, string docFolder, bool voiceOn, DiagOptions set)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.startLang = startLang; this.langs = langs;
-        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style; this.docFolder = docFolder; this.voiceOn = voiceOn && chatOn; stt = new DiagStt(solution);
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style; this.docFolder = docFolder; this.voiceOn = voiceOn && chatOn; stt = new DiagStt(solution); this.set = set;
     }
 
     public static int Run(string[] args)
@@ -110,7 +113,7 @@ public sealed class DiagServer : IDisposable
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css), set.DocFolder, set.Voice);
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css), set.DocFolder, set.Voice, set);
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -135,7 +138,7 @@ public sealed class DiagServer : IDisposable
         Audit("start", ok: true, $"localhost:{port}, target {target}:{plcPort}, solution {solution ?? "-"}, chat {(chatOn ? "on" : "off")}");
         Console.WriteLine($"Web Advisor on http://localhost:{port}/  (target {target}, PLC port {plcPort}{(solution != null ? ", project " + Path.GetFileName(solution) : "")})");
         Console.WriteLine($"Pages: {pagesDir}{(pageEdit ? "" : " (not editable, --no-page-edit)")}");
-        Console.WriteLine("It only reads. Only this PC can open it. Ctrl+C ends it.");
+        Console.WriteLine(set.Phone == "0" ? "It only reads. Only this PC can open it. Ctrl+C ends it." : "It only reads. Only this PC can open it, and phones that a person connects in the About window. Ctrl+C ends it.");
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
         using var sweep = new Timer(_ => Try(EndChats), null, 5000, 5000);
         while (!stopping)
@@ -156,6 +159,7 @@ public sealed class DiagServer : IDisposable
         foreach (var t in traces.Values) t.Stopped = true;
         foreach (var c in chats.Values) c.Dispose();
         stt.Dispose();
+        phone?.Dispose();
         try { listener.Stop(); } catch { }
     }
 
@@ -185,6 +189,7 @@ public sealed class DiagServer : IDisposable
             if (!DiagRequests.IsLocalHost(req.Headers["Host"], port)) { Send(res, 421, "text/plain", "Only http://localhost:" + port + "/"); return; }
             if (req.HttpMethod is not ("GET" or "POST")) { Send(res, 405, "text/plain", "GET or POST"); return; }
             if (DiagRequests.ForeignPageRefusal(req.Url!.AbsolutePath, req.Headers["Sec-Fetch-Site"]) is { } foreign) { Json(res, 403, Err(foreign)); return; }
+            var fromPhone = req.Headers[DiagPhoneRules.PhoneHeader];      // "view" or "chat", set by the gate only
             JsonObject body = null;
             if (req.HttpMethod == "POST" && req.Url!.AbsolutePath == "/api/voice") { Voice(req, res); return; }
             if (req.HttpMethod == "POST")
@@ -206,9 +211,14 @@ public sealed class DiagServer : IDisposable
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
                 case "GET /docs": Page(res); return;
+                case "GET /qr.js": Asset(res, "diag-qr.js", "text/javascript"); return;
+                case "GET /api/phone": Json(res, 200, PhoneNow()); return;
+                case "POST /api/phone/code": Json(res, 200, PhoneCode()); return;
+                case "POST /api/phone/remove": phone?.Remove(body?["id"]?.ToString()); Json(res, 200, PhoneNow()); return;
+                case "POST /api/phone/end": phone?.Dispose(); Json(res, 200, PhoneNow()); return;
                 case "GET /texts.js": Asset(res, "diag-texts.js", "text/javascript"); return;
                 case "GET /logo.png": Picture(res, "diag-logo.png"); return;
-                case "GET /api/pages": Json(res, 200, PageList(Lang(req.QueryString["lang"]))); return;
+                case "GET /api/pages": { var l = PageList(Lang(req.QueryString["lang"])); if (fromPhone != null) l["edit"] = false; Json(res, 200, l); return; }
                 case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"], Lang(req.QueryString["lang"]))); return;
                 case "GET /api/members": Json(res, 200, Members(DiagRequests.Symbols(new[] { req.QueryString["s"] }, 1)[0])); return;
                 case "POST /api/page/check": Json(res, 200, PageCheck(body?["page"])); return;
@@ -226,7 +236,7 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
                 case "GET /api/language": Json(res, 200, Language(req.QueryString["lang"])); return;
                 case "POST /api/language": Json(res, 200, LanguageTranslate(Lang(body?["lang"]?.ToString()))); return;
-                case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health()); return;
+                case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health(fromPhone)); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
                 case "GET /api/stream": Stream(res, DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), int.TryParse(req.QueryString["ms"], out var ms) ? ms : 500); return;
@@ -240,7 +250,7 @@ public sealed class DiagServer : IDisposable
                 case "GET /api/sequence/step": Json(res, 200, ChainStep(ChainOf(req.QueryString), req.QueryString["step"])); return;
                 case "POST /api/advice": Json(res, 200, AdviceKeep(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
-                case "POST /api/chat": Chat(res, body); return;
+                case "POST /api/chat": Chat(res, body, pageEdit && fromPhone == null); return;
                 case "POST /api/chat/bye": Goodbye(body?["session"]?.ToString()); Json(res, 200, new JsonObject()); return;
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
@@ -649,7 +659,34 @@ public sealed class DiagServer : IDisposable
         Json(res, 200, new JsonObject { ["text"] = text });
     }
 
-    JsonObject Health()
+    // ------------------------------------------------------------------ phones (DiagPhone.cs)
+    JsonObject PhoneNow()
+    {
+        var o = phone is { Ended: false } p ? p.State() : new JsonObject { ["open"] = false };
+        o["allowed"] = set.Phone != "0";
+        return o;
+    }
+
+    /// <summary>A person pressed Connect a phone: opens the gate if it is closed, and a new code.</summary>
+    JsonObject PhoneCode()
+    {
+        if (set.Phone == "0") throw new ArgumentException("phones are switched off (TcAgent settings, page Web Advisor)");
+        lock (stt)
+            if (phone is not { Ended: false }) phone = new DiagPhone(port, set.PhoneAddress, set.PhonePort, set.Phone == "chat", (what, detail) => Audit(what, ok: true, detail));
+        var o = phone.NewCode();
+        foreach (var (k, v) in PhoneNow()) o[k] = v?.DeepClone();
+        return o;
+    }
+
+    JsonObject Health(string fromPhone = null)
+    {
+        var o = Facts();
+        o["phone"] = fromPhone; o["phones"] = fromPhone == null && set.Phone != "0";
+        if (fromPhone != null) { o["orders"] = false; if (fromPhone == "view") { o["chat"] = false; o["chatOff"] = "views only (phone)"; o["docs"] = false; o["voice"] = null; } }
+        return o;
+    }
+
+    JsonObject Facts()
     {
         RefreshFacts();
         var all = Running();
@@ -1209,7 +1246,7 @@ public sealed class DiagServer : IDisposable
     }
 
     // ------------------------------------------------------------------ the operator chat
-    void Chat(HttpListenerResponse res, JsonObject b)
+    void Chat(HttpListenerResponse res, JsonObject b, bool pageEdit)
     {
         if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
         var text = b?["text"]?.ToString()?.Trim();
@@ -1237,11 +1274,11 @@ public sealed class DiagServer : IDisposable
             chat.Users++; chat.SeenNow();
         }
         quiet?.Dispose();
-        try { ChatAnswer(res, b, key, chat, text, lang, started); }
+        try { ChatAnswer(res, b, key, chat, text, lang, started, pageEdit); }
         finally { lock (chats) { chat.Users--; chat.SeenNow(); } }
     }
 
-    void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, string lang, bool started)
+    void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, string lang, bool started, bool pageEdit)
     {
         var asked = text;
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which

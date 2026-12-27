@@ -124,7 +124,26 @@ function drawAbout() {
   if (style) rows.push([L.ownLook, style.error || style.file]);
   $("aboutrows").innerHTML = rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
 }
-$("aboutbtn").onclick = () => { drawAbout(); $("about").showModal(); };
+$("aboutbtn").onclick = () => { drawAbout(); $("about").showModal(); lookAtPhones(); };
+$("about").onclose = () => { phoneCode = null; phoneFault = ""; drawPhones({ open:false }); };
+
+// ---- a phone gets in with a code that is shown here for two minutes; what it may do decides the server
+let phoneFault = "", phoneCode = null;      // {url, until, before}: before = the phones that were there already
+function drawPhones(p) {
+  const left = phoneCode ? Math.ceil((phoneCode.until - Date.now()) / 1000) : 0, list = p.phones || [];
+  if (phoneCode && (left <= 0 || !p.open || list.some(x => !phoneCode.before.includes(x.id)))) phoneCode = null;      // over, or used
+  $("phone").hidden = !(health && health.phones);
+  $("phsay").textContent = phoneFault ? phoneFault : phoneCode ? L.phScan.replace("{s}", left) : p.open ? L.phOpen.replace("{m}", p.minutes) : L.phOff;
+  if ($("phqr").dataset.url !== (phoneCode ? phoneCode.url : "")) { $("phqr").dataset.url = phoneCode ? phoneCode.url : ""; $("phqr").innerHTML = phoneCode ? Qr.svg(phoneCode.url, L.phStart) : ""; }
+  $("phaddress").textContent = phoneCode ? `${phoneCode.url.split("#")[0]} · ${L.phWarn} ${p.fingerprint}` : ""; $("phcode").textContent = p.open ? L.phNew : L.phStart; $("phend").hidden = !p.open;
+  $("phhelp").hidden = !p.open; $("phfw").textContent = p.open ? `netsh advfirewall firewall add rule name="TcAgent Web Advisor phone" dir=in action=allow protocol=TCP localport=${p.port} remoteip=localsubnet` : "";
+  $("phlist").innerHTML = ""; list.forEach(x => { const d = document.createElement("div"); d.innerHTML = `<span><b>${esc(x.name)}</b> ${esc(x.from)}<br><small>${esc(L.phSeen)} ${esc(new Date(x.seen).toLocaleTimeString(langNow()))}</small></span><button class="btn" type="button">${esc(L.phRemove)}</button>`; d.querySelector("button").onclick = () => phoneDo("/api/phone/remove", { id:x.id }); $("phlist").append(d); });
+}
+async function phoneDo(path, body) { try { drawPhones(await api(path, body)); } catch (e) { $("phsay").textContent = e.message; } }
+function lookAtPhones() { if ($("about").open && health && health.phones) phoneDo("/api/phone"); }
+setInterval(lookAtPhones, 1000);
+$("phcode").onclick = async () => { phoneFault = ""; try { const before = ((await api("/api/phone")).phones || []).map(x => x.id), r = await api("/api/phone/code", {}); phoneCode = { url:r.url, until:Date.now() + r.seconds * 1000, before }; drawPhones(r); $("phqr").scrollIntoView({ block:"nearest" }); } catch (e) { phoneCode = null; phoneFault = e.message; lookAtPhones(); } };
+$("phend").onclick = () => { phoneCode = null; phoneDo("/api/phone/end", {}); };
 $("about").onclick = e => { if (e.target === $("about")) $("about").close(); };      // a click beside it
 
 // ------------------------------------------------------------------ chat
@@ -271,7 +290,7 @@ function orderCard(cards, a) {
   const c = document.createElement("div"); c.className = "ordercard";
   c.innerHTML = `<b>${esc(L.orderTitle)}</b><p>${esc(a.finding)}</p><details class="ev order"><summary>${esc(L.orderShow)}</summary><pre>${esc([a.order, a.proposal, (a.evidence || []).map(e => "- " + e).join("\n")].filter(Boolean).join("\n\n"))}</pre></details><div class="bar"><button class="btn primary" type="button">${esc(L.orderGive)}</button><button class="btn" type="button">${esc(L.copy)}</button></div><p role="status"></p>`;
   const [give, copy] = c.querySelectorAll("button"), say = t => { c.querySelector("[role=status]").textContent = t; c.scrollIntoView({ block:"nearest" }); };
-  if (!(health && health.project)) { give.hidden = true; say(L.orderCopyOnly); }
+  if (!(health && health.project) || health.orders === false) { give.hidden = true; say(L.orderCopyOnly); }
   give.onclick = async () => { give.disabled = true; try { const r = await api("/api/advice", a); say(L.orderGiven + " (" + r.id + ")"); } catch (e) { give.disabled = false; say(e.message); } };
   copy.onclick = async () => { try { await navigator.clipboard.writeText(a.order); copy.textContent = L.copied; } catch { copy.textContent = L.notCopied; } };
   cards.append(c);
