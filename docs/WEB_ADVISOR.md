@@ -84,6 +84,13 @@ The tab **Chat**:
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
+### When a conversation ends
+
+A conversation belongs to its page. It ends, with its processes, 20 seconds after the page was closed (loading it again keeps it),
+5 minutes after the last sign of the page when the HMI was ended the hard way, after 30 minutes without a question, and with **New chat**.
+The web Advisor itself (`TcAgent.exe serve`) keeps running as long as the project is open in the IDE. When a page asks on after its
+conversation was ended, it says that the earlier questions are not known any more.
+
 ### Earlier questions and templates
 
 - **Arrow up** in the input box brings back the questions asked before, arrow down goes forward again. The browser keeps the last 50.
@@ -316,6 +323,5 @@ What to know:
 ## Limits of this version
 
 - Only this PC can open the page; a phone or another PC needs the network access with a login that is not built yet.
-- The chat needs Claude Code. Two conversations at a time.
+- The chat needs Claude Code. Two conversations at a time; a third one takes the place of the one that was quiet longest.
 - No messages of the TwinCAT EventLogger, no recording with the TwinCAT Scope, no history from before the page was opened.
-- Colours and logo of your own are not adjustable yet, only light and dark.

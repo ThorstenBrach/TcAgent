@@ -227,4 +227,15 @@ public sealed class DiagRequestsTests
         Assert.Empty(DiagRequests.ClaudeEvents("""{"type":"user","message":{"content":[{"type":"tool_result"}]}}"""));
         Assert.Equal("error", DiagRequests.ClaudeEvents("""{"type":"assistant","error":"authentication_failed","message":{"content":[{"type":"text","text":"Please run /login"}]}}""")[0].Kind);
     }
+
+    [Theory]
+    [InlineData(false, 0, 0, null, false)]       // in use
+    [InlineData(false, 60, 2, 10, false)]        // closed just now: it may be loaded again
+    [InlineData(false, 60, 2, 21, true)]         // closed
+    [InlineData(false, 60, 90, null, false)]     // in the background, the browser asks once a minute
+    [InlineData(false, 60, 301, null, true)]     // killed, without a goodbye
+    [InlineData(false, 1801, 2, null, true)]     // open, but nobody asks
+    [InlineData(true, 9999, 9999, 9999, false)]  // never while it answers
+    public void A_chat_ends_with_its_page(bool answering, int question, int seen, int? goodbye, bool over) =>
+        Assert.Equal(over, DiagRequests.ChatIsOver(answering, TimeSpan.FromSeconds(question), TimeSpan.FromSeconds(seen), goodbye is { } g ? TimeSpan.FromSeconds(g) : null));
 }

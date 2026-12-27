@@ -14,7 +14,7 @@ const T = {
     missingFor:"Missing:", and:"and", or:"or", condUnknown:"Unknown: a part cannot be read.", asList:"As a list with the values",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", ex4:"Build a view with the most important values", target:"Target",
-    ownLook:"Own look", about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
+    ownLook:"Own look", fresh:"The earlier conversation was ended because it was not used. TcAgent does not know the questions above any more.", about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
     changing:"You are changing the view:", phChange:"The pressure larger, and the oil temperature next to it", viewName:"Name of the view", rename:"Rename", renameHint:"The place in curly brackets is filled in with the choice", save:"Save", cancel:"Cancel", json:"Description (JSON)", apply:"Apply", change:"Change in the chat", del:"Delete", delSure:"Really delete?",
     viewNew:"Open the view:", viewChanged:"Changed, open the view:", undo:"Undo the change", undone:"undone", problems:"The view cannot be used yet:",
     missing:"Not found in the PLC (these places stay empty):", making:"building the view ...", repairing:"correcting the view ...", broken:"This view cannot be shown: ",
@@ -33,7 +33,7 @@ const T = {
     missingFor:"Es fehlt:", and:"und", or:"oder", condUnknown:"Unbekannt: Ein Teil ist nicht lesbar.", asList:"Als Liste mit den Werten",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", ex4:"Baue eine Ansicht mit den wichtigsten Werten", target:"Ziel",
-    ownLook:"Eigenes Aussehen", about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
+    ownLook:"Eigenes Aussehen", fresh:"Das frühere Gespräch wurde beendet, weil es nicht mehr benutzt wurde. TcAgent kennt die Fragen darüber nicht mehr.", about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
     changing:"Sie ändern die Ansicht:", phChange:"Den Druck größer und daneben die Öltemperatur", viewName:"Name der Ansicht", rename:"Umbenennen", renameHint:"Die Stelle in geschweiften Klammern wird mit der Auswahl gefüllt", save:"Speichern", cancel:"Abbrechen", json:"Beschreibung (JSON)", apply:"Übernehmen", change:"Im Chat ändern", del:"Löschen", delSure:"Wirklich löschen?",
     viewNew:"Ansicht öffnen:", viewChanged:"Geändert, Ansicht öffnen:", undo:"Änderung zurücknehmen", undone:"zurückgenommen", problems:"Die Ansicht ist so noch nicht verwendbar:",
     missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", making:"baue die Ansicht ...", repairing:"korrigiere die Ansicht ...", broken:"Diese Ansicht kann nicht angezeigt werden: ",
@@ -86,7 +86,7 @@ $("langbtn").onclick = async () => {
 
 async function refreshHealth() {
   try {
-    health = await api("/api/health");
+    health = await api("/api/health?s=" + session);
     const ok = s => s === "Run", part = (good, text) => `<span><span class="dot ${good ? "ok" : "bad"}"></span>${esc(text)}</span>`, code = health.code || "";
     $("status").innerHTML = `<span>${esc(L.target)} <b>${esc(health.target)}</b></span>` + part(ok(health.runtime), `${L.runtime} ${health.runtime}`) + ((health.plcs || []).length > 1 ? health.plcs.map(p => part(ok(p.state), `${p.name || L.plc + " " + p.port} ${p.state}`)).join("") : part(ok(health.plc), `${L.plc} ${health.plc}`)) +
       (health.project ? `<span>${esc(L.project)} <b>${esc(health.project)}</b></span>` : "") + (code.startsWith("CODE MAY NOT MATCH") ? part(false, L.mismatch) : code.startsWith("the project matches") ? part(true, L.matches) : "");
@@ -135,7 +135,11 @@ let session = null, changing = null;      // changing: {name, title} of the view
 try { session = sessionStorage.getItem("tcagent-session"); } catch { }
 function newSession() { const s = [...crypto.getRandomValues(new Uint32Array(4))].join("-").slice(0, 40); try { sessionStorage.setItem("tcagent-session", s); } catch { } return s; }
 session ||= newSession();
-$("newchat").onclick = () => { setChanging(null); session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
+let turns = 0;                            // questions of this conversation that this page shows
+const toServer = (path, s) => fetch(path, { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session:s }) }).catch(() => { });
+addEventListener("pagehide", () => toServer("/api/chat/bye", session));        // the chat ends with the page, unless it is loaded again
+addEventListener("pageshow", e => { if (e.persisted) refreshHealth(); });
+$("newchat").onclick = () => { setChanging(null); toServer("/api/chat/stop", session); turns = 0; session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
 
 /** The figure of the agent in front of its answers, the same drawing as in the chat of the IDE (vsbridge/ChatView.cs AgentIcon), with the thought bubbles that rise from
     its hat while it works (class working), and a cloud with the details for the mouse. */
@@ -214,7 +218,7 @@ $("q").onkeydown = e => {
 /** One question to the chat; every event of the answer goes to on(event). */
 async function chatEvents(body, on) {
   if (health && !health.chat) throw new Error(L.chatOff + (health.chatOff || ""));
-  const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session, lang:langNow(), ...body }) });
+  const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session, lang:langNow(), goesOn:turns > 0, ...body }) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
   for (;;) {
@@ -233,7 +237,7 @@ const STEP = { ads_symbols:"search", ads_read:"read", tc_plc_search:"code", tc_p
 let stopping = false;
 $("stop").onclick = async () => {
   stopping = true; $("stop").disabled = true;
-  try { await api("/api/chat/stop", { session }); } catch { }
+  turns = 0; try { await api("/api/chat/stop", { session }); } catch { }
 };
 
 /** The next question changes this view; null = the normal chat. */
@@ -289,12 +293,14 @@ async function ask() {
     await chatEvents(changing ? { text, change:changing.name } : { text, view:lastView() }, ev => {
       if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
       else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
+      else if (ev.kind === "fresh") box.insertAdjacentHTML("beforebegin", `<p class="hint">${esc(L.fresh)}</p>`);
       else if (ev.kind === "building") { wait = L.making; draw(); }
       else if (ev.kind === "repair") { wait = L.repairing; draw(); }
       else if (ev.kind === "error") bubble("err", esc(ev.text));
       else if (ev.kind === "advice") orderCard(cards, ev.advice);
       else if (ev.kind === "page") jobs.push(keepView(cards, ev.page, ev.name, ev.check));
     });
+    if (!stopping) turns++;
     await Promise.all(jobs); wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
   } catch (e) { box.remove(); me.remove(); $("q").value = text; bubble("err", esc(e.message)); }
   finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }

@@ -25,6 +25,14 @@ public static class DiagRequests
     public const int MaxParallelTraces = 2;
     public const int MaxStreams = 12;              // open live streams of all pages together
     public const int MaxChatSessions = 2;
+    public const int ChatGraceSeconds = 20;        // a closed page may come back (loaded again)
+    public const int ChatUnseenMinutes = 5;        // a browser asks at least once a minute for a page in the background
+    public const int ChatIdleMinutes = 30;
+
+    /// <summary>Whether a chat ends: its page said goodbye and did not come back, was not heard of any more (the HMI was killed),
+    /// or nobody asked for a long time. Never while it answers; a page that is gone then is noticed by the answer itself.</summary>
+    public static bool ChatIsOver(bool answering, TimeSpan sinceQuestion, TimeSpan sinceSeen, TimeSpan? sinceGoodbye) =>
+        !answering && (sinceGoodbye?.TotalSeconds > ChatGraceSeconds || sinceSeen.TotalMinutes > ChatUnseenMinutes || sinceQuestion.TotalMinutes > ChatIdleMinutes);
     public const int MaxChatQuestionChars = 2000;
     public const int MaxBodyBytes = 64 * 1024;
     public const int MaxSymbolHits = 200;

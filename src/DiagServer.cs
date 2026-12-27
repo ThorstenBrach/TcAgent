@@ -22,6 +22,7 @@
 //   GET  /api/advisor           what is wrong now + open findings
 //   POST /api/chat              {session, text} -> the answer as SSE (text, tool, error, done); with page: true (and
 //                               current: the page now) the agent proposes a page of building blocks -> event page
+//   POST /api/chat/stop, /bye   {session}: the person stops the answer; the page closes (the chat ends unless it comes back)
 //   GET  /api/pages             the saved pages             GET  /api/page?name=      one page
 //   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
@@ -130,6 +131,7 @@ public sealed class DiagServer : IDisposable
         Console.WriteLine($"Pages: {pagesDir}{(pageEdit ? "" : " (not editable, --no-page-edit)")}");
         Console.WriteLine("It only reads. Only this PC can open it. Ctrl+C ends it.");
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; Stop(); };
+        using var sweep = new Timer(_ => Try(EndChats), null, 5000, 5000);
         while (!stopping)
         {
             HttpListenerContext ctx;
@@ -206,7 +208,7 @@ public sealed class DiagServer : IDisposable
                 case "GET /api/prompts": Json(res, 200, Prompts()); return;
                 case "POST /api/prompt/save": Json(res, 200, PromptSave(body)); return;
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
-                case "GET /api/health": Json(res, 200, Health()); return;
+                case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health()); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
                 case "GET /api/stream": Stream(res, DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), int.TryParse(req.QueryString["ms"], out var ms) ? ms : 500); return;
@@ -218,6 +220,7 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/advice": Json(res, 200, AdviceKeep(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
                 case "POST /api/chat": Chat(res, body); return;
+                case "POST /api/chat/bye": Goodbye(body?["session"]?.ToString()); Json(res, 200, new JsonObject()); return;
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
                     if (req.HttpMethod == "GET" && path.StartsWith("/doc/")) { Document(res, path[5..]); return; }
@@ -801,14 +804,32 @@ public sealed class DiagServer : IDisposable
         if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
         bool german = German(b?["lang"]?.ToString());
         var key = b?["session"]?.ToString() is { Length: >= 8 and <= 64 } s && s.All(ch => char.IsLetterOrDigit(ch) || ch == '-') ? s : throw new ArgumentException("session id missing");
-        foreach (var idle in chats.Where(c => c.Value.IdleFor > TimeSpan.FromMinutes(30)).ToList()) { chats.TryRemove(idle.Key, out _); idle.Value.Dispose(); }
-        DiagChat chat;
+        EndChats();
+        DiagChat chat, quiet = null; bool started = false;
         lock (chats)        // two requests at once would start a process too many
+        {
             if (!chats.TryGetValue(key, out chat))
             {
-                if (chats.Count >= DiagRequests.MaxChatSessions) throw new ArgumentException($"at most {DiagRequests.MaxChatSessions} chats at a time - close another page or wait 30 minutes");
+                if (chats.Count >= DiagRequests.MaxChatSessions)
+                {
+                    // the one that was quiet longest makes room; its page says so with the next question
+                    var old = chats.Where(c => c.Value.Users == 0).OrderByDescending(c => c.Value.IdleFor).FirstOrDefault();
+                    if (old.Value == null) throw new ArgumentException(german ? $"Es werden gerade schon {DiagRequests.MaxChatSessions} andere Fragen beantwortet. Bitte gleich noch einmal versuchen."
+                                                                              : $"{DiagRequests.MaxChatSessions} other questions are being answered right now. Please try again in a moment.");
+                    chats.TryRemove(old.Key, out quiet);
+                }
                 chats[key] = chat = new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit, docsOn);
+                started = true;
             }
+            chat.Users++; chat.SeenNow();
+        }
+        quiet?.Dispose();
+        try { ChatAnswer(res, b, key, chat, text, german, started); }
+        finally { lock (chats) { chat.Users--; chat.SeenNow(); } }
+    }
+
+    void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, bool german, bool started)
+    {
         var asked = text;
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
         string Known(string name) => DiagPages.IsName(name) && (name == DiagPages.ControllerPage || DiagPages.Exists(pagesDir, name)) ? name : null;
@@ -829,6 +850,7 @@ public sealed class DiagServer : IDisposable
         }
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
+        if (started && b["goesOn"] is JsonValue g && g.TryGetValue<bool>(out var on) && on) Try(() => SseSend(res, new JsonObject { ["kind"] = "fresh" }));
         if (chat.German != german)
         {
             chat.German = german;      // switched during the conversation
@@ -848,6 +870,23 @@ public sealed class DiagServer : IDisposable
         if (there) { Forget(key, chat); Audit("chat stop", ok: true, ""); }
         return new JsonObject { ["stopped"] = there };
     }
+
+    /// <summary>Ends the chats nobody can see any more, with their processes.</summary>
+    void EndChats()
+    {
+        List<DiagChat> over;
+        lock (chats)
+        {
+            var list = chats.Where(c => DiagRequests.ChatIsOver(c.Value.Users > 0, c.Value.IdleFor, c.Value.UnseenFor, c.Value.GoneFor)).ToList();
+            foreach (var c in list) chats.TryRemove(c);
+            over = list.Select(c => c.Value).ToList();
+        }
+        foreach (var c in over) { c.Dispose(); Audit("chat end", ok: true, "its page was closed or not used any more"); }
+    }
+
+    void Seen(string key) { if (key != null && chats.TryGetValue(key, out var c)) c.SeenNow(); }
+
+    void Goodbye(string key) { if (key != null && chats.TryGetValue(key, out var c)) c.Goodbye(); }
 
     void Forget(string key, DiagChat chat)
     {
@@ -933,6 +972,14 @@ public sealed class DiagChat : IDisposable
     public bool German { get; set; }
 
     public TimeSpan IdleFor => DateTime.Now - last;
+
+    // the page of this chat: it asks for the state every few seconds, and says goodbye when it closes
+    DateTime seen = DateTime.Now; DateTime? gone;
+    public int Users;                                   // questions being answered; under the lock of the list of chats
+    public TimeSpan UnseenFor => DateTime.Now - seen;
+    public TimeSpan? GoneFor => DateTime.Now - gone;
+    public void SeenNow() { gone = null; seen = DateTime.Now; }
+    public void Goodbye() => gone = DateTime.Now;
 
     public DiagChat(string solution, string target, int plcPort, bool german, string plcs, bool pages, bool docs)
     {
