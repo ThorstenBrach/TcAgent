@@ -160,9 +160,17 @@ public static class DiagPages
             if (type == null || !Kit.TryGetValue(type, out var props)) { w.R.Errors.Add($"{here}.type: unknown block \"{Cut(type)}\" (known: {string.Join(", ", Kit.Keys)})"); continue; }
             here += $" ({type})";
             if (nested && type == "tabs") { w.R.Errors.Add(here + ": no tabs inside tabs"); continue; }
-            CheckObject(b, here, w, props, "type", "title", "w");
+            CheckObject(b, here, w, props, nested ? new[] { "type", "title", "w" } : new[] { "type", "title", "w", "x", "y", "h" });
             if (b["title"] != null || type is "section") CheckText(b["title"], here + ".title", 1, 80, w);
             if (b["w"] != null) CheckInt(b["w"], here + ".w", 1, 12, w);
+            // its place as a tile, set by the person on the page: all three or none
+            if (!nested && (b["x"] ?? b["y"] ?? b["h"]) != null)
+            {
+                if (b["x"] == null || b["y"] == null || b["h"] == null) w.R.Errors.Add(here + ": x, y and h belong together");
+                if (b["x"] != null) CheckInt(b["x"], here + ".x", 0, 11, w);
+                if (b["y"] != null) CheckInt(b["y"], here + ".y", 0, 500, w);
+                if (b["h"] != null) CheckInt(b["h"], here + ".h", 1, 40, w);
+            }
             if (type == "table" && (b["symbol"] == null) == (b["items"] == null)) w.R.Errors.Add(here + ": either symbol (a structure or an array) or items");
             if (type is "gauge" or "progress" or "trend" && Dbl(b["min"]) is { } lo && Dbl(b["max"]) is { } hi && lo >= hi) w.R.Errors.Add(here + ": min must be less than max");
             if (type == "sequence" && Str(b["instance"]) is { } chain) foreach (var s in Expand(chain, w)) w.R.Chains.Add((s, Str(b["pou"]), (int?)Dbl(b["port"])));
@@ -416,6 +424,7 @@ public static class DiagPages
           .Append("First find the real signals: search the code and its comments (tc_plc_search, tc_plc_read) and check each path with ads_symbols. Never invent a path. ")
           .Append("Then answer with one or two plain sentences and exactly one fenced block that starts with ```").Append(Fence).Append(" and holds the complete page as JSON.\n\n")
           .Append("The page: {\"format\":\"").Append(Format).Append("\",\"title\":..,\"params\":[..optional..],\"blocks\":[..]}. A grid of 12 columns; every block has type, title and w (1-12, its width).\n")
+          .Append("x, y and h are the place and height of a tile the person arranged: when you change such a page, keep them as they are and leave them out for a new block.\n")
           .Append("Blocks (* = required):\n");
         foreach (var (type, props) in Kit) sb.Append("- ").Append(type).Append(": ").Append(props.Length == 0 ? "(no further properties)" : string.Join(", ", props.Select(Describe))).Append('\n');
         sb.Append("Meaning: value = one large number or text; kpi = several small ones; lamp = states of BOOLs or enums; bits = an error or status word; trend, timeline, log and events collect while the page is open ")

@@ -236,10 +236,70 @@ const Blocks = (() => {
     }
   };
 
+  // ---------------------------------------------------------------- tiles: blocks with a place of their own on the grid (x, y, w, h)
+  const ROW = 44, GRID = 14, TALL = { value: 3, kpi: 3, lamp: 4, bits: 4, gauge: 5, progress: 3, trend: 5, timeline: 4, chart: 5, table: 6, events: 5, log: 6, device: 5, condition: 6, sequence: 13, trace: 9, plc: 5, advisor: 6, insight: 5, text: 3, section: 1, link: 2, tabs: 10 };
+  const usualWidth = b => b.type === "section" ? 12 : b.w ?? (b.type === "tabs" || b.type === "sequence" ? 12 : 4);
+  const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  /** No two tiles on one place and no empty rows above one. The tile that is moved keeps its place, the others make room: up when they fit there, else down. */
+  function pack(tiles, moved) {
+    const order = l => [...l].sort((a, b) => a.y - b.y || a.x - b.x), put = moved ? [moved] : [], free = (t, y) => y >= 0 && !put.some(p => hit({ ...t, y }, p));
+    for (const t of order(tiles.filter(t => t !== moved))) {
+      if (!free(t, t.y)) { let y = t.y; while (y >= 0 && !free(t, y)) y--; if (y < 0) { y = t.y; while (!free(t, y)) y++; } t.y = y; }
+      put.push(t);
+    }
+    const done = []; for (const t of order(tiles)) { while (t.y > 0 && !done.some(p => hit({ ...t, y: t.y - 1 }, p))) t.y--; done.push(t); }
+  }
+  /** The tiles of a page, or null when nobody arranged it; a block without a place comes below the others. */
+  function tilesOf(blocks) {
+    if (!blocks.some(b => b.h !== undefined)) return null;
+    const list = blocks.map(b => { const w = usualWidth(b); return b.h === undefined ? { x: 0, y: 1e4, w, h: TALL[b.type] ?? 4 } : { x: Math.min(b.x, 12 - w), y: b.y, w, h: b.h }; });
+    pack(list); return list;
+  }
+  const lay = (sec, t) => { for (const k of ["x", "y", "w", "h"]) sec.style.setProperty("--" + k, k === "x" || k === "y" ? t[k] + 1 : t[k]); };
+
+  /** Lets the person move the tiles and change their size; blocks() gives the blocks of the page with their new places. */
+  function arrange(grid, blocks, shown, t) {
+    if (grid.clientWidth <= 660) return null;
+    const secs = [...grid.children], box = grid.getBoundingClientRect(), rows = px => Math.max(1, Math.ceil((px + GRID - 4) / (ROW + GRID))), col = () => (grid.clientWidth + GRID) / 12;
+    const tiles = tilesOf(blocks) || secs.map((s, i) => { const r = s.getBoundingClientRect(), w = usualWidth(blocks[i]); return { x: Math.min(12 - w, Math.round((r.left - box.left) / col())), y: Math.round((r.top - box.top) / (ROW + GRID)), w, h: blocks[i].type === "section" ? 1 : Math.min(40, Math.max(2, rows(r.height))) }; });
+    pack(tiles); grid.classList.add("board", "arrange");
+    const draw = () => secs.forEach((s, i) => lay(s, tiles[i])); draw();
+    const scroller = () => { let e = grid.parentElement; while (e && !(e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e || document.scrollingElement; };
+    secs.forEach((sec, i) => {
+      const me = tiles[i], least = blocks[i].type === "section" ? 1 : 2, name = shown[i].title || blocks[i].type, cover = el("", "tile");
+      const sizes = [[3, 3], [3, 8], [6, 6], [12, 6], [12, 13]];
+      cover.innerHTML = `<div class="tilebar" tabindex="0" role="button" aria-label="${esc(t.tileMove + ": " + name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h.01M8 12h.01M8 19h.01M16 5h.01M16 12h.01M16 19h.01"/></svg><b>${esc(name)}</b><span></span></div>` +
+        `<select aria-label="${esc(t.tileSize + ": " + name)}"><option value="">${esc(t.tileSize)}</option>${sizes.map((s, k) => `<option value="${k}">${esc(t.tileSizes[k])} (${s[0]} × ${s[1]})</option>`).join("")}</select><div class="corner" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 8 8 20M20 15l-5 5"/></svg></div>`;
+      sec.append(cover); const bar = cover.querySelector(".tilebar"), corner = cover.querySelector(".corner"), pick = cover.querySelector("select"), say = cover.querySelector("span");
+      const tell = () => { say.textContent = `${me.w} × ${me.h}`; }; tell();
+      /** From the places at the start, so what was pushed away comes back when the tile goes on. */
+      const change = (start, to) => { tiles.forEach((x, k) => Object.assign(x, start[k])); Object.assign(me, to); me.w = Math.min(12, Math.max(2, me.w)); me.h = Math.min(40, Math.max(least, me.h)); me.x = Math.min(12 - me.w, Math.max(0, me.x)); me.y = Math.max(0, me.y); pack(tiles, me); draw(); tell(); };
+      const now = () => tiles.map(x => ({ ...x }));
+      pick.onchange = () => { const s = sizes[pick.value]; pick.value = ""; if (s) change(now(), { w: s[0], h: least === 1 ? 1 : s[1] }); };
+      bar.onkeydown = e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault();
+        if (e.shiftKey) { change(now(), { w: Math.min(12 - me.x, me.w + d[0]), h: me.h + d[1] }); return; }
+        // up and down go past the neighbour, one row alone would change nothing
+        const y0 = me.y, x0 = me.x, start = now(); for (let n = 1; n < 60; n++) { change(start, { x: x0 + d[0] * n, y: y0 + d[1] * n }); if (me.y !== y0 || me.x !== x0 || y0 + d[1] * n < 0) break; } sec.scrollIntoView({ block: "nearest" }); };
+      const drag = (grip, size) => {
+        let start = null, last = null, gx = 0, gy = 0, frame = 0;
+        const move = () => { const g = grid.getBoundingClientRect(), x = last.clientX - g.left - gx, y = last.clientY - g.top - gy, r = ROW + GRID;
+          if (size) change(start, { w: Math.min(12 - start[i].x, Math.round((x + GRID) / col()) - start[i].x), h: Math.round((y + GRID) / r) - start[i].y });
+          else { change(start, { x: Math.round(x / col()), y: Math.round(y / r) }); sec.style.translate = `${x - me.x * col()}px ${y - me.y * r}px`; } };
+        // near the edge the page goes on
+        const edge = () => { if (!start) return; const s = scroller(), r = s === document.scrollingElement ? { top: 0, bottom: innerHeight } : s.getBoundingClientRect(), d = last.clientY > r.bottom - 48 ? 12 : last.clientY < r.top + 96 ? -12 : 0, was = s.scrollTop; if (d) { s.scrollTop += d; if (s.scrollTop !== was) move(); } frame = requestAnimationFrame(edge); };
+        grip.onpointerdown = e => { if (e.button) return; e.preventDefault(); bar.focus({ preventScroll: true }); grip.setPointerCapture(e.pointerId); const r = sec.getBoundingClientRect(); gx = e.clientX - (size ? r.right : r.left); gy = e.clientY - (size ? r.bottom : r.top); start = now(); last = e; sec.classList.add("moving"); frame = requestAnimationFrame(edge); };
+        grip.onpointermove = e => { if (start) { last = e; move(); } };
+        grip.onpointerup = grip.onpointercancel = e => { if (!start) return; if (e.type === "pointercancel") change(start, {}); start = null; cancelAnimationFrame(frame); sec.style.translate = ""; sec.classList.remove("moving"); };
+      };
+      drag(bar, false); drag(corner, true);
+    });
+    return { blocks: () => blocks.map((b, i) => ({ ...b, ...tiles[i] })).sort((a, b) => a.y - b.y || a.x - b.x) };
+  }
+
   function build(blocks, grid, pg) {
-    const draws = [];
-    for (const b of blocks) {
-      const sec = document.createElement("section"); sec.className = "b card" + (b.type === "section" ? " sec" : ""); sec.style.setProperty("--w", b.type === "section" ? 12 : b.w ?? (b.type === "tabs" || b.type === "sequence" ? 12 : 4));
+    const draws = [], tiles = grid.classList.contains("top") ? tilesOf(blocks) : null; grid.classList.toggle("board", !!tiles);
+    for (const [i, b] of blocks.entries()) {
+      const sec = document.createElement("section"); sec.className = "b card t-" + b.type + (b.type === "section" ? " sec" : ""); sec.style.setProperty("--w", usualWidth(b)); if (tiles) lay(sec, tiles[i]);
       if (b.title) { const h = document.createElement("h3"); h.textContent = b.title; sec.append(h); }
       const box = el(""); sec.append(box); grid.append(sec);
       const d = kinds[b.type]?.(b, box, pg); if (d) draws.push(d);
@@ -403,7 +463,7 @@ const Blocks = (() => {
     function zoomTo(z, x = chartBox.clientWidth / 2, y = chartBox.clientHeight / 2) { const old = zoom, left = chartBox.scrollLeft + x, top = chartBox.scrollTop + y; zoom = Math.min(2, Math.max(.2, z)); moved = Date.now(); size(); chartBox.scrollLeft = left * zoom / old - x; chartBox.scrollTop = top * zoom / old - y; }
     const steps = d => zoomTo(Math.round((zoom * (d > 0 ? 1.2 : 1 / 1.2)) * 20) / 20 || .2);
     box.querySelectorAll("[data-zoom]").forEach(x => { x.onclick = () => { const k = x.dataset.zoom; if (!svg) return; if (k === "in") steps(1); else if (k === "out") steps(-1); else if (k === "full") zoomTo(1);
-      else zoomTo(Math.min(1, (chartBox.clientWidth - 2) / svg.W, (parseFloat(getComputedStyle(chartBox).maxHeight) || 720) / svg.H)); }; });
+      else zoomTo(Math.min(1, (chartBox.clientWidth - 2) / svg.W, (parseFloat(getComputedStyle(chartBox).maxHeight) || chartBox.clientHeight) / svg.H)); }; });
     chartBox.addEventListener("wheel", e => { if (!e.ctrlKey || compact) return; e.preventDefault(); const r = chartBox.getBoundingClientRect(); zoomTo(zoom * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     // two fingers: the distance is the zoom, the point between them stays (one finger scrolls)
     let pinch = null; const two = e => { const [a, c] = e.touches, r = chartBox.getBoundingClientRect(); return { d: Math.hypot(a.clientX - c.clientX, a.clientY - c.clientY) || 1, x: (a.clientX + c.clientX) / 2 - r.left, y: (a.clientY + c.clientY) / 2 - r.top }; };
@@ -569,7 +629,7 @@ const Blocks = (() => {
       hist: (s, sec) => { const k = key(s), h = history.get(k) || { max: 0, rows: [] }; h.max = Math.max(h.max, sec); history.set(k, h); wanted.set(k, wanted.get(k) || s); return () => { const from = Date.now() - sec * 1000; const i = h.rows.findIndex(r => r[0] >= from); return i < 0 ? [] : h.rows.slice(Math.max(0, i - 1)); }; },
       every: (ms, f) => { let busy = false; const run = async () => { if (busy || closed || document.hidden) return; busy = true; try { await f(); } finally { busy = false; } }; run(); timers.push(setInterval(run, ms)); }
     };
-    const root = el("", "pagebox"), note = el("", "note bad"), grid = el("", "grid"); note.hidden = true; root.append(note, grid); box.replaceChildren(root);
+    const root = el("", "pagebox"), note = el("", "note bad"), grid = el("", "grid top"); note.hidden = true; root.append(note, grid); box.replaceChildren(root);
     const all = bs => bs.flatMap(b => b.type === "tabs" ? b.tabs.flatMap(t => all(t.blocks)) : [b]);
     (async () => {
       for (const b of all(p.blocks)) if (b.type === "table" && b.symbol && !pg.members.has(b.symbol))
@@ -591,7 +651,7 @@ const Blocks = (() => {
       es.onerror = () => { lost(ctx.t.serverLost); gap(Date.now()); };
       function gap(now) { for (const h of history.values()) if (h.rows.length && h.rows[h.rows.length - 1][1] !== null) h.rows.push([now, null]); }
     })();
-    return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); } };
+    return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); }, arrange: () => grid.children.length ? arrange(grid, page.blocks, p.blocks, ctx.t) : null };
   }
 
   return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, splitter, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };

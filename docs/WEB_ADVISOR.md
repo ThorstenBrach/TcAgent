@@ -138,6 +138,10 @@ any view. **Undo the change** below the answer brings the version before back.
 
 ![The answer of the chat has the link to the new view](img/web-advisor/new-page.png)
 
+**Arrange** in the tab **Views** turns the blocks of a view into tiles on a grid: drag a tile by its bar, change its size at the corner or
+choose a standard size (small, tall, medium, wide, large); the other tiles make room. With the keyboard the arrow keys move the tile and
+Shift with them changes its size. **Save** keeps it, **Automatic** gives the usual order back. What does not fit into a tile scrolls in it.
+
 In the tab **Views** the pencil **renames** a view. Its address stays the same, so links and HMI pages that show it keep working. **Delete** asks once
 more; deleted and replaced versions stay in the [history](#where-views-are-stored).
 
@@ -200,6 +204,8 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 ```
 
 - **Grid:** 12 columns; `w` is the width of a block. On a narrow screen the blocks go below each other.
+- **Place:** `x` (0-11), `y` and `h` (rows of 58 px, 1-40) make a block a tile with a fixed place and height; all three or none, only on the top
+  level. **Arrange** on the page writes them. A block without them comes below the others; without any the blocks flow as before.
 - **`params`** (up to 3) give the view a selector. `{station}` in a symbol, title, text or question is replaced by the chosen
   value. The address keeps the choice: `/p/station?station=2`.
 - **Numbers:** shown value = value * `factor`, with `decimals` and `unit`. **Limits** are in the shown unit: outside `lo`/`hi`

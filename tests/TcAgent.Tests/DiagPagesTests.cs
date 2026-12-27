@@ -75,6 +75,18 @@ public class DiagPagesTests : IDisposable
     [InlineData("""{"format":"tcagent.page/1","title":"x","params":[{"name":"s","label":"x","options":[{"value":"1\n","label":"1"}]}],"blocks":[{"type":"plc"}]}""")]
     public void BadPage(string json) => Assert.False(DiagPages.Check(JsonNode.Parse(json)).Ok);
 
+    [Theory]
+    [InlineData("""{"type":"plc","w":4,"x":8,"y":0,"h":5}""", null)]
+    [InlineData("""{"type":"plc","x":0,"y":0}""", "belong together")]
+    [InlineData("""{"type":"plc","x":12,"y":0,"h":5}""", ".x")]
+    [InlineData("""{"type":"plc","x":0,"y":0,"h":41}""", ".h")]
+    [InlineData("""{"type":"tabs","tabs":[{"title":"A","blocks":[{"type":"plc","x":0,"y":0,"h":5}]}]}""", "x")]
+    public void ThePlaceOfATile(string block, string error)
+    {
+        var e = Errors(block);
+        if (error == null) Assert.Empty(e); else Assert.Contains(e, x => x.Contains(error));
+    }
+
     [Fact]
     public void ParametersGiveEverySymbol()
     {

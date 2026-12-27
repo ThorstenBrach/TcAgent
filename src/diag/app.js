@@ -14,7 +14,7 @@ const T = {
     missingFor:"Missing:", and:"and", or:"or", condUnknown:"Unknown: a part cannot be read.", asList:"As a list with the values",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", ex4:"Build a view with the most important values", target:"Target",
-    ownLook:"Own look", inputHeight:"Height of the input box", fresh:"The earlier conversation was ended because it was not used. TcAgent does not know the questions above any more.", about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
+    ownLook:"Own look", inputHeight:"Height of the input box", arrange:"Arrange", arrangeDone:"Save", arrangeAuto:"Automatic", arrangeHint:"Drag a tile by its bar, change its size at the corner or choose one.", arrangeWide:"The page is too narrow to arrange the tiles.", arranged:"Saved.", tileMove:"Move", tileSize:"Size", tileSizes:["Small", "Tall", "Medium", "Wide", "Large"], fresh:"The earlier conversation was ended because it was not used. TcAgent does not know the questions above any more.", about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
     changing:"You are changing the view:", phChange:"The pressure larger, and the oil temperature next to it", viewName:"Name of the view", rename:"Rename", renameHint:"The place in curly brackets is filled in with the choice", save:"Save", cancel:"Cancel", json:"Description (JSON)", apply:"Apply", change:"Change in the chat", del:"Delete", delSure:"Really delete?",
     viewNew:"Open the view:", viewChanged:"Changed, open the view:", undo:"Undo the change", undone:"undone", problems:"The view cannot be used yet:",
     missing:"Not found in the PLC (these places stay empty):", making:"building the view ...", repairing:"correcting the view ...", broken:"This view cannot be shown: ",
@@ -40,7 +40,7 @@ const T = {
     missingFor:"Es fehlt:", and:"und", or:"oder", condUnknown:"Unbekannt: Ein Teil ist nicht lesbar.", asList:"Als Liste mit den Werten",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", ex4:"Baue eine Ansicht mit den wichtigsten Werten", target:"Ziel",
-    ownLook:"Eigenes Aussehen", inputHeight:"Höhe des Eingabefelds", fresh:"Das frühere Gespräch wurde beendet, weil es nicht mehr benutzt wurde. TcAgent kennt die Fragen darüber nicht mehr.", about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
+    ownLook:"Eigenes Aussehen", inputHeight:"Höhe des Eingabefelds", arrange:"Anordnen", arrangeDone:"Speichern", arrangeAuto:"Automatisch", arrangeHint:"Kachel an ihrer Leiste ziehen, die Größe an der Ecke ändern oder auswählen.", arrangeWide:"Die Seite ist zu schmal, um Kacheln anzuordnen.", arranged:"Gespeichert.", tileMove:"Verschieben", tileSize:"Größe", tileSizes:["Klein", "Hoch", "Mittel", "Breit", "Groß"], fresh:"Das frühere Gespräch wurde beendet, weil es nicht mehr benutzt wurde. TcAgent kennt die Fragen darüber nicht mehr.", about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
     changing:"Sie ändern die Ansicht:", phChange:"Den Druck größer und daneben die Öltemperatur", viewName:"Name der Ansicht", rename:"Umbenennen", renameHint:"Die Stelle in geschweiften Klammern wird mit der Auswahl gefüllt", save:"Speichern", cancel:"Abbrechen", json:"Beschreibung (JSON)", apply:"Übernehmen", change:"Im Chat ändern", del:"Löschen", delSure:"Wirklich löschen?",
     viewNew:"Ansicht öffnen:", viewChanged:"Geändert, Ansicht öffnen:", undo:"Änderung zurücknehmen", undone:"zurückgenommen", problems:"Die Ansicht ist so noch nicht verwendbar:",
     missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", making:"baue die Ansicht ...", repairing:"korrigiere die Ansicht ...", broken:"Diese Ansicht kann nicht angezeigt werden: ",
@@ -430,6 +430,7 @@ const lastView = name => { if (name) store.set("tcagent-view", name); const l = 
 function drawNav() {
   const now = location.pathname; $("navpages").innerHTML = "";
   pages.pages.forEach(p => { const a = document.createElement("a"); a.href = "/p/" + p.name; a.textContent = p.title; if (p.error) a.title = p.error; if (now === a.getAttribute("href")) a.setAttribute("aria-current", "page"); a.onclick = e => { e.preventDefault(); go(p.name); }; $("navpages").append(a); });
+  { const a = document.querySelector("#navpages [aria-current]"), list = document.querySelector("aside"); if (a && list.scrollHeight > list.clientHeight + 1) { const r = a.getBoundingClientRect(), l = list.getBoundingClientRect(); if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += r.top - l.top - l.height / 2; } }
   [["tabchat", now === "/"], ["tabviews", now !== "/"]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
   document.body.classList.toggle("noedit", !pages.edit);
   $("newjson").hidden = !pages.edit || !health || health.chat;       // with the chat nobody needs it
@@ -452,7 +453,7 @@ async function route() {
   if (shown) { shown.view.close(); shown = null; }
   $("home").hidden = !!m; $("views").hidden = !m; drawNav();
   if (!m) { document.title = "TcAgent Web Advisor"; startStream(); $("msgs").scrollTop = 1e9; return; }
-  stopStream(); renaming(false);
+  stopStream(); renaming(false); arranging(false); $("page").scrollTop = 0;
   ["ptitle", "pparams", "pagebox", "pmsg"].forEach(id => { $(id).innerHTML = ""; }); $("pdelete").textContent = L.del;
   document.querySelectorAll("#page .edit").forEach(b => { b.hidden = true; });
   try {
@@ -461,7 +462,7 @@ async function route() {
     (r.page.params || []).forEach(p => { if (p.options.some(o => o.value === given.get(p.name))) params[p.name] = given.get(p.name); });
     const title = Blocks.fill(r.page.title, params);
     $("ptitle").textContent = title; document.title = title; if (!document.body.classList.contains("embed")) lastView(m[1]);
-    $("pchange").hidden = !pages.edit || !(health && health.chat); $("prename").hidden = $("pdelete").hidden = !pages.edit || r.builtIn; $("pdesc").hidden = !pages.edit;
+    $("pchange").hidden = !pages.edit || !(health && health.chat); $("prename").hidden = $("pdelete").hidden = $("parrange").hidden = !pages.edit || r.builtIn; $("pdesc").hidden = !pages.edit;
     $("pjson").value = JSON.stringify(r.page, null, 2);
     paramButtons($("pparams"), r.page, params, p => go(m[1], p));
     shown = { name:m[1], page:r.page, view:Blocks.mount($("pagebox"), r.page, params, context()) };
@@ -478,6 +479,17 @@ $("prenameform").onsubmit = async e => {
   const name = shown.name;
   if (await saveShown({ ...shown.page, title })) document.querySelectorAll(".viewlink").forEach(a => { if (a.dataset.view === name) a.querySelector("b").textContent = plain(title); });
 };
+// ---- the tiles of a view: moved and sized on the page, saved with it
+let tiles = null;
+function arranging(on) { if (!on) tiles = null; ["pauto", "pstop", "pdone"].forEach(id => { $(id).hidden = !on; }); $("page").classList.toggle("arranging", on); }
+$("parrange").onclick = () => { if (!shown) return; tiles = shown.view.arrange(); if (!tiles) { $("pmsg").innerHTML = `<p class="note warn">${esc(L.arrangeWide)}</p>`; return; } arranging(true); $("pmsg").innerHTML = `<p class="note info">${esc(L.arrangeHint)}</p>`; };
+$("pstop").onclick = () => route();
+async function saveTiles(blocks) {
+  const before = shown.page; if (!await saveShown({ ...before, blocks })) return;
+  $("pmsg").innerHTML = `<p class="note info">${esc(L.arranged)} <button type="button" class="btn">${esc(L.undo)}</button></p>`; $("pmsg").querySelector("button").onclick = () => saveShown(before);
+}
+$("pdone").onclick = () => { if (tiles) saveTiles(tiles.blocks()); };
+$("pauto").onclick = () => { if (shown) saveTiles(shown.page.blocks.map(({ x, y, h, ...b }) => b)); };
 async function saveShown(page) {
   try {
     const check = await api("/api/page/check", { page });
