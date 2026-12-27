@@ -536,6 +536,11 @@ document.addEventListener("click", e => {
 });
 $("docclose").onclick = () => $("docview").close();
 $("docview").onclose = () => { open = null; closePdf(); $("docbox").replaceChildren(); };
+/** The PDF with the stickers of the I/Os (io.js). */
+function showSheet(address, n) {
+  open = null; closePdf(); $("doczoom").hidden = $("docpdf").hidden = $("doccheck").hidden = true; $("docname").textContent = L.ioSheetOf.replace("{n}", n);
+  showFile("qr-codes.pdf", address); if (!$("docview").open) $("docview").showModal(); $("docclose").focus();
+}
 /** /print/<id>: only the document, as the browser of the server prints it. */
 async function printPage(id) {
   document.body.classList.add("print"); setLook("light"); const box = document.createElement("div"); box.id = "printbox"; box.className = "docpage"; document.body.append(box);
@@ -574,12 +579,14 @@ function drawNav() {
   const now = location.pathname; $("navpages").innerHTML = "";
   pages.pages.forEach(p => { const a = document.createElement("a"); a.href = "/p/" + p.name; a.textContent = p.title; if (p.error) a.title = p.error; if (now === a.getAttribute("href")) a.setAttribute("aria-current", "page"); a.onclick = e => { e.preventDefault(); go(p.name); }; $("navpages").append(a); });
   { const a = document.querySelector("#navpages [aria-current]"), list = document.querySelector("aside"); if (a && list.scrollHeight > list.clientHeight + 1) { const r = a.getBoundingClientRect(), l = list.getBoundingClientRect(); if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += r.top - l.top - l.height / 2; } }
-  [["tabchat", now === "/"], ["tabdocs", now === "/docs"], ["tabviews", now.startsWith("/p/")]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
+  [["tabchat", now === "/"], ["tabdocs", now === "/docs"], ["tabviews", now.startsWith("/p/") || now === "/io"]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
   document.body.classList.toggle("noedit", !pages.edit);
+  $("navio").hidden = !(health && health.io && health.phones && pages.edit); now === "/io" ? $("navio").setAttribute("aria-current", "page") : $("navio").removeAttribute("aria-current");
   $("newjson").hidden = !pages.edit || !health || health.chat;       // with the chat nobody needs it
 }
 $("tabchat").onclick = e => { e.preventDefault(); if (location.pathname !== "/") go(null); };
 $("tabviews").onclick = e => { e.preventDefault(); if (!location.pathname.startsWith("/p/")) go(lastView()); };
+$("navio").onclick = e => { e.preventDefault(); if (location.pathname !== "/io") go(null, null, "/io"); };
 $("tabdocs").onclick = e => { e.preventDefault(); if (location.pathname !== "/docs") go("", null, "/docs"); };
 
 /** The address keeps what embeds the page (embed, look, lang) and the parameters of the page. */
@@ -595,8 +602,10 @@ let routing = 0;
 async function route() {
   const mine = ++routing, m = /^\/p\/([a-z0-9-]+)$/.exec(location.pathname);
   if (shown) { shown.view.close(); shown = null; }
-  const docs = location.pathname === "/docs";
-  $("home").hidden = !!m || docs; $("docs").hidden = !docs; $("views").hidden = !m; drawNav();
+  Io.close(); const docs = location.pathname === "/docs", io = location.pathname === "/io", sig = /^\/s\/([SK]\d+)$/.exec(location.pathname);
+  $("home").hidden = !!m || docs || io || !!sig; $("docs").hidden = !docs; $("views").hidden = !m && !io; $("page").hidden = io; $("iolist").hidden = !io; $("signal").hidden = !sig; drawNav();
+  if (io) { document.title = L.ioTitle + " - TcAgent Web Advisor"; Io.show(); return; }
+  if (sig) { Io.scanned(sig[1]); return; }
   if (docs) { document.title = L.tabDocs + " - TcAgent Web Advisor"; if (!$("dres").children.length) showDocs(""); return; }
   if (!m) { document.title = "TcAgent Web Advisor"; $("msgs").scrollTop = 1e9; return; }
   renaming(false); arranging(false); $("page").scrollTop = 0;
@@ -667,7 +676,7 @@ $("pdelete").onclick = async () => {
   document.body.classList.toggle("embed", q.get("embed") === "1");
   setLook(look === "dark" || look === "light" ? look : store.get("tcagent-look", "light") === "dark" ? "dark" : "light");
 }
-if (location.pathname.startsWith("/print/")) { applyLang(); refreshHealth().then(() => { applyLang(); printPage(location.pathname.slice(7)); }); }
+if (location.pathname.startsWith("/print/")) { applyLang(); refreshHealth().then(() => { applyLang(); location.pathname === "/print/stickers" ? Io.print().catch(e => { document.body.textContent = e.message; }) : printPage(location.pathname.slice(7)); }); }
 else {
 applyLang();
 refreshHealth().then(async () => { applyLang(); refreshHealth(); await Promise.all([loadPages(), loadTemplates()]); if (location.pathname === "/" && health && !health.chat) go(lastView()); else route(); });

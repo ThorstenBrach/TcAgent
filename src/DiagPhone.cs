@@ -30,9 +30,9 @@ public static class DiagPhoneRules
 
     static readonly HashSet<string> view = new(StringComparer.Ordinal)
     {
-        "GET /", "GET /index.html", "GET /style.css", "GET /own.css", "GET /blocks.js", "GET /app.js", "GET /texts.js", "GET /qr.js", "GET /pdf.js", "GET /logo.png", "GET /api/style", "GET /api/pages", "GET /api/page",
+        "GET /", "GET /index.html", "GET /style.css", "GET /own.css", "GET /blocks.js", "GET /app.js", "GET /texts.js", "GET /qr.js", "GET /io.js", "GET /pdf.js", "GET /logo.png", "GET /api/style", "GET /api/pages", "GET /api/page",
         "GET /api/members", "GET /api/language", "GET /api/health", "GET /api/read", "GET /api/stream", "POST /api/trace", "POST /api/trace/stop", "GET /api/trace", "GET /api/trace.csv", "POST /api/condition",
-        "GET /api/sequence", "GET /api/sequence/live", "GET /api/sequence/step", "GET /api/advisor"
+        "GET /api/sequence", "GET /api/sequence/live", "GET /api/sequence/step", "GET /api/advisor", "GET /api/signals", "GET /api/io/at", "GET /api/history"
     };
     static readonly HashSet<string> chat = new(StringComparer.Ordinal)
     {
@@ -44,7 +44,7 @@ public static class DiagPhoneRules
     {
         var r = method + " " + path;
         if (view.Contains(r) || withChat && chat.Contains(r)) return true;
-        return method == "GET" && (Regex.IsMatch(path, @"\A/p/[a-z0-9-]{1,60}\z") || withChat && Regex.IsMatch(path, @"\A/(doc|pdf)/[0-9a-f]{16}\z"));
+        return method == "GET" && (Regex.IsMatch(path, @"\A/(p/[a-z0-9-]{1,60}|s/[SK][1-9][0-9]{0,5})\z") || withChat && Regex.IsMatch(path, @"\A/(doc|pdf)/[0-9a-f]{16}\z"));
     }
 
     public sealed record Head(string Method, string Target, string Path, List<(string Name, string Value)> Fields)
@@ -140,6 +140,9 @@ public sealed class DiagPhone : IDisposable
             .Select(n => n.GetIPProperties()).OrderBy(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)) ? 0 : 1)
             .SelectMany(p => p.UnicastAddresses).Select(a => a.Address).Where(a => a.AddressFamily == AddressFamily.InterNetwork && !a.ToString().StartsWith("169.254.")).ToList();
 
+    /// <summary>https://address:port as phones see it, also while the access is closed: it stands in the QR codes of the I/Os.</summary>
+    public static string SiteOf(string wanted, int port) => "https://" + AddressOf(wanted) + (port == 443 ? "" : ":" + port);
+
     static IPAddress AddressOf(string wanted)
     {
         var all = Addresses();
@@ -210,7 +213,7 @@ public sealed class DiagPhone : IDisposable
         var phone = DiagPhoneRules.CookieOf(h) is { } cookie && phones.TryGetValue(Hash(cookie), out var known) ? known : null;
         if (phone == null)
         {
-            if (h.Method == "GET" && h.Path is "/" or "/docs" || h.Path.StartsWith("/p/")) await Answer(tls, 200, "text/html", PairPage(out var nonce), $"Content-Security-Policy: default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n");
+            if (h.Method == "GET" && (h.Path is "/" or "/docs" || h.Path.StartsWith("/p/") || h.Path.StartsWith("/s/"))) await Answer(tls, 200, "text/html", PairPage(out var nonce), $"Content-Security-Policy: default-src 'none'; style-src 'nonce-{nonce}'; script-src 'nonce-{nonce}'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n");
             else await Answer(tls, 401, "application/json", "{\"error\":\"not connected any more - scan a new code / nicht mehr verbunden - bitte neuen Code scannen\"}");
             return;
         }
@@ -277,11 +280,15 @@ public sealed class DiagPhone : IDisposable
         <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TcAgent Web Advisor</title>
         <style nonce="{{nonce}}">body{font:17px/1.5 system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;background:#EEF0F2;color:#1E2227}main{padding:24px;max-width:420px;text-align:center}h1{font-size:21px}</style></head>
         <body><main><h1>TcAgent Web Advisor</h1><p id="t">...</p></main><script nonce="{{nonce}}">
+        // a scanned signal is opened after the phone is connected, also in another tab of it
+        const keep = v => { try { if (v) localStorage.setItem("tcagent-next", v + " " + Date.now()); else { const [p, t] = (localStorage.getItem("tcagent-next") || "").split(" "); localStorage.removeItem("tcagent-next"); return /^\/s\/[SK]\d+$/.test(p) && Date.now() - t < 900000 ? p : "/"; } } catch { return "/"; } };
+        const signal = /^\/s\/([SK]\d+)$/.exec(location.pathname);
         const de = /^de/i.test(navigator.language), say = (d, e) => { document.getElementById("t").textContent = de ? d : e; }, code = location.hash.slice(1);
         history.replaceState(null, "", location.pathname);
         const no = () => say("Der Code gilt nicht oder nicht mehr. Bitte am PC im About-Fenster einen neuen Code anzeigen und scannen.", "The code is not valid (any more). Please show a new code in the About window at the PC and scan it.");
-        if (!code) no(); else { say("Verbinde ...", "Connecting ...");
-          fetch("/pair", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ code }) }).then(r => r.ok ? location.replace("/") : no(), no); }
+        if (!code && signal) { keep(signal[0]); say("Signal " + signal[1] + ": Dieses Handy ist noch nicht verbunden. Bitte am PC im Web Advisor das Bild oben links antippen, den Code anzeigen und scannen. Danach \u00f6ffnet sich das Signal.", "Signal " + signal[1] + ": this phone is not connected yet. At the PC, press the picture at the top left of the web Advisor, show the code and scan it. Then the signal opens."); }
+        else if (!code) no(); else { say("Verbinde ...", "Connecting ...");
+          fetch("/pair", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ code }) }).then(r => r.ok ? location.replace(keep()) : no(), no); }
         </script></body></html>
         """;
     }

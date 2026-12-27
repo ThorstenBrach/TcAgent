@@ -48,7 +48,7 @@ using TwinCAT.TypeSystem;
 
 namespace TcAgent;
 
-public sealed class DiagServer : IDisposable
+public sealed partial class DiagServer : IDisposable
 {
     public const string Usage =
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
@@ -133,6 +133,7 @@ public sealed class DiagServer : IDisposable
         ThreadPool.GetMinThreads(out var workers, out var io);
         ThreadPool.SetMinThreads(Math.Max(workers, DiagRequests.MaxStreams + 20), io);
         listener.Prefixes.Add($"http://localhost:{port}/");
+        if (solution != null) new Thread(KeepHistory) { IsBackground = true, Name = "signal history" }.Start();
         try { listener.Start(); }
         catch (Exception ex) { Console.Error.WriteLine($"Port {port} could not be opened: {ex.Message} (another program? --port <n>)"); return Cli.Infra; }
         Audit("start", ok: true, $"localhost:{port}, target {target}:{plcPort}, solution {solution ?? "-"}, chat {(chatOn ? "on" : "off")}");
@@ -211,6 +212,7 @@ public sealed class DiagServer : IDisposable
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
                 case "GET /docs": Page(res); return;
+                case "GET /io.js": Asset(res, "diag-io.js", "text/javascript"); return;
                 case "GET /pdf.js": Asset(res, "diag-pdf.js", "text/javascript"); return;
                 case "GET /pdfjs.mjs": Asset(res, "diag-pdfjs.mjs", "text/javascript"); return;
                 case "GET /pdfjs.worker.mjs":        // the worker has a policy of its own: it reads JPEG 2000 pictures with WebAssembly
@@ -241,6 +243,15 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
                 case "GET /api/language": Json(res, 200, Language(req.QueryString["lang"])); return;
                 case "POST /api/language": Json(res, 200, LanguageTranslate(Lang(body?["lang"]?.ToString()))); return;
+                case "GET /io": Page(res); return;
+                case "GET /api/io": Json(res, 200, IoList()); return;
+                case "GET /api/io/at": Json(res, 200, IoAt(req.QueryString["symbol"], req.QueryString["terminal"])); return;
+                case "POST /api/io/give": Json(res, 200, IoGive(body)); return;
+                case "POST /api/io/assign": Json(res, 200, IoAssign(body)); return;
+                case "POST /api/io/forget": Json(res, 200, IoForget(body?["id"]?.ToString())); return;
+                case "GET /api/signals": Json(res, 200, Signals(req.QueryString["ids"])); return;
+                case "GET /api/history": Json(res, 200, history.Of(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); return;
+                case "GET /stickers.pdf": StickersPdf(res, req.Url!.Query); return;
                 case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health(fromPhone)); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
@@ -262,6 +273,7 @@ public sealed class DiagServer : IDisposable
                     if (req.HttpMethod == "GET" && path.StartsWith("/doc/")) { Document(res, path[5..]); return; }
                     if (req.HttpMethod == "GET" && path.StartsWith("/pdf/")) { DocPdf(res, path[5..], Lang(req.QueryString["lang"])); return; }
                     if (req.HttpMethod == "GET" && path.StartsWith("/print/")) { Page(res); return; }
+                    if (req.HttpMethod == "GET" && path.StartsWith("/s/") && DiagLabels.IsId(path[3..])) { Page(res); return; }
                     if (req.HttpMethod == "GET" && path.StartsWith("/p/") && DiagPages.IsName(path[3..])) { Page(res); return; }
                     Send(res, 404, "text/plain", "not found"); return;
             }
@@ -708,7 +720,7 @@ public sealed class DiagServer : IDisposable
         {
             ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
             ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = startLang, ["languages"] = new JsonArray(langs.Select(l => (JsonNode)new JsonObject { ["code"] = l, ["name"] = DiagLang.Own(l) }).ToArray()),
-            ["docs"] = docsOn, ["voice"] = VoiceNow(), ["style"] = Style(), ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
+            ["io"] = solution != null, ["docs"] = docsOn, ["voice"] = VoiceNow(), ["style"] = Style(), ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
             ["runtime"] = r.State(10000), ["plc"] = r.State(plcPort), ["code"] = codeFact,
             ["plcs"] = new JsonArray(all.Select(p => (JsonNode)new JsonObject { ["port"] = p.Port, ["state"] = p.Port == plcPort ? r.State(p.Port) : p.State, ["name"] = PlcName(p.Port) }).ToArray())
         };

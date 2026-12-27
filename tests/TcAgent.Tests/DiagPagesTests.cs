@@ -221,7 +221,7 @@ public class DiagPagesTests : IDisposable
     [Fact]
     public void ThePageLoadsNothingFromOutsideAndRunsNoText()
     {
-        foreach (var f in new[] { "index.html", "app.js", "blocks.js", "style.css" })
+        foreach (var f in new[] { "index.html", "app.js", "blocks.js", "io.js", "style.css" })
         {
             var s = Asset(f).Replace("<a href=\"https://github.com/ThorstenBrach/TcAgent\" target=\"_blank\" rel=\"noopener noreferrer\">", "");      // the link in About, only followed by a click
             Assert.DoesNotMatch(@"https?://", s);
@@ -231,7 +231,7 @@ public class DiagPagesTests : IDisposable
         Assert.Contains("script-src 'self';", DiagRequests.ContentSecurityPolicy(null));
         // blocks only read: the only addresses they ask
         var asked = Regex.Matches(Asset("blocks.js"), @"/api/[a-z/.]+").Select(m => m.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal);
-        Assert.Equal(new[] { "/api/advisor", "/api/condition", "/api/members", "/api/sequence", "/api/sequence/live", "/api/sequence/step", "/api/stream", "/api/trace", "/api/trace.csv", "/api/trace/stop" }, asked);
+        Assert.Equal(new[] { "/api/advisor", "/api/condition", "/api/history", "/api/io/at", "/api/members", "/api/sequence", "/api/sequence/live", "/api/sequence/step", "/api/stream", "/api/trace", "/api/trace.csv", "/api/trace/stop" }, asked);
     }
 
     [Fact]

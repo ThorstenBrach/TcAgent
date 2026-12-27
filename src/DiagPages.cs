@@ -63,6 +63,7 @@ public static class DiagPages
         ["condition"] = new[] { new Prop("condition", Kind.Condition, true, 0, 2000), Text("pou", 120), Text("method", 120), Sym("instance", false), Int("port", 1, 65535),
                                 Choice("style", "gates", "list"), List("labels", 32, false, Text("part", 200, true), Text("label", 80, true)) },
         ["sequence"] = new[] { Sym("instance"), Text("pou", 120), Int("port", 1, 65535), Choice("style", "chart", "compact") },
+        ["io"] = new[] { Sym(req: false), Text("terminal", 200) },
         ["trace"] = new[] { Items(DiagRequests.MaxTraceChannels), Int("seconds", 1, DiagRequests.MaxTraceSeconds), Int("intervalMs", DiagRequests.MinTraceIntervalMs, 1000) },
         ["plc"] = new[] { Int("task", 1, 8), Int("port", 1, 65535) },
         ["advisor"] = Array.Empty<Prop>(),
@@ -538,6 +539,7 @@ public static class DiagPages
           .Append("(two readings a second); events = BOOL fault signals that are TRUE when active; table with symbol = all members of a structure or array; device = card of an axis, cylinder or drive; ")
           .Append("condition = a condition as in the code, drawn as logic gates (AND, OR, NOT) with the live values and the part that keeps it FALSE marked - the block for why something does not start; labels names its parts in plain words (part = the text of the part exactly as in the condition, without a NOT in front), without them the comment of the declaration is shown; give it w 8 to 12; style list = the same as text; trace = a short recording on demand; insight = questions the person can put to you with one click; text = markdown, no HTML.\n")
           .Append("sequence = a step chain written in SFC, drawn like the chart, with the active step, the way it took, what each step waits for and its code: instance is the path of the function block instance whose body is the chain (MAIN.fbStation1.fbAutomatic, or the name of a PROGRAM), not a symbol in it; give it w 12 and use it whenever the person asks for a step chain, a sequence or its steps; style compact = only the step before, now and next, for a small place. A chain written with CASE is no SFC: show its step variable with timeline or value instead. ")
+          .Append("io = how a signal is wired and the state of its terminal and of the couplers in front of it on the EtherCAT bus: symbol = a variable that is linked to an I/O, or terminal = the name of a terminal as in the project (Term 2 (EL1008)); use it when the person asks for a sensor, a valve, a terminal or the fieldbus.\n")
           .Append("unit, decimals and factor shape a number (shown = value * factor); limits are in the shown unit. states maps a value (true, false, a number, or the NAME of an enum member) to a text and one of ok, warn, alarm, off, info. ")
           .Append("Use alarm only for faults and dangerous limits, not for a normal FALSE.\n")
           .Append("params: [{\"name\":\"station\",\"label\":\"Station\",\"options\":[{\"value\":\"1\",\"label\":\"Station 1\"}]}] gives the page a selector; {station} in a symbol, a title or a question is replaced by the chosen value.\n")

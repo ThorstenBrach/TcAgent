@@ -267,7 +267,7 @@ const Blocks = (() => {
         const pct = (x, y) => Math.max(0, (y - Math.max(x, t0)) / (sec * 10));
         put(box, `<div class="strip">` + (runs.length ? `<div style="width:${pct(t0, runs[0].from)}%"></div>` : "") + runs.map(x => { const w = pct(x.from, x.to); return `<div style="width:${w}%;background:${x.s === null ? "none" : palette.get(x.s) || "var(--s8)"}" title="${esc(x.s ?? pg.t.unreadable)}">${w > 12 ? esc(x.s) : ""}</div>`; }).join("") + "</div>" + problem(r) +
           `<div class="legend">` + b.states.map(s => `<span><b style="color:${palette.get(s.text)}">■</b> ${esc(s.text)}</span>`).join("") + "</div>" +
-          (last && last.s !== null ? `<div style="font-size:13px;margin-top:6px"><b>${esc(last.s)}</b> ${esc(pg.t.since)} ${span((now - last.from) / 1000)}${runs.length === 1 && last.from <= pg.start + 1500 ? " +" : ""}</div>` : ""));
+          (last && last.s !== null ? `<div style="font-size:13px;margin-top:6px"><b>${esc(last.s)}</b> ${esc(pg.t.since)} ${span((now - last.from) / 1000)}${runs.length === 1 ? " +" : ""}</div>` : ""));
       };
     },
     chart(b, box, pg) {
@@ -340,6 +340,17 @@ const Blocks = (() => {
       pg.every(3000, async () => { try { draw(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port })); } catch (e) { put(body, `<p class="hint x">${esc(e.message)}</p>`); } });
     },
     sequence(b, box, pg) { sequenceBlock(b, box, pg); },
+    io(b, box, pg) {
+      const body = el(""); box.append(body); const q = b.terminal ? "terminal=" + encodeURIComponent(b.terminal) : "symbol=" + encodeURIComponent(b.symbol || "");
+      const row = (ok, name, small, text, cls) => `<li><span class="led l-${ok === true ? "ok" : ok === false ? "alarm" : "none"}" aria-hidden="true"></span><span>${name}${small ? `<br><small>${small}</small>` : ""}</span><b class="s-${ok === true ? "ok" : ok === false ? "alarm" : "off"}">${esc(text)}</b></li>`;
+      pg.every(3000, async () => { try {
+        const r = await pg.api("/api/io/at?" + q), t = pg.t; if (!r.found) { put(body, `<p class="hint">${esc(t.ioNoWay)}</p>`); return; }
+        const say = x => x.link ? t["ioLink_" + x.link] : x.state ? x.state + (x.ok ? "" : " · " + t.ioNotOp) : t.ioNoState;
+        put(body, `<ul class="iosteps">` + row(r.master.ok, esc(r.master.name), esc(t.ioMaster), r.master.state || t.ioNoState) + r.way.map(x => row(x.ok, x.here ? `<b>${esc(x.name)}</b>` : esc(x.name), esc(x.desc || x.product), say(x))).join("") +
+          (r.channel ? `<li><span class="led" style="visibility:hidden" aria-hidden="true"></span><span>${esc(r.channel)}<br><small>${esc(r.output ? t.ioOut : t.ioIn)}</small></span></li>` : "") + "</ul>" +
+          (r.off ? `<p class="note warn">${esc(t.ioOff2)}</p>` : "") + (r.others && r.others.length ? `<p class="note bad">${esc(t.ioOthers)} ${esc(r.others.join(", "))}</p>` : "") + (r.master.why ? `<p class="hint">${esc(t.ioNoBus)} ${esc(r.master.why)}</p>` : ""));
+      } catch (e) { put(body, `<p class="hint x">${esc(e.message)}</p>`); } });
+    },
     advisor(b, box, pg) {
       const body = el(""), go = document.createElement("button"); go.type = "button"; go.className = "btn"; go.textContent = pg.t.advGo; box.append(body, go);
       go.onclick = async () => { go.disabled = true; body.innerHTML = `<p class="hint">${esc(pg.t.thinking)}</p>`; try { advisorInto(body, await pg.api("/api/advisor"), pg.t); } catch (e) { body.innerHTML = `<p class="x">${esc(e.message)}</p>`; } go.disabled = false; };
@@ -363,7 +374,7 @@ const Blocks = (() => {
   };
 
   // ---------------------------------------------------------------- tiles: blocks with a place of their own on the grid (x, y, w, h)
-  const ROW = 44, GRID = 14, TALL = { value: 3, kpi: 3, lamp: 4, bits: 4, gauge: 5, progress: 3, trend: 5, timeline: 4, chart: 5, table: 6, events: 5, log: 6, device: 5, condition: 6, sequence: 13, trace: 9, plc: 5, advisor: 6, insight: 5, text: 3, section: 1, link: 2, tabs: 10 };
+  const ROW = 44, GRID = 14, TALL = { value: 3, kpi: 3, lamp: 4, bits: 4, gauge: 5, progress: 3, trend: 5, timeline: 4, chart: 5, table: 6, events: 5, log: 6, device: 5, condition: 6, sequence: 13, io: 6, trace: 9, plc: 5, advisor: 6, insight: 5, text: 3, section: 1, link: 2, tabs: 10 };
   const usualWidth = b => b.type === "section" ? 12 : b.w ?? (b.type === "tabs" || b.type === "sequence" ? 12 : 4);
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   /** No two tiles on one place and no empty rows above one. The tile that is moved keeps its place, the others make room: up when they fit there, else down. */
@@ -816,6 +827,9 @@ const Blocks = (() => {
       cut.forEach(s => values.set(key(s), { error: ctx.t.tooMany }));
       const lost = m => { note.textContent = m; note.hidden = false; root.classList.add("stale"); };
       if (!list.length) return;
+      // signals with a QR code are recorded all the time: the lines begin before the page was opened
+      if (history.size) try { const old = await ctx.api("/api/history?s=" + encodeURIComponent(list.filter(s => history.has(key(s))).slice(0, 60).join(";"))), at = Date.now(); for (const [s, rows] of Object.entries(old)) { const h = history.get(key(s)); if (h && !h.rows.length) h.rows = rows.map(([t, v]) => [at + t, v]); } } catch { }
+      if (closed) return; draw();
       es = new EventSource("/api/stream?ms=500&s=" + encodeURIComponent(list.join(";")));
       es.onmessage = m => { const d = JSON.parse(m.data), now = Date.now();
         if (d.error) { lost(ctx.t.lost + " " + d.error); gap(now); return; }

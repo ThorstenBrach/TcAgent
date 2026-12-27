@@ -174,6 +174,7 @@ connection to the PLC is lost, the page says that its values are old and fades t
 | `device` | A card for an axis, a cylinder or a drive: state and a few values |
 | `condition` | A condition as in the code, drawn as logic gates like the condition view of the IDE (Ctrl+Alt+B): what is TRUE is green, the part that keeps it FALSE is marked. `labels` names the parts in plain words, else the comments of the declarations are shown; `style: list` shows it as text |
 | `sequence` | A step chain written in SFC: the chart with the active step, the way it took and what each step waits for, see [Step chains](#step-chains) |
+| `io` | How a signal is wired: EtherCAT master, couplers, terminal and channel, with their state on the bus, see [QR codes](#qr-codes-for-the-ios-trial) |
 | `trace` | A short recording at the press of a button |
 | `plc` | Runtime and PLC state, cycle and execution time of a task |
 | `advisor` | What the Advisor sees now and its open findings |
@@ -236,6 +237,7 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 | `device` | `sub`, `state` (a symbol), `states`, `items` (`symbol`*, `label`*, shape) |
 | `condition` | `condition`*, `pou`, `method`, `instance`, `port`, `style` (`gates`/`list`), `labels` (`part`*, `label`*) |
 | `sequence` | `instance`* (path of the function block instance, or the PROGRAM), `pou`, `port`, `style` (`chart`/`compact`) |
+| `io` | `symbol` (a variable linked to an I/O) or `terminal` (its name in the project) |
 | `trace` | `items`* (`symbol`*, `label`*), `seconds` (10), `intervalMs` (20) |
 | `plc` | `task` (1), `port` |
 | `insight` | `questions`* (up to 6 texts) |
@@ -387,6 +389,41 @@ a year, a new one is needed, so give the PC a fixed address. To start again, del
 - The access listens on one address of the PC only: the network with the way to the internet, or `TCAGENT_WEB_PHONE_ADDRESS`.
   The port is `TCAGENT_WEB_PHONE_PORT` (8852).
 - Who can open the page on this PC or in its HMI can also connect a phone while the setting is on.
+
+## QR codes for the I/Os (trial)
+
+A sticker on a sensor, a valve or a terminal opens on a phone what the PLC sees there. It needs the setting **Connect a phone**, an open
+project and a phone that is connected as described above.
+
+**Print:** tab **Views** > **QR codes for I/Os**. The list shows the terminals of the saved project with the linked PLC variables. Tick
+signals or whole terminals, correct the text, choose the label sheet (A4) and the first free label, press **Stickers as PDF** and print
+it at 100 %.
+
+**Scan:** the page shows the state now, the last ten minutes - also from before the scan, because TcAgent keeps the changes of signals that have an ID
+while the web Advisor runs -, and the way from the EtherCAT master over the couplers to the terminal with their state on the bus. The code of a
+terminal shows all its signals. **Add more signals** collects: every code you scan next goes onto the same page, up to eight, for example the
+two valves and the two switches of a cylinder.
+
+**The I/Os may change, the stickers stay.** A code holds only a fixed ID such as `S12`, no variable and no terminal. What it belongs to is
+in `.tcagent/web-advisor/labels.json` beside the solution; keep this file with the project, also in version control. After a change of the project
+TcAgent finds the signal again:
+
+| Change | What happens |
+|---|---|
+| Signal linked to another channel or terminal | found by its variable |
+| Variable or terminal renamed | found by the channel; TwinCAT keeps the Id of a terminal when it gets a new name |
+| Both at once, or the terminal replaced by another product | TcAgent does not guess: the list shows the ID in red, **Assign again** gives it a new signal |
+
+**Keep the new places** stores what was found again; printing and assigning do it, too. An ID is never given twice.
+
+Good to know:
+
+- The address of the PC is in the code. **Give the PC a fixed address before you print** and enter it in the settings; with another address the printed codes lead
+  nowhere.
+- The list is the *saved* project. If another configuration runs on the machine, wiring and state do not match; the bus state is shown only when
+  the terminals on the bus are the ones of the project.
+- The bus state is there for EtherCAT. A signal of a terminal without communication may still show its last value: look at **Terminal and bus** first.
+- TcAgent reads signals with an ID about twice a second as long as the web Advisor runs (from 41 signals on once a second, at most 200 signals).
 
 ## Reference documents
 

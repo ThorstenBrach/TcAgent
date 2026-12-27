@@ -55,11 +55,15 @@
       </section>
     </form>
 
+    <section id="signal" hidden><div class="bar"><h1 id="sigtitle"></h1></div><div class="bar" id="sigbar"></div><div id="sigsay" role="status"></div><div id="sigbox"></div></section>
+
     <div id="views" hidden>
       <aside data-ta="tabViews" role="navigation">
         <div id="navpages"></div>
+        <a href="/io" id="navio" data-t="ioTitle" hidden></a>
         <button class="btn edit" id="newjson" type="button" data-t="newJson" hidden></button>
       </aside>
+      <section id="iolist" hidden><div class="card"><div class="cardhead"><h1 data-t="ioTitle" style="font-size:18px;margin:0"></h1></div><div id="iobox"></div></div></section>
       <div id="page">
         <div class="bar"><h1 id="ptitle"></h1>
           <button class="iconbtn edit" id="prename" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3"/></svg></button>
@@ -100,6 +104,7 @@
 <script src="/texts.js"></script>
 <script src="/qr.js"></script>
 <script src="/pdf.js"></script>
+<script src="/io.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
