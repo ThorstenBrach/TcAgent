@@ -86,18 +86,20 @@
     <h3 data-t="phTitle"></h3><p class="hint" id="phsay" role="status"></p>
     <div id="phqr"></div><p id="phaddress" class="hint"></p><div id="phlist"></div>
     <div class="bar"><button class="btn" id="phcode" type="button"></button><button class="btn" id="phend" type="button" data-t="phEnd" hidden></button></div>
+    <details class="ev" id="phcert" hidden><summary data-t="phCert"></summary><p class="hint" data-t="phCertText"></p><a class="btn" href="/api/phone/certificate" download data-t="phCertGet"></a></details>
     <details class="ev" id="phhelp" hidden><summary data-t="phHelp"></summary><p class="hint" data-t="phHelpText"></p><pre class="code" id="phfw"></pre></details>
   </section>
   <form method="dialog"><button class="btn primary" data-t="close"></button></form>
 </dialog>
 <dialog id="docview" aria-labelledby="docname">
-  <div class="bar"><h2 id="docname"></h2><span class="sqzoom" id="doczoom" role="group" data-ta="docZoom" hidden></span><button class="btn" id="doccheck" type="button" hidden></button><button class="btn" id="docpdf" type="button" data-t="docPdf" hidden></button><button class="btn primary" id="docclose" type="button" data-t="close"></button></div>
+  <div class="bar"><h2 id="docname"></h2><span id="docpages" hidden><input type="text" inputmode="numeric" id="docpage" data-ta="docPage"> <span></span></span><span class="sqzoom" id="doczoom" role="group" data-ta="docZoom" hidden></span><a class="btn" id="docload" download data-t="docLoad" hidden></a><button class="btn" id="doccheck" type="button" hidden></button><button class="btn" id="docpdf" type="button" data-t="docPdf" hidden></button><button class="btn primary" id="docclose" type="button" data-t="close"></button></div>
   <div id="docbox"></div>
 </dialog>
 <footer><b data-t="roTitle"></b> <span data-t="roText"></span> <span id="ver"></span></footer>
 <script src="/blocks.js"></script>
 <script src="/texts.js"></script>
 <script src="/qr.js"></script>
+<script src="/pdf.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

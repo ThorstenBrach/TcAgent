@@ -10,6 +10,24 @@ const Blocks = (() => {
   const clock = t => new Date(t).toLocaleTimeString(document.documentElement.lang);
   const span = s => s < 60 ? Math.floor(s) + " s" : s < 3600 ? Math.floor(s / 60) + " min" + (s % 60 >= 1 ? " " + Math.floor(s % 60) + " s" : "") : Math.floor(s / 3600) + " h " + Math.floor(s % 3600 / 60) + " min";
 
+  /** Draws html in box by changing what is there. New elements at each reading would let the page jump under a finger and lose a scrolled table. */
+  function put(box, html) { const t = document.createElement("template"); t.innerHTML = html; same(box, t.content); }
+  function same(old, next) {
+    const a = [...old.childNodes], b = [...next.childNodes];
+    b.forEach((n, i) => {
+      const o = a[i];
+      if (!o) old.append(n);
+      else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) o.replaceWith(n);
+      else if (n.nodeType !== 1) { if (o.data !== n.data) o.data = n.data; }
+      else {
+        for (const x of [...o.attributes]) if (!n.hasAttribute(x.name) && !(x.name === "open" && o.nodeName === "DETAILS")) o.removeAttribute(x.name);
+        for (const x of n.attributes) if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value);
+        same(o, n);
+      }
+    });
+    a.slice(b.length).forEach(n => n.remove());
+  }
+
   /** a small, safe markdown: paragraphs, headings, bullet lists, **bold**, `code`, a page of a reference document */
   const docLink = (id, page, name) => `<a class="doclink" href="/doc/${id}${+page ? "#page=" + +page : ""}" target="_blank" rel="noopener">${name}${+page ? ", " + ((document.documentElement.lang === "de" ? "Seite " : "p. ")) + +page : ""}</a>`;
   function md(text) {
@@ -195,16 +213,16 @@ const Blocks = (() => {
           h += `<svg viewBox="0 0 200 34" preserveAspectRatio="none" style="width:100%;height:34px;display:block" aria-hidden="true">${poly(p, now - 60000, now, lo, hi, 200, 34, "var(--s1)")}</svg>`; }
         const lim = b.limits ? Object.entries(b.limits).map(([k, v]) => `${pg.t["lim_" + k]} ${show(v)}`).join(" · ") : "";
         if (b.note || lim) h += `<div class="hint">${esc([b.note, lim].filter(Boolean).join(" · "))}</div>`;
-        box.innerHTML = h;
+        put(box, h);
       };
     },
     kpi(b, box, pg) {
-      return () => { box.innerHTML = `<div class="kpis">` + b.items.map(d => { const r = pg.v(d.symbol), lv = level(scaled(r.value, d), d.limits);
-        return `<div><div class="hint">${esc(d.label)}</div><div class="mid ${lv && lv !== "ok" ? "s-" + lv : ""}">${esc(show(r.value, d))}${unit(d)}</div>${problem(r)}${d.note ? `<div class="hint">${esc(d.note)}</div>` : ""}</div>`; }).join("") + "</div>"; };
+      return () => { put(box, `<div class="kpis">` + b.items.map(d => { const r = pg.v(d.symbol), lv = level(scaled(r.value, d), d.limits);
+        return `<div><div class="hint">${esc(d.label)}</div><div class="mid ${lv && lv !== "ok" ? "s-" + lv : ""}">${esc(show(r.value, d))}${unit(d)}</div>${problem(r)}${d.note ? `<div class="hint">${esc(d.note)}</div>` : ""}</div>`; }).join("") + "</div>"); };
     },
     lamp(b, box, pg) {
-      return () => { box.innerHTML = `<div class="lamps">` + b.items.map(d => { const r = pg.v(d.symbol), s = stateOf(r.value, d.states), none = r.error || r.value === undefined;
-        return `<div title="${esc(r.error || d.symbol)}"><span class="led ${none ? "l-none" : "l-" + s.state}" aria-hidden="true"></span><span style="flex:1">${esc(d.label)}</span><b class="s-${none ? "off" : s.state}" style="font-size:12px">${esc(r.error ? pg.t.unreadable : s.text)}</b></div>`; }).join("") + "</div>"; };
+      return () => { put(box, `<div class="lamps">` + b.items.map(d => { const r = pg.v(d.symbol), s = stateOf(r.value, d.states), none = r.error || r.value === undefined;
+        return `<div title="${esc(r.error || d.symbol)}"><span class="led ${none ? "l-none" : "l-" + s.state}" aria-hidden="true"></span><span style="flex:1">${esc(d.label)}</span><b class="says s-${none ? "off" : s.state}">${esc(r.error ? pg.t.unreadable : s.text)}</b></div>`; }).join("") + "</div>"); };
     },
     bits(b, box, pg) {
       const n = b.count ?? 16, names = new Map((b.bits || []).map(x => [x.bit, x]));
@@ -212,33 +230,32 @@ const Blocks = (() => {
         let h = "";
         for (let i = n - 1; i >= 0; i--) { const set = v !== null && Math.floor((v < 0 ? v + 4294967296 : v) / 2 ** i) % 2 === 1, d = names.get(i); if (set) on.push([i, d]);
           h += `<div class="${set ? "on l-" + (d?.state || "info") : ""}" title="${esc(i + (d ? ": " + d.text : ""))}">${i}</div>`; }
-        box.innerHTML = `<div class="bits">${h}</div>${problem(r)}<div class="hint" style="margin-top:8px">` + (v === null ? "–" : on.length ? on.reverse().map(([i, d]) => `<b class="s-${d?.state || "info"}">${esc(d?.text || "Bit " + i)}</b>`).join(" · ") : esc(pg.t.noBit)) + "</div>"; };
+        put(box, `<div class="bits">${h}</div>${problem(r)}<div class="hint" style="margin-top:8px">` + (v === null ? "–" : on.length ? on.reverse().map(([i, d]) => `<b class="s-${d?.state || "info"}">${esc(d?.text || "Bit " + i)}</b>`).join(" · ") : esc(pg.t.noBit)) + "</div>"); };
     },
     gauge(b, box, pg) {
       return () => { const r = pg.v(b.symbol), x = scaled(r.value, b), lv = level(x, b.limits), c = lv === "alarm" ? "var(--bad)" : lv === "warn" ? "var(--warn)" : "var(--s1)";
         const f = q => Math.min(1, Math.max(0, (q - b.min) / (b.max - b.min))), limits = Object.entries(b.limits || {});
-        if (b.style === "linear") { box.innerHTML = `<div class="mid">${esc(show(r.value, b))}${unit(b)}</div><div class="meter">${x === null ? "" : `<i style="width:${f(x) * 100}%;background:${c}"></i>`}${limits.map(([k, v]) => `<b class="${k.length === 4 ? "crit" : ""}" style="left:${f(v) * 100}%" title="${esc(pg.t["lim_" + k])} ${show(v)}"></b>`).join("")}</div><div class="ends"><span>${show(b.min)}</span><span>${show(b.max)}</span></div>` + problem(r); return; }
+        if (b.style === "linear") { put(box, `<div class="mid">${esc(show(r.value, b))}${unit(b)}</div><div class="meter">${x === null ? "" : `<i style="width:${f(x) * 100}%;background:${c}"></i>`}${limits.map(([k, v]) => `<b class="${k.length === 4 ? "crit" : ""}" style="left:${f(v) * 100}%" title="${esc(pg.t["lim_" + k])} ${show(v)}"></b>`).join("")}</div><div class="ends"><span>${show(b.min)}</span><span>${show(b.max)}</span></div>` + problem(r)); return; }
         const at = (q, rad) => { const a = Math.PI * (1 - f(q)); return (90 + rad * Math.cos(a)).toFixed(1) + " " + (88 - rad * Math.sin(a)).toFixed(1); };
-        box.innerHTML = `<svg viewBox="0 0 180 108" style="width:100%;max-width:240px;display:block;margin:0 auto" role="img" aria-label="${esc(show(r.value, b) + " " + (b.unit || ""))}"><path d="M 20 88 A 70 70 0 0 1 160 88" fill="none" stroke="var(--soft)" stroke-width="14"/>` +
+        put(box, `<svg viewBox="0 0 180 108" style="width:100%;max-width:240px;display:block;margin:0 auto" role="img" aria-label="${esc(show(r.value, b) + " " + (b.unit || ""))}"><path d="M 20 88 A 70 70 0 0 1 160 88" fill="none" stroke="var(--soft)" stroke-width="14"/>` +
           (x === null || f(x) === 0 ? "" : `<path d="M 20 88 A 70 70 0 0 1 ${at(x, 70)}" fill="none" stroke="${c}" stroke-width="14"/>`) +
           limits.map(([k, v]) => `<path d="M ${at(v, 61)} L ${at(v, 79)}" stroke="${k.length === 4 ? "var(--bad)" : "var(--mut)"}" stroke-width="2"/>`).join("") +
-          `<text x="90" y="80" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">${esc(show(r.value, b))}</text><text x="90" y="97" text-anchor="middle" font-size="11" fill="var(--mut)">${esc(b.unit || "")}</text><text x="20" y="106" text-anchor="middle" font-size="10" fill="var(--mut)">${show(b.min)}</text><text x="160" y="106" text-anchor="middle" font-size="10" fill="var(--mut)">${show(b.max)}</text></svg>` + problem(r); };
+          `<text x="90" y="80" text-anchor="middle" font-size="22" font-weight="600" fill="var(--ink)">${esc(show(r.value, b))}</text><text x="90" y="97" text-anchor="middle" font-size="11" fill="var(--mut)">${esc(b.unit || "")}</text><text x="20" y="106" text-anchor="middle" font-size="10" fill="var(--mut)">${show(b.min)}</text><text x="160" y="106" text-anchor="middle" font-size="10" fill="var(--mut)">${show(b.max)}</text></svg>` + problem(r)); };
     },
     progress(b, box, pg) {
       const lo = b.min ?? 0, hi = b.max ?? 100;
       return () => { const r = pg.v(b.symbol), x = scaled(r.value, b), p = x === null ? 0 : Math.min(100, Math.max(0, (x - lo) / (hi - lo) * 100));
-        box.innerHTML = `<div class="mid">${esc(show(r.value, b))}${unit(b)}</div><div class="meter"><i style="width:${p}%"></i></div>${b.note ? `<div class="hint">${esc(b.note)}</div>` : ""}` + problem(r); };
+        put(box, `<div class="mid">${esc(show(r.value, b))}${unit(b)}</div><div class="meter"><i style="width:${p}%"></i></div>${b.note ? `<div class="hint">${esc(b.note)}</div>` : ""}` + problem(r)); };
     },
     trend(b, box, pg) {
       const sec = b.seconds ?? 60, hist = b.items.map(d => pg.hist(d.symbol, sec));
       return now => {
         const series = b.items.map((d, i) => hist[i]().map(([t, v]) => [t, scaled(v, d)])), vals = series.flat().map(p => p[1]).filter(v => v !== null);
         const [a, z] = range(vals), lo = b.min ?? a, hi = Math.max(b.max ?? z, lo + 1e-9);
-        box.innerHTML = `<div class="plotbox"><svg class="plot" viewBox="0 0 600 160" preserveAspectRatio="none" style="height:160px" role="img" aria-label="${esc(b.title || b.items.map(d => d.label).join(", "))}">` +
+        put(box, `<div class="plotbox"><svg class="plot" viewBox="0 0 600 160" preserveAspectRatio="none" style="height:160px" role="img" aria-label="${esc(b.title || b.items.map(d => d.label).join(", "))}">` +
           [40, 80, 120].map(y => `<line x1="0" x2="600" y1="${y}" y2="${y}" stroke="var(--soft)" vector-effect="non-scaling-stroke"/>`).join("") + series.map((p, i) => poly(p, now - sec * 1000, now, lo, hi, 600, 160, color(i))).join("") +
-          `</svg><span style="top:3px">${esc(show(+hi.toPrecision(4)))}</span><span style="bottom:3px">${esc(show(+lo.toPrecision(4)))}</span></div><div class="legend">` +
-          b.items.map((d, i) => { const r = pg.v(d.symbol); return `<span title="${esc(r.error || d.symbol)}"><b style="color:${color(i)}">■</b> ${esc(d.label)} ${r.error ? `<span class="x">${esc(pg.t.unreadable)}</span>` : esc(show(r.value, d)) + " " + esc(d.unit || "")}</span>`; }).join("") +
-          `<span style="flex:1"></span><span>${esc(pg.t.last)} ${span(sec)}</span></div>`;
+          `</svg><span style="top:3px">${esc(show(+hi.toPrecision(4)))}</span><span style="bottom:3px">${esc(show(+lo.toPrecision(4)))}</span><span class="when">${esc(pg.t.last)} ${span(sec)}</span></div><div class="legend now">` +
+          b.items.map((d, i) => { const r = pg.v(d.symbol); return `<span title="${esc(r.error || d.symbol)}"><b style="color:${color(i)}">■</b><span>${esc(d.label)}</span><b>${r.error ? `<span class="x">${esc(pg.t.unreadable)}</span>` : esc(show(r.value, d)) + " " + esc(d.unit || "")}</b></span>`; }).join("") + "</div>");
       };
     },
     timeline(b, box, pg) {
@@ -248,25 +265,25 @@ const Blocks = (() => {
         for (const [t, v] of hist()) { const s = v === null ? null : stateOf(v, b.states).text, l = runs[runs.length - 1]; if (l && l.s === s) continue; if (l) l.to = t; runs.push({ s, from: t }); }
         const t0 = now - sec * 1000, last = runs[runs.length - 1]; if (last) last.to = now;
         const pct = (x, y) => Math.max(0, (y - Math.max(x, t0)) / (sec * 10));
-        box.innerHTML = `<div class="strip">` + (runs.length ? `<div style="width:${pct(t0, runs[0].from)}%"></div>` : "") + runs.map(x => { const w = pct(x.from, x.to); return `<div style="width:${w}%;background:${x.s === null ? "none" : palette.get(x.s) || "var(--s8)"}" title="${esc(x.s ?? pg.t.unreadable)}">${w > 12 ? esc(x.s) : ""}</div>`; }).join("") + "</div>" + problem(r) +
+        put(box, `<div class="strip">` + (runs.length ? `<div style="width:${pct(t0, runs[0].from)}%"></div>` : "") + runs.map(x => { const w = pct(x.from, x.to); return `<div style="width:${w}%;background:${x.s === null ? "none" : palette.get(x.s) || "var(--s8)"}" title="${esc(x.s ?? pg.t.unreadable)}">${w > 12 ? esc(x.s) : ""}</div>`; }).join("") + "</div>" + problem(r) +
           `<div class="legend">` + b.states.map(s => `<span><b style="color:${palette.get(s.text)}">■</b> ${esc(s.text)}</span>`).join("") + "</div>" +
-          (last && last.s !== null ? `<div style="font-size:13px;margin-top:6px"><b>${esc(last.s)}</b> ${esc(pg.t.since)} ${span((now - last.from) / 1000)}${runs.length === 1 && last.from <= pg.start + 1500 ? " +" : ""}</div>` : "");
+          (last && last.s !== null ? `<div style="font-size:13px;margin-top:6px"><b>${esc(last.s)}</b> ${esc(pg.t.since)} ${span((now - last.from) / 1000)}${runs.length === 1 && last.from <= pg.start + 1500 ? " +" : ""}</div>` : ""));
       };
     },
     chart(b, box, pg) {
       return () => {
         const rows = b.items.map((d, i) => ({ d, r: pg.v(d.symbol), x: scaled(pg.v(d.symbol).value, b), c: color(i) })), max = Math.max(0, ...rows.map(q => q.x ?? 0)), sum = rows.reduce((a, q) => a + Math.max(0, q.x ?? 0), 0);
         const text = q => q.r.error ? `<span class="x">${esc(pg.t.unreadable)}</span>` : `${esc(show(q.r.value, b))} ${esc(b.unit || "")}`;
-        if (b.style !== "pie") { box.innerHTML = `<div class="bars">` + rows.map(q => `<div>${esc(q.d.label)} <span class="hint">${text(q)}</span><div class="meter" style="height:10px"><i style="width:${max > 0 ? Math.max(0, q.x ?? 0) / max * 100 : 0}%;background:${q.c}"></i></div></div>`).join("") + "</div>"; return; }
+        if (b.style !== "pie") { put(box, `<div class="bars">` + rows.map(q => `<div>${esc(q.d.label)} <span class="hint">${text(q)}</span><div class="meter" style="height:10px"><i style="width:${max > 0 ? Math.max(0, q.x ?? 0) / max * 100 : 0}%;background:${q.c}"></i></div></div>`).join("") + "</div>"); return; }
         let off = 25;
-        box.innerHTML = `<div class="dev"><svg viewBox="0 0 42 42" style="width:120px;height:120px" aria-hidden="true"><circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--soft)" stroke-width="6"/>` + rows.map(q => { const p = sum > 0 ? Math.max(0, q.x ?? 0) / sum * 100 : 0, s = `<circle cx="21" cy="21" r="15.915" fill="none" stroke="${q.c}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}"/>`; off = (off - p + 100) % 100; return p ? s : ""; }).join("") + `</svg><div style="font-size:13px">` +
-          rows.map(q => `<div><b style="color:${q.c}">■</b> ${esc(q.d.label)} <span class="hint">${text(q)}</span></div>`).join("") + "</div></div>";
+        put(box, `<div class="dev"><svg viewBox="0 0 42 42" style="width:120px;height:120px" aria-hidden="true"><circle cx="21" cy="21" r="15.915" fill="none" stroke="var(--soft)" stroke-width="6"/>` + rows.map(q => { const p = sum > 0 ? Math.max(0, q.x ?? 0) / sum * 100 : 0, s = `<circle cx="21" cy="21" r="15.915" fill="none" stroke="${q.c}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}"/>`; off = (off - p + 100) % 100; return p ? s : ""; }).join("") + `</svg><div style="font-size:13px">` +
+          rows.map(q => `<div><b style="color:${q.c}">■</b> ${esc(q.d.label)} <span class="hint">${text(q)}</span></div>`).join("") + "</div></div>");
       };
     },
     table(b, box, pg) {
       const items = b.items || (pg.members.get(b.symbol) || {}).items || [], info = pg.members.get(b.symbol) || {};
-      return () => { box.innerHTML = info.error ? `<div class="hint x">${esc(info.error)}</div>` : `<div class="scroll"><table><thead><tr><th scope="col">${esc(pg.t.signal)}</th><th scope="col" style="text-align:right">${esc(pg.t.value)}</th></tr></thead><tbody>` + items.map(d => { const r = pg.v(d.symbol);
-        return `<tr><td title="${esc(d.symbol)}">${d.path ? `<span class="mono">${esc(d.label)}</span>` : esc(d.label)}${d.comment ? `<div class="hint">${esc(d.comment)}</div>` : ""}</td><td class="v">${r.error ? `<span class="x" title="${esc(r.error)}">${esc(pg.t.unreadable)}</span>` : esc(show(r.value, d)) + " " + esc(d.unit || "")}</td></tr>`; }).join("") + "</tbody></table></div>" + (info.more ? `<div class="hint">${esc(pg.t.more)}</div>` : ""); };
+      return () => { put(box, info.error ? `<div class="hint x">${esc(info.error)}</div>` : `<div class="scroll"><table><thead><tr><th scope="col">${esc(pg.t.signal)}</th><th scope="col" style="text-align:right">${esc(pg.t.value)}</th></tr></thead><tbody>` + items.map(d => { const r = pg.v(d.symbol);
+        return `<tr><td title="${esc(d.symbol)}">${d.path ? `<span class="mono">${esc(d.label)}</span>` : esc(d.label)}${d.comment ? `<div class="hint">${esc(d.comment)}</div>` : ""}</td><td class="v">${r.error ? `<span class="x" title="${esc(r.error)}">${esc(pg.t.unreadable)}</span>` : esc(show(r.value, d)) + " " + esc(d.unit || "")}</td></tr>`; }).join("") + "</tbody></table></div>" + (info.more ? `<div class="hint">${esc(pg.t.more)}</div>` : "")); };
     },
     events(b, box, pg) {
       const list = []; let filter = "all", drawn = "";
@@ -274,7 +291,7 @@ const Blocks = (() => {
       const bar = el("", "examples"), body = el(""); bar.style.marginBottom = "8px"; box.append(bar, body);
       const draw = () => { const l = list.filter(e => filter === "all" || filter === "active" && !e.to || e.cls === filter), key = filter + JSON.stringify(l) + pg.t.signal; if (key === drawn) return; drawn = key;
         bar.innerHTML = ""; [["all", pg.t.evAll], ["active", pg.t.evActive], ["error", pg.t.evErrors], ["warning", pg.t.evWarnings]].forEach(([k, t]) => { const x = document.createElement("button"); x.type = "button"; x.className = "chipbtn"; x.textContent = t; x.setAttribute("aria-pressed", filter === k); x.onclick = () => { filter = k; draw(); }; bar.append(x); });
-        body.innerHTML = l.length ? `<div class="scroll"><table><thead><tr><th scope="col">${esc(pg.t.came)}</th><th scope="col">${esc(pg.t.message)}</th><th scope="col">${esc(pg.t.gone)}</th></tr></thead><tbody>` + l.map(e => `<tr><td class="mono">${e.old ? "≤ " : ""}${clock(e.from)}</td><td><span class="pill s-${e.cls === "error" ? "alarm" : e.cls === "warning" ? "warn" : "info"}" style="margin:0 6px 0 0">${esc(pg.t["ev_" + e.cls])}</span>${esc(e.text)}</td><td class="mono">${e.to ? clock(e.to) : `<b>${esc(pg.t.active)}</b>`}</td></tr>`).join("") + "</tbody></table></div>" : `<p class="hint">${esc(pg.t.noEvents)}</p>`; };
+        put(body, l.length ? `<div class="scroll"><table><thead><tr><th scope="col">${esc(pg.t.came)}</th><th scope="col">${esc(pg.t.message)}</th><th scope="col">${esc(pg.t.gone)}</th></tr></thead><tbody>` + l.map(e => `<tr><td class="mono">${e.old ? "≤ " : ""}${clock(e.from)}</td><td><span class="pill s-${e.cls === "error" ? "alarm" : e.cls === "warning" ? "warn" : "info"}" style="margin:0 6px 0 0">${esc(pg.t["ev_" + e.cls])}</span>${esc(e.text)}</td><td class="mono">${e.to ? clock(e.to) : `<b>${esc(pg.t.active)}</b>`}</td></tr>`).join("") + "</tbody></table></div>" : `<p class="hint">${esc(pg.t.noEvents)}</p>`); };
       const foot = el(`${esc(pg.t.watching)} ${clock(pg.start)}`, "hint"); foot.style.marginTop = "6px"; box.append(foot);
       const bad = el("", "hint x"); box.append(bad);
       return now => {
@@ -297,15 +314,15 @@ const Blocks = (() => {
     },
     device(b, box, pg) {
       return () => { const r = b.state ? pg.v(b.state) : {}, s = stateOf(r.value, b.states);
-        box.innerHTML = `<div class="dev">` + (b.state || b.sub ? `<div style="flex:1 1 130px">${b.state ? `<span class="pill s-${r.error ? "off" : s.state}" style="margin:0">${esc(r.error ? pg.t.unreadable : s.text)}</span>` : ""}${b.sub ? `<div class="hint">${esc(b.sub)}</div>` : ""}</div>` : "") +
-          (b.items || []).map(d => { const q = pg.v(d.symbol); return `<div title="${esc(q.error || d.symbol)}"><div class="hint">${esc(d.label)}</div><div class="mid">${q.error ? `<small class="x">${esc(pg.t.unreadable)}</small>` : esc(show(q.value, d)) + unit(d)}</div></div>`; }).join("") + "</div>"; };
+        put(box, `<div class="dev">` + (b.state || b.sub ? `<div style="flex:1 1 130px">${b.state ? `<span class="pill s-${r.error ? "off" : s.state}" style="margin:0">${esc(r.error ? pg.t.unreadable : s.text)}</span>` : ""}${b.sub ? `<div class="hint">${esc(b.sub)}</div>` : ""}</div>` : "") +
+          (b.items || []).map(d => { const q = pg.v(d.symbol); return `<div title="${esc(q.error || d.symbol)}"><div class="hint">${esc(d.label)}</div><div class="mid">${q.error ? `<small class="x">${esc(pg.t.unreadable)}</small>` : esc(show(q.value, d)) + unit(d)}</div></div>`; }).join("") + "</div>"); };
     },
     plc(b, box, pg) {
       const t = (b.port ? b.port + ":" : "") + `TwinCAT_SystemInfoVarList._TaskInfo[${b.task ?? 1}].`; const ms = { factor: 0.0001, decimals: 3 };
       return () => { const h = pg.health() || {}, state = b.port ? ((h.plcs || []).find(p => p.port === b.port) || {}).state : h.plc, row = (a, v) => `<tr><th scope="row">${esc(a)}</th><td class="v">${v}</td></tr>`, st = s => `<b class="s-${s === "Run" ? "ok" : "alarm"}">${esc(s ?? "–")}</b>`;
-        box.innerHTML = `<table><tbody>` + row("Runtime", st(h.runtime)) + row(pg.t.plc, st(state)) + row(`${pg.t.cycle} (Task ${b.task ?? 1})`, esc(show(pg.v(t + "CycleTime").value, { factor: 0.0001 })) + " ms") + row(pg.t.exec, esc(show(pg.v(t + "LastExecTime").value, ms)) + " ms") + "</tbody></table>" + problem(pg.v(t + "CycleTime")); };
+        put(box, `<table><tbody>` + row("Runtime", st(h.runtime)) + row(pg.t.plc, st(state)) + row(`${pg.t.cycle} (Task ${b.task ?? 1})`, esc(show(pg.v(t + "CycleTime").value, { factor: 0.0001 })) + " ms") + row(pg.t.exec, esc(show(pg.v(t + "LastExecTime").value, ms)) + " ms") + "</tbody></table>" + problem(pg.v(t + "CycleTime"))); };
     },
-    text(b, box) { box.className = "md"; box.innerHTML = md(b.text); },
+    text(b, box) { box.className = "md"; put(box, md(b.text)); },
     section(b, box) { box.remove(); },
     link(b, box, pg) { const a = document.createElement("a"); a.className = "btn"; a.textContent = b.label + " →"; a.href = "/p/" + b.page + "?" + new URLSearchParams(b.params || {}); a.onclick = e => pg.open && (e.preventDefault(), pg.open(b.page, b.params || {})); box.append(a); },
     insight(b, box, pg) {
@@ -318,8 +335,9 @@ const Blocks = (() => {
     },
     condition(b, box, pg) {
       const list = b.style === "list", head = el(esc(b.condition), "mono hint"), body = el(""); if (list) box.append(head); box.append(body); if (!list) body.title = b.condition;
-      const draw = r => { body.innerHTML = list ? conditionHtml(r, pg.t) : gatesHtml(r, pg.t, body.clientWidth, b.labels); };
-      pg.every(3000, async () => { try { draw(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port })); } catch (e) { body.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; } });
+      let last = null, wide = 0; const draw = r => { last = r; wide = body.clientWidth; put(body, list ? conditionHtml(r, pg.t) : gatesHtml(r, pg.t, wide, b.labels)); };
+      if (!list) new ResizeObserver(() => { if (last && Math.abs(body.clientWidth - wide) > 8) draw(last); }).observe(body);
+      pg.every(3000, async () => { try { draw(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port })); } catch (e) { put(body, `<p class="hint x">${esc(e.message)}</p>`); } });
     },
     sequence(b, box, pg) { sequenceBlock(b, box, pg); },
     advisor(b, box, pg) {
@@ -411,8 +429,57 @@ const Blocks = (() => {
       if (b.title) { const h = document.createElement("h3"); h.textContent = b.title; sec.append(h); }
       const box = el(""); sec.append(box); grid.append(sec);
       const d = kinds[b.type]?.(b, box, pg); if (d) draws.push(d);
+      if (!["section", "link", "tabs"].includes(b.type)) sizes(sec, box, b, pg, i);
     }
     return draws;
+  }
+
+  // ---------------------------------------------------------------- the size of what a tile shows, and one tile over the whole window
+  const ICON = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, LESS = "M5 12h14", MORE = "M5 12h14M12 5v14";
+  const button = (cls, name, html, f) => { const x = document.createElement("button"); x.type = "button"; x.className = cls; x.title = name; x.setAttribute("aria-label", name); x.innerHTML = html; x.onclick = f; return x; };
+  /** Two fingers or Ctrl+wheel: zoom(z). One finger scrolls as usual. */
+  function pinching(area, size, zoom) {
+    let start = null; const far = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY) || 1;
+    area.addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); zoom(size() * Math.exp(-e.deltaY * .0015)); }, { passive: false });
+    area.addEventListener("touchstart", e => { start = e.touches.length === 2 ? { d: far(e), z: size() } : null; }, { passive: true });
+    area.addEventListener("touchmove", e => { if (!start || e.touches.length !== 2) return; e.preventDefault(); zoom(start.z * far(e) / start.d); }, { passive: false });
+    for (const k of ["touchend", "touchcancel"]) area.addEventListener(k, () => { start = null; });
+  }
+  function sizes(sec, box, b, pg, i) {
+    const t = pg.t, q = t.seq, chain = b.type === "sequence", key = `tcagent-tile${location.pathname}/${b.title || b.type}/${i}`;      // a chain has a zoom of its own
+    let size = 1, big = null; try { size = Math.min(3, Math.max(.6, parseFloat(localStorage.getItem(key)) || 1)); } catch { }
+    const tools = document.createElement("span"); tools.className = "tools";
+    const usual = button("pct", q.zoomFull, "", () => zoom(1)), max = button("max", t.tileMax + (b.title ? ": " + b.title : ""), ICON("M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"), () => open());
+    tools.append(usual, max); sec.append(tools); if (!b.title) sec.classList.add("bare");
+    const show = z => { box.style.zoom = z === 1 ? "" : z; };
+    function zoom(z) {
+      if (big) { big.size = Math.min(6, Math.max(.6, z)); show(big.size); big.pct.textContent = Math.round(big.size * 100) + " %"; return; }
+      size = Math.min(3, Math.max(.6, z)); if (Math.abs(size - 1) < .04) size = 1; show(size); usual.hidden = size === 1; usual.textContent = Math.round(size * 100) + " %";
+      try { size === 1 ? localStorage.removeItem(key) : localStorage.setItem(key, size.toFixed(2)); } catch { }
+    }
+    if (!chain) { zoom(size); pinching(sec, () => big ? big.size : size, zoom); }
+    /** The largest size at which everything is to be seen without scrolling and without a broken word. */
+    function fit() {
+      if (b.type === "trend") return zoom(Math.min(2, Math.max(1, box.clientWidth / (big.size || 1) / 700)));
+      sec.classList.add("fit"); let z = 4.5;
+      for (; z > 1; z -= .25) { show(z); if (box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1 && ![...box.querySelectorAll("*")].some(e => e.scrollWidth > e.clientWidth + 1 && e.clientWidth && !e.closest("svg"))) break; }
+      sec.classList.remove("fit"); if (z > 1.25) z -= .25; zoom(["text", "insight", "log", "advisor", "table", "events", "condition"].includes(b.type) ? Math.min(z, 2.5) : z);
+    }
+    function open() {
+      const d = document.createElement("dialog"), place = document.createElement("div"), head = el("", "bar"), body = el("", "pagebox"), one = el("", "one board"), name = document.createElement("h2");
+      d.className = "bigtile"; name.textContent = b.title || t.tileOne; d.setAttribute("aria-label", name.textContent);
+      place.className = sec.className; place.style.cssText = sec.style.cssText + `;height:${sec.offsetHeight}px;visibility:hidden`;
+      const pct = button("", t.tileFit, "", () => fit()), group = el("", "sqzoom"), shut = button("btn primary shut", t.close, ICON("M6 6l12 12M18 6L6 18"), () => d.close());
+      group.append(button("", q.zoomOut, ICON(LESS), () => zoom(Math.round(big.size / 1.2 * 20) / 20)), pct, button("", q.zoomIn, ICON(MORE), () => zoom(Math.round(big.size * 1.2 * 20) / 20)));
+      head.append(name); if (!chain) head.append(group); head.append(shut); d.append(head, body); body.append(one); document.body.append(d);
+      sec.replaceWith(place); one.append(sec); big = { size: 1, pct }; show(1); d.showModal(); shut.focus({ preventScroll: true }); if (!chain) fit();
+      // Back on a phone closes the tile and does not leave the view
+      let back = false; const stop = f => { const g = e => { e.stopImmediatePropagation(); f && f(); }; window.addEventListener("popstate", g, { capture: true, once: true }); return () => window.removeEventListener("popstate", g, { capture: true }); };
+      history.pushState({ tile: true }, ""); const off = stop(() => { back = true; d.close(); });
+      const turned = chain ? null : new ResizeObserver(() => { if (big && big.w !== innerWidth) { big.w = innerWidth; if (big.seen) fit(); big.seen = true; } }); if (turned) turned.observe(body);
+      const away = leave => { if (!big) return; big = null; if (turned) turned.disconnect(); off(); pg.over.delete(away); place.replaceWith(sec); d.remove(); if (!chain) show(size); if (!leave && !back) { stop(); history.back(); } if (!leave) max.focus({ preventScroll: true }); };
+      d.onclose = () => away(false); pg.over.add(away);
+    }
   }
 
   // ---------------------------------------------------------------- shared with the tools next to the chat
@@ -732,7 +799,7 @@ const Blocks = (() => {
     const key = s => s.toLowerCase(), wanted = new Map();
     const p = fill({ ...page, params: undefined }, params);
     const pg = {
-      t: ctx.t, api: ctx.api, health: ctx.health, ask: ctx.ask, open: ctx.open, start: Date.now(), members: new Map(), gone: () => closed,
+      t: ctx.t, api: ctx.api, health: ctx.health, ask: ctx.ask, open: ctx.open, start: Date.now(), members: new Map(), over: new Set(), gone: () => closed,
       v: s => { if (!wanted.has(key(s))) wanted.set(key(s), s); return values.get(key(s)) || {}; },
       hist: (s, sec) => { const k = key(s), h = history.get(k) || { max: 0, rows: [] }; h.max = Math.max(h.max, sec); history.set(k, h); wanted.set(k, wanted.get(k) || s); return () => { const from = Date.now() - sec * 1000; const i = h.rows.findIndex(r => r[0] >= from); return i < 0 ? [] : h.rows.slice(Math.max(0, i - 1)); }; },
       every: (ms, f) => { let busy = false; const run = async () => { if (busy || closed || document.hidden) return; busy = true; try { await f(); } finally { busy = false; } }; run(); timers.push(setInterval(run, ms)); }
@@ -759,7 +826,7 @@ const Blocks = (() => {
       es.onerror = () => { lost(ctx.t.serverLost); gap(Date.now()); };
       function gap(now) { for (const h of history.values()) if (h.rows.length && h.rows[h.rows.length - 1][1] !== null) h.rows.push([now, null]); }
     })();
-    return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); }, arrange: blocks => grid.children.length ? arrange(grid, blocks, p.blocks, ctx.t) : null };
+    return { close() { closed = true; [...pg.over].forEach(f => f(true)); timers.forEach(clearInterval); if (es) es.close(); }, arrange: blocks => grid.children.length ? arrange(grid, blocks, p.blocks, ctx.t) : null };
   }
 
   return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, splitter, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };

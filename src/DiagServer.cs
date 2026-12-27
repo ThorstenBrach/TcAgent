@@ -211,6 +211,11 @@ public sealed class DiagServer : IDisposable
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
                 case "GET /docs": Page(res); return;
+                case "GET /pdf.js": Asset(res, "diag-pdf.js", "text/javascript"); return;
+                case "GET /pdfjs.mjs": Asset(res, "diag-pdfjs.mjs", "text/javascript"); return;
+                case "GET /pdfjs.worker.mjs":        // the worker has a policy of its own: it reads JPEG 2000 pictures with WebAssembly
+                    res.Headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'"; Asset(res, "diag-pdfjs.worker.mjs", "text/javascript"); return;
+                case "GET /api/phone/certificate": PhoneCertificate(res); return;
                 case "GET /qr.js": Asset(res, "diag-qr.js", "text/javascript"); return;
                 case "GET /api/phone": Json(res, 200, PhoneNow()); return;
                 case "POST /api/phone/code": Json(res, 200, PhoneCode()); return;
@@ -667,12 +672,20 @@ public sealed class DiagServer : IDisposable
         return o;
     }
 
+    /// <summary>For a phone that shall not warn. Only here at the PC: over the connection it is meant to secure, somebody could put his own in its place.</summary>
+    void PhoneCertificate(HttpListenerResponse res)
+    {
+        if (phone is not { Ended: false } p) throw new ArgumentException("the access for phones is not open");
+        res.Headers["Content-Disposition"] = "attachment; filename=\"tcagent-web-advisor.crt\"";
+        res.StatusCode = 200; res.ContentType = "application/x-x509-ca-cert"; res.ContentLength64 = p.Authority.Length; res.OutputStream.Write(p.Authority);
+    }
+
     /// <summary>A person pressed Connect a phone: opens the gate if it is closed, and a new code.</summary>
     JsonObject PhoneCode()
     {
         if (set.Phone == "0") throw new ArgumentException("phones are switched off (TcAgent settings, page Web Advisor)");
         lock (stt)
-            if (phone is not { Ended: false }) phone = new DiagPhone(port, set.PhoneAddress, set.PhonePort, set.Phone == "chat", (what, detail) => Audit(what, ok: true, detail));
+            if (phone is not { Ended: false }) phone = new DiagPhone(port, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "phone-certificate.pfx"), set.PhoneAddress, set.PhonePort, set.Phone == "chat", (what, detail) => Audit(what, ok: true, detail));
         var o = phone.NewCode();
         foreach (var (k, v) in PhoneNow()) o[k] = v?.DeepClone();
         return o;

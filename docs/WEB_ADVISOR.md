@@ -148,6 +148,13 @@ To take a view to another PC, copy its file.
 When a signal does not exist on the PLC, the chat names it below the link. When a value cannot be read later on, its place says so; when the
 connection to the PLC is lost, the page says that its values are old and fades them. An unknown value is never shown as FALSE or 0.
 
+### Size and full window
+
+- The button in the corner of a tile gives it the whole window, at the size that just fits. Buttons there change the size; Back on a phone,
+  Esc or the cross close it.
+- Two fingers on a tile, or Ctrl and the mouse wheel, change the size of what it shows. The browser keeps the size for this tile; a click on
+  the percentage in the corner gives the usual one back. A step chain has a zoom of its own.
+
 ### Building blocks
 
 | Block | Shows |
@@ -363,8 +370,14 @@ TcAgent picture - has the button **Connect a phone**. It opens an encrypted acce
 1. The phone must be in the same network as the PC. Many guest networks keep devices apart.
 2. The Windows firewall must let the port through. The About window shows the command; an administrator runs it once.
 3. Scan the code with the camera of the phone and open the address.
-4. The phone warns about the certificate, because TcAgent made it itself. Compare the fingerprint if you want to be sure, and go on.
-   The certificate is new each time the access is opened, so the warning comes back then.
+4. The first time the phone warns about the certificate, because TcAgent made it itself. Compare the fingerprint if you want to be sure,
+   and go on. TcAgent keeps the certificate for a year, so the phone usually remembers it; some browsers ask again after a while.
+
+**No warning at all:** install the certificate from **Never see the warning** in the About window on the phone, once. Bring the file to
+the phone yourself (mail, cable); it is not offered over the connection it is meant to secure. It is good for the addresses this PC has
+now and for nothing else: the key that could sign other certificates is thrown away at once. When the PC gets another address or after
+a year, a new one is needed, so give the PC a fixed address. To start again, delete
+`%LOCALAPPDATA%\TcAgent\web-advisor\phone-certificate.pfx`; remove the old certificate on the phone, too.
 
 - A code is good for one phone and for two minutes. **New code** connects another one, up to five.
 - The access closes by itself after an hour, with **End access**, and when the web Advisor ends.

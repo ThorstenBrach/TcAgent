@@ -1,5 +1,7 @@
 // The rules of the way from a phone to the web Advisor (TcAgent-internal#653).
 // SPDX-License-Identifier: MIT
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using TcAgent;
 using Xunit;
 
@@ -14,6 +16,8 @@ public class DiagPhoneTests
     [InlineData("POST", "/api/chat", false, true)]
     [InlineData("POST", "/api/voice", false, true)]
     [InlineData("GET", "/pdf/0123456789abcdef", false, true)]
+    [InlineData("GET", "/pdfjs.mjs", false, true)]
+    [InlineData("GET", "/api/phone/certificate", false, false)]
     [InlineData("GET", "/pdf/../../secret", false, false)]
     [InlineData("POST", "/api/page/save", false, false)]
     [InlineData("POST", "/api/page/delete", false, false)]
@@ -56,5 +60,30 @@ public class DiagPhoneTests
         Assert.Equal(12, h.Length);
         Assert.Equal("POST /api/chat?x=1 HTTP/1.1\r\nHost: localhost:8851\r\nConnection: close\r\nX-TcAgent-Phone: view\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n",
             DiagPhoneRules.Forward(h, 8851, withChat: false));
+    }
+
+    [Fact]
+    public void The_certificate_is_kept_for_its_address_and_its_authority_has_no_key()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "tcagent-phone-" + Guid.NewGuid().ToString("N"), "c.pfx");
+        try
+        {
+            IPAddress one = IPAddress.Parse("192.168.1.20"), other = IPAddress.Parse("10.0.0.5"), later = IPAddress.Parse("192.168.1.21"); var now = DateTimeOffset.Now;
+            var a = DiagPhoneCertificate.For(one, new[] { one, other }, file, now);
+            Assert.Equal(a.Certificate.Thumbprint, DiagPhoneCertificate.For(one, new[] { one }, file, now).Certificate.Thumbprint);
+            Assert.Equal(a.Certificate.Thumbprint, DiagPhoneCertificate.For(other, new[] { other }, file, now).Certificate.Thumbprint);
+            Assert.True(a.Certificate.HasPrivateKey);
+
+            using var root = new X509Certificate2(a.Authority); Assert.False(root.HasPrivateKey);
+            using var chain = new X509Chain(); chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust; chain.ChainPolicy.CustomTrustStore.Add(root); chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            Assert.True(chain.Build(a.Certificate));
+            var all = new X509Certificate2Collection(); all.Import(file);
+            Assert.Single(all, c => c.HasPrivateKey);        // the file has the key of the access only
+
+            Assert.NotEqual(a.Certificate.Thumbprint, DiagPhoneCertificate.For(one, new[] { one }, file, now.AddDays(390)).Certificate.Thumbprint);
+            var b = DiagPhoneCertificate.For(later, new[] { later }, file, now); Assert.NotEqual(a.Certificate.Thumbprint, b.Certificate.Thumbprint);
+            File.WriteAllText(file, "broken"); Assert.True(DiagPhoneCertificate.For(later, new[] { later }, file, now).Certificate.HasPrivateKey);
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(file), true); }
     }
 }

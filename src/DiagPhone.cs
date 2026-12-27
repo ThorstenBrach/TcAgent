@@ -5,7 +5,7 @@
 //
 //   phone  --TLS-->  gate (this file)  --http-->  localhost:<port> (DiagServer.cs), marked with PhoneHeader
 //
-// The certificate is made for each opening, so the phone warns once each time; the PC shows its fingerprint.
+// The certificate is kept for a year (DiagPhoneCertificate), so the phone warns the first time only; the PC shows its fingerprint.
 // SPDX-License-Identifier: MIT
 using System.Collections.Concurrent;
 using System.Net;
@@ -30,13 +30,13 @@ public static class DiagPhoneRules
 
     static readonly HashSet<string> view = new(StringComparer.Ordinal)
     {
-        "GET /", "GET /index.html", "GET /style.css", "GET /own.css", "GET /blocks.js", "GET /app.js", "GET /texts.js", "GET /qr.js", "GET /logo.png", "GET /api/style", "GET /api/pages", "GET /api/page",
+        "GET /", "GET /index.html", "GET /style.css", "GET /own.css", "GET /blocks.js", "GET /app.js", "GET /texts.js", "GET /qr.js", "GET /pdf.js", "GET /logo.png", "GET /api/style", "GET /api/pages", "GET /api/page",
         "GET /api/members", "GET /api/language", "GET /api/health", "GET /api/read", "GET /api/stream", "POST /api/trace", "POST /api/trace/stop", "GET /api/trace", "GET /api/trace.csv", "POST /api/condition",
         "GET /api/sequence", "GET /api/sequence/live", "GET /api/sequence/step", "GET /api/advisor"
     };
     static readonly HashSet<string> chat = new(StringComparer.Ordinal)
     {
-        "GET /docs", "GET /api/docs", "GET /api/doc", "GET /api/prompts", "GET /api/symbols", "POST /api/chat", "POST /api/chat/bye", "POST /api/chat/stop", "POST /api/voice", "POST /api/voice/load"
+        "GET /docs", "GET /pdfjs.mjs", "GET /pdfjs.worker.mjs", "GET /api/docs", "GET /api/doc", "GET /api/prompts", "GET /api/symbols", "POST /api/chat", "POST /api/chat/bye", "POST /api/chat/stop", "POST /api/voice", "POST /api/voice/load"
     };
 
     /// <summary>A new address of the server is closed for phones until it is in the list.</summary>
@@ -106,6 +106,8 @@ public sealed class DiagPhone : IDisposable
     readonly IPAddress address;
     readonly int port;
     readonly X509Certificate2 certificate;
+    /// <summary>What a phone installs to trust this PC, without any key.</summary>
+    public byte[] Authority { get; }
     readonly TcpListener listener;
     readonly CancellationTokenSource end = new();
     readonly ConcurrentDictionary<string, Phone> phones = new();        // hash of the cookie -> phone
@@ -119,11 +121,11 @@ public sealed class DiagPhone : IDisposable
     string Site => port == 443 ? address.ToString() : $"{address}:{port}";
     public bool Ended => end.IsCancellationRequested;
 
-    public DiagPhone(int serverPort, string wantedAddress, int port, bool withChat, Action<string, string> audit)
+    public DiagPhone(int serverPort, string certificateFile, string wantedAddress, int port, bool withChat, Action<string, string> audit)
     {
         this.serverPort = serverPort; this.port = port; this.withChat = withChat; this.audit = audit;
         address = AddressOf(wantedAddress);
-        certificate = Certificate(address);
+        (certificate, Authority) = DiagPhoneCertificate.For(address, Addresses(), certificateFile, DateTimeOffset.Now);
         listener = new TcpListener(address, port);
         try { listener.Start(); }
         catch (SocketException ex) { certificate.Dispose(); throw new ArgumentException($"{address}:{port} could not be opened: {ex.Message}"); }
@@ -143,19 +145,6 @@ public sealed class DiagPhone : IDisposable
         var all = Addresses();
         if (string.IsNullOrWhiteSpace(wanted)) return all.FirstOrDefault() ?? throw new ArgumentException("this PC is in no network");
         return IPAddress.TryParse(wanted.Trim(), out var a) && all.Contains(a) ? a : throw new ArgumentException($"this PC does not have the address {wanted.Trim()} (it has: {string.Join(", ", all)})");
-    }
-
-    static X509Certificate2 Certificate(IPAddress address)
-    {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var r = new CertificateRequest("CN=TcAgent Web Advisor", key, HashAlgorithmName.SHA256);
-        var names = new SubjectAlternativeNameBuilder(); names.AddIpAddress(address);
-        r.CertificateExtensions.Add(names.Build());
-        r.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
-        r.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
-        r.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, false));
-        using var c = r.CreateSelfSigned(DateTimeOffset.Now.AddHours(-1), DateTimeOffset.Now.AddDays(1));
-        return new X509Certificate2(c.Export(X509ContentType.Pfx));       // Windows takes no key that is only in memory for TLS
     }
 
     static string Random() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
@@ -302,5 +291,56 @@ public sealed class DiagPhone : IDisposable
         lock (gate) { if (Ended) return; end.Cancel(); code = null; }
         try { listener.Stop(); } catch (SocketException) { }
         phones.Clear(); over?.Dispose(); audit("phone access off", null);
+    }
+}
+
+/// <summary>The certificate of the access and the authority that signed it. The key of the authority exists only while it signs this
+/// one certificate and is never written: whoever installs the authority on a phone trusts these addresses of this PC and nothing else.</summary>
+public static class DiagPhoneCertificate
+{
+    public static (X509Certificate2 Certificate, byte[] Authority) For(IPAddress address, IEnumerable<IPAddress> addresses, string file, DateTimeOffset now)
+    {
+        if (Kept(file, address, now) is { } kept) return kept;
+        using var rootKey = ECDsa.Create(ECCurve.NamedCurves.nistP256); using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var root = new CertificateRequest($"CN=TcAgent Web Advisor {Regex.Replace(Environment.MachineName, "[^A-Za-z0-9-]", "")} {now:yyyy-MM-dd}", rootKey, HashAlgorithmName.SHA256);
+        root.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
+        root.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign, true));
+        root.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(root.PublicKey, false));
+        using var authority = root.CreateSelfSigned(now.AddDays(-1), now.AddDays(397));
+
+        var r = new CertificateRequest("CN=TcAgent Web Advisor", key, HashAlgorithmName.SHA256);
+        var names = new SubjectAlternativeNameBuilder(); foreach (var a in addresses.Append(address).Distinct()) names.AddIpAddress(a);
+        r.CertificateExtensions.Add(names.Build());
+        r.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        r.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature, true));
+        r.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new("1.3.6.1.5.5.7.3.1") }, false));
+        r.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(authority, true, false));
+        using var signed = r.Create(authority, now.AddDays(-1), now.AddDays(396), RandomNumberGenerator.GetBytes(16));
+        using var mine = signed.CopyWithPrivateKey(key); var open = authority.Export(X509ContentType.Cert); using var plain = new X509Certificate2(open);
+        var pfx = new X509Certificate2Collection { mine, plain }.Export(X509ContentType.Pfx);
+        try { Directory.CreateDirectory(Path.GetDirectoryName(file)); File.WriteAllBytes(file, pfx); if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }        // not kept: the phone warns again next time
+        return Read(pfx).Value;
+    }
+
+    /// <summary>The kept one while it is good for this address and for two more weeks.</summary>
+    static (X509Certificate2, byte[])? Kept(string file, IPAddress address, DateTimeOffset now)
+    {
+        try
+        {
+            if (!File.Exists(file) || Read(File.ReadAllBytes(file)) is not { } k) return null;
+            if (k.Certificate.MatchesHostname(address.ToString()) && k.Certificate.NotAfter > now.LocalDateTime.AddDays(14)) return k;
+            k.Certificate.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException) { }
+        return null;
+    }
+
+    /// <summary>From the file format and not from memory only: Windows takes no other key for TLS.</summary>
+    static (X509Certificate2 Certificate, byte[] Authority)? Read(byte[] pfx)
+    {
+        var all = new X509Certificate2Collection(); all.Import(pfx);
+        var mine = all.FirstOrDefault(c => c.HasPrivateKey); var root = all.FirstOrDefault(c => !c.HasPrivateKey);
+        return mine == null || root == null || mine.Issuer != root.Subject ? null : (mine, root.Export(X509ContentType.Cert));
     }
 }

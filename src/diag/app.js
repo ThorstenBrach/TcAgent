@@ -136,7 +136,7 @@ function drawPhones(p) {
   $("phsay").textContent = phoneFault ? phoneFault : phoneCode ? L.phScan.replace("{s}", left) : p.open ? L.phOpen.replace("{m}", p.minutes) : L.phOff;
   if ($("phqr").dataset.url !== (phoneCode ? phoneCode.url : "")) { $("phqr").dataset.url = phoneCode ? phoneCode.url : ""; $("phqr").innerHTML = phoneCode ? Qr.svg(phoneCode.url, L.phStart) : ""; }
   $("phaddress").textContent = phoneCode ? `${phoneCode.url.split("#")[0]} · ${L.phWarn} ${p.fingerprint}` : ""; $("phcode").textContent = p.open ? L.phNew : L.phStart; $("phend").hidden = !p.open;
-  $("phhelp").hidden = !p.open; $("phfw").textContent = p.open ? `netsh advfirewall firewall add rule name="TcAgent Web Advisor phone" dir=in action=allow protocol=TCP localport=${p.port} remoteip=localsubnet` : "";
+  $("phhelp").hidden = $("phcert").hidden = !p.open; $("phfw").textContent = p.open ? `netsh advfirewall firewall add rule name="TcAgent Web Advisor phone" dir=in action=allow protocol=TCP localport=${p.port} remoteip=localsubnet` : "";
   $("phlist").innerHTML = ""; list.forEach(x => { const d = document.createElement("div"); d.innerHTML = `<span><b>${esc(x.name)}</b> ${esc(x.from)}<br><small>${esc(L.phSeen)} ${esc(new Date(x.seen).toLocaleTimeString(langNow()))}</small></span><button class="btn" type="button">${esc(L.phRemove)}</button>`; d.querySelector("button").onclick = () => phoneDo("/api/phone/remove", { id:x.id }); $("phlist").append(d); });
 }
 async function phoneDo(path, body) { try { drawPhones(await api(path, body)); } catch (e) { $("phsay").textContent = e.message; } }
@@ -464,7 +464,7 @@ const sameText = (a, b) => a.replace(/[*`#\s]+/g, " ").trim() === b.replace(/\s+
 /** The title is above it already: a first heading with the same words is left out. */
 const noteBody = d => { const m = /^\s*#{1,4}\s+(.+)\n?/.exec(d.text); return m && sameText(m[1], d.name) ? d.text.slice(m[0].length) : d.text; };
 const noteHtml = d => `<h1>${esc(d.name)}</h1><p>${aiMark(d)}</p>${d.question ? `<p class="hint">${esc(L.docQuestion)} ${esc(d.question)}</p>` : ""}${Blocks.md(noteBody(d))}`;
-// ---- the size of a kept document: like paper, a bigger one is moved sideways. A PDF has the buttons of its viewer.
+// ---- the size of a kept document: like paper, a bigger one is moved sideways. A PDF is drawn by pdf.js.
 let docSize = Math.min(3, Math.max(.5, +store.get("tcagent-docsize", "1") || 1));
 function fitDoc() {
   const box = document.querySelector("#docbox .docpage"), s = box && box.querySelector(".sheet"); if (!s) return;
@@ -472,20 +472,23 @@ function fitDoc() {
 }
 /** x, y: the point of the window that stays where it is. */
 function sizeDoc(z, x, y) {
+  if (pdf) { pdf.zoom(z, x, y); return; }
   const box = document.querySelector("#docbox .docpage"), s = box && box.querySelector(".sheet"); if (!s) return;
   const r = box.getBoundingClientRect(), old = docSize; x = x === undefined ? r.width / 2 : x - r.left; y = y === undefined ? 0 : y - r.top;
   const left = (box.scrollLeft + x) / old, top = (box.scrollTop + y) / old; docSize = Math.min(3, Math.max(.5, z)); fitDoc();
   box.scrollLeft = left * docSize - x; box.scrollTop = top * docSize - y; store.set("tcagent-docsize", String(docSize));
 }
-const stepDoc = up => sizeDoc(Math.round(docSize * (up ? 1.2 : 1 / 1.2) * 20) / 20);
+let pdf = null;      // the PDF in the dialog (pdf.js), it has a size of its own
+const sizeNow = () => pdf ? pdf.size : docSize;
+const stepDoc = up => sizeDoc(Math.round(sizeNow() * (up ? 1.2 : 1 / 1.2) * 20) / 20);
 function docZoomButtons() {
   const q = L.seq; $("doczoom").innerHTML = [["out", q.zoomOut, "M5 12h14"], ["full", q.zoomFull], ["in", q.zoomIn, "M5 12h14M12 5v14"]].map(([k, l, p]) => `<button type="button" data-size="${k}" title="${esc(l)}" aria-label="${esc(l)}">${p ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>` : ""}</button>`).join("");
   $("doczoom").querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.size === "full" ? sizeDoc(1) : stepDoc(b.dataset.size === "in"); }); $("doczoom").hidden = false;
 }
-$("docbox").addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); sizeDoc(docSize * Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive:false });
+$("docbox").addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); sizeDoc(sizeNow() * Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive:false });
 {
   let pinch = null; const two = e => { const [a, c] = e.touches; return { d:Math.hypot(a.clientX - c.clientX, a.clientY - c.clientY) || 1, x:(a.clientX + c.clientX) / 2, y:(a.clientY + c.clientY) / 2 }; };
-  $("docbox").addEventListener("touchstart", e => { pinch = e.touches.length === 2 ? { ...two(e), size:docSize } : null; }, { passive:true });
+  $("docbox").addEventListener("touchstart", e => { pinch = e.touches.length === 2 ? { ...two(e), size:sizeNow() } : null; }, { passive:true });
   $("docbox").addEventListener("touchmove", e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const n = two(e); sizeDoc(pinch.size * n.d / pinch.d, n.x, n.y); }, { passive:false });
   ["touchend", "touchcancel"].forEach(k => $("docbox").addEventListener(k, () => { pinch = null; }));
 }
@@ -505,21 +508,34 @@ $("docpdf").onclick = async () => {
   try {
     const r = await fetch(address); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
     if (open !== d) return;
-    if (navigator.pdfViewerEnabled === false) { const a = document.createElement("a"); a.href = address; a.download = ""; a.click(); b.disabled = false; b.textContent = L.docPdf; }
-    else { showFile(d.name, address); b.hidden = $("doccheck").hidden = true; }
+    b.hidden = $("doccheck").hidden = true; await showFile(d.name + ".pdf", address);
   } catch (e) { b.disabled = false; b.textContent = L.docPdf; $("docbox").firstChild.insertAdjacentHTML("afterbegin", `<p class="note bad">${esc(e.message)}</p>`); }
 };
-function showFile(name, address) { $("doczoom").hidden = true; const f = document.createElement("iframe"); f.title = name; f.src = address; $("docbox").replaceChildren(f); }
+function closePdf() { if (pdf) pdf.close(); pdf = null; $("docpages").hidden = $("docload").hidden = true; }
+/** A PDF is drawn here, so two fingers zoom the document and not the HMI, and a phone can show it. All else, and a PDF in a browser that is too old: a frame. */
+async function showFile(name, address) {
+  $("doczoom").hidden = true; closePdf();
+  if (/\.pdf\b/i.test(name)) {
+    const box = document.createElement("div"), url = new URL(address, location.href), first = +(/page=(\d+)/.exec(url.hash) || [])[1] || 1; box.className = "docpage"; box.tabIndex = 0; box.innerHTML = `<p class="hint">${esc(L.thinking)}</p>`; $("docbox").replaceChildren(box); url.hash = "";
+    try {
+      const v = await PdfView.open(box, url.href, first, (n, all, size) => { if (document.activeElement !== $("docpage")) $("docpage").value = n; $("docpages").lastElementChild.textContent = "/ " + all; const b = document.querySelector("#doczoom [data-size=full]"); if (b) b.textContent = Math.round(size * 100) + " %"; });
+      if (!box.isConnected) { v.close(); return; }
+      pdf = v; docZoomButtons(); sizeDoc(1); if (first > 1) pdf.page(first); $("docload").href = url.href; $("docpages").hidden = $("docload").hidden = false; return;
+    } catch (e) { console.warn("PDF: " + e.message); if (!box.isConnected) return; if (navigator.pdfViewerEnabled === false) { box.innerHTML = `<p class="note bad">${esc(e.message)}</p>`; $("docload").href = url.href; $("docload").hidden = false; return; } }
+  }
+  const f = document.createElement("iframe"); f.title = name; f.src = address; $("docbox").replaceChildren(f);
+}
+$("docpage").onchange = () => { if (pdf) { pdf.page(+$("docpage").value); $("docpage").blur(); } };
 // a document opens over the page: a new window is lost behind an HMI. A Word file is a download, and without a PDF viewer the browser does what it can.
 document.addEventListener("click", e => {
   const a = e.target.closest("a.doclink"); if (!a || e.ctrlKey || e.shiftKey || e.metaKey) return;
-  const name = a.textContent, note = a.dataset.note || /\.md\b|^[^.]*$/i.test(name) && docList.some(d => d.note && a.pathname === "/doc/" + d.id) && a.pathname.slice(5); if (!note && (/\.docx\b/i.test(name) || /\.pdf\b/i.test(name) && navigator.pdfViewerEnabled === false)) return;
-  e.preventDefault(); open = null; $("doczoom").hidden = $("docpdf").hidden = $("doccheck").hidden = true; $("docname").textContent = note ? "" : name;
+  const name = a.textContent, note = a.dataset.note || /\.md\b|^[^.]*$/i.test(name) && docList.some(d => d.note && a.pathname === "/doc/" + d.id) && a.pathname.slice(5); if (!note && /\.docx\b/i.test(name)) return;
+  e.preventDefault(); open = null; closePdf(); $("doczoom").hidden = $("docpdf").hidden = $("doccheck").hidden = true; $("docname").textContent = note ? "" : name;
   if (note) openNote(note); else showFile(name, a.href);
   if (!$("docview").open) $("docview").showModal(); $("docclose").focus();
 });
 $("docclose").onclick = () => $("docview").close();
-$("docview").onclose = () => { open = null; $("docbox").replaceChildren(); };
+$("docview").onclose = () => { open = null; closePdf(); $("docbox").replaceChildren(); };
 /** /print/<id>: only the document, as the browser of the server prints it. */
 async function printPage(id) {
   document.body.classList.add("print"); setLook("light"); const box = document.createElement("div"); box.id = "printbox"; box.className = "docpage"; document.body.append(box);

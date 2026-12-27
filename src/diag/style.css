@@ -156,6 +156,9 @@ td.v{text-align:right;white-space:nowrap}
 .t{color:var(--ok);font-weight:600}.f{font-weight:600}.x{color:var(--bad)}
 canvas{width:100%;height:220px;background:var(--sub);border:1px solid var(--soft);border-radius:6px;display:block}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin:8px 0 0}
+/* values: as wide as they are, they must not move the legend into another line */
+.legend.now{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));font-variant-numeric:tabular-nums}.legend.now>span{display:flex;gap:6px;min-width:0}.legend.now>span>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.legend.now b:last-child{color:var(--ink);white-space:nowrap}
+.lamps .says{font-size:12px}
 .tree{font-size:13px;margin-top:8px}.tree div{padding:2px 0}
 #docview{width:calc(100vw - 24px);height:calc(100vh - 24px);height:calc(100dvh - 24px);max-width:none;max-height:none;padding:10px 12px 12px;overflow:hidden}
 #docview[open]{display:flex;flex-direction:column;gap:10px}
@@ -165,6 +168,20 @@ canvas{width:100%;height:220px;background:var(--sub);border:1px solid var(--soft
 .missing{font-weight:600;font-size:13px;margin-top:6px}
 .blk{background:var(--badT);border-radius:4px}
 #about{max-height:calc(100dvh - 24px);overflow:auto}#phone{border-top:1px solid var(--soft);margin-top:12px;padding-top:12px}#phone h3{margin:0 0 4px;font-size:15px}#phqr .qr{display:block;width:min(260px,100%);margin:10px auto;border-radius:8px}#phaddress{text-align:center;overflow-wrap:anywhere}#phlist>div{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--soft)}#phlist span{flex:1;min-width:0;overflow-wrap:anywhere}#phone .bar{margin-top:8px}
+/* what a tile shows can be larger (two fingers, Ctrl+wheel), and one tile can have the whole window */
+.grid>.b{position:relative;touch-action:pan-x pan-y}.b>h3{padding-right:34px;min-height:20px}.b.bare>div{padding-right:26px}
+.tools{position:absolute;right:0;top:0;z-index:1;display:flex}.tools button{min-width:44px;height:44px;border:0;background:none;color:var(--mut);cursor:pointer;display:grid;place-items:center;padding:0;font-size:12px;border-radius:var(--r)}.tools .pct{color:var(--info);font-weight:600}
+.tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tools button:hover{color:var(--ink)}.tools button:focus-visible{outline-offset:-4px}.arrange .tools{display:none}
+.bigtile{width:calc(100vw - 16px);height:calc(100vh - 16px);height:calc(100dvh - 16px);max-width:none;max-height:none;padding:10px 12px 12px;overflow:hidden}.bigtile[open]{display:flex;flex-direction:column;gap:10px}
+.bigtile>.bar{flex:none}.bigtile>.bar h2{flex:1 1 120px;min-width:0;font-size:17px;overflow-wrap:anywhere}.bigtile>.pagebox{flex:1 1 0;min-height:0}
+.one{height:100%}.one>.b{height:100%;display:flex;flex-direction:column;border:0;overflow:hidden;touch-action:pan-x pan-y}.one>.b>h3,.one .tools{display:none}.one>.b>div{flex:1 1 0;min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:0!important}
+.one>:is(.t-value,.t-kpi,.t-lamp,.t-gauge,.t-progress,.t-timeline,.t-chart,.t-bits,.t-device)>div{display:grid;align-content:safe center}.one>.t-gauge svg{max-width:none!important;max-height:100%}
+.one>.t-trend>div{display:flex;flex-direction:column}.one>.t-trend .plotbox{flex:1 1 60px;min-height:60px}.one>.t-trend svg.plot{height:100%!important}.one .logbox{height:100%}
+.fit *,.one .big,.one .mid{overflow-wrap:normal!important}.one .big{white-space:nowrap}.b .big,.b .mid{font-variant-numeric:tabular-nums}.t-plc td.v{white-space:normal}
+.shut{padding:0;width:48px;flex:none}.shut svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+@media (max-width:600px){#docview .bar{gap:8px}#docview h2{flex:1 1 calc(100% - 130px);max-width:calc(100% - 118px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#docclose{order:1}#docview .bar>:not(h2,#docclose){order:2}}
+.docpage.pdfpages{padding:10px;background:var(--soft);border-radius:min(6px,var(--r));touch-action:pan-x pan-y}.pdfsheet{width:max-content;min-width:100%}.pdfleaf{margin:0 auto 10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}.pdfleaf canvas{pointer-events:none;width:100%;height:100%;background:none;border:0;border-radius:0}
+#docpages{display:flex;align-items:center;gap:6px;color:var(--mut)}#docpages input{width:62px;height:44px;text-align:right;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 8px}
 /* a drawn diagram, a table and code in an answer or a document */
 .diagram{margin:10px 0;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:10px 12px}.diagram figcaption{font-weight:600;margin-bottom:6px}
 .diagram>div{overflow:auto}.diagram svg{display:block;max-width:100%;height:auto;margin:0 auto}
@@ -195,6 +212,8 @@ footer{padding:0 20px 8px;font-size:12px;color:var(--mut);max-width:1600px;width
 .b.sec{padding:6px 2px 0;background:none;border:0}.b.sec h3{font-size:16px;margin:0}
 @container (max-width:660px){.grid>.b{grid-column:span min(12,calc(var(--w)*2))}}
 @container (max-width:520px){.grid>.b{grid-column:1/-1}}
+/* a phone: larger letters, and a long text goes into the next line instead of out of the tile */
+@container (max-width:520px){.b>h3{font-size:15px}.b .hint,.b .legend,.b .lamps .says,.b table{font-size:14px}.b .plotbox span,.b .ends,.b .strip div,.b .bits div,.b .pill,.b .bars>div{font-size:13px}.b .logbox{font-size:13px}.b td.v{white-space:normal}.b .mid{font-size:22px}.b .big{font-size:34px}}
 /* arranged by the person: every tile has its place and height, what is larger scrolls inside; narrow, they go below each other */
 @container (min-width:660.01px){
 .grid.board{grid-auto-rows:44px}
@@ -234,6 +253,7 @@ footer{padding:0 20px 8px;font-size:12px;color:var(--mut);max-width:1600px;width
 .ends{display:flex;justify-content:space-between;font-size:11px;color:var(--mut)}
 svg.plot{width:100%;display:block;background:var(--sub);border:1px solid var(--soft);border-radius:6px}
 .plotbox{position:relative}.plotbox span{position:absolute;left:6px;font-size:11px;background:var(--card);border-radius:3px;padding:0 4px;color:var(--mut)}
+.plotbox .when{left:auto;right:6px;bottom:3px}
 .strip{display:flex;height:28px;border-radius:4px;overflow:hidden;background:var(--soft)}
 .strip div{overflow:hidden;white-space:nowrap;color:var(--card);font-size:11px;font-weight:600;line-height:28px;text-align:center}
 .bars>div{font-size:12px;margin-bottom:10px}
