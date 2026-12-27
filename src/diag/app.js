@@ -91,7 +91,7 @@ async function refreshHealth() {
     showStyle(health.style);
     $("ver").textContent = "TcAgent " + health.version;
     drawAbout();
-  } catch (e) { $("status").textContent = e.message; }
+  } catch (e) { $("status").textContent = e instanceof TypeError ? L.serverGone : e.message; }      // a TypeError: nobody answered (IDE closed, update)
 }
 
 // the look of its own (/own.css): when the file changed it is loaded again, the old one stays until the new one is there
