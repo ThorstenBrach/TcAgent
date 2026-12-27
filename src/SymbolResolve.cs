@@ -252,6 +252,16 @@ public static class SymbolResolve
         return found.Distinct().Take(max).ToList();
     }
 
+    /// <summary>The type of an instance path (MAIN.fbStation1 -> FB_Station) from the declarations, or null.</summary>
+    public static string TypeOf(ProjectIndex idx, string path)
+    {
+        var parts = Regex.Replace(path ?? "", @"\[[^\]]*\]", "").Split('.');
+        var at = Type(idx, parts[0]) ?? idx.Gvls.FirstOrDefault(g => g.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+        for (int i = 1; i < parts.Length && at != null; i++)
+            at = Member(idx, at, parts[i], out _) is { Type: { } ty } ? Type(idx, Regex.Replace(ty, @"^(ARRAY\s*\[.*?\]\s*OF\s+|REFERENCE\s+TO\s+)", "", RegexOptions.IgnoreCase)) : null;
+        return at?.Name;
+    }
+
     // ------------------------------------------------------------------ the operands of a sub-condition
     /// <summary>The variables a sub-condition reads, each resolved to its ADS path. pou: the POU the condition is in; method: the
     /// method (or null); instance: the instance path of the POU (MAIN.fbStation1, or the PROGRAM name).</summary>
@@ -422,7 +432,8 @@ public static class SymbolResolve
                     if (mv != null && mv.Section == "VAR_TEMP") return No($"{name} is VAR_TEMP of {t2.Name}", $"{name} ist VAR_TEMP von {t2.Name}");
                     if (mv != null && where2 != t2) Note(o, $"{name} inherited from {where2.Name}", $"{name} geerbt von {where2.Name}");
                     typeName = mv?.Type;
-                    if (mv?.Comment != null) o.Comment = mv.Comment;
+                    // the comment of the whole structure would name every member the same
+                    o.Comment = mv?.Comment ?? (o.Comment != null ? o.Comment + ": " + name : null);
                 }
                 else typeName = null;            // a library type (TON.Q ...): read as it is
                 path += "." + name;

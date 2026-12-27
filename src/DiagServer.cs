@@ -48,7 +48,7 @@ public sealed class DiagServer : IDisposable
 {
     public const string Usage =
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
-        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--no-docs] [--css <file>]\n" +
+        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--no-docs] [--no-code] [--css <file>]\n" +
         "  TcAgent.exe serve --new-css <file.css>   writes a CSS file to start with (colours, font, corners)\n" +
         "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
         "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).\n" +
@@ -56,7 +56,7 @@ public sealed class DiagServer : IDisposable
 
     readonly string solution, target;
     readonly int plcPort, port;
-    readonly bool chatOn, german, pageEdit, docsOn;
+    readonly bool chatOn, german, pageEdit, docsOn, codeOn;
     readonly string pagesDir;
     readonly DiagStyle style;
     readonly List<string> frameAncestors;
@@ -69,11 +69,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit, bool docsOn, DiagStyle style)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.german = german;
-        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.style = style;
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style;
     }
 
     public static int Run(string[] args)
@@ -104,7 +104,7 @@ public sealed class DiagServer : IDisposable
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), DiagStyle.For(O("--css") ?? set.Css));
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css));
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -217,6 +217,9 @@ public sealed class DiagServer : IDisposable
                 case "GET /api/trace": Json(res, 200, TraceGet(req.QueryString["id"])); return;
                 case "GET /api/trace.csv": TraceCsv(res, req.QueryString["id"]); return;
                 case "POST /api/condition": Json(res, 200, Condition(body)); return;
+                case "GET /api/sequence": Json(res, 200, ChainOf(req.QueryString).ToJson()); return;
+                case "GET /api/sequence/live": Json(res, 200, ChainLive(ChainOf(req.QueryString), req.QueryString["step"])); return;
+                case "GET /api/sequence/step": Json(res, 200, ChainStep(ChainOf(req.QueryString), req.QueryString["step"])); return;
                 case "POST /api/advice": Json(res, 200, AdviceKeep(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
                 case "POST /api/chat": Chat(res, body); return;
@@ -312,8 +315,9 @@ public sealed class DiagServer : IDisposable
         var r = DiagPages.Check(page);
         var o = new JsonObject { ["errors"] = Strings(r.Errors) };
         if (!r.Ok) return o;
-        try { o["missing"] = Strings(MissingSymbols(r)); }
-        catch (Exception ex) { o["missing"] = new JsonArray(); o["notChecked"] = "the PLC could not be asked: " + (ex.InnerException?.Message ?? ex.Message); }
+        var noChain = r.Chains.Take(40).Select(c => { try { ChainOf(c.Instance, c.Pou, c.Port); return null; } catch (Exception ex) { return c.Instance + ": " + ex.Message; } }).Where(x => x != null).ToList();
+        try { o["missing"] = Strings(MissingSymbols(r).Concat(noChain)); }
+        catch (Exception ex) { o["missing"] = Strings(noChain); o["notChecked"] = "the PLC could not be asked: " + (ex.InnerException?.Message ?? ex.Message); }
         return o;
     }
 
@@ -718,6 +722,201 @@ public sealed class DiagServer : IDisposable
         return w.Cycle();
     }
 
+    // ------------------------------------------------------------------ step chains (DiagSequence.cs)
+    /// <summary>A chain that is looked at: its chart from the project file, and a thread that notes which step is active while a page
+    /// asks. It goes on for ten minutes after the last question, so a page that is opened again still knows the way.</summary>
+    sealed class Chain
+    {
+        public DiagSequence Chart; public SeqHistory History;
+        public string File, Instance; public int Port; public DateTime Written, Asked = DateTime.Now;
+        public string Error, Unknown, Source; public bool Follows, Looked;
+        public string Key => Port + ":" + Instance;
+        public JsonObject ToJson() => new() { ["pou"] = Chart.Pou, ["instance"] = Instance, ["port"] = Port, ["initial"] = Chart.Initial, ["chart"] = Chart.ToJson() };
+    }
+
+    const int MaxChains = 12;
+    static readonly TimeSpan ChainRests = TimeSpan.FromMinutes(10);
+    readonly Dictionary<string, Chain> chains = new(StringComparer.OrdinalIgnoreCase);
+
+    Chain ChainOf(System.Collections.Specialized.NameValueCollection q) => ChainOf(q["instance"], q["pou"], int.TryParse(q["port"], out var p) ? p : null);
+
+    Chain ChainOf(string name, string pou, int? askedPort)
+    {
+        if (solution == null) throw new ArgumentException("a step chain needs the project: start with --solution");
+        var (at, instance) = DiagRequests.SplitPlc(DiagRequests.Symbols(new[] { name }, 1)[0]);
+        int port = Allowed(askedPort ?? at ?? plcPort);
+        lock (chains)
+        {
+            var key = port + ":" + instance;
+            if (chains.TryGetValue(key, out var c))
+            {
+                if (File.Exists(c.File) && File.GetLastWriteTimeUtc(c.File) == c.Written && (string.IsNullOrEmpty(pou) || pou.Equals(c.Chart.Pou, StringComparison.OrdinalIgnoreCase))) { c.Asked = DateTime.Now; return c; }
+                chains.Remove(key); index = null;             // the program was changed: read it again
+            }
+            foreach (var old in chains.Values.Where(x => DateTime.Now - x.Asked > ChainRests).ToList()) chains.Remove(old.Key);
+            if (chains.Count >= MaxChains) chains.Remove(chains.Values.OrderBy(x => x.Asked).First().Key);
+        }
+        index ??= SymbolResolve.Index(solution);
+        // the type of the instance: named by the page, a PROGRAM is its own, else the PLC knows it best (two projects can have the same names)
+        var types = new List<string>();
+        if (!string.IsNullOrWhiteSpace(pou)) types.Add(pou.Trim());
+        else
+        {
+            if (!instance.Contains('.')) types.Add(instance);
+            else try { types.Add(Ads(port, (cl, syms) => syms.TryGetInstance(instance, out var s) ? s.TypeName : null)); } catch { }      // no PLC: the declarations have to do
+            types.Add(SymbolResolve.TypeOf(index, instance));
+        }
+        foreach (var type in types.Where(t => t != null).Select(t => t.Split('.').Last()).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!type.All(ch => char.IsLetterOrDigit(ch) || ch == '_')) continue;
+            foreach (var f in Directory.EnumerateFiles(solution, type + ".TcPOU", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive }))
+            {
+                var written = File.GetLastWriteTimeUtc(f);
+                if (DiagSequence.Parse(File.ReadAllText(f)) is not { } chart) continue;
+                var c = new Chain { Chart = chart, History = new SeqHistory(chart), File = f, Written = written, Instance = instance, Port = port };
+                lock (chains) return chains.TryGetValue(c.Key, out var there) ? there : chains[c.Key] = c;
+            }
+        }
+        throw new ArgumentException(types.Any(t => t != null) ? $"{types.First(t => t != null)} is not a step chain in SFC of this project" : "no function block with this path in the project");
+    }
+
+    bool Kept(Chain c) { lock (chains) return !stopping && DateTime.Now - c.Asked < ChainRests && chains.TryGetValue(c.Key, out var now) && now == c; }
+
+    /// <summary>Which step is active, twenty times a second: the flag SFCCurrentStep, or the step variables (N10.x) when the PLC
+    /// shows them - these name all steps of parallel branches.</summary>
+    void Follow(Chain c)
+    {
+        AdsClient client = null;
+        try
+        {
+            while (Kept(c))
+                try
+                {
+                    client = new AdsClient { Timeout = 2000 };
+                    client.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), c.Port);
+                    var version = client.ReadAny<byte>(DiagSymbols.VersionGroup, 0);
+                    var syms = SymbolLoaderFactory.Create(client, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
+                    IValueSymbol Sym(string member) => syms.TryGetInstance(c.Instance + "." + member, out var s) ? s as IValueSymbol : null;
+                    var flag = Sym("SFCCurrentStep");
+                    var bits = flag == null || c.Chart.HasParallel ? c.Chart.Steps.Select(s => (s.Name, X: Sym(s.Name + ".x"))).Where(s => s.X != null).ToList() : new();
+                    if (bits.Count < c.Chart.Steps.Count) bits.Clear();
+                    c.Source = bits.Count > 0 ? "steps" : flag != null ? "flag" : null;
+                    c.Looked = true;
+                    if (c.Source == null)
+                    {
+                        c.Error = null;
+                        for (int i = 0; i < 100 && Kept(c); i++) Thread.Sleep(100);          // perhaps it is switched on and loaded meanwhile
+                        client.Dispose(); continue;
+                    }
+                    for (int n = 0; Kept(c); n++)
+                    {
+                        if (n % 40 == 0 && client.ReadAny<byte>(DiagSymbols.VersionGroup, 0) != version) { lock (c.History) c.History.Lost(); break; }
+                        var on = bits.Count > 0 ? bits.Where(b => b.X.ReadValue() is true).Select(b => b.Name).ToList()
+                                                : flag.ReadValue() is string { Length: > 0 } s ? new List<string> { s.Trim() } : new List<string>();
+                        c.Unknown = on.FirstOrDefault(x => c.Chart.Step(x) == null);
+                        lock (c.History) c.History.Seen(DateTime.Now, on);
+                        c.Error = null;
+                        Thread.Sleep(bits.Count > 0 ? 200 : 50);
+                    }
+                    client.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    c.Error = ex.InnerException?.Message ?? ex.Message;
+                    lock (c.History) c.History.Lost();
+                    Try(() => client?.Dispose());
+                    for (int i = 0; i < 20 && Kept(c); i++) Thread.Sleep(100);
+                }
+        }
+        finally { Try(() => client?.Dispose()); lock (chains) c.Follows = false; }
+    }
+
+    JsonObject ChainLive(Chain c, string step)
+    {
+        lock (chains)
+            if (!c.Follows) { c.Follows = true; new Thread(() => Follow(c)) { IsBackground = true, Name = "chain " + c.Key }.Start(); }
+        JsonObject o;
+        lock (c.History) o = c.History.ToJson(DateTime.Now, step);
+        o["error"] = c.Error; o["unknown"] = c.Unknown; o["source"] = c.Looked ? c.Source ?? "none" : null;
+        o["file"] = c.Written.Ticks.ToString();                                        // another one: the page draws the chart again
+        return o;
+    }
+
+    /// <summary>One step in detail: for each way out what must be TRUE and what is missing now, its code with the values.</summary>
+    JsonObject ChainStep(Chain c, string name)
+    {
+        var step = c.Chart.Step(name ?? "") ?? throw new ArgumentException("no step of this name");
+        index ??= SymbolResolve.Index(solution);
+        var o = new JsonObject { ["name"] = step.Name, ["title"] = DiagSequence.Title(step), ["codeOn"] = codeOn };
+        var blocks = new List<(string Kind, string Name, string Code)>();
+        foreach (var (kind, action) in new[] { ("entry", step.Entry), ("action", step.Action), ("exit", step.Exit) })
+            if (action != null && c.Chart.Actions.TryGetValue(action, out var code)) blocks.Add((kind, action, code));
+        var ways = c.Chart.Ways(step.Name).Select(w => (Way: w, Text: c.Chart.Expression(w.Transition), Wait: c.Chart.WaitsFor(step, w.Transition))).ToList();
+        var looks = ways.Select(_ => (JsonObject)null).ToList(); var holds = new List<bool?>(); var vars = new JsonArray();
+        try
+        {
+            Ads(c.Port, (client, syms) =>
+            {
+                JsonObject Cycle(string text)
+                {
+                    try { using var w = new ConditionWatch(text, index, c.Chart.Pou, null, c.Instance, client.Client, syms); return w.Cycle(); }
+                    catch (Exception ex) when (ex is not AdsErrorException) { return Err(ex.Message); }
+                }
+                holds.Clear(); vars.Clear();
+                for (int i = 0; i < ways.Count; i++)
+                {
+                    looks[i] = Cycle(ways[i].Wait.Condition);
+                    var self = ways[i].Wait.Derived ? Cycle(ways[i].Text) : looks[i];
+                    holds.Add(self["result"] is JsonValue v && v.TryGetValue<bool>(out var on) ? on : null);
+                }
+                if (!codeOn) return 0;
+                using var look = new ConditionWatch("TRUE", index, c.Chart.Pou, null, c.Instance, client.Client, syms);
+                foreach (var op in blocks.Select(b => b.Code).Concat(ways.Select(w => w.Text)).Where(t => t != null)
+                                         .SelectMany(t => { try { return SymbolResolve.Operands(index, c.Chart.Pou, null, c.Instance, t); } catch (StSyntaxException) { return new List<ResolvedOperand>(); } })
+                                         .Where(x => x.Path != null && !x.Constant).GroupBy(x => x.Text, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).Take(80))
+                {
+                    if (syms.TryGetInstance(op.Path, out var s) && s.DataType is IStructType or IArrayType) continue;       // a whole structure has no value to show
+                    var j = look.Look(op, out _);
+                    if (j["error"] == null) { j["path"] = (c.Port == plcPort ? "" : c.Port + ":") + j["path"]; vars.Add(j); }
+                }
+                return 0;
+            });
+        }
+        catch (Exception ex) { o["error"] = ex.InnerException?.Message ?? ex.Message; }
+        // the parts that hold the step, to mark their lines
+        var holding = looks.Where(l => l?["missing"] is JsonArray { Count: > 0 })
+            .SelectMany(l => l["missing"][0].AsArray().Select(m => l["atoms"][(int)m["atom"]]["text"].ToString())).Distinct().ToList();
+        o["ways"] = new JsonArray(ways.Select((w, i) => (JsonNode)new JsonObject
+        {
+            ["to"] = new JsonArray(w.Way.To.Select(t => (JsonNode)new JsonObject { ["name"] = t, ["title"] = c.Chart.Step(t) is { } s ? DiagSequence.Title(s) : t }).ToArray()),
+            ["jump"] = w.Way.Jump, ["id"] = w.Way.Transition.Id, ["text"] = w.Text, ["condition"] = w.Wait.Condition, ["derived"] = w.Wait.Derived,
+            ["holds"] = i < holds.Count ? holds[i] : null, ["look"] = looks[i]
+        }).ToArray());
+        if (!codeOn) return o;
+        var names = vars.Select(v => v["text"].ToString()).ToList();
+        o["vars"] = vars;
+        o["code"] = new JsonArray(blocks.Select(b => (JsonNode)new JsonObject { ["kind"] = b.Kind, ["name"] = b.Name, ["lines"] = b.Code == null ? null : DiagSequence.Lines(b.Code, names, holding) })
+            .Concat(ways.Select(w => (JsonNode)new JsonObject { ["kind"] = "way", ["name"] = w.Way.Transition.Id, ["lines"] = DiagSequence.Lines(DiagSequence.Spread(w.Text), names, holding) })).ToArray());
+        return o;
+    }
+
+    /// <summary>What the agent needs to explain a step or a chain: the chart, the step with its code, what it waits for and since when.</summary>
+    string ChainFacts(JsonObject about)
+    {
+        int? port = about["port"] is JsonValue v && v.TryGetValue<int>(out var p) ? p : null;
+        var c = ChainOf(about["instance"]?.ToString(), about["pou"]?.ToString(), port);
+        JsonObject live;
+        lock (c.History) live = c.History.ToJson(DateTime.Now);
+        // for one step also what is missing right now, with the values
+        var missing = new List<string>();
+        if (c.Chart.Step(about["step"]?.ToString() ?? "") is { } step)
+            foreach (var w in ChainStep(c, step.Name)["ways"].AsArray())
+                if (w["look"]?["operands"] is JsonArray { Count: > 0 } ops)
+                    missing.Add($"now, on to {string.Join(" + ", w["to"].AsArray().Select(t => t["name"]))}: " + string.Join(", ", ops.Where(o => o["constant"] == null)
+                        .Select(o => $"{o["text"]}{(o["comment"] != null ? $" ({o["comment"]})" : "")} = {(o["error"] != null ? "not readable" : o["value"]?.ToJsonString(JsonOut))}").Distinct()));
+        return c.Chart.Facts(c.Instance, c.Port, about["step"]?.ToString(), live, missing) + "\n";
+    }
+
     JsonObject AdvisorNow()
     {
         var o = new JsonObject();
@@ -848,6 +1047,8 @@ public sealed class DiagServer : IDisposable
             var fact = DiagPages.PagesFact(DiagPages.List(pagesDir).Where(p => p.Error == null).Select(p => (p.Name, p.Title)), Known(b["view"]?.ToString()));
             if (fact != chat.PagesFact) { chat.PagesFact = fact; text = fact + text; }
         }
+        // a button of a step chain names the chain and the step: the agent gets them with their code instead of searching them
+        if (b["about"] is JsonObject about) text = ChainFacts(about) + text;
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
         if (started && b["goesOn"] is JsonValue g && g.TryGetValue<bool>(out var on) && on) Try(() => SseSend(res, new JsonObject { ["kind"] = "fresh" }));

@@ -219,7 +219,7 @@ public class DiagPagesTests : IDisposable
         Assert.Contains("script-src 'self';", DiagRequests.ContentSecurityPolicy(null));
         // blocks only read: the only addresses they ask
         var asked = Regex.Matches(Asset("blocks.js"), @"/api/[a-z/.]+").Select(m => m.Value).Distinct().OrderBy(x => x, StringComparer.Ordinal);
-        Assert.Equal(new[] { "/api/advisor", "/api/condition", "/api/members", "/api/stream", "/api/trace", "/api/trace.csv", "/api/trace/stop" }, asked);
+        Assert.Equal(new[] { "/api/advisor", "/api/condition", "/api/members", "/api/sequence", "/api/sequence/live", "/api/sequence/step", "/api/stream", "/api/trace", "/api/trace.csv", "/api/trace/stop" }, asked);
     }
 
     [Fact]

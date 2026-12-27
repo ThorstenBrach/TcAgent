@@ -176,6 +176,33 @@ svg.plot{width:100%;display:block;background:var(--sub);border:1px solid var(--s
 .bars>div{font-size:12px;margin-bottom:10px}
 .logbox{font:12px/1.6 Consolas,ui-monospace,monospace;background:var(--sub);border:1px solid var(--soft);border-radius:6px;padding:8px 10px;height:170px;overflow:auto}
 .dev{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+/* step chain (SFC) */
+.sqhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.sqhead .pill{margin:0;font-size:13px;padding:4px 12px}.sqhead .gap{flex:1}
+.sqnote{margin-bottom:8px}.sqanswer{margin-top:12px;background:var(--sub)}
+.sqbody{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.sqchart{flex:3 1 380px;min-width:0;max-height:min(720px,80vh);overflow:auto;position:relative;outline:none}.sqchart.small{max-height:none}
+.sqdetail{flex:2 1 360px;min-width:0;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.sqtitle{display:flex;align-items:center;gap:8px}.sqtitle h4{margin:0;font-size:15px;flex:1;overflow-wrap:anywhere}.sqtitle .iconbtn{font-size:22px;margin:-6px -8px -6px 0}
+.sqpane{padding:12px 0;overflow-wrap:anywhere}.sqpane>.note{margin-bottom:10px}
+svg.sq{display:block;font-family:var(--font)}
+.sq .base path{fill:none;stroke:var(--mut);stroke-width:1.5}.sq .ways path{fill:none;stroke:var(--ok);stroke-width:3;stroke-linejoin:round;visibility:hidden}.sq .ways .ok{visibility:visible}
+.sqt rect{fill:var(--mut)}.sqt text{fill:var(--mut)}.sqt.ok rect{fill:var(--ok)}
+.sqj{cursor:pointer}.sqj path{fill:var(--mut)}.sqj text{fill:var(--info)}
+.sqs{cursor:pointer;outline:none}.sqs>rect{fill:var(--card);stroke:var(--line);stroke-width:1.5}.sqs>.in{fill:none;stroke-width:1}.sqs text{fill:var(--ink)}.sqs .m{fill:var(--mut)}
+.sqs:hover>rect:first-of-type{fill:var(--sub)}.sqs:focus-visible>rect:first-of-type,.sqs.open>rect:first-of-type{stroke:var(--ink);stroke-width:2}
+.sqs .done,.sqs .run{display:none}.sqs .done{fill:none;stroke:var(--ok);stroke-width:2.5}.sqs .run{fill:var(--info)}.sqs .idle{fill:none;stroke:var(--mut);stroke-width:1.5}
+.sqs.ok>rect:first-of-type{fill:var(--sub)}.sqs.ok .done,.sqs.on .run{display:inline}.sqs.ok .idle,.sqs.on .idle{display:none}
+.sqs.on>rect:first-of-type{fill:var(--infT);stroke:var(--info);stroke-width:3}.sqs.on .time{fill:var(--info);font-weight:700!important}.sqs.long .time{fill:var(--warn)}
+.sqway{border-top:1px solid var(--soft);padding:10px 0}.sqway .pill{margin:0 0 0 6px}.sqway summary{cursor:pointer;min-height:28px}.sqway p{margin:6px 0 0}
+.sqpart{margin:10px 0 4px;font-size:13px;gap:8px}.sqpart b{color:var(--ink)}
+.code{overflow-x:auto;background:var(--sub);border:1px solid var(--soft);border-radius:6px;padding:6px 0;font:12.5px/1.6 Consolas,"Cascadia Mono",ui-monospace,monospace}
+.code table{font:inherit}.code td{border:0;padding:0 8px;overflow-wrap:normal}.code .no{color:var(--mut);text-align:right;width:1%;user-select:none}.code .src{white-space:pre}.code .vals{text-align:right;white-space:nowrap;position:sticky;right:0}.code .mark td{background:var(--warnT)}
+.c-k{color:var(--info);font-weight:600}.c-c{color:var(--ok)}.c-s{color:var(--warn)}
+.chip{display:inline-block;padding:0 7px;margin-left:4px;border-radius:4px;background:var(--infT);color:var(--info);font:600 12px/1.6 var(--font)}.chip.t1{background:var(--okT);color:var(--ok)}.chip.f1{background:var(--badT);color:var(--bad)}
+.sqvars{margin-top:12px}
+.sqbar{display:flex;gap:3px;margin-bottom:8px}.sqbar i{flex:1;height:7px;border-radius:3px;background:var(--soft)}.sqbar .ok{background:var(--ok)}.sqbar .on{background:var(--info)}
+.sqrow{display:flex;justify-content:space-between;gap:12px;width:100%;min-height:44px;align-items:center;text-align:left;padding:6px 12px;border:1px solid transparent;border-radius:6px;background:none;color:var(--mut);cursor:pointer}.sqrow span:last-child{white-space:nowrap}
+.sqrow.on{border:2px solid var(--info);background:var(--infT);color:var(--ink);font-weight:600;font-size:16px}.sqrow.long span:last-child{color:var(--warn)}.sqrow.ok span:first-child::before{content:"✓ ";color:var(--ok)}.sqmore{padding:8px 12px}.small .note{margin-top:8px}
 .stale .grid{opacity:.55}
 body.embed header,body.embed #tabs,body.embed aside,body.embed .edit{display:none}
 body.embed #shell{padding:10px}

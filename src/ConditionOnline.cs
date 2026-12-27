@@ -14,7 +14,8 @@ namespace TcAgent;
 
 public sealed class ConditionWatch : IDisposable
 {
-    readonly AdsClient client = new();
+    readonly AdsClient client;
+    readonly bool own;
     readonly ISymbolCollection<ISymbol> symbols;
     readonly LExpr expr;
     readonly List<List<ResolvedOperand>> operands;      // per atom
@@ -24,12 +25,21 @@ public sealed class ConditionWatch : IDisposable
     {
         expr = StLogic.Parse(text);
         operands = expr.Atoms.Select(a => SymbolResolve.Operands(idx, pou, method, instance, a)).ToList();
+        client = new(); own = true;
         client.Connect(string.IsNullOrEmpty(netId) || netId.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(netId), port);
         symbols = SymbolLoaderFactory.Create(client, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
         try { if (symbols.TryGetInstance("TwinCAT_SystemInfoVarList._AppInfo.ProjectName", out var s) && s is IValueSymbol v) OnlineProject = v.ReadValue()?.ToString(); } catch { }
     }
 
-    public void Dispose() => client.Dispose();
+    /// <summary>With a connection and symbols that are there already, for many conditions one after the other (web Advisor).</summary>
+    public ConditionWatch(string text, ProjectIndex idx, string pou, string method, string instance, AdsClient client, ISymbolCollection<ISymbol> symbols)
+    {
+        expr = StLogic.Parse(text);
+        operands = expr.Atoms.Select(a => SymbolResolve.Operands(idx, pou, method, instance, a)).ToList();
+        this.client = client; this.symbols = symbols;
+    }
+
+    public void Dispose() { if (own) client.Dispose(); }
 
     /// <summary>The state of the PLC runtime ("Run", "Stop", "Config" ...) or "not reachable: ...".</summary>
     string State()
@@ -54,6 +64,33 @@ public sealed class ConditionWatch : IDisposable
         catch (Exception ex) { error = ex.Message; return null; }
     }
 
+    /// <summary>One operand: where it comes from, its path and its value, or why it cannot be read.</summary>
+    public JsonObject Look(ResolvedOperand o, out object v)
+    {
+        v = null;
+        var j = new JsonObject { ["text"] = o.Text, ["from"] = o.From, ["fromDe"] = o.FromDe, ["comment"] = o.Comment };
+        if (o.Constant) { j["constant"] = true; return j; }
+        if (o.Path == null) { j["error"] = o.Reason; j["errorDe"] = o.ReasonDe; return j; }
+        string path = o.Path, err = null;
+        // array indexes first, then the pointers must not be 0
+        for (int k = 0; k < o.Indexes.Count && err == null; k++)
+        {
+            var iv = Read(o.Indexes[k].Path, out err);
+            if (err == null) path = path.Replace("{" + k + "}", Convert.ToString(iv, System.Globalization.CultureInfo.InvariantCulture));
+        }
+        foreach (var p in o.PointerChecks)
+        {
+            if (err != null) break;
+            var pv = Read(p.Replace("{0}", ""), out err);
+            if (err == null && Convert.ToUInt64(pv) == 0) { err = "pointer is 0 (not set)"; j["errorDe"] = "Zeiger ist 0 (nicht gesetzt)"; }
+        }
+        if (err == null) v = Read(path, out err);
+        j["path"] = path;
+        if (err != null) { j["error"] = err; return j; }
+        j["value"] = v switch { null => null, bool b => b, string s => s, IConvertible c => JsonValue.Create(Convert.ToDouble(c, System.Globalization.CultureInfo.InvariantCulture)), _ => v.ToString() };
+        return j;
+    }
+
     /// <summary>One reading of every operand and the result.</summary>
     public JsonObject Cycle()
     {
@@ -62,28 +99,9 @@ public sealed class ConditionWatch : IDisposable
         for (int a = 0; a < operands.Count; a++)
             foreach (var o in operands[a])
             {
-                var j = new JsonObject { ["atom"] = a, ["text"] = o.Text, ["from"] = o.From, ["fromDe"] = o.FromDe, ["comment"] = o.Comment };
-                if (o.Constant) { j["constant"] = true; ops.Add(j); continue; }
-                if (o.Path == null) { values[o.Text] = StLogic.Unknown; j["error"] = o.Reason; j["errorDe"] = o.ReasonDe; ops.Add(j); continue; }
-                string path = o.Path, err = null;
-                // array indexes first, then the pointers must not be 0
-                for (int k = 0; k < o.Indexes.Count && err == null; k++)
-                {
-                    var iv = Read(o.Indexes[k].Path, out err);
-                    if (err == null) path = path.Replace("{" + k + "}", Convert.ToString(iv, System.Globalization.CultureInfo.InvariantCulture));
-                }
-                foreach (var p in o.PointerChecks)
-                {
-                    if (err != null) break;
-                    var pv = Read(p.Replace("{0}", ""), out err);
-                    if (err == null && Convert.ToUInt64(pv) == 0) { err = "pointer is 0 (not set)"; j["errorDe"] = "Zeiger ist 0 (nicht gesetzt)"; }
-                }
-                object v = err == null ? Read(path, out err) : null;
-                j["path"] = path;
-                if (err != null) { values[o.Text] = StLogic.Unknown; j["error"] = err; ops.Add(j); continue; }
-                values[o.Text] = v;
-                j["value"] = v switch { null => null, bool b => b, string s => s, IConvertible c => JsonValue.Create(Convert.ToDouble(c, System.Globalization.CultureInfo.InvariantCulture)), _ => v.ToString() };
-                ops.Add(j);
+                var j = Look(o, out var v);
+                j["atom"] = a; ops.Add(j);
+                if (!o.Constant) values[o.Text] = j["error"] != null ? StLogic.Unknown : v;
             }
         bool? Atom(int i) => StLogic.EvalAtom(expr.Atoms[i], n => values.TryGetValue(n, out var x) ? x : null);
         var atoms = new JsonArray(expr.Atoms.Select((t, i) => (JsonNode)new JsonObject { ["text"] = t, ["value"] = Atom(i) }).ToArray());

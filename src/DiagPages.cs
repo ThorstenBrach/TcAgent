@@ -62,6 +62,7 @@ public static class DiagPages
         ["device"] = new[] { Text("sub", 80), Sym("state", false), States(), List("items", 8, false, new[] { Sym(), Text("label", 80, true) }.Concat(Shown).ToArray()) },
         ["condition"] = new[] { new Prop("condition", Kind.Condition, true, 0, 2000), Text("pou", 120), Text("method", 120), Sym("instance", false), Int("port", 1, 65535),
                                 Choice("style", "gates", "list"), List("labels", 32, false, Text("part", 200, true), Text("label", 80, true)) },
+        ["sequence"] = new[] { Sym("instance"), Text("pou", 120), Int("port", 1, 65535), Choice("style", "chart", "compact") },
         ["trace"] = new[] { Items(DiagRequests.MaxTraceChannels), Int("seconds", 1, DiagRequests.MaxTraceSeconds), Int("intervalMs", DiagRequests.MinTraceIntervalMs, 1000) },
         ["plc"] = new[] { Int("task", 1, 8), Int("port", 1, 65535) },
         ["advisor"] = Array.Empty<Prop>(),
@@ -83,6 +84,8 @@ public static class DiagPages
         public readonly List<string> Symbols = new();
         /// <summary>Structures and arrays of table blocks: their members are read, not they themselves.</summary>
         public readonly List<string> Roots = new();
+        /// <summary>The step chains of the page: instance, POU and port as they are written.</summary>
+        public readonly List<(string Instance, string Pou, int? Port)> Chains = new();
         public bool Ok => Errors.Count == 0;
     }
 
@@ -162,6 +165,7 @@ public static class DiagPages
             if (b["w"] != null) CheckInt(b["w"], here + ".w", 1, 12, w);
             if (type == "table" && (b["symbol"] == null) == (b["items"] == null)) w.R.Errors.Add(here + ": either symbol (a structure or an array) or items");
             if (type is "gauge" or "progress" or "trend" && Dbl(b["min"]) is { } lo && Dbl(b["max"]) is { } hi && lo >= hi) w.R.Errors.Add(here + ": min must be less than max");
+            if (type == "sequence" && Str(b["instance"]) is { } chain) foreach (var s in Expand(chain, w)) w.R.Chains.Add((s, Str(b["pou"]), (int?)Dbl(b["port"])));
             if (type == "table" && Str(b["symbol"]) is { } root)
                 foreach (var s in Expand(root, w)) { w.R.Symbols.Remove(s); if (!w.R.Roots.Contains(s)) w.R.Roots.Add(s); w.AtOnce.Remove(s); }
         }
@@ -407,7 +411,7 @@ public static class DiagPages
         var sb = new StringBuilder();
         if (plcs != null)
             sb.Append("The machine has several PLC projects: ").Append(plcs).Append($". A symbol of port {plcPort} is written as it is (MAIN.nStep); a symbol of another PLC needs its port in front in the page, e.g. 852:MAIN.nStep (")
-              .Append("only in the page: the tools take the port as a parameter and the path without it). The blocks plc and condition have a property port for it. One page can mix PLCs.\n");
+              .Append("only in the page: the tools take the port as a parameter and the path without it). The blocks plc, condition and sequence have a property port for it. One page can mix PLCs.\n");
         sb.Append("The person wants a page for the web Advisor (a dashboard for this machine). You only describe it; the page of the web Advisor checks it, keeps it in the tab Views and puts a link to it below your answer, and the person can rename, change or delete it there. If it is only a question, answer it without a page. ")
           .Append("First find the real signals: search the code and its comments (tc_plc_search, tc_plc_read) and check each path with ads_symbols. Never invent a path. ")
           .Append("Then answer with one or two plain sentences and exactly one fenced block that starts with ```").Append(Fence).Append(" and holds the complete page as JSON.\n\n")
@@ -417,6 +421,7 @@ public static class DiagPages
         sb.Append("Meaning: value = one large number or text; kpi = several small ones; lamp = states of BOOLs or enums; bits = an error or status word; trend, timeline, log and events collect while the page is open ")
           .Append("(two readings a second); events = BOOL fault signals that are TRUE when active; table with symbol = all members of a structure or array; device = card of an axis, cylinder or drive; ")
           .Append("condition = a condition as in the code, drawn as logic gates (AND, OR, NOT) with the live values and the part that keeps it FALSE marked - the block for why something does not start; labels names its parts in plain words (part = the text of the part exactly as in the condition, without a NOT in front), without them the comment of the declaration is shown; give it w 8 to 12; style list = the same as text; trace = a short recording on demand; insight = questions the person can put to you with one click; text = markdown, no HTML.\n")
+          .Append("sequence = a step chain written in SFC, drawn like the chart, with the active step, the way it took, what each step waits for and its code: instance is the path of the function block instance whose body is the chain (MAIN.fbStation1.fbAutomatic, or the name of a PROGRAM), not a symbol in it; give it w 12 and use it whenever the person asks for a step chain, a sequence or its steps; style compact = only the step before, now and next, for a small place. A chain written with CASE is no SFC: show its step variable with timeline or value instead. ")
           .Append("unit, decimals and factor shape a number (shown = value * factor); limits are in the shown unit. states maps a value (true, false, a number, or the NAME of an enum member) to a text and one of ok, warn, alarm, off, info. ")
           .Append("Use alarm only for faults and dangerous limits, not for a normal FALSE.\n")
           .Append("params: [{\"name\":\"station\",\"label\":\"Station\",\"options\":[{\"value\":\"1\",\"label\":\"Station 1\"}]}] gives the page a selector; {station} in a symbol, a title or a question is replaced by the chosen value.\n")

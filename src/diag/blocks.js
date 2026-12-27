@@ -1,6 +1,6 @@
 /* The building blocks of the web Advisor's pages (#651). A page is data (src/DiagPages.cs checks it); this file turns it into
    HTML. Every text of a page or of the PLC goes through esc() or textContent, nothing of it runs. Nothing here writes: the
-   only requests are live values, members of a structure, a condition, a trace and the look of the Advisor.
+   only requests are live values, members of a structure, a condition, a step chain, a trace and the look of the Advisor.
    SPDX-License-Identifier: MIT */
 "use strict";
 const Blocks = (() => {
@@ -213,6 +213,7 @@ const Blocks = (() => {
       const draw = r => { body.innerHTML = list ? conditionHtml(r, pg.t) : gatesHtml(r, pg.t, body.clientWidth, b.labels); };
       pg.every(3000, async () => { try { draw(await pg.api("/api/condition", { text: b.condition, pou: b.pou, method: b.method, instance: b.instance, port: b.port })); } catch (e) { body.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; } });
     },
+    sequence(b, box, pg) { sequenceBlock(b, box, pg); },
     advisor(b, box, pg) {
       const body = el(""), go = document.createElement("button"); go.type = "button"; go.className = "btn"; go.textContent = pg.t.advGo; box.append(body, go);
       go.onclick = async () => { go.disabled = true; body.innerHTML = `<p class="hint">${esc(pg.t.thinking)}</p>`; try { advisorInto(body, await pg.api("/api/advisor"), pg.t); } catch (e) { body.innerHTML = `<p class="x">${esc(e.message)}</p>`; } go.disabled = false; };
@@ -238,7 +239,7 @@ const Blocks = (() => {
   function build(blocks, grid, pg) {
     const draws = [];
     for (const b of blocks) {
-      const sec = document.createElement("section"); sec.className = "b card" + (b.type === "section" ? " sec" : ""); sec.style.setProperty("--w", b.type === "section" ? 12 : b.w ?? (b.type === "tabs" ? 12 : 4));
+      const sec = document.createElement("section"); sec.className = "b card" + (b.type === "section" ? " sec" : ""); sec.style.setProperty("--w", b.type === "section" ? 12 : b.w ?? (b.type === "tabs" || b.type === "sequence" ? 12 : 4));
       if (b.title) { const h = document.createElement("h3"); h.textContent = b.title; sec.append(h); }
       const box = el(""); sec.append(box); grid.append(sec);
       const d = kinds[b.type]?.(b, box, pg); if (d) draws.push(d);
@@ -302,6 +303,197 @@ const Blocks = (() => {
     const way = w => w.slice(0, 4).map(m => name(m.atom) + (m.want === false ? " = FALSE" : "")).join(` ${t.and} `) + (w.length > 4 ? " …" : ""), ways = r.missing || [];
     const lines = res === true ? [] : res === null ? [t.condUnknown] : ways.slice(0, 2).map((w, i) => (i ? t.or : t.missingFor) + " " + way(w)); if (ways.length > 2 && lines.length > 1) lines.push(t.or + " …");
     return `<div class="scroll"><svg viewBox="0 0 ${W} ${H}" style="display:block;width:${Math.round(Math.max(Math.min(W, room), W * .72))}px" role="img" aria-label="${esc(`${t.result}: ${word}. ${lines.join(" ")}`)}">${s}</svg></div>` + lines.map(l => `<div class="missing">${esc(l)}</div>`).join("") + `<div class="hint">${esc(r.time)}</div>`;
+  }
+
+  // ---------------------------------------------------------------- step chain (SFC): the chart, its live state, one step in detail
+  const NS = 214, TH = 40, GAP = 30;
+  /** Two lines of a text at most, by its measured width. */
+  function twoLines(s, w, font) {
+    if (measure(s, font) <= w) return [s];
+    const words = s.split(" "); let a = words.shift(); while (words.length && measure(a + " " + words[0], font) <= w) a += " " + words.shift();
+    return words.length ? [cut(a, w, font), cut(words.join(" "), w, font)] : [cut(a, w, font)];
+  }
+  const secs = s => s < 60 ? s.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " s" : span(s);
+
+  /** The chart as SVG: steps below each other, branches side by side, a jump leaves to the right. Every transition has its way
+      drawn a second time (class way), shown when the chain took it. */
+  function chartSvg(chart, t) {
+    const all = l => l.flatMap(n => [n, ...(n.branches || []).flatMap(all)]), nodes = all(chart), steps = nodes.filter(n => n.kind === "step"), trans = nodes.filter(n => n.kind === "transition");
+    const big = "600 13px " + FONT, small = "11.5px " + FONT, lines = new Map(steps.map(n => [n, twoLines(n.title, NS - 52, big)])), SH = Math.max(...[...lines.values()].map(l => l.length)) > 1 ? 64 : 48;
+    // the same text at most of the transitions (nState = OK) says nothing: only in the tooltip
+    const often = new Map(); trans.forEach(n => often.set(n.name, (often.get(n.name) || 0) + 1));
+    const quiet = n => !n.title && often.get(n.name) > 3 && often.get(n.name) > trans.length * .4;
+    let base = "", ways = "", ticks = "", boxes = "", W = 0, H = 0; const at = new Map();
+    const d = p => "M" + p.map(q => q.join(" ")).join("L"), line = p => { base += `<path d="${d(p)}"/>`; }, paths = [];
+    const step = (n, x, y) => { const l = lines.get(n), named = n.title !== n.name; at.set(n.name, { x, y, w: NS, h: SH });
+      boxes += `<g class="sqs" data-step="${esc(n.name)}" tabindex="0" role="button" aria-label="${esc(n.title + (named ? " (" + n.name + ")" : ""))}"><title>${esc(n.title + (named ? " (" + n.name + ")" : ""))}</title><rect x="${x}" y="${y}" width="${NS}" height="${SH}" rx="6"/>` +
+        (n.initial ? `<rect class="in" x="${x + 3.5}" y="${y + 3.5}" width="${NS - 7}" height="${SH - 7}" rx="4"/>` : "") +
+        `<path class="done" d="M${x + 13} ${y + SH / 2}l5 5 9-11"/><path class="run" d="M${x + 14} ${y + SH / 2 - 8}l12 8-12 8z"/><circle class="idle" cx="${x + 20}" cy="${y + SH / 2}" r="5"/>` +
+        l.map((s, i) => `<text x="${x + 38}" y="${y + 19 + i * 16}" style="font:${esc(big)}">${esc(s)}</text>`).join("") +
+        `<text class="m" x="${x + 38}" y="${y + SH - 10}" style="font:${esc(small)}">${named ? esc(n.name) : ""}</text><text class="m time" x="${x + NS - 10}" y="${y + SH - 10}" text-anchor="end" style="font:${esc(small)}"></text></g>`; };
+    /** One column; lead = the line that comes in. Gives its width, its end and the way that is still open at the end. */
+    const column = (l, x, y, lead) => {
+      const ax = x + NS / 2; let w = NS, open = true, way = null, entry = lead;
+      l.forEach((n, i) => {
+        if (!open) return;
+        if (n.kind === "step") { step(n, x, y); y += SH; way = null; entry = [[ax, y]]; }
+        else if (n.kind === "transition") {
+          const my = y + TH / 2; line([[ax, y], [ax, y + TH]]); way = { id: n.id, p: [...(entry || [[ax, y]]), [ax, y + TH]] }; paths.push(way);
+          const text = n.title || n.name, room = NS / 2 + GAP - 26;
+          ticks += `<g class="sqt" data-way="${esc(n.id)}"><title>${esc([n.title, n.name].filter(Boolean).join("\n"))}</title><rect x="${ax - 16}" y="${my - 2}" width="32" height="4"/>` + (quiet(n) ? "" : `<text x="${ax + 22}" y="${my + 4}" style="font:${esc(small)}">${esc(cut(text, room, small))}</text>`) + "</g>";
+          y += TH; entry = null;
+        } else if (n.kind === "jump") {
+          const to = ax + 58, p = [[ax, y], [ax, y + 12], [to, y + 12]]; line(p); if (way) way.p.push(...p);
+          ticks += `<g class="sqj" data-jump="${esc(n.name)}"><title>${esc(t.jump + " " + n.name)}</title><path d="M${to} ${y + 6}l10 6-10 6z"/><text x="${to + 16}" y="${y + 16}" style="font:${esc("600 12px " + FONT)}">${esc(n.name)}</text></g>`;
+          w = Math.max(w, NS / 2 + 78 + measure(n.name, "600 12px " + FONT)); y += 26; open = false;
+        } else {
+          const par = n.kind === "parallel", top = y + (i && l[i - 1].kind === "step" ? 12 : 4), into = way; let bx = x; const cols = [];
+          for (const b of n.branches) { const c = column(b, bx, top + (par ? 6 : 0), par ? null : [...(entry || [[ax, y]]), [ax, top], [bx + NS / 2, top]]); cols.push({ ...c, ax: bx + NS / 2 }); bx += c.w + GAP; }
+          line([[ax, y], [ax, top]]); if (into && !par) into.p.push([ax, top]);
+          const rail = (a, z, yy) => { if (par) { line([[a - 40, yy], [z + 40, yy]]); line([[a - 40, yy + 4], [z + 40, yy + 4]]); } else line([[a, yy], [z, yy]]); };
+          rail(ax, cols[cols.length - 1].ax, top); if (par) cols.forEach(c => line([[c.ax, top + 4], [c.ax, top + 6]]));
+          const back = cols.filter(c => c.open), end = Math.max(...cols.map(c => c.y)) + 4; w = Math.max(w, bx - GAP - x);
+          if (back.length) { back.forEach(c => { line([[c.ax, c.y], [c.ax, end]]); if (c.way && !par) c.way.p.push([c.ax, end], [ax, end], [ax, end + 10]); }); rail(ax, Math.max(...back.map(c => c.ax)), end); line([[ax, end + (par ? 4 : 0)], [ax, end + 10]]); y = end + 10; }
+          else { y = end; open = false; }
+          way = null; entry = [[ax, y]];
+        }
+      });
+      return { w, y, open, way };
+    };
+    const c = column(chart, 6, 6, null); W = c.w + 14; H = c.y + 10;
+    ways = paths.map(p => `<path data-way="${esc(p.id)}" d="${d(p.p)}"/>`).join("");
+    return { W, H, at, steps, html: `<svg class="sq" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="group" aria-label="${esc(t.chain)}"><g class="base">${base}</g><g class="ways">${ways}</g>${ticks}${boxes}</svg>` };
+  }
+
+  /** What a way out of the step still needs, in words: the comment of the variable, else the part as in the code. */
+  function holdsBack(look) {
+    if (!look || !look.missing || !look.missing.length) return [];
+    return look.missing[0].map(m => { const o = (look.operands || []).filter(q => q.atom === m.atom && !q.constant), text = look.atoms[m.atom].text, c = o.length === 1 && o[0].comment && !/[<>=]/.test(text) ? o[0].comment : null;
+      return { text: c || text, code: c ? text : null, want: m.want, unread: look.atoms[m.atom].value === null }; });
+  }
+  const holdText = (list, t) => list.slice(0, 4).map(h => h.text + (h.want === false ? " = FALSE" : "")).join(` ${t.and} `) + (list.length > 4 ? " …" : "");
+
+  function sequenceBlock(b, box, pg) {
+    const t = pg.t, q = t.seq, args = { instance: b.instance, ...(b.pou ? { pou: b.pou } : {}), ...(b.port ? { port: b.port } : {}) }, ask = (path, more) => pg.api(path + "?" + new URLSearchParams({ ...args, ...more }));
+    box.innerHTML = `<div class="sqhead"><span class="pill s-off" role="status"></span><span class="gap"></span><button type="button" class="btn sqmode"></button><button type="button" class="btn sqall"></button></div><div class="note warn sqnote" hidden></div>` +
+      `<div class="sqbody"><div class="sqchart" tabindex="-1"></div><div class="sqdetail" hidden><div class="sqtitle"><h4></h4><button type="button" class="iconbtn" aria-label="${esc(t.close)}" title="${esc(t.close)}">×</button></div>` +
+      `<div class="tabs" role="tablist">${["wait", "code", "runs"].map(k => `<button type="button" role="tab" data-tab="${k}">${esc(q[k])}</button>`).join("")}</div><div class="sqpane"></div><button type="button" class="btn primary sqone">${esc(q.explainStep)}</button></div></div><div class="note md sqanswer" hidden></div>`;
+    const $ = s => box.querySelector(s), chartBox = $(".sqchart"), detail = $(".sqdetail"), pane = $(".sqpane"), note = $(".sqnote"), answer = $(".sqanswer"), pill = $(".pill");
+    let chain = null, svg = null, live = null, open = null, tab = "wait", step = null, moved = 0, file = null, lead = null, drawn = "", fetching = 0, compact = b.style === "compact" || (b.style === undefined && box.clientWidth > 0 && box.clientWidth < 420);
+    const titled = name => { const n = svg && svg.steps.find(s => s.name === name); return n ? n.title : name; };
+    const long = a => { const u = live.usual[a.step]; return u !== undefined && a.seconds > Math.max(2 * u, u + 2); };
+
+    async function load() {
+      chain = await ask("/api/sequence"); svg = chartSvg(chain.chart, q);
+      chartBox.innerHTML = svg.html;
+      chartBox.querySelectorAll(".sqs").forEach(g => { const go = () => choose(g.dataset.step); g.onclick = go; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
+      chartBox.querySelectorAll(".sqj").forEach(g => { g.onclick = () => center(g.dataset.jump); });
+      mode(); lead = null;
+    }
+    function mode() { $(".sqmode").textContent = compact ? q.whole : q.compact; chartBox.classList.toggle("small", compact); drawn = ""; if (compact) chartBox.innerHTML = ""; else if (svg && !chartBox.querySelector("svg")) { const s = svg; chartBox.innerHTML = s.html; } }
+    $(".sqmode").onclick = async () => { compact = !compact; chartBox.innerHTML = ""; if (compact) mode(); else { await load().catch(() => {}); } draw(); };
+    function center(name) { const p = svg && svg.at.get(name), s = chartBox.querySelector("svg"); if (!p || !s) return; const k = s.getBoundingClientRect().width / svg.W || 1;
+      chartBox.scrollTo({ left: (p.x + p.w / 2) * k - chartBox.clientWidth / 2, top: (p.y + p.h / 2) * k - chartBox.clientHeight / 2, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }
+    ["wheel", "pointerdown", "keydown"].forEach(e => chartBox.addEventListener(e, () => { moved = Date.now(); }, { passive: true }));
+
+    function choose(name) { open = name; step = null; detail.hidden = !name; chartBox.querySelectorAll(".sqs").forEach(g => g.classList.toggle("open", g.dataset.step === name)); if (name) { $("h4").textContent = titled(name) + (titled(name) !== name ? ` (${name})` : ""); pane.innerHTML = `<p class="hint">${esc(t.thinking)}</p>`; tabs(); detailNow(); } }
+    $(".sqtitle button").onclick = () => choose(null);
+    function tabs() { detail.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === tab)); }
+    detail.querySelectorAll("[data-tab]").forEach(x => { x.onclick = () => { tab = x.dataset.tab; tabs(); drawPane(); }; });
+
+    async function detailNow() {
+      const name = open || (compact && live && live.active[0] ? live.active[0].step : null); if (!name) return;
+      const mine = ++fetching;
+      try { const s = await ask("/api/sequence/step", { step: name }); if (mine !== fetching) return; step = s; } catch (e) { if (mine !== fetching) return; if (open) pane.innerHTML = `<p class="hint x">${esc(e.message)}</p>`; return; }
+      if (open) drawPane(); else draw();
+    }
+
+    // -------------------------------------------- one step
+    const value = v => v === true ? `<span class="chip t1">TRUE</span>` : v === false ? `<span class="chip f1">FALSE</span>` : `<span class="chip">${esc(cut(typeof v === "number" ? v.toLocaleString(document.documentElement.lang, { maximumSignificantDigits: 7, useGrouping: false }) : String(v ?? "–"), 150, "12px " + FONT))}</span>`;
+    const goal = w => w.to.map(x => x.title).join(` ${t.and} `) || q.end;
+    function waitHtml(s, wide) {
+      const on = live && live.active.find(a => a.step === s.name), many = s.ways.length > 2; let h = "";
+      if (s.error) h += `<p class="hint x">${esc(s.error)}</p>`;
+      if (!on) h += `<p class="hint">${esc(q.notActive)}</p>`;
+      else { const u = live.usual[s.name], next = s.ways.map(w => holdText(holdsBack(w.look), t)).filter(Boolean);
+        h += `<div class="note ${long(on) ? "warn" : "info"}"><b>${esc(next.length ? q.waitsFor + " " + (many ? q.several : next.join(` ${t.or} `)) : q.goesOn)}</b>` + (u !== undefined ? `<div>${esc(q.usual.replace("{u}", secs(u)).replace("{n}", secs(on.seconds)))}</div>` : "") + "</div>"; }
+      for (const w of s.ways) {
+        const back = holdsBack(w.look), done = w.look && w.look.result === true, call = back.some(x => x.unread && /\(/.test(x.text));
+        const inner = (w.look && w.look.tree ? gatesHtml(w.look, t, wide) : `<p class="mono hint">${esc(w.condition)}</p>` + (w.look && w.look.error ? `<p class="hint">${esc(w.look.error)}</p>` : "")) + (call ? `<p class="hint">${esc(q.call)}</p>` : "") + (w.derived ? `<p class="hint">${esc(q.derived)} <span class="mono">${esc(w.text)}</span></p>` : "");
+        const head = `${esc(q.next)} <b>${esc(goal(w))}</b>${w.jump ? ` (${esc(q.back)})` : ""} <span class="pill s-${done ? "ok" : "off"}">${esc(done ? q.met : q.notMet)}</span>`;
+        h += many ? `<details class="sqway" data-id="${esc(w.id)}"><summary>${head}${back.length ? `<div class="hint">${esc(holdText(back, t))}</div>` : ""}</summary>${inner}</details>` : `<div class="sqway"><div>${head}</div>${inner}</div>`;
+      }
+      return h || `<p class="hint">${esc(q.noWay)}</p>`;
+    }
+    function codeHtml(s) {
+      if (!s.codeOn) return `<p class="hint">${esc(q.codeOff)}</p>`;
+      const vals = new Map(s.vars.map(v => [v.text.toLowerCase(), v])), kind = { entry: q.entry, action: q.action, exit: q.exit }, when = { entry: q.entryWhen, action: q.actionWhen, exit: q.exitWhen };
+      const lines = l => l === null || l === undefined ? `<p class="hint">${esc(q.notText)}</p>` : `<div class="code"><table><tbody>` + l.map((x, i) => `<tr${x.mark ? ` class="mark"` : ""}><td class="no">${i + 1}</td><td class="src">${x.parts.map(([c, y]) => c ? `<span class="c-${esc(c)}">${esc(y)}</span>` : esc(y)).join("")}</td><td class="vals">${(x.vars || []).slice(0, 4).map(v => { const r = vals.get(v.toLowerCase()); return r ? `<span title="${esc(v)}">${value(r.value)}</span>` : ""; }).join("")}</td></tr>`).join("") + "</tbody></table></div>";
+      let h = s.error ? `<p class="hint x">${esc(s.error)}</p>` : "";
+      s.code.forEach(c => { const w = c.kind === "way" && s.ways.find(y => y.id === c.name); h += `<div class="ends sqpart"><b>${w ? esc(q.next) + " " + esc(goal(w)) + esc(q.when) : esc(kind[c.kind])}</b><span>${w ? "" : esc(when[c.kind])}</span></div>` + lines(c.lines); });
+      if (!s.code.some(c => c.kind !== "way")) h = `<p class="hint">${esc(q.noCode)}</p>` + h;
+      if (s.vars.length) h += `<div class="scroll"><table class="sqvars"><thead><tr><th scope="col">${esc(q.variable)}</th><th scope="col">${esc(q.meaning)}</th><th scope="col" style="text-align:right">${esc(t.value)}</th></tr></thead><tbody>` + s.vars.map(v => `<tr><td class="mono" title="${esc(v.path)}">${esc(v.text)}</td><td>${esc(v.comment || "")}</td><td class="v">${value(v.value)}</td></tr>`).join("") + "</tbody></table></div>";
+      return h;
+    }
+    function runsHtml(name) {
+      const r = (live && live.runs || []).filter(x => x.step === name), u = live && live.usual[name], max = Math.max(...r.map(x => x.seconds), .1);
+      if (!r.length) return `<p class="hint">${esc(q.noRuns)}</p>`;
+      return (u !== undefined ? `<p>${esc(q.usualIs)} <b>${esc(secs(u))}</b></p>` : "") + `<table><tbody>` + r.map(x => `<tr><td class="mono">${esc(x.at)}</td><td style="width:60%"><div class="meter" style="height:10px"><i style="width:${x.seconds / max * 100}%"></i></div></td><td class="v">${x.whole ? "" : "≥ "}${esc(secs(x.seconds))}</td></tr>`).join("") + `</tbody></table><p class="hint">${esc(q.runsNote)}</p>`;
+    }
+    let last = "";
+    function drawPane() {
+      if (!open || !step || step.name !== open) return;
+      const h = tab === "wait" ? waitHtml(step, pane.clientWidth) : tab === "code" ? codeHtml(step) : runsHtml(open); if (h === last && pane.dataset.of === open + tab) return;
+      const same = pane.dataset.of === open + tab, was = same ? [...pane.querySelectorAll("details[open]")].map(d => d.dataset.id) : [], left = same ? [...pane.querySelectorAll(".code")].map(c => c.scrollLeft) : [];
+      last = h; pane.innerHTML = h; pane.dataset.of = open + tab;
+      pane.querySelectorAll("details").forEach(d => { d.open = was.includes(d.dataset.id); }); pane.querySelectorAll(".code").forEach((c, i) => { c.scrollLeft = left[i] || 0; });
+    }
+
+    // -------------------------------------------- the chart now
+    function draw() {
+      if (!svg || !live) return;
+      const a = live.active[0], stuck = a && live.active.some(long), chat = (pg.health() || {}).chat;
+      $(".sqall").hidden = $(".sqone").hidden = !chat; $(".sqall").textContent = q.explainAll;
+      pill.className = "pill s-" + (!a ? "off" : stuck ? "warn" : "info"); pill.textContent = a ? (stuck ? q.waitsSince : q.activeSince) + " " + (a.atLeast ? "≥ " : "") + secs(a.seconds) : live.error || live.source === "none" ? q.unknown : q.reading;
+      const why = live.error ? t.lost + " " + live.error : live.unknown ? q.mismatch.replace("{s}", live.unknown) : live.source === "none" ? q.noFlag : ""; if (note.textContent !== why) note.textContent = why; note.hidden = !why;
+      const passed = new Set(live.passed), taken = new Set(live.taken), now = new Map(live.active.map(x => [x.step, x]));
+      if (compact) { compactNow(a, passed); return; }
+      chartBox.querySelectorAll(".sqs").forEach(g => { const n = g.dataset.step, on = now.get(n), l = live.last[n];
+        g.classList.toggle("on", !!on); g.classList.toggle("ok", !on && passed.has(n)); g.classList.toggle("long", !!on && long(on));
+        g.querySelector(".time").textContent = on ? (on.atLeast ? "≥ " : "") + secs(on.seconds) : l === undefined ? "" : passed.has(n) ? secs(l) : q.last + " " + secs(l); });
+      chartBox.querySelectorAll("[data-way]").forEach(g => g.classList.toggle("ok", taken.has(g.dataset.way)));
+      if (a && a.step !== lead) { if (lead === null || Date.now() - moved > 15000) center(a.step); lead = a.step; }
+    }
+    function compactNow(a, passed) {
+      const i = a ? svg.steps.findIndex(s => s.name === a.step) : -1, before = live.before, s = step && a && step.name === a.step ? step : null;
+      const row = (cls, name, right) => `<button type="button" class="sqrow ${cls}" data-step="${esc(name)}"><span>${esc(titled(name))}</span><span>${esc(right)}</span></button>`;
+      const next = s ? [...new Set(s.ways.flatMap(w => w.to.map(x => x.name)))] : [], back = s ? s.ways.map(w => holdText(holdsBack(w.look), t)).filter(Boolean) : [], u = a && live.usual[a.step];
+      const h = (i >= 0 ? `<div class="sqbar" aria-hidden="true">${svg.steps.slice(0, 60).map(x => `<i class="${x.name === a.step ? "on" : passed.has(x.name) ? "ok" : ""}"></i>`).join("")}</div>` : "") +
+        (before && a ? row("ok", before.step, secs(before.seconds)) : "") + (a ? row("on" + (long(a) ? " long" : ""), a.step, secs(a.seconds)) : `<p class="hint">${esc(q.noneActive)}</p>`) +
+        (next.length === 1 ? row("", next[0], q.then) : next.length ? `<div class="hint sqmore">${esc(q.then)}: ${next.slice(0, 3).map(n => esc(titled(n))).join(` ${esc(t.or)} `)}${next.length > 3 ? " …" : ""}</div>` : "") +
+        (back.length ? `<div class="note ${long(a) ? "warn" : "info"}"><b>${esc(q.waitsFor)} ${esc(back.length > 2 ? q.several : back.join(` ${t.or} `))}</b>${u !== undefined ? `<div>${esc(q.usual.replace("{u}", secs(u)).replace("{n}", secs(a.seconds)))}</div>` : ""}</div>` : "");
+      if (h === drawn) return; const had = chartBox.contains(document.activeElement) ? document.activeElement.dataset.step : null; drawn = h; chartBox.innerHTML = h;
+      chartBox.querySelectorAll(".sqrow").forEach(r => { r.onclick = () => choose(r.dataset.step); if (r.dataset.step === had) r.focus(); });
+    }
+
+    async function explain(button, text, about) {
+      box.querySelectorAll(".sqall,.sqone").forEach(x => { x.disabled = true; }); answer.hidden = false; answer.innerHTML = `<b>${esc(text)}</b><p class="hint">${esc(t.thinking)}</p>`; answer.scrollIntoView({ block: "nearest" });
+      try { await pg.ask(text, html => { answer.innerHTML = `<p><b>${esc(text)}</b></p>` + html; }, { ...args, ...about }); } catch (e) { answer.innerHTML = `<p><b>${esc(text)}</b></p><p class="x">${esc(e.message)}</p>`; }
+      box.querySelectorAll(".sqall,.sqone").forEach(x => { x.disabled = false; });
+    }
+    $(".sqall").onclick = e => explain(e.target, q.askAll.replace("{c}", b.title || chain.pou), {});
+    $(".sqone").onclick = e => { const n = open; if (n) explain(e.target, (live && live.active.some(x => x.step === n) ? q.askNow : q.askStep).replace("{s}", titled(n) + (titled(n) !== n ? ` (${n})` : "")), { step: n }); };
+
+    pg.every(500, async () => {
+      try {
+        if (!chain) await load();
+        live = await ask("/api/sequence/live", open ? { step: open } : {});
+        if (file !== null && live.file !== file) { await load(); if (open && !svg.at.has(open)) choose(null); else if (open) choose(open); } file = live.file;
+        draw(); if (open && tab !== "code") drawPane();
+      } catch (e) { pill.className = "pill s-off"; pill.textContent = q.unknown; note.hidden = false; note.textContent = e.message; $(".sqall").hidden = !chain; $(".sqmode").hidden = !chain; return; }
+      $(".sqmode").hidden = false;
+    });
+    pg.every(1000, detailNow);
   }
 
   /** The order of a finding: closed at first, with what it is for and a button that copies the text one sees. */

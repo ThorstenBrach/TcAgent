@@ -55,6 +55,7 @@ It must be allowed in the settings, too. The options win over the values of the 
 | `--pages <dir>` | Folder of the saved views (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
 | `--css <file>` | A look of its own, see [A look of its own](#a-look-of-its-own). |
 | `--no-docs` | Without the reference documents, although the settings allow them. |
+| `--no-code` | A step of a step chain without its program code, although the settings allow it. |
 | `--no-page-edit` | Saved views can be opened but not created, changed or deleted. |
 | `--lang de\|en` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
 
@@ -119,7 +120,7 @@ the header shows the state of each, the signal search finds signals of all, and 
 so "a status page for the packing cell" needs no port.
 
 The settings name the main PLC. A signal of another one has its port in front, in the search, in traces and in views: `852:MAIN.nStep`. One view
-can show signals of several PLCs. The blocks `plc` and `condition` have the property `port` for it.
+can show signals of several PLCs. The blocks `plc`, `condition` and `sequence` have the property `port` for it.
 
 ## Own views
 
@@ -164,6 +165,7 @@ connection to the PLC is lost, the page says that its values are old and fades t
 | `log` | Every change of the chosen signals with its time |
 | `device` | A card for an axis, a cylinder or a drive: state and a few values |
 | `condition` | A condition as in the code, drawn as logic gates like the condition view of the IDE (Ctrl+Alt+B): what is TRUE is green, the part that keeps it FALSE is marked. `labels` names the parts in plain words, else the comments of the declarations are shown; `style: list` shows it as text |
+| `sequence` | A step chain written in SFC: the chart with the active step, the way it took and what each step waits for, see [Step chains](#step-chains) |
 | `trace` | A short recording at the press of a button |
 | `plc` | Runtime and PLC state, cycle and execution time of a task |
 | `advisor` | What the Advisor sees now and its open findings |
@@ -222,6 +224,7 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 | `log` | `items`* (`symbol`*, `label`*, shape, `states`) |
 | `device` | `sub`, `state` (a symbol), `states`, `items` (`symbol`*, `label`*, shape) |
 | `condition` | `condition`*, `pou`, `method`, `instance`, `port`, `style` (`gates`/`list`), `labels` (`part`*, `label`*) |
+| `sequence` | `instance`* (path of the function block instance, or the PROGRAM), `pou`, `port`, `style` (`chart`/`compact`) |
 | `trace` | `items`* (`symbol`*, `label`*), `seconds` (10), `intervalMs` (20) |
 | `plc` | `task` (1), `port` |
 | `insight` | `questions`* (up to 6 texts) |
@@ -274,6 +277,35 @@ corners of your HMI from a CSS file. It is loaded after the built-in style, so i
 - When the file is missing, the page keeps its last look; a click on the picture in the header names the reason. Up to 512 KB.
 
 Keep the states readable (`--ok`, `--warn`, `--bad`) and the badge **Read only** visible: CSS can hide anything, TcAgent does not check it.
+
+## Step chains
+
+Say in the chat "show me the step chain of the automatic mode", or put the block `sequence` into a view. It draws a chain written in
+SFC as the IDE does - branches next to each other, a jump leaves to the right - and shows how it runs:
+
+- **The active step** in blue with its time, the steps of this round with a tick and their times, the way they took in green. When a
+  step takes much longer than usual (known after three runs), its time turns orange. A long chain follows the active step.
+- **A click on a step** shows **Waits for** (each way out as logic gates, and in words what is missing), **Code** (its actions and
+  transitions with the live values at the end of the lines, the lines that hold it marked) and **History** (its last runs).
+- **Explain this step** and **Explain the chain** ask the chat, which gets the chain, the code and the values with the question.
+- **Compact** shows only the step before, the one now and the next one, for a small panel; on a narrow page it starts that way.
+
+What a step waits for is more than its transition: when the action sets a variable (`nState := DONE;`) and the transition only compares
+it, the condition is put together from the IF and CASE around the assignment. With RETURN or loops in the action the text of the
+transition is shown instead. Function blocks and methods are never called to get a value; such a part is shown as not readable.
+
+What it needs:
+
+- **The project** (`--solution`), the chart is read from its files. When the PLC is in a step the project does not have, the page says so.
+- **The flag `SFCCurrentStep`** of the function block or program: switch it on in its SFC settings in the IDE (declare and use) and load
+  the program. Without it the page shows the chain, but not where it is.
+- With parallel branches the flag names only one of the active steps.
+- The times are those since the page began to watch, read 20 times a second. A step shorter than 50 ms can be missed; when there is
+  only one way it is added without a time.
+- The setting **Code of a step chain** (`TCAGENT_WEB_CODE`, default on) hides the tab Code. The parts of a condition stay visible, and
+  the chat can still read the program.
+
+A chain written as CASE in ST has no chart; show its step variable with `timeline`.
 
 ## Reference documents
 
