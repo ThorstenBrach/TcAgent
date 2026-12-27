@@ -56,6 +56,7 @@ Agents change single passages of a POU with `tc_plc_write` `edits` instead of se
 
 ### Fixed
 
+- **Update from the chat:** a failed installation in Visual Studio no longer goes unnoticed - the installer opens its window, which names what blocks it, and a message says when the old version stays. (TcAgent-internal#663)
 - TcAgent Chat with ChatGPT (Codex CLI): the answer appears as soon as it is finished; before, only after the Codex process had shut down, which could take minutes. Its texts and tool calls are now shown while it works. (TcAgent-internal#644)
 - TcAgent Chat: the segments of a path can be clicked also when the agent left out its middle (`TIPC^…^FB^Method`); the object is looked up in the open solution. (TcAgent-internal#643)
 - **TcAgent Changes** no longer blocks the IDE for seconds after every write of an agent when many objects are changed (Visual Studio then showed its yellow bars about a slow extension): only objects that changed are drawn again, only the part in view is drawn, and several writes in a row become one refresh. (TcAgent-internal#641)

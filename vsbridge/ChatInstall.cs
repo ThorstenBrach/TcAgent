@@ -145,6 +145,18 @@ try {
         Write-Host ""$installer /q $Package""
         $i = Start-Process -FilePath $installer -ArgumentList @('/q', ('""' + $Package + '""')) -Wait -PassThru
         Write-Host ""VSIXInstaller ended with $($i.ExitCode)""
+        if ($i.ExitCode -ne 0 -and $i.ExitCode -ne 1001) {     # 1001: already installed
+            # often a program of Visual Studio that still runs (2004), e.g. a compiler server: the installer names it only in its window
+            $root = Split-Path (Split-Path (Split-Path $Ide))
+            Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) } |
+                ForEach-Object { Write-Host ""still running: $($_.Id) $($_.Path)"" }
+            Write-Host 'Second try with the window of the installer'
+            $i = Start-Process -FilePath $installer -ArgumentList ('""' + $Package + '""') -Wait -PassThru
+            Write-Host ""VSIXInstaller ended with $($i.ExitCode)""
+            if ($i.ExitCode -ne 0 -and $i.ExitCode -ne 1001) {
+                [void](New-Object -ComObject WScript.Shell).Popup(""TcAgent was not updated: the installer ended with code $($i.ExitCode). The version from before stays.`n`nLog: $Log"", 0, 'TcAgent update', 48)
+            }
+        }
     } else {
         $dst = Join-Path $env:LOCALAPPDATA ('TcAgent\updates\xaeshell-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
         Expand-Archive -Path $Package -DestinationPath $dst -Force

@@ -323,7 +323,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   once and does the rest: the IDE closes (it asks to save open changes), the package is installed (VSIX installer; in the XAE
   Shell `install-xaeshell.ps1`, which asks for administrator rights and shows its result) and the IDE starts again with the same
   solution. Yes, a restart is needed - the extension is loaded by the running IDE; restart the AI clients you use as well, so
-  they start the new `TcAgent.exe`. The log: `%LOCALAPPDATA%\TcAgent\updates\install-update.log`. **Skip this version** ends the
+  they start the new `TcAgent.exe`. When the quiet installation in Visual Studio fails, the installer opens its window and names what
+  blocks it, e.g. a program of Visual Studio that still runs. The log: `%LOCALAPPDATA%\TcAgent\updates\install-update.log`. **Skip this version** ends the
   notice until the next one.
 - **Test builds** – with `TCAGENT_UPDATE_FOLDER` set to a folder with built packages (e.g. `bin\` of the TcAgent source after
   `build-vsix.ps1`, or a share of your team) the chat also offers a package there when it is newer or the **same version built
