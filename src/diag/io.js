@@ -16,7 +16,21 @@ const Io = (() => {
     const box = $("iobox"); box.onclick = clicked; box.oninput = typed; box.onchange = typed;
     if (!list) box.innerHTML = `<p class="hint">${esc(L.loading)}</p>`;
     try { list = await api("/api/io"); } catch (e) { box.innerHTML = `<p class="note bad">${esc(e.message)}</p>`; return; }
-    draw();
+    draw(); pick();
+  }
+
+  // ---- a whole bus at once: its signals and its terminals; ?pick=Device 1 (EtherCAT)^Term 1 comes from the menu of the I/O tree in the IDE
+  const text1 = c => c.label && c.label.text || short(c), text2 = t => t.label && t.label.text || t.name + (t.product && !t.name.includes(t.product.split(" ")[0]) ? " " + t.product : "");
+  const signalsOf = ts => ts.flatMap(t => t.channels.filter(c => c.symbol).map(c => [c.key, text1(c)])), terminalsOf = ts => ts.filter(t => t.channels.some(c => c.symbol)).map(t => [t.key, text2(t)]);
+  const put = (rows, on) => rows.forEach(([k, t]) => { if (!on) picked.delete(k); else if (!picked.has(k)) picked.set(k, t.slice(0, 60)); });
+  const allIn = rows => rows.length > 0 && rows.every(([k]) => picked.has(k));
+  const rowsOf = b => { const d = list.devices[b.dataset.dev], ts = b.dataset.term === undefined ? d.terminals : [d.terminals[b.dataset.term]]; return b.dataset.all === "t" ? terminalsOf(ts) : signalsOf(ts); };
+  function pick() {
+    const q = new URLSearchParams(location.search), want = q.getAll("pick"); if (!want.length) return;
+    q.delete("pick"); history.replaceState(null, "", "/io" + (q.size ? "?" + q : ""));
+    const ts = list.devices.flatMap(d => d.terminals).filter(t => want.some(p => t.path === p || t.path.startsWith(p + "^"))), all = [...terminalsOf(ts), ...signalsOf(ts)];
+    if (!list.edit) return; put(all, true); tree();
+    $("iosay").textContent = all.length ? fill(L.ioPicked, { p: want.map(w => w.split("^").pop()).join(", "), s: signalsOf(ts).length, t: terminalsOf(ts).length }) : fill(L.ioPickedNone, { p: want.map(w => w.split("^").pop()).join(", ") });
   }
 
   function draw() {
@@ -33,8 +47,8 @@ const Io = (() => {
       (moving ? `<div class="note info" id="iomoving">${esc(fill(L.ioChoose, { id: moving }))}</div>` : "") +
       (found.length ? `<details class="note info"><summary>${esc(fill(L.ioFound, { n: found.length }))}</summary>${found.map(c => `<div><b>${esc(c.id)}</b> ${esc(c.state === "renamed" ? c.was + " → " + c.now : c.wasAt + " → " + c.nowAt)}</div>`).join("")}${list.edit ? `<button class="btn" type="button" data-keep="1" style="margin-top:8px">${esc(L.ioKeep)}</button>` : ""}</details>` : "") +
       `<div class="row"><div><label for="ioq">${esc(L.ioFind)}</label><input type="text" id="ioq" autocomplete="off" maxlength="80"></div><label class="iocheck"><input type="checkbox" id="ioall"> ${esc(L.ioAll)}</label></div></div><div id="iotree"></div>` +
-      (list.edit ? `<div id="iofoot"><b id="iocount" role="status"></b><label for="iosheet">${esc(L.ioSheet)}</label><select id="iosheet">${Object.entries(SHEETS).map(([k, s]) => `<option value="${k}"${k === sheet ? " selected" : ""}>${s[0]} × ${s[1]} (${s[2].toLocaleString(langNow())} × ${s[3].toLocaleString(langNow())} mm)</option>`).join("")}</select>
-        <label for="ioskip">${esc(L.ioSkip)}</label><input type="text" inputmode="numeric" id="ioskip" value="1" maxlength="2"><button class="btn primary" type="button" id="ioprint">${esc(L.ioPrint)}</button></div><p class="hint" id="iosay" role="status"></p>` : "");
+      (list.edit ? `<div id="iofoot"><b id="iocount" role="status"></b><button class="btn" type="button" id="ionew" hidden>${esc(L.ioOnlyNew)}</button><label for="iosheet">${esc(L.ioSheet)}</label><select id="iosheet">${Object.entries(SHEETS).map(([k, s]) => `<option value="${k}"${k === sheet ? " selected" : ""}>${s[0]} × ${s[1]} (${s[2].toLocaleString(langNow())} × ${s[3].toLocaleString(langNow())} mm)</option>`).join("")}</select>
+        <label for="ioskip">${esc(L.ioSkip)}</label><input type="text" inputmode="numeric" id="ioskip" value="1" maxlength="2"><button class="btn primary" type="button" id="ioprint">${esc(L.ioPrint)}</button><p class="hint" id="iosay" role="status"></p></div>` : "");
     $("ioq").value = q; $("ioall").checked = all; tree();
   }
 
@@ -44,21 +58,23 @@ const Io = (() => {
       : list.edit ? `<label class="iocheck"><input type="checkbox" data-pick="${esc(key)}" data-text="${esc(label && label.text || text)}"${picked.has(key) ? " checked" : ""}><span class="off">${esc(text)}</span></label>` : "<span></span>";
     const id = l => l ? `<a class="ioid" href="/s/${l.id}" data-open="${l.id}">${l.id}</a>` : `<span class="ioid"></span>`;
     const name = (key, text, small) => `<span class="iotext">${picked.has(key) ? `<input type="text" data-name="${esc(key)}" maxlength="60" value="${esc(picked.get(key))}" aria-label="${esc(L.ioText)}">` : esc(text)}<br><small>${small}</small></span>`;
-    $("iotree").innerHTML = list.devices.map(d => {
-      const parts = d.terminals.map(t => {
+    $("iotree").innerHTML = list.devices.map((d, di) => {
+      const chip = (all, rows, label, term) => list.edit && !moving && rows.length ? `<button type="button" class="chipbtn" data-all="${all}" data-dev="${di}"${term === undefined ? "" : ` data-term="${term}"`} aria-pressed="${allIn(rows)}">${esc(label)} (${rows.length})</button>` : "";
+      const parts = d.terminals.map((t, ti) => {
         const hit = s => words.every(w => s.toLowerCase().includes(w)), own = [t.name, t.product, t.label && t.label.id, t.label && t.label.text].join(" ");
         const rows = t.channels.filter(c => (all || c.symbol || c.label) && hit([own, c.name, c.symbol, c.comment, c.label && c.label.id, c.label && c.label.text].join(" ")));
         if (!rows.length && !(hit(own) && (all || t.label || words.length))) return "";
-        const text = t.name + (t.product && !t.name.includes(t.product.split(" ")[0]) ? " " + t.product : "");
-        return `<details data-key="${esc(t.key)}"${words.length || open.has(t.key) || moving ? " open" : ""}><summary><b>${esc(t.name)}</b> <span class="hint">${esc(t.desc || t.product)}${t.off ? " · " + esc(L.ioOff2) : ""}</span><span class="gap"></span><span class="hint">${rows.length || ""}</span></summary>` +
-          `<div class="iorow">${mark(false, t.key, t.label, text)}${id(t.label)}${name(t.key, t.label && t.label.text || text, esc(L.ioTerminal))}</div>` +
+        const text = text2({ ...t, label: null }), n = signalsOf([t]).concat([[t.key]]).filter(([k]) => picked.has(k)).length;
+        return `<details data-key="${esc(t.key)}"${words.length || open.has(t.key) || moving ? " open" : ""}><summary><b>${esc(t.name)}</b> <span class="hint">${esc(t.desc || t.product)}${t.off ? " · " + esc(L.ioOff2) : ""}</span><span class="gap"></span><span class="hint">${n ? `<b>${esc(fill(L.ioCount, { n }))}</b> · ` : ""}${rows.length || ""}</span></summary>` +
+          `<div class="iorow">${mark(false, t.key, t.label, text)}${id(t.label)}${name(t.key, t.label && t.label.text || text, esc(L.ioTerminal))}${chip("s", signalsOf([t]), L.ioAllSignals, ti)}</div>` +
           rows.map(c => `<div class="iorow">${mark(true, c.key, c.label, short(c))}${id(c.label)}${name(c.key, c.label && c.label.text || short(c), `${esc(c.output ? L.ioOut : L.ioIn)} · ${esc(c.name)}${c.symbol ? ` · <span class="mono">${esc(c.symbol)}</span>` : " · " + esc(L.ioFree)}`)}</div>`).join("") + "</details>";
       }).join("");
-      return parts ? `<section class="pane"><h3>${esc(d.name)}</h3>${parts}</section>` : "";
+      return parts ? `<section class="pane"><h3>${esc(d.name)}</h3><div class="examples" style="margin-bottom:8px">${chip("s", signalsOf(d.terminals), L.ioAllSignals)}${chip("t", terminalsOf(d.terminals), L.ioAllTerminals)}</div>${parts}</section>` : "";
     }).join("") || `<p class="pane hint">${esc(L.ioNothing)}</p>`;
     count();
   }
-  const count = () => { if ($("iocount")) { $("iocount").textContent = fill(L.ioCount, { n: picked.size }); $("ioprint").disabled = !picked.size; } };
+  const count = () => { if ($("iocount")) { $("iocount").textContent = fill(L.ioCount, { n: picked.size }); $("ioprint").disabled = !picked.size; $("ionew").hidden = !known().length || known().length === picked.size; } };
+  const known = () => list.devices.flatMap(d => d.terminals).flatMap(t => [t, ...t.channels]).filter(x => x.label && picked.has(x.key)).map(x => x.key);
 
   function typed(e) {
     const x = e.target;
@@ -76,8 +92,11 @@ const Io = (() => {
       else if (b.dataset.stop) { moving = null; draw(); }
       else if (b.dataset.here) { b.disabled = true; await api("/api/io/assign", { id: moving, key: b.dataset.here }); moving = null; await show(); }
       else if (b.dataset.keep) { b.disabled = true; await api("/api/io/give", { items: [] }); await show(); }
+      else if (b.dataset.all) { const rows = rowsOf(b); put(rows, !allIn(rows)); say(""); const at = b.dataset; tree(); const again = document.querySelector(`#iotree [data-all="${at.all}"][data-dev="${at.dev}"]` + (at.term === undefined ? ":not([data-term])" : `[data-term="${at.term}"]`)); if (again) again.focus({ preventScroll: true }); }
+      else if (b.id === "ionew") { known().forEach(k => picked.delete(k)); say(""); tree(); }
       else if (b.id === "ioprint") {
-        const keys = [...picked.keys()], s = $("iosheet").value, first = Math.min(SHEETS[s][0] * SHEETS[s][1], Math.max(1, parseInt($("ioskip").value) || 1)); b.disabled = true; say(L.ioMaking);
+        if (picked.size > 1000) { say(L.ioTooMany); return; }
+        const keys = list.devices.flatMap(d => d.terminals).flatMap(t => [t.key, ...t.channels.map(c => c.key)]).filter(k => picked.has(k)), s = $("iosheet").value, first = Math.min(SHEETS[s][0] * SHEETS[s][1], Math.max(1, parseInt($("ioskip").value) || 1)); b.disabled = true; say(L.ioMaking);
         const r = await api("/api/io/give", { items: keys.map(k => ({ key: k, text: picked.get(k) })) }); picked.clear(); await show(); say("");
         showSheet(`/stickers.pdf?sheet=${s}&skip=${first - 1}&lang=${langNow()}&ids=${r.ids.join(",")}`, r.ids.length);
       }
@@ -126,7 +145,7 @@ const Io = (() => {
   async function print() {
     const q = new URLSearchParams(location.search), s = SHEETS[q.get("sheet")] || SHEETS["21"], [cols, rows, w, h, left, top, gap] = s, skip = Math.max(0, Math.min(cols * rows - 1, parseInt(q.get("skip")) || 0));
     document.body.classList.add("print", "stickers"); const box = document.createElement("div"); box.id = "printbox"; document.body.append(box);
-    const r = await api("/api/signals?ids=" + encodeURIComponent(q.get("ids") || "")); if (!r.address) throw new Error("no address");
+    const r = await api("/api/signals?ids=" + (q.get("ids") || "").replace(/[^SK0-9,]/g, "")); if (!r.address) throw new Error("no address");
     const cells = [...Array(skip).fill(""), ...r.items.map(i => `<div class="sticker" style="height:${h}mm">${Qr.svg(r.address + "/s/" + i.id, i.id)}<div><b>${esc(i.id)}</b><span>${esc(i.text || i.comment || i.name || "")}</span></div></div>`)], pages = [];
     while (cells.length) pages.push(cells.splice(0, cols * rows));
     box.innerHTML = pages.map(p => `<div class="sheet" style="padding:${top}mm 0 0 ${left}mm;grid-template-columns:repeat(${cols},${w}mm);grid-auto-rows:${h}mm;column-gap:${gap}mm;font-size:${h > 30 ? 10 : 8}pt">${p.map(c => c || "<div></div>").join("")}</div>`).join("");

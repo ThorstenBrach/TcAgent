@@ -280,14 +280,27 @@ public sealed class DiagLabels
     /// <summary>What changed in the project and is certain goes into the file, so that the next change is found as well.</summary>
     public void Follow(DiagIo io) { foreach (var (id, p) in Find(io)) if (p.State is "renamed" or "moved") Set(Labels.First(l => l.Id == id), p.Channel, p.Box); }
 
-    /// <summary>The ID of a signal or terminal: the one it has, else a new one.</summary>
-    public Label Give(DiagIo io, string key, string text)
+    public Label Give(DiagIo io, string key, string text) => Give(io, new[] { (key, text) })[0];
+
+    /// <summary>The IDs of signals and terminals, a whole bus at once: the one each has, else a new one.</summary>
+    public List<Label> Give(DiagIo io, IEnumerable<(string Key, string Text)> items)
     {
-        var c = io.Channels.FirstOrDefault(x => x.Key == key); var b = c?.Box ?? io.Boxes.FirstOrDefault(x => x.Key == key) ?? throw new ArgumentException("not in the I/O configuration any more: " + key);
-        var l = Find(io).Where(f => f.Value.State != "lost" && (c != null ? f.Value.Channel == c : f.Value.Channel == null && f.Value.Box == b)).Select(f => Labels.First(x => x.Id == f.Key)).FirstOrDefault();
-        if (l == null) { if (Labels.Count >= MaxLabels) throw new ArgumentException($"at most {MaxLabels} IDs"); Labels.Add(l = new Label { Id = (c != null ? "S" : "K") + next++ }); }
-        Set(l, c, b); if (text != null) l.Text = Cut(text);
-        return l;
+        var channels = io.Channels.GroupBy(c => c.Key).ToDictionary(g => g.Key, g => g.First()); var boxes = io.Boxes.GroupBy(b => b.Key).ToDictionary(g => g.Key, g => g.First());
+        var byId = Labels.ToDictionary(l => l.Id); var has = new Dictionary<object, Label>();
+        foreach (var (id, p) in Find(io)) if (p.State != "lost") has.TryAdd((object)p.Channel ?? p.Box, byId[id]);
+        var given = new List<Label>();
+        foreach (var (key, text) in items)
+        {
+            var c = channels.GetValueOrDefault(key ?? ""); var b = c?.Box ?? boxes.GetValueOrDefault(key ?? "") ?? throw new ArgumentException("not in the I/O configuration any more: " + key);
+            if (!has.TryGetValue((object)c ?? b, out var l))
+            {
+                if (Labels.Count >= MaxLabels) throw new ArgumentException($"at most {MaxLabels} IDs");
+                Labels.Add(l = has[(object)c ?? b] = new Label { Id = (c != null ? "S" : "K") + next++ });
+            }
+            Set(l, c, b); if (text != null) l.Text = Cut(text);
+            given.Add(l);
+        }
+        return given;
     }
 
     /// <summary>The sticker stays, the signal behind it is another one: a person says which.</summary>
@@ -306,7 +319,7 @@ public sealed class DiagLabels
 /// <summary>What the labelled signals did before somebody scanned one: the changes of the last half hour, in memory only.</summary>
 public sealed class DiagHistory
 {
-    public const int MaxSignals = 200, MaxPoints = 1200;
+    public const int MaxSignals = 1000, MaxPoints = 1200;
     public static readonly TimeSpan Keep = TimeSpan.FromMinutes(30);
     readonly Dictionary<string, List<(long T, string V)>> rows = new(StringComparer.OrdinalIgnoreCase);
 

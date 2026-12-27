@@ -19,7 +19,7 @@ namespace TcAgentBridge
 {
     public sealed partial class BridgePackage
     {
-        const int CmdWebAdvisor = 0x0131;   // cmdidWebAdvisor in TcAgentBridge.vsct
+        const int CmdWebAdvisor = 0x0131, CmdIoQrCodes = 0x0121;   // cmdidWebAdvisor, cmdidIoQrCodes in TcAgentBridge.vsct
         static readonly string[] webKeys = { "TCAGENT_WEB_PORT", "TCAGENT_WEB_TARGET", "TCAGENT_WEB_PLC_PORT", "TCAGENT_WEB_LANGUAGE", "TCAGENT_WEB_LANGUAGES", "TCAGENT_WEB_CHAT", "TCAGENT_WEB_DOCS", "TCAGENT_WEB_DOC_FOLDER", "TCAGENT_WEB_VOICE", "TCAGENT_WEB_PHONE", "TCAGENT_WEB_PHONE_ADDRESS", "TCAGENT_WEB_PHONE_PORT", "TCAGENT_PROXY", "TCAGENT_NO_PROXY", "TCAGENT_WEB_CODE", "TCAGENT_WEB_CSS", "TCAGENT_WEB_PAGE_EDIT", "TCAGENT_WEB_FRAME_ANCESTORS" };
 
         DispatcherTimer webTimer;
@@ -161,10 +161,32 @@ namespace TcAgentBridge
             FormatMessage("Web Advisor: " + WebAdvisorState(), true);
         }
 
-        void AddWebAdvisorCommand(OleMenuCommandService mcs) =>
+        /// <summary>The menu of an I/O device or terminal: the page with the QR codes, everything below the node is selected there (#652).</summary>
+        void OpenIoQrCodes()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            fmtGerman = UiGerman();
+            var phones = ChatControl.TcSetting("TCAGENT_WEB_PHONE");
+            if (!WebAllowed || phones != "view" && phones != "chat")
+            {
+                SetStatus(T("TcAgent: the QR codes need the web Advisor and Connect a phone. Switch both on here.", "TcAgent: Die QR-Codes brauchen den Web Advisor und „Handy verbinden“. Beides hier einschalten."));
+                ShowSettings("webadvisor"); return;
+            }
+            var nodes = SelectedPaths().Select(x => x.Path).Where(p => p.StartsWith("TIID^", StringComparison.Ordinal)).Take(20).ToList();
+            if (!WebRunning) { FormatMessage("Web Advisor: " + WebAdvisorState(), true); return; }
+            Process.Start(new ProcessStartInfo(WebUrl + "io?" + string.Join("&", nodes.Select(p => "pick=" + Uri.EscapeDataString(p.Substring(5))))) { UseShellExecute = true });
+        }
+
+        void AddWebAdvisorCommand(OleMenuCommandService mcs)
+        {
+            mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
+            {
+                try { OpenIoQrCodes(); } catch (Exception ex) { Log("QR codes for the I/Os: " + Inner(ex)); SetStatus("TcAgent: " + Inner(ex)); }
+            }, new System.ComponentModel.Design.CommandID(CommandSet, CmdIoQrCodes)));
             mcs.AddCommand(new System.ComponentModel.Design.MenuCommand((s, e) =>
             {
                 try { OpenWebAdvisor(); } catch (Exception ex) { Log("Web Advisor: " + Inner(ex)); }
             }, new System.ComponentModel.Design.CommandID(CommandSet, CmdWebAdvisor)));
+        }
     }
 }

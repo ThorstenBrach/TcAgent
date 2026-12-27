@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TwinCAT.Ads;
+using TwinCAT.Ads.SumCommand;
 using TwinCAT.TypeSystem;
 
 namespace TcAgent;
@@ -49,7 +50,7 @@ public sealed partial class DiagServer
                 ["name"] = d.Name, ["off"] = d.Off,
                 ["terminals"] = new JsonArray(d.Boxes.Select(b => (JsonNode)new JsonObject
                 {
-                    ["key"] = b.Key, ["name"] = b.Name, ["product"] = b.Product, ["desc"] = b.Desc, ["level"] = b.Level, ["off"] = b.Off, ["label"] = byBox.TryGetValue(b, out var bl) ? LabelJson(bl) : null,
+                    ["key"] = b.Key, ["path"] = b.Path, ["name"] = b.Name, ["product"] = b.Product, ["desc"] = b.Desc, ["level"] = b.Level, ["off"] = b.Off, ["label"] = byBox.TryGetValue(b, out var bl) ? LabelJson(bl) : null,
                     ["channels"] = new JsonArray(b.Channels.Select(c => (JsonNode)new JsonObject
                     {
                         ["key"] = c.Key, ["name"] = c.Name, ["output"] = c.Output, ["type"] = c.Type, ["symbol"] = c.Symbol, ["comment"] = c.Symbol != null && comments.TryGetValue(c.Symbol, out var t) ? t : null,
@@ -99,7 +100,7 @@ public sealed partial class DiagServer
     {
         var items = (body?["items"] as JsonArray ?? new()).OfType<JsonObject>().ToList();
         if (items.Count > 1000) throw new ArgumentException("items: at most 1000 signals or terminals");
-        return ChangeLabels("sticker ids", (io, labels) => new JsonObject { ["ids"] = new JsonArray(items.Select(i => (JsonNode)labels.Give(io, i["key"]?.ToString(), i["text"]?.ToString()).Id).ToArray()) });
+        return ChangeLabels("sticker ids", (io, labels) => new JsonObject { ["ids"] = new JsonArray(labels.Give(io, items.Select(i => (i["key"]?.ToString(), i["text"]?.ToString()))).Select(l => (JsonNode)l.Id).ToArray()) });
     }
 
     JsonObject IoAssign(JsonObject body) => ChangeLabels("sticker id assigned", (io, labels) => { var id = body?["id"]?.ToString(); labels.Assign(io, id, body?["key"]?.ToString()); return new JsonObject { ["ids"] = new JsonArray(id) }; });
@@ -118,7 +119,7 @@ public sealed partial class DiagServer
     // ---------------------------------------------------------------- what a scanned ID shows
     JsonObject Signals(string ids)
     {
-        var wanted = (ids ?? "").Split(',').Where(DiagLabels.IsId).Distinct().Take(500).ToList(); if (wanted.Count == 0) throw new ArgumentException("ids: S1,K2,..");
+        var wanted = (ids ?? "").Split(',').Where(DiagLabels.IsId).Distinct().Take(1000).ToList(); if (wanted.Count == 0) throw new ArgumentException("ids: S1,K2,..");
         var io = Io(); var labels = Labels(); var places = labels.Find(io);
         return new JsonObject
         {
@@ -215,6 +216,25 @@ public sealed partial class DiagServer
     }
 
     // ---------------------------------------------------------------- before the scan
+    /// <summary>The values of a whole bus with a few requests instead of one for each signal.</summary>
+    JsonNode[] AtOnce(List<string> names)
+    {
+        var values = new JsonNode[names.Count];
+        foreach (var g in names.Select((n, i) => (Index: i, At: DiagRequests.SplitPlc(n))).GroupBy(x => x.At.Port ?? plcPort))
+            Try(() => Ads(g.Key, (p, syms) =>
+            {
+                foreach (var part in g.Select(x => (x.Index, Symbol: syms.TryGetInstance(x.At.Path, out var s) && s is IValueSymbol ? s : null)).Where(x => x.Symbol != null).Chunk(200))
+                {
+                    object[] read = null; AdsErrorCode[] errors = null;
+                    Try(() => new SumSymbolRead(p.Client, part.Select(x => x.Symbol).ToList()).TryRead(out read, out errors));
+                    if (read?.Length == part.Length) { for (int i = 0; i < part.Length; i++) if (errors == null || errors[i] == AdsErrorCode.NoError) values[part[i].Index] = DiagRequests.Value(read[i]); }
+                    else foreach (var x in part) Try(() => values[x.Index] = DiagRequests.Value(((IValueSymbol)x.Symbol).ReadValue()));       // a PLC without sum requests
+                }
+                return 0;
+            }));
+        return values;
+    }
+
     /// <summary>Reads the signals that have an ID all the time, so a person who scans one sees what it did before.</summary>
     void KeepHistory()
     {
@@ -228,8 +248,8 @@ public sealed partial class DiagServer
                 history.Only(symbols); if (symbols.Count == 0) return;
                 for (int i = 0; i < 10 && !stopping; i++)       // then look whether the IDs changed
                 {
-                    var values = (JsonArray)Read(symbols)["values"]; var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    for (int k = 0; k < symbols.Count; k++) history.Add(symbols[k], now, values[k]?["error"] == null ? values[k]?["value"]?.ToJsonString() is { Length: <= 100 } v ? v : null : null);
+                    var values = AtOnce(symbols); var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    for (int k = 0; k < symbols.Count; k++) history.Add(symbols[k], now, values[k]?.ToJsonString() is { Length: <= 100 } v ? v : null);
                     Thread.Sleep(symbols.Count > 40 ? 1000 : 500);
                 }
                 pause = 0;

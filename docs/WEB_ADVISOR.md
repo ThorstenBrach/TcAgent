@@ -395,7 +395,11 @@ a year, a new one is needed, so give the PC a fixed address. To start again, del
 A sticker on a sensor, a valve or a terminal opens on a phone what the PLC sees there. It needs the setting **Connect a phone**, an open
 project and a phone that is connected as described above.
 
-**Print:** tab **Views** > **QR codes for I/Os**. The list shows the terminals of the saved project with the linked PLC variables. Tick
+**A whole bus:** right click on the EtherCAT master - or on a terminal or coupler - in the project tree of the IDE > **QR codes for the I/Os
+(TcAgent) ...**. The page opens with all linked signals and all terminals with linked signals below that node selected; then only **Stickers as PDF** is
+missing. After an extension of the machine **Only without a code yet** leaves the new ones.
+
+**Single ones:** tab **Views** > **QR codes for I/Os**. The list shows the terminals of the saved project with the linked PLC variables. Tick
 signals or whole terminals, correct the text, choose the label sheet (A4) and the first free label, press **Stickers as PDF** and print
 it at 100 %.
 
@@ -423,7 +427,7 @@ Good to know:
 - The list is the *saved* project. If another configuration runs on the machine, wiring and state do not match; the bus state is shown only when
   the terminals on the bus are the ones of the project.
 - The bus state is there for EtherCAT. A signal of a terminal without communication may still show its last value: look at **Terminal and bus** first.
-- TcAgent reads signals with an ID about twice a second as long as the web Advisor runs (from 41 signals on once a second, at most 200 signals).
+- TcAgent reads signals with an ID about twice a second as long as the web Advisor runs (from 41 signals on once a second, at most 1000 signals), many of them with one request.
 
 ## Reference documents
 

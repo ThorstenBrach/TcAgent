@@ -40,6 +40,10 @@
       <Group guid="guidTcAgentCmdSet" id="grpCopyPathTree" priority="0x0169">
         <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoBox" />
       </Group>
+      <!-- QR codes for the I/Os (WebAdvisorHost.cs, #652): on an I/O device (EtherCAT master) and on a terminal -->
+      <Group guid="guidTcAgentCmdSet" id="grpIoQrCodes" priority="0x0168">
+        <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoDevice" />
+      </Group>
       <Group guid="guidTcAgentCmdSet" id="grpLogs" priority="0x0100">
         <Parent guid="guidTcAgentCmdSet" id="menuLogs" />
       </Group>
@@ -227,9 +231,18 @@
           <ButtonText>Mention in TcAgent Chat (@)</ButtonText>
         </Strings>
       </Button>
+      <Button guid="guidTcAgentCmdSet" id="cmdidIoQrCodes" priority="0x0100" type="Button">
+        <Parent guid="guidTcAgentCmdSet" id="grpIoQrCodes" />
+        <Strings>
+          <ButtonText>QR codes for the I/Os (TcAgent) ...</ButtonText>
+        </Strings>
+      </Button>
     </Buttons>
   </Commands>
   <CommandPlacements>
+    <CommandPlacement guid="guidTcAgentCmdSet" id="grpIoQrCodes" priority="0x0168">
+      <Parent guid="guidTwinCatXaeCmdSet" id="ctxIoBox" />
+    </CommandPlacement>
     <CommandPlacement guid="guidTcAgentCmdSet" id="menuCopyPath" priority="0x0100">
       <Parent guid="guidTcAgentCmdSet" id="grpCopyPathTree" />
     </CommandPlacement>
@@ -374,6 +387,8 @@
       <IDSymbol name="cmdidCopyPathRelative" value="0x011D" />
       <IDSymbol name="cmdidDictate" value="0x011E" />
       <IDSymbol name="cmdidMention" value="0x011F" />
+      <IDSymbol name="grpIoQrCodes" value="0x0120" />
+      <IDSymbol name="cmdidIoQrCodes" value="0x0121" />
     </GuidSymbol>
     <!-- the TcAgent figure, TcAgentBridge.imagemanifest (the same guid and id in ChatWindow.cs) -->
     <GuidSymbol name="guidTcAgentImages" value="{5f0b7c3e-2d41-4a8e-9b16-7c3d2e9a4f10}">
