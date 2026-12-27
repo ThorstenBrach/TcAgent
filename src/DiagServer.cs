@@ -1067,7 +1067,7 @@ public sealed class DiagServer : IDisposable
     {
         if (!Docs().TryGetValue(id, out var path) || !File.Exists(path)) { Send(res, 404, "text/plain", "no such document"); return; }
         var (type, download) = DiagDocs.ContentOf(path);
-        res.Headers["Content-Security-Policy"] = (type == "application/pdf" ? "" : "default-src 'none'; ") + "frame-ancestors 'self'";
+        res.Headers["Content-Security-Policy"] = (type == "application/pdf" ? "" : "default-src 'none'; ") + DiagRequests.FrameAncestors(frameAncestors);
         res.Headers["Content-Disposition"] = DiagDocs.Disposition(path, download);
         Audit("document", ok: true, Path.GetFileName(path));
         if (type == "text/plain") { Send(res, 200, type, Knowledge.DocumentText(path)); return; }

@@ -76,13 +76,17 @@ public static class DiagRequests
         port == plcPort || port is >= FirstPlcPort and <= LastPlcPort ? null : $"port {port} is no PLC of this machine ({FirstPlcPort} to {LastPlcPort})";
 
     /// <summary>The page may be shown inside a frame of these origins (an HMI page): the own origin, localhost, and the given ones.</summary>
-    public static string ContentSecurityPolicy(IEnumerable<string> frameAncestors)
+    public static string ContentSecurityPolicy(IEnumerable<string> frameAncestors) =>
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; " + FrameAncestors(frameAncestors);
+
+    /// <summary>Also for a document inside the page: the browser looks at every frame around it, the HMI page included.</summary>
+    public static string FrameAncestors(IEnumerable<string> frameAncestors)
     {
         var anc = new List<string> { "'self'", "http://localhost:*", "https://localhost:*", "http://127.0.0.1:*", "https://127.0.0.1:*" };
         foreach (var a in frameAncestors ?? Enumerable.Empty<string>())
             if (IsOrigin(a) && !anc.Contains(a.Trim())) anc.Add(a.Trim());
-        return "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-               "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors " + string.Join(" ", anc);
+        return "frame-ancestors " + string.Join(" ", anc);
     }
 
     static readonly Regex Origin = new(@"^https?://[a-z0-9.\-\[\]:]+(:(\d{1,5}|\*))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);

@@ -336,7 +336,7 @@ registered in the tab **Reference** of the Knowledge window - the wiring diagram
 
 - **In the chat:** "Which fuse belongs to the belt drive?" - the answer names the document and the page as a link.
 - **In the tab Knowledge**: the list of the documents, and a search without AI with the best pages of all of them. Its address is `/docs`.
-- **A click** opens the document in a new tab of the browser, a PDF on the page of the hit (the viewer is the one of the browser).
+- **A click** opens the document over the page, a PDF on the page of the hit (the viewer is the one of the browser); **Close** ends it.
   A Word document is downloaded.
 
 What to know:

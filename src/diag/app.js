@@ -320,6 +320,15 @@ async function showDocs(q) {
     box.innerHTML = (r.hits.length ? r.hits.map(h => `<div class="find">${Blocks.docLink(encodeURIComponent(h.id), h.page, esc(h.name))}${h.text ? `<div class="hint">${esc(h.text)}</div>` : ""}</div>`).join("") : `<p>${esc(r.count ? L.docNone : L.docEmpty)}</p>`) + (r.note ? `<p class="hint">${esc(r.note)}</p>` : "");
   } catch (e) { box.innerHTML = `<p class="x">${esc(e.message)}</p>`; }
 }
+// a document opens over the page: a new window is lost behind an HMI. A Word file is a download, and without a PDF viewer the browser does what it can.
+document.addEventListener("click", e => {
+  const a = e.target.closest("a.doclink"); if (!a || e.ctrlKey || e.shiftKey || e.metaKey) return;
+  const name = a.textContent; if (/\.docx\b/i.test(name) || /\.pdf\b/i.test(name) && navigator.pdfViewerEnabled === false) return;
+  e.preventDefault(); $("docname").textContent = name;
+  const f = document.createElement("iframe"); f.title = name; f.src = a.href; $("docbox").replaceChildren(f); $("docview").showModal(); $("docclose").focus();
+});
+$("docclose").onclick = () => $("docview").close();
+$("docview").onclose = () => $("docbox").replaceChildren();
 $("docs").onsubmit = e => { e.preventDefault(); const q = $("dq").value.trim(); $("dall").hidden = !q; showDocs(q); };
 $("dall").onclick = () => { $("dq").value = ""; $("dall").hidden = true; showDocs(""); };
 
