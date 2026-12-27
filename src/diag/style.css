@@ -108,7 +108,10 @@ details.ev li{font-family:Consolas,ui-monospace,monospace;overflow-wrap:anywhere
 #mode{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 16px;background:var(--infT);border-top:1px solid var(--soft);font-size:13px}
 form#ask{display:flex;gap:8px;padding:4px 16px 12px}
 #q{flex:1;resize:none;height:48px;padding:12px;border:1px solid var(--line);border-radius:6px;background:var(--card);min-width:0}
-#send,#stop{align-self:flex-end;height:48px}
+#send,#stop,#mic{align-self:flex-end;height:48px}
+#mic{width:48px;flex:none;padding:0;touch-action:none;user-select:none;-webkit-user-select:none}#mic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+#voice{display:flex;align-items:center;gap:10px;padding:6px 16px;background:var(--infT);border-top:1px solid var(--soft);font-size:13px}#voicetext{flex:1;overflow-wrap:anywhere}
+#voice .rec{flex:none;width:12px;height:12px;border-radius:50%;background:var(--bad)}#voice:not(.on) .rec,#voice:not(.on) #voicelevel{display:none}#voicelevel{flex:none;width:90px;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}#voicelevel i{display:block;height:100%;width:0;background:var(--ok)}
 #qhint{margin:-6px 16px 10px;font-size:12px}
 #chat{position:relative}
 /* the line between two parts that can be dragged, wide enough for a finger; also with the arrow keys; a double tap gives the usual size back */

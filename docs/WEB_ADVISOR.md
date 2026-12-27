@@ -17,6 +17,7 @@ build **views of your own** - station overviews with values, lamps, trends, mess
 - [The operator page](#the-operator-page)
 - [Own views](#own-views): [building blocks](#building-blocks), [view format](#view-format), [files](#where-views-are-stored)
 - [In an HMI page](#in-an-hmi-page)
+- [Voice input](#voice-input)
 - [Reference documents](#reference-documents)
 - [What keeps it read-only](#what-keeps-it-read-only)
 - [Limits of this version](#limits-of-this-version)
@@ -328,6 +329,28 @@ What it needs:
   the chat can still read the program.
 
 A chain written as CASE in ST has no chart; show its step variable with `timeline`.
+
+## Voice input
+
+With the setting **Voice input** (`TCAGENT_WEB_VOICE`, page Web Advisor, default off) the chat has a microphone button. Press it once to
+start and once to end, or hold it while you speak; **Cancel** or Esc drops the recording. The text comes into the input box, where it can
+be corrected before it is sent - or it is sent at once when **send automatically** is on. A recording has at most 2 minutes.
+
+The browser records, TcAgent turns the sound into text with what is chosen on the settings page **Voice input** of the TcAgent Chat:
+
+- **Built-in Whisper:** the sound stays on the PC of TcAgent.
+- **An external service:** the sound goes to its address; the page says so while it records.
+- **Windows voice typing (Win+H)** does not work here, the page then has no button.
+
+Without a language in these settings the recognition finds out which one is spoken. TcAgent writes no recording to a file, and the audit log has only its length.
+The window behind the TcAgent picture says why there is no button.
+
+**The HMI must give the page the microphone.** The page says which of these is missing:
+
+- In a frame, the HMI page has to allow it: `<iframe src="http://localhost:8851/" allow="microphone"></iframe>`.
+- The HMI page itself must come over https or from `localhost`; browsers give no microphone to a page from `http://<address>`.
+- An HMI program with a browser of its own (WebView2, CEF) has to answer the question for the permission, or it is refused.
+- Windows: Settings > Privacy > Microphone, for desktop apps, too.
 
 ## Reference documents
 

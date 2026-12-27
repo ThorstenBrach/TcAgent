@@ -27,6 +27,7 @@
 //   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
 //   POST /api/page/translate    {name, lang}
+//   POST /api/voice             a recording (16 kHz mono 16-bit PCM) -> {text}; /load gets the recognition ready (DiagStt.cs)
 //   GET  /api/docs?q=           the reference documents, or the pages with these words; GET /doc/<id> opens one
 //   POST /api/doc/save          keeps an answer as a document (a person's button), /change, /delete; GET /pdf/<id> as a PDF
 //   GET  /own.css               the look of its own (DiagStyle.cs)   GET /api/style   its stamp: changed = load it again
@@ -57,6 +58,8 @@ public sealed class DiagServer : IDisposable
         "      It must be allowed in the TcAgent settings, page Web Advisor; without options the values of that page apply.";
 
     readonly string solution, target;
+    readonly bool voiceOn;
+    readonly DiagStt stt;
     readonly int plcPort, port;
     readonly bool chatOn, pageEdit, docsOn, codeOn;
     readonly string pagesDir;
@@ -71,11 +74,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style, string docFolder)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style, string docFolder, bool voiceOn)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.startLang = startLang; this.langs = langs;
-        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style; this.docFolder = docFolder;
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style; this.docFolder = docFolder; this.voiceOn = voiceOn && chatOn; stt = new DiagStt(solution);
     }
 
     public static int Run(string[] args)
@@ -107,7 +110,7 @@ public sealed class DiagServer : IDisposable
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css), set.DocFolder);
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css), set.DocFolder, set.Voice);
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -152,6 +155,7 @@ public sealed class DiagServer : IDisposable
         stopping = true;
         foreach (var t in traces.Values) t.Stopped = true;
         foreach (var c in chats.Values) c.Dispose();
+        stt.Dispose();
         try { listener.Stop(); } catch { }
     }
 
@@ -182,6 +186,7 @@ public sealed class DiagServer : IDisposable
             if (req.HttpMethod is not ("GET" or "POST")) { Send(res, 405, "text/plain", "GET or POST"); return; }
             if (DiagRequests.ForeignPageRefusal(req.Url!.AbsolutePath, req.Headers["Sec-Fetch-Site"]) is { } foreign) { Json(res, 403, Err(foreign)); return; }
             JsonObject body = null;
+            if (req.HttpMethod == "POST" && req.Url!.AbsolutePath == "/api/voice") { Voice(req, res); return; }
             if (req.HttpMethod == "POST")
             {
                 if (DiagRequests.PostRefusal(req.ContentType, req.Headers[DiagRequests.RequestHeader], req.ContentLength64) is { } no) { Json(res, 403, Err(no)); return; }
@@ -215,6 +220,7 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/doc/save": Json(res, 200, DocSave(body)); return;
                 case "POST /api/doc/change": Json(res, 200, DocChange(body)); return;
                 case "POST /api/doc/delete": Json(res, 200, DocDelete(body?["id"]?.ToString())); return;
+                case "POST /api/voice/load": ThreadPool.QueueUserWorkItem(_ => Try(() => { if (DiagStt.Now(voiceOn).Off == null) stt.Load(); })); Json(res, 200, new JsonObject()); return;
                 case "GET /api/prompts": Json(res, 200, Prompts()); return;
                 case "POST /api/prompt/save": Json(res, 200, PromptSave(body)); return;
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
@@ -620,6 +626,29 @@ public sealed class DiagServer : IDisposable
         return string.Join(", ", l.Select(p => $"{PlcName(p.Port) ?? "PLC"} on ADS port {p.Port}"));
     }
 
+    JsonNode VoiceNow()
+    {
+        if (!voiceOn) return null;
+        var v = DiagStt.Now(true);
+        return new JsonObject { ["off"] = v.Off, ["leaves"] = v.Leaves, ["autoSend"] = v.AutoSend, ["maxSeconds"] = DiagVoice.MaxSeconds };
+    }
+
+    /// <summary>A recording of the page (16 kHz, mono, 16 bit) -> its text. Nothing of it is written to a file, the text neither.</summary>
+    void Voice(HttpListenerRequest req, HttpListenerResponse res)
+    {
+        if (DiagVoice.Refusal(req.ContentType, req.Headers[DiagRequests.RequestHeader], req.ContentLength64) is { } no) { Json(res, 403, Err(no)); return; }
+        if (DiagStt.Now(voiceOn).Off is { } off) { Json(res, 403, Err(off)); return; }
+        using var m = new MemoryStream();
+        var buf = new byte[81920];
+        for (int n; (n = req.InputStream.Read(buf, 0, buf.Length)) > 0; m.Write(buf, 0, n))
+            if (m.Length + n > DiagVoice.MaxBytes) { Json(res, 413, Err($"at most {DiagVoice.MaxSeconds} s")); return; }
+        var pcm = m.ToArray(); var seconds = Math.Round(SpeechCore.Seconds(pcm), 1);
+        if (seconds < 0.3) throw new ArgumentException("the recording is too short");
+        var text = stt.Text(pcm[..(pcm.Length & ~1)]);
+        Audit("voice input", ok: true, seconds + " s");
+        Json(res, 200, new JsonObject { ["text"] = text });
+    }
+
     JsonObject Health()
     {
         RefreshFacts();
@@ -629,7 +658,7 @@ public sealed class DiagServer : IDisposable
         {
             ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
             ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = startLang, ["languages"] = new JsonArray(langs.Select(l => (JsonNode)new JsonObject { ["code"] = l, ["name"] = DiagLang.Own(l) }).ToArray()),
-            ["docs"] = docsOn, ["style"] = Style(), ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
+            ["docs"] = docsOn, ["voice"] = VoiceNow(), ["style"] = Style(), ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
             ["runtime"] = r.State(10000), ["plc"] = r.State(plcPort), ["code"] = codeFact,
             ["plcs"] = new JsonArray(all.Select(p => (JsonNode)new JsonObject { ["port"] = p.Port, ["state"] = p.Port == plcPort ? r.State(p.Port) : p.State, ["name"] = PlcName(p.Port) }).ToArray())
         };

@@ -30,6 +30,8 @@
   <ItemGroup>
     <!-- the VS extension is built separately with vsbridge\build.ps1 (.NET Framework) -->
     <Compile Remove="vsbridge\**" />
+    <!-- the voice settings of the chat, read by the web Advisor, too -->
+    <Compile Include="vsbridge\VoiceCore.cs" />
     <Compile Remove="bin\**;obj\**" />
     <!-- unit tests are a project of their own (tests\TcAgent.Tests) -->
     <Compile Remove="tests\**" />

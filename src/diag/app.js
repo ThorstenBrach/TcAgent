@@ -87,7 +87,7 @@ async function refreshHealth() {
     $("status").innerHTML = `<span>${esc(L.target)} <b>${esc(health.target)}</b></span>` + part(ok(health.runtime), `${L.runtime} ${health.runtime}`) + ((health.plcs || []).length > 1 ? health.plcs.map(p => part(ok(p.state), `${p.name || L.plc + " " + p.port} ${p.state}`)).join("") : part(ok(health.plc), `${L.plc} ${health.plc}`)) +
       (health.project ? `<span>${esc(L.project)} <b>${esc(health.project)}</b></span>` : "") + (code.startsWith("CODE MAY NOT MATCH") ? part(false, L.mismatch) : code.startsWith("the project matches") ? part(true, L.matches) : "");
     $("status").title = code;
-    $("tabdocs").hidden = !health.docs;
+    $("tabdocs").hidden = !health.docs; $("mic").hidden = !(health.voice && !health.voice.off && health.chat); tip($("mic"), L.mic);
     showStyle(health.style);
     $("ver").textContent = "TcAgent " + health.version;
     drawAbout();
@@ -120,6 +120,7 @@ function drawAbout() {
   const rows = [[L.target, health.target], [L.runtime, health.runtime], ...plcs.map(p => [p.name || L.plc, (p.port ? L.port + " " + p.port + " · " : "") + p.state])];
   if (health.project) rows.push([L.project, health.project + (code.startsWith("CODE MAY NOT MATCH") ? " · " + L.mismatch : code.startsWith("the project matches") ? " · " + L.matches : "")]);
   rows.push([L.chat, health.chat ? L.chatOn : L.chatOff + (health.chatOff || "")], [L.savedViews, String(pages.pages.filter(p => !p.builtIn).length)]);
+  if (health.voice) rows.push([L.voice, health.voice.off || L.voiceOn]);
   if (style) rows.push([L.ownLook, style.error || style.file]);
   $("aboutrows").innerHTML = rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
 }
@@ -310,6 +311,65 @@ async function ask(given) {
     wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
   } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
   finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
+}
+
+// ------------------------------------------------------------------ voice input: the browser records, TcAgent writes the text
+let rec = null;            // {stop(), cancel()} while it records or gets ready
+const voiceSays = (t, on) => { $("voice").hidden = !t; $("voice").classList.toggle("on", !!on); $("voicetext").textContent = t || ""; $("voicestop").hidden = false; };
+const micProblem = e => e && e.name === "NotFoundError" ? L.micNone : e && e.name === "NotAllowedError" ? (framedOut() ? L.micFrame : L.micDenied) : e.message || String(e);
+/** The page around this one decides whether the frame may use the microphone. */
+const framedOut = () => { const p = document.permissionsPolicy || document.featurePolicy; return window !== window.top && !!p && !p.allowsFeature("microphone"); };
+
+async function record() {
+  if (rec) return;
+  if (!window.isSecureContext || !navigator.mediaDevices || !window.MediaRecorder) { voiceSays(L.micInsecure); return; }
+  const me = rec = { stop:() => { me.early = true; }, cancel:() => { me.gone = true; } };      // until the microphone is open
+  let stream, sound, clock, limit;
+  const end = () => { clearInterval(clock); clearTimeout(limit); if (stream) stream.getTracks().forEach(t => t.stop()); if (sound) sound.close().catch(() => { }); if (rec === me) rec = null; $("mic").setAttribute("aria-pressed", "false"); };
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio:{ channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+    if (me.gone || me.early) { end(); voiceSays(""); return; }
+    api("/api/voice/load", {}).catch(() => { });                       // the model is ready when the person has spoken
+    sound = new AudioContext(); const meter = sound.createAnalyser(), wave = new Float32Array(meter.fftSize); sound.createMediaStreamSource(stream).connect(meter);
+    const r = new MediaRecorder(stream), parts = [], since = Date.now(); r.ondataavailable = e => parts.push(e.data);
+    const done = new Promise(ok => { r.onstop = ok; }); r.start();
+    me.stop = () => { if (r.state !== "inactive") r.stop(); }; me.cancel = () => { me.gone = true; me.stop(); };
+    stream.getTracks()[0].onended = me.stop; limit = setTimeout(me.stop, (health.voice.maxSeconds || 120) * 1000);
+    const show = () => { const s = Math.floor((Date.now() - since) / 1000); meter.getFloatTimeDomainData(wave); $("voicelevel").firstChild.style.width = Math.min(100, Math.max(0, 100 + 20 * Math.log10(Math.max(1e-5, Math.sqrt(wave.reduce((a, x) => a + x * x, 0) / wave.length))) * 1.8)) + "%";
+      const t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} ${L.micOn}${health.voice && health.voice.leaves ? " " + L.micLeaves : ""}`; if ($("voicetext").textContent !== t) $("voicetext").textContent = t; };
+    voiceSays(" ", true); show(); clock = setInterval(show, 100); $("mic").setAttribute("aria-pressed", "true");
+    await done; const secs = (Date.now() - since) / 1000; end(); if (me.gone) { voiceSays(""); return; }
+    if (secs < .4) { voiceSays(L.mic); return; }
+    rec = me; me.stop = () => { }; me.cancel = () => { me.gone = true; voiceSays(""); if (rec === me) rec = null; }; voiceSays(L.micWait);
+    const text = await recognised(new Blob(parts, { type:r.mimeType })); if (me.gone) return;
+    voiceSays(text ? "" : L.micNothing); if (text) spoken(text);
+  } catch (e) { end(); if (!me.gone) voiceSays(micProblem(e)); }
+  finally { if (rec === me) rec = null; }
+}
+/** What the browser recorded, in its own format -> 16 kHz, one channel, 16 bit -> the text. */
+async function recognised(blob) {
+  const c = new AudioContext({ sampleRate:16000 }); let a; try { a = await c.decodeAudioData(await blob.arrayBuffer()); } finally { c.close().catch(() => { }); }
+  const f = a.getChannelData(0), n = Math.min(f.length, 16000 * (health.voice.maxSeconds || 120)), pcm = new DataView(new ArrayBuffer(n * 2));
+  for (let i = 0; i < n; i++) pcm.setInt16(i * 2, Math.max(-1, Math.min(1, f[i])) * 32767, true);
+  const r = await fetch("/api/voice", { method:"POST", headers:{ "Content-Type":"application/octet-stream", "X-TcAgent-Request":"1" }, body:pcm.buffer }), j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText); return j.text;
+}
+/** The text goes to the cursor of the question; the person sends it, unless the settings say otherwise. */
+function spoken(text) {
+  const q = $("q"), a = q.selectionStart, before = q.value.slice(0, a), after = q.value.slice(q.selectionEnd);
+  const left = before && !/\s$/.test(before) ? " " : "", right = after && !/^\s/.test(after) ? " " : "";
+  q.value = (before + left + text + right + after).slice(0, q.maxLength); q.selectionStart = q.selectionEnd = (before + left + text).length; q.dispatchEvent(new Event("input", { bubbles:true }));
+  if (health.voice && health.voice.autoSend && !$("send").disabled) ask(); else if (!matchMedia("(pointer:coarse)").matches) q.focus();      // the keyboard of a panel stays away
+}
+{
+  const HOLD = 600; let down = 0;            // pressed since; the release after a longer press ends the recording
+  $("mic").onpointerdown = e => { if (e.button) return; e.preventDefault(); if (rec) { down = 0; rec.stop(); return; } down = Date.now(); try { $("mic").setPointerCapture(e.pointerId); } catch { } record(); };
+  $("mic").onpointerup = () => { if (down && Date.now() - down > HOLD && $("mic").getAttribute("aria-pressed") === "true" && rec) rec.stop(); down = 0; };      // not while the browser still asks for the permission
+  $("mic").onclick = e => { if (e.detail === 0) rec ? rec.stop() : record(); };      // the keyboard
+  $("mic").oncontextmenu = e => e.preventDefault();
+  $("voicestop").onclick = () => { if (rec) rec.cancel(); voiceSays(""); };
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && rec) { rec.cancel(); e.preventDefault(); } });
+  addEventListener("pagehide", () => { if (rec) rec.cancel(); });
 }
 
 // ------------------------------------------------------------------ the tab Knowledge

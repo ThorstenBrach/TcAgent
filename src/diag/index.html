@@ -34,8 +34,10 @@
         <div id="mode" hidden><span id="modetext"></span><button class="btn" id="endchange" type="button" data-t="cancel"></button></div>
         <div id="suggest" role="listbox" data-ta="templates" hidden></div>
         <div class="split row" id="qsplit" role="separator" aria-orientation="horizontal" tabindex="0" aria-controls="q" data-ta="inputHeight"></div>
+        <div id="voice" hidden><span class="rec" aria-hidden="true"></span><span id="voicetext" role="status"></span><span id="voicelevel" aria-hidden="true"><i></i></span><button class="btn" id="voicestop" type="button" data-t="cancel"></button></div>
         <form id="ask"><label for="q" class="off" data-t="question"></label>
           <textarea id="q" maxlength="2000" aria-controls="suggest" aria-describedby="qhint"></textarea>
+          <button class="btn" id="mic" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
           <button class="btn primary" id="send" type="submit" data-t="send"></button><button class="btn" id="stop" type="button" data-t="stopAsk" hidden></button></form>
         <p class="hint" id="qhint" data-t="keys"></p>
       </section>
