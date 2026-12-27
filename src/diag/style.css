@@ -154,10 +154,10 @@ td.v{text-align:right;white-space:nowrap}
 canvas{width:100%;height:220px;background:var(--sub);border:1px solid var(--soft);border-radius:6px;display:block}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin:8px 0 0}
 .tree{font-size:13px;margin-top:8px}.tree div{padding:2px 0}
-#docview{width:calc(100vw - 24px);height:calc(100vh - 24px);height:calc(100dvh - 24px);max-width:none;max-height:none;padding:10px 12px 12px}
+#docview{width:calc(100vw - 24px);height:calc(100vh - 24px);height:calc(100dvh - 24px);max-width:none;max-height:none;padding:10px 12px 12px;overflow:hidden}
 #docview[open]{display:flex;flex-direction:column;gap:10px}
-#docview h2{font-size:16px;overflow-wrap:anywhere;min-width:0}#docview .bar{flex:none;flex-wrap:nowrap;margin:0}
-#docbox{flex:1;min-height:0}#docbox iframe{display:block;width:100%;height:100%;border:1px solid var(--line);border-radius:min(6px,var(--r));background:#fff}
+#docview h2{font-size:16px;overflow-wrap:anywhere;min-width:0}#docview .bar{flex:none;margin:0}#docview h2{flex:1 1 200px}#docview .btn{flex:none}
+#docbox{flex:1;min-height:0;display:flex;flex-direction:column}#docbox iframe{display:block;flex:1;width:100%;min-height:0;border:1px solid var(--line);border-radius:min(6px,var(--r));background:#fff}
 .doclink{font-weight:600;text-decoration:none;border-bottom:1px solid currentColor;overflow-wrap:anywhere}
 .missing{font-weight:600;font-size:13px;margin-top:6px}
 .blk{background:var(--badT);border-radius:4px}
@@ -173,7 +173,7 @@ canvas{width:100%;height:220px;background:var(--sub);border:1px solid var(--soft
 .keepdoc label{flex:1 1 200px;display:grid;gap:4px;font-size:13px;color:var(--mut)}.keepdoc label>*{color:var(--ink);font-size:14px}.keepdoc p{flex-basis:100%;margin:0;font-size:13px}
 .doccat{margin:14px 0 0;font-size:15px}#dcats{margin-bottom:4px}.docrow{display:flex;align-items:center;gap:8px}.docrow>div{flex:1;min-width:0;overflow-wrap:anywhere}.docrow .iconbtn{margin:0;flex:none}
 .aimark{display:inline-block;border-radius:4px;padding:1px 7px;font-size:12px;background:var(--warnT);color:var(--warn)}.aimark.done{background:var(--okT);color:var(--ok)}
-.docpage{flex:1;min-height:0;overflow:auto;padding:4px 8px}.docpage>*{max-width:900px;margin-left:auto;margin-right:auto}.docpage h1{font-size:22px}
+.docpage{flex:1;min-height:0;overflow:auto;padding:4px 8px}.docpage>.sheet{margin:0 auto;overflow-wrap:break-word}.docpage h1{font-size:22px}
 body.print{display:block;height:auto;overflow:visible;background:#fff}html:has(body.print){height:auto}body.print>:not(#printbox){display:none}#printbox{padding:0;overflow:visible}
 @page{margin:16mm 14mm}@media print{.diagram,.mdtable tr{break-inside:avoid}h1,h3,h4{break-after:avoid}.diagram>div{overflow:visible}.diagram svg{min-width:0!important;max-height:165mm}}
 .find{border-top:1px solid var(--soft);padding:8px 0}

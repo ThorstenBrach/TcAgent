@@ -282,7 +282,7 @@ async function ask(given) {
   $("send").disabled = true; $("send").hidden = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false;
   const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [], normal = !changing; let read = false;
   cards.className = "cards"; body.after(cards); box.classList.add("working");
-  let answer = "", tools = [], wait = L.thinking;
+  let answer = "", tools = [], wait = L.thinking, lastLook = 0;       // lastLook: where the text after the last look-up begins
   const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
   const draw = () => { const open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); $("msgs").scrollTop = 1e9; };
   const cloud = () => { box.querySelector(".cloud b").textContent = wait || "TcAgent"; box.querySelector(".cloud span").textContent = seconds() + " · " + L.lookups + ": " + tools.length; };
@@ -292,7 +292,7 @@ async function ask(given) {
     await chatEvents(changing ? { text, change:changing.name } : { text, view:lastView() }, ev => {
       if (ev.tool === "ads_read" || ev.tool === "tc_condition") read = true;
       if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
-      else if (ev.kind === "tool") { tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
+      else if (ev.kind === "tool") { lastLook = answer.length; tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
       else if (ev.kind === "fresh") box.insertAdjacentHTML("beforebegin", `<p class="hint">${esc(L.fresh)}</p>`);
       else if (ev.kind === "building") { wait = L.making; draw(); }
       else if (ev.kind === "repair") { wait = L.repairing; draw(); }
@@ -306,7 +306,7 @@ async function ask(given) {
       const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.buildThis; cards.append(b);
       b.onclick = () => { if ($("send").disabled) return; b.remove(); setChanging(null); ask(L.buildThisAsk.replace("{q}", () => text.slice(0, 500))); };
     }
-    if (normal && pages.edit && health && health.docs && !stopping && !jobs.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, text, answer);
+    if (normal && pages.edit && health && health.docs && !stopping && !jobs.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, text, finalPart(answer, lastLook));
     wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
   } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
   finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
@@ -362,6 +362,11 @@ function docForm(box, d, done) {
   f.onkeydown = e => { if (e.key === "Escape") f.remove(); else if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save.click(); } };
   box.append(f); if (!d.id) { title.focus(); title.select(); } f.scrollIntoView({ block:"nearest" });
 }
+/** What the agent said while it was still looking ("now I check ...") is no part of a document - unless it is the answer already. */
+function finalPart(answer, from) {
+  const before = answer.slice(0, from), rest = answer.slice(from).trim();
+  return !rest || /```|^#{1,4}\s|^\s*\|/m.test(before) || before.length > rest.length ? answer : rest;
+}
 /** Below an answer: the person keeps it as a document, the agent writes nothing. */
 function offerKeep(cards, question, answer) {
   const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.docSave; cards.append(b);
@@ -376,12 +381,41 @@ function offerKeep(cards, question, answer) {
     });
   };
 }
-const noteHtml = d => `<h1>${esc(d.name)}</h1><p>${aiMark(d)}</p>${d.question ? `<p class="hint">${esc(L.docQuestion)} ${esc(d.question)}</p>` : ""}${Blocks.md(d.text)}`;
+const sameText = (a, b) => a.replace(/[*`#\s]+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+/** The title is above it already: a first heading with the same words is left out. */
+const noteBody = d => { const m = /^\s*#{1,4}\s+(.+)\n?/.exec(d.text); return m && sameText(m[1], d.name) ? d.text.slice(m[0].length) : d.text; };
+const noteHtml = d => `<h1>${esc(d.name)}</h1><p>${aiMark(d)}</p>${d.question ? `<p class="hint">${esc(L.docQuestion)} ${esc(d.question)}</p>` : ""}${Blocks.md(noteBody(d))}`;
+// ---- the size of a kept document: like paper, a bigger one is moved sideways. A PDF has the buttons of its viewer.
+let docSize = Math.min(3, Math.max(.5, +store.get("tcagent-docsize", "1") || 1));
+function fitDoc() {
+  const box = document.querySelector("#docbox .docpage"), s = box && box.querySelector(".sheet"); if (!s) return;
+  s.style.width = Math.min(900, box.clientWidth - 16) + "px"; s.style.zoom = docSize; const b = document.querySelector("#doczoom [data-size=full]"); if (b) b.textContent = Math.round(docSize * 100) + " %";
+}
+/** x, y: the point of the window that stays where it is. */
+function sizeDoc(z, x, y) {
+  const box = document.querySelector("#docbox .docpage"), s = box && box.querySelector(".sheet"); if (!s) return;
+  const r = box.getBoundingClientRect(), old = docSize; x = x === undefined ? r.width / 2 : x - r.left; y = y === undefined ? 0 : y - r.top;
+  const left = (box.scrollLeft + x) / old, top = (box.scrollTop + y) / old; docSize = Math.min(3, Math.max(.5, z)); fitDoc();
+  box.scrollLeft = left * docSize - x; box.scrollTop = top * docSize - y; store.set("tcagent-docsize", String(docSize));
+}
+const stepDoc = up => sizeDoc(Math.round(docSize * (up ? 1.2 : 1 / 1.2) * 20) / 20);
+function docZoomButtons() {
+  const q = L.seq; $("doczoom").innerHTML = [["out", q.zoomOut, "M5 12h14"], ["full", q.zoomFull], ["in", q.zoomIn, "M5 12h14M12 5v14"]].map(([k, l, p]) => `<button type="button" data-size="${k}" title="${esc(l)}" aria-label="${esc(l)}">${p ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>` : ""}</button>`).join("");
+  $("doczoom").querySelectorAll("button").forEach(b => { b.onclick = () => b.dataset.size === "full" ? sizeDoc(1) : stepDoc(b.dataset.size === "in"); }); $("doczoom").hidden = false;
+}
+$("docbox").addEventListener("wheel", e => { if (!e.ctrlKey) return; e.preventDefault(); sizeDoc(docSize * Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive:false });
+{
+  let pinch = null; const two = e => { const [a, c] = e.touches; return { d:Math.hypot(a.clientX - c.clientX, a.clientY - c.clientY) || 1, x:(a.clientX + c.clientX) / 2, y:(a.clientY + c.clientY) / 2 }; };
+  $("docbox").addEventListener("touchstart", e => { pinch = e.touches.length === 2 ? { ...two(e), size:docSize } : null; }, { passive:true });
+  $("docbox").addEventListener("touchmove", e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const n = two(e); sizeDoc(pinch.size * n.d / pinch.d, n.x, n.y); }, { passive:false });
+  ["touchend", "touchcancel"].forEach(k => $("docbox").addEventListener(k, () => { pinch = null; }));
+}
+window.addEventListener("resize", fitDoc);
 let open = null;      // the kept document in the dialog
 async function openNote(id) {
   const box = document.createElement("div"); box.className = "docpage"; box.tabIndex = 0; $("docbox").replaceChildren(box);
   try {
-    open = await api("/api/doc?id=" + encodeURIComponent(id)); $("docname").textContent = open.name; box.innerHTML = noteHtml(open);
+    open = await api("/api/doc?id=" + encodeURIComponent(id)); $("docname").textContent = open.name; box.innerHTML = `<div class="sheet">${noteHtml(open)}</div>`; docZoomButtons(); fitDoc();
     $("docpdf").hidden = false; $("docpdf").disabled = false; $("docpdf").textContent = L.docPdf; $("doccheck").hidden = !pages.edit; $("doccheck").textContent = open.checked ? L.docUncheck : L.docCheck;
   } catch (e) { box.innerHTML = `<p class="note bad">${esc(e.message)}</p>`; }
 }
@@ -396,12 +430,12 @@ $("docpdf").onclick = async () => {
     else { showFile(d.name, address); b.hidden = $("doccheck").hidden = true; }
   } catch (e) { b.disabled = false; b.textContent = L.docPdf; $("docbox").firstChild.insertAdjacentHTML("afterbegin", `<p class="note bad">${esc(e.message)}</p>`); }
 };
-function showFile(name, address) { const f = document.createElement("iframe"); f.title = name; f.src = address; $("docbox").replaceChildren(f); }
+function showFile(name, address) { $("doczoom").hidden = true; const f = document.createElement("iframe"); f.title = name; f.src = address; $("docbox").replaceChildren(f); }
 // a document opens over the page: a new window is lost behind an HMI. A Word file is a download, and without a PDF viewer the browser does what it can.
 document.addEventListener("click", e => {
   const a = e.target.closest("a.doclink"); if (!a || e.ctrlKey || e.shiftKey || e.metaKey) return;
   const name = a.textContent, note = a.dataset.note || /\.md\b|^[^.]*$/i.test(name) && docList.some(d => d.note && a.pathname === "/doc/" + d.id) && a.pathname.slice(5); if (!note && (/\.docx\b/i.test(name) || /\.pdf\b/i.test(name) && navigator.pdfViewerEnabled === false)) return;
-  e.preventDefault(); open = null; $("docpdf").hidden = $("doccheck").hidden = true; $("docname").textContent = note ? "" : name;
+  e.preventDefault(); open = null; $("doczoom").hidden = $("docpdf").hidden = $("doccheck").hidden = true; $("docname").textContent = note ? "" : name;
   if (note) openNote(note); else showFile(name, a.href);
   if (!$("docview").open) $("docview").showModal(); $("docclose").focus();
 });

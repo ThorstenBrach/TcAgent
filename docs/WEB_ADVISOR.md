@@ -365,6 +365,8 @@ Only this button writes, never the agent. The document is then in the tab Knowle
 
 - It is marked **written by the AI, not checked** with its date and question, until somebody presses **Mark as checked**. The chat is
   told so, too, when it uses the document for a later answer.
+- The buttons above an open document stay while it is scrolled. **-** and **+**, two fingers or Ctrl and the mouse wheel change its size,
+  **100 %** sets it back; the page remembers it. A PDF has the buttons of its viewer.
 - **As PDF** makes a PDF of it inside the page, to download or print. The PC of TcAgent needs Microsoft Edge or Google Chrome for it.
 - The pencil in the list changes name and category or deletes it. Documents that were not kept here are never changed, moved or deleted.
 - With `--no-page-edit` nothing can be kept or changed.
