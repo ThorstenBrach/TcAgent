@@ -20,7 +20,7 @@ namespace TcAgentBridge
     public sealed partial class BridgePackage
     {
         const int CmdWebAdvisor = 0x0131;   // cmdidWebAdvisor in TcAgentBridge.vsct
-        static readonly string[] webKeys = { "TCAGENT_WEB_PORT", "TCAGENT_WEB_TARGET", "TCAGENT_WEB_PLC_PORT", "TCAGENT_WEB_LANGUAGE", "TCAGENT_WEB_CHAT", "TCAGENT_WEB_DOCS", "TCAGENT_WEB_PAGE_EDIT", "TCAGENT_WEB_FRAME_ANCESTORS" };
+        static readonly string[] webKeys = { "TCAGENT_WEB_PORT", "TCAGENT_WEB_TARGET", "TCAGENT_WEB_PLC_PORT", "TCAGENT_WEB_LANGUAGE", "TCAGENT_WEB_CHAT", "TCAGENT_WEB_DOCS", "TCAGENT_WEB_CSS", "TCAGENT_WEB_PAGE_EDIT", "TCAGENT_WEB_FRAME_ANCESTORS" };
 
         DispatcherTimer webTimer;
         Process webProcess;
@@ -126,6 +126,20 @@ namespace TcAgentBridge
             row.Loaded += (s, e) => timer.Start();
             row.Unloaded += (s, e) => timer.Stop();
             return row;
+        }
+
+        /// <summary>The CSS file of the web Advisor in the editor of the IDE, a new one when there is none; the text says what comes next.</summary>
+        static async System.Threading.Tasks.Task<string> EditWebCss(string exe, System.Windows.Controls.TextBox box)
+        {
+            var typed = Environment.ExpandEnvironmentVariables(box.Text.Trim());
+            var file = typed.Length > 0 ? typed : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "own.css");
+            if (!file.EndsWith(".css", StringComparison.OrdinalIgnoreCase)) return T("Name a file that ends with .css.", "Bitte eine Datei angeben, die auf .css endet.");
+            if (!File.Exists(file)) await System.Threading.Tasks.Task.Run(() => FmtRun(exe, "serve --new-css \"" + file + "\"", null));
+            if (!File.Exists(file)) return T("Could not be created: ", "Ließ sich nicht anlegen: ") + file;
+            if (typed.Length == 0) box.Text = file;
+            (Package.GetGlobalService(typeof(EnvDTE.DTE)) as EnvDTE.DTE)?.ItemOperations.OpenFile(file);
+            return T("Opened in the IDE. Save the settings and close this window, then edit it: an open page follows each time you save the file.",
+                     "In der IDE geöffnet. Einstellungen speichern und dieses Fenster schließen, dann bearbeiten: Eine offene Seite folgt bei jedem Speichern der Datei.");
         }
 
         string WebError() { lock (webErrors) return webErrors.LastOrDefault(); }

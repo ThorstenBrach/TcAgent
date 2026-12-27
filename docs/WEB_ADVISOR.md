@@ -53,6 +53,7 @@ It must be allowed in the settings, too. The options win over the values of the 
 | `--no-chat` | Only the parts without AI. |
 | `--frame-ancestors <origin>,...` | Other origins that may show the page in a frame (an HMI page on another port is allowed anyway when it is on localhost). |
 | `--pages <dir>` | Folder of the saved views (default: per project below `%LOCALAPPDATA%\TcAgent\web-advisor\pages`). |
+| `--css <file>` | A look of its own, see [A look of its own](#a-look-of-its-own). |
 | `--no-docs` | Without the reference documents, although the settings allow them. |
 | `--no-page-edit` | Saved views can be opened but not created, changed or deleted. |
 | `--lang de\|en` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
@@ -244,6 +245,28 @@ Put an iFrame control on the HMI page with the address of the chat or of one vie
 The page allows frames from localhost origins; an HMI served from another host needs
 `--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on the same PC as the server). For a panel where nobody
 should change views, start the server with `--no-page-edit`; `embed=1` only hides the buttons.
+
+## A look of its own
+
+With **Look of its own (CSS)** (`TCAGENT_WEB_CSS`, page Web Advisor of the settings) the page takes the colours, the font and the
+corners of your HMI from a CSS file. It is loaded after the built-in style, so it only needs what is different:
+
+```css
+:root { --head: #003A5D; --brand: #FF8200; --r: 2px; --font: "Arial", sans-serif; }
+:root[data-theme=dark] { --head: #001E30; }
+```
+
+- **Browse** picks a file you have. **Edit** opens it in the IDE; when there is none, it creates one with all variables of the
+  built-in look (also: `TcAgent.exe serve --new-css <file.css>`).
+- **See it live:** put the browser next to the editor. Each time you save the file, an open page shows it within a second, without
+  loading the page again - the chat and running recordings stay.
+- The dark look has a block of its own for the colours. Font, corners and what else it does not name are taken from `:root` for both.
+- The whole built-in style is at <http://localhost:8851/style.css>. Names of classes there can change with an update, the variables stay.
+- Nothing is loaded from other addresses. A picture goes into the file:
+  `.logo img { content: url("data:image/png;base64,..."); }`
+- When the file is missing, the page keeps its last look; a click on the picture in the header names the reason. Up to 512 KB.
+
+Keep the states readable (`--ok`, `--warn`, `--bad`) and the badge **Read only** visible: CSS can hide anything, TcAgent does not check it.
 
 ## Reference documents
 

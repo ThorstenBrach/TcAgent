@@ -14,7 +14,7 @@ const T = {
     missingFor:"Missing:", and:"and", or:"or", condUnknown:"Unknown: a part cannot be read.", asList:"As a list with the values",
     copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
     ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", ex4:"Build a view with the most important values", target:"Target",
-    about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
+    ownLook:"Own look", about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
     changing:"You are changing the view:", phChange:"The pressure larger, and the oil temperature next to it", viewName:"Name of the view", rename:"Rename", renameHint:"The place in curly brackets is filled in with the choice", save:"Save", cancel:"Cancel", json:"Description (JSON)", apply:"Apply", change:"Change in the chat", del:"Delete", delSure:"Really delete?",
     viewNew:"Open the view:", viewChanged:"Changed, open the view:", undo:"Undo the change", undone:"undone", problems:"The view cannot be used yet:",
     missing:"Not found in the PLC (these places stay empty):", making:"building the view ...", repairing:"correcting the view ...", broken:"This view cannot be shown: ",
@@ -33,7 +33,7 @@ const T = {
     missingFor:"Es fehlt:", and:"und", or:"oder", condUnknown:"Unbekannt: Ein Teil ist nicht lesbar.", asList:"Als Liste mit den Werten",
     copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
     ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", ex4:"Baue eine Ansicht mit den wichtigsten Werten", target:"Ziel",
-    about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
+    ownLook:"Eigenes Aussehen", about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
     changing:"Sie ändern die Ansicht:", phChange:"Den Druck größer und daneben die Öltemperatur", viewName:"Name der Ansicht", rename:"Umbenennen", renameHint:"Die Stelle in geschweiften Klammern wird mit der Auswahl gefüllt", save:"Speichern", cancel:"Abbrechen", json:"Beschreibung (JSON)", apply:"Übernehmen", change:"Im Chat ändern", del:"Löschen", delSure:"Wirklich löschen?",
     viewNew:"Ansicht öffnen:", viewChanged:"Geändert, Ansicht öffnen:", undo:"Änderung zurücknehmen", undone:"zurückgenommen", problems:"Die Ansicht ist so noch nicht verwendbar:",
     missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", making:"baue die Ansicht ...", repairing:"korrigiere die Ansicht ...", broken:"Diese Ansicht kann nicht angezeigt werden: ",
@@ -92,10 +92,29 @@ async function refreshHealth() {
       (health.project ? `<span>${esc(L.project)} <b>${esc(health.project)}</b></span>` : "") + (code.startsWith("CODE MAY NOT MATCH") ? part(false, L.mismatch) : code.startsWith("the project matches") ? part(true, L.matches) : "");
     $("status").title = code;
     $("tabdocs").hidden = !health.docs;
+    showStyle(health.style);
     $("ver").textContent = "TcAgent " + health.version;
     drawAbout();
   } catch (e) { $("status").textContent = e.message; }
 }
+
+// the look of its own (/own.css): when the file changed it is loaded again, the old one stays until the new one is there
+let style = null, styleNow = "";
+function showStyle(s) {
+  const stamp = s && s.stamp || "";
+  style = s;
+  if (s && s.error || stamp === styleNow) return;                        // gone or being written: keep the last look, the box About names the reason
+  styleNow = stamp;
+  document.querySelectorAll("link.next").forEach(x => x.remove());
+  const old = $("own"), next = document.createElement("link");
+  next.rel = "stylesheet"; next.className = "next"; next.href = "/own.css?" + encodeURIComponent(stamp);
+  next.onload = () => { old.remove(); next.id = "own"; next.className = ""; };
+  next.onerror = () => { next.remove(); styleNow = null; };       // being written: again in a second
+  old.after(next);
+}
+const lookAtStyle = async () => { try { const s = await api("/api/style"); showStyle(s.file ? s : null); } catch { } };       // refreshHealth tells when the server is gone
+lookAtStyle();
+setInterval(() => { if (style && !document.hidden) lookAtStyle(); }, 1000);
 
 /** The picture in the header opens it: which version this is and what it is connected to. */
 function drawAbout() {
@@ -105,6 +124,7 @@ function drawAbout() {
   const rows = [[L.target, health.target], [L.runtime, health.runtime], ...plcs.map(p => [p.name || L.plc, (p.port ? L.port + " " + p.port + " · " : "") + p.state])];
   if (health.project) rows.push([L.project, health.project + (code.startsWith("CODE MAY NOT MATCH") ? " · " + L.mismatch : code.startsWith("the project matches") ? " · " + L.matches : "")]);
   rows.push([L.chat, health.chat ? L.chatOn : L.chatOff + (health.chatOff || "")], [L.savedViews, String(pages.pages.filter(p => !p.builtIn).length)]);
+  if (style) rows.push([L.ownLook, style.error || style.file]);
   $("aboutrows").innerHTML = rows.map(([k, v]) => `<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join("");
 }
 $("aboutbtn").onclick = () => { drawAbout(); $("about").showModal(); };

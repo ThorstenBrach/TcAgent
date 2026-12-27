@@ -297,16 +297,37 @@ namespace TcAgentBridge
                             if (fd.ShowDialog(w) == true) tb.Text = fd.FileName;
                             return;
                         }
+                        if (r.Key == "TCAGENT_WEB_CSS")
+                        {
+                            var od = new Microsoft.Win32.OpenFileDialog { Filter = "CSS|*.css", CheckFileExists = true };
+                            if (od.ShowDialog(w) == true) tb.Text = od.FileName;
+                            return;
+                        }
                         // the picker opens at the folder in the box (for a list: its last entry)
                         var startFolder = tb.Text.Split(';').Select(x => x.Trim()).LastOrDefault(x => x.Length > 0);
                         var pickedFolder = FolderPicker.Choose(w, Label(d), startFolder);
                         if (pickedFolder != null)
                             tb.Text = type == "paths" && tb.Text.Trim().Length > 0 ? tb.Text.Trim().TrimEnd(';') + ";" + pickedFolder : pickedFolder;
                     };
+                    if (r.Key == "TCAGENT_WEB_CSS")
+                    {
+                        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+                        var edit = new Button { Content = T("Edit", "Bearbeiten"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0),
+                                                ToolTip = T("Opens the file in the IDE. When there is none yet, it is created with the colours of the built-in look.", "Öffnet die Datei in der IDE. Gibt es noch keine, wird sie mit den Farben des eingebauten Aussehens angelegt.") };
+                        edit.Click += async (s, e) =>
+                        {
+                            edit.IsEnabled = false;
+                            try { note.Text = await EditWebCss(exe, tb); }
+                            catch (Exception ex) { note.Text = Inner(ex); }
+                            finally { edit.IsEnabled = true; note.Visibility = Visibility.Visible; }
+                        };
+                        DockPanel.SetDock(edit, Dock.Right); line.Children.Add(edit);
+                        sp.Children.Add(note);
+                    }
                     DockPanel.SetDock(browse, Dock.Right); line.Children.Add(browse);
                 }
                 line.Children.Add(g);
-                sp.Children.Add(line); sp.Children.Add(err);
+                sp.Children.Insert(0, line); sp.Children.Insert(1, err);
                 return sp;
             }
 

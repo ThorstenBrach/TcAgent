@@ -3,7 +3,8 @@
 // to it what needs no AI - live values, a trace, why a condition is FALSE, the Advisor's look at the plant and its findings.
 //
 //   TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]
-//                     [--frame-ancestors https://hmi-host:1010,...] [--lang de|en] [--pages <dir>] [--no-page-edit]
+//                     [--frame-ancestors https://hmi-host:1010,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--css <file>]
+//   TcAgent.exe serve --new-css <file>     writes a CSS file to start with
 //
 // It only reads. Its own endpoints read over ADS and read files; the chat runs an agent CLI without a window whose only tools
 // are a TcAgent MCP server in the diagnosis role (DiagnosisRole.cs: an allow list of reading tools, everything else refused),
@@ -25,6 +26,7 @@
 //   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
 //   GET  /api/docs?q=           the reference documents, or the pages with these words; GET /doc/<id> opens one
+//   GET  /own.css               the look of its own (DiagStyle.cs)   GET /api/style   its stamp: changed = load it again
 //   GET  /api/members?s=        members of a structure or array (table block)
 //
 // SPDX-License-Identifier: MIT
@@ -45,7 +47,8 @@ public sealed class DiagServer : IDisposable
 {
     public const string Usage =
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
-        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--no-docs]\n" +
+        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--no-docs] [--css <file>]\n" +
+        "  TcAgent.exe serve --new-css <file.css>   writes a CSS file to start with (colours, font, corners)\n" +
         "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
         "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).\n" +
         "      It must be allowed in the TcAgent settings, page Web Advisor; without options the values of that page apply.";
@@ -54,6 +57,7 @@ public sealed class DiagServer : IDisposable
     readonly int plcPort, port;
     readonly bool chatOn, german, pageEdit, docsOn;
     readonly string pagesDir;
+    readonly DiagStyle style;
     readonly List<string> frameAncestors;
     readonly HttpListener listener = new();
     readonly ConcurrentDictionary<int, Plc> plcs = new();
@@ -64,11 +68,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit, bool docsOn)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit, bool docsOn, DiagStyle style)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.german = german;
-        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn;
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.style = style;
     }
 
     public static int Run(string[] args)
@@ -78,6 +82,12 @@ public sealed class DiagServer : IDisposable
         if (F("--help") || F("-h")) { Console.WriteLine(Usage); return Cli.Ok; }
         if (args.Any(a => a.Equals("--bind", StringComparison.OrdinalIgnoreCase) || a.Equals("--host", StringComparison.OrdinalIgnoreCase)))
         { Console.Error.WriteLine("The web Advisor listens on localhost only in this version (ADR 0024: LAN only with TLS and a login, not built yet)."); return Cli.Usage; }
+        if (F("--new-css"))
+        {
+            if (O("--new-css") is not { } css) { Console.Error.WriteLine("--new-css needs a file name"); return Cli.Usage; }
+            try { DiagStyle.WriteStarter(css, Resource("diag-style.css")); Console.WriteLine("Written: " + css); return Cli.Ok; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { Console.Error.WriteLine(ex.Message); return Cli.Usage; }
+        }
         var set = DiagOptions.Load(Path.Combine(KnowledgeLayers.UserRoot, "settings.json"));
         if (!set.Allowed) { Console.Error.WriteLine(DiagOptions.NotAllowed); return Cli.Usage; }
         var sln = O("--solution");
@@ -93,7 +103,7 @@ public sealed class DiagServer : IDisposable
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"));
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), DiagStyle.For(O("--css") ?? set.Css));
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -181,6 +191,8 @@ public sealed class DiagServer : IDisposable
             {
                 case "GET /": case "GET /index.html": Page(res); return;
                 case "GET /style.css": Asset(res, "diag-style.css", "text/css"); return;
+                case "GET /own.css": OwnCss(res); return;
+                case "GET /api/style": Json(res, 200, Style() ?? new JsonObject()); return;
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
                 case "GET /logo.png": Picture(res, "diag-logo.png"); return;
@@ -239,10 +251,26 @@ public sealed class DiagServer : IDisposable
         Asset(res, "diag-index.html", "text/html");
     }
 
-    static void Asset(HttpListenerResponse res, string resource, string type)
+    static void Asset(HttpListenerResponse res, string resource, string type) => Send(res, 200, type, Resource(resource));
+
+    static string Resource(string resource)
     {
         using var st = typeof(DiagServer).Assembly.GetManifestResourceStream(resource) ?? throw new Exception(resource + " missing in the build");
-        Send(res, 200, type, new StreamReader(st, Encoding.UTF8).ReadToEnd());
+        return new StreamReader(st, Encoding.UTF8).ReadToEnd();
+    }
+
+    void OwnCss(HttpListenerResponse res)
+    {
+        var css = style == null ? "" : style.Read();
+        Send(res, css == null ? 503 : 200, "text/css", css ?? "");       // not readable now: the page keeps the last look
+    }
+
+    /// <summary>null = the built-in look.</summary>
+    JsonObject Style()
+    {
+        if (style == null) return null;
+        var (stamp, error) = style.Look();
+        return new JsonObject { ["file"] = style.Name, ["stamp"] = stamp, ["error"] = error };
     }
 
     static void Picture(HttpListenerResponse res, string resource)
@@ -505,7 +533,7 @@ public sealed class DiagServer : IDisposable
         {
             ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
             ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = german ? "de" : "en",
-            ["docs"] = docsOn, ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
+            ["docs"] = docsOn, ["style"] = Style(), ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
             ["runtime"] = r.State(10000), ["plc"] = r.State(plcPort), ["code"] = codeFact,
             ["plcs"] = new JsonArray(all.Select(p => (JsonNode)new JsonObject { ["port"] = p.Port, ["state"] = p.Port == plcPort ? r.State(p.Port) : p.State, ["name"] = PlcName(p.Port) }).ToArray())
         };

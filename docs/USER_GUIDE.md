@@ -2948,6 +2948,7 @@ client.
 | `TCAGENT_WEB_LANGUAGE` | – | Language its page starts with: `de` or `en`; empty = as the TcAgent Chat. Can be switched on the page |
 | `TCAGENT_WEB_CHAT` | on | `0`: the page without the chat, only the parts without AI |
 | `TCAGENT_WEB_DOCS` | off | `1`: the page and its chat search the documents of the tab **Reference** and open them, a PDF on the page of the hit – see [WEB_ADVISOR.md](WEB_ADVISOR.md#reference-documents) |
+| `TCAGENT_WEB_CSS` | – | CSS file with a look of its own for the page, loaded after the built-in style; a saved change shows at once – see [WEB_ADVISOR.md](WEB_ADVISOR.md#a-look-of-its-own) |
 | `TCAGENT_WEB_PAGE_EDIT` | on | `0`: saved views and templates can be opened but not created, changed or deleted |
 | `TCAGENT_WEB_TARGET` | `local` | PLC the page reads from: `local` or an AMS Net ID |
 | `TCAGENT_WEB_PLC_PORT` | `851` | ADS port of the main PLC; the others on 851 to 858 are read as well, their signals have the port in front (`852:MAIN.nStep`) |
