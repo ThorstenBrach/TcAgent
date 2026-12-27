@@ -28,6 +28,7 @@
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
 //   POST /api/page/translate    {name, lang}
 //   GET  /api/docs?q=           the reference documents, or the pages with these words; GET /doc/<id> opens one
+//   POST /api/doc/save          keeps an answer as a document (a person's button), /change, /delete; GET /pdf/<id> as a PDF
 //   GET  /own.css               the look of its own (DiagStyle.cs)   GET /api/style   its stamp: changed = load it again
 //   GET  /api/members?s=        members of a structure or array (table block)
 //
@@ -70,11 +71,11 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style, string docFolder)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.startLang = startLang; this.langs = langs;
-        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style;
+        this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style; this.docFolder = docFolder;
     }
 
     public static int Run(string[] args)
@@ -106,7 +107,7 @@ public sealed class DiagServer : IDisposable
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css));
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css), set.DocFolder);
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -210,6 +211,10 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/page/translate": Json(res, 200, PageTranslate(body?["name"]?.ToString(), Lang(body?["lang"]?.ToString()))); return;
                 case "POST /api/page/delete": Json(res, 200, PageDelete(body?["name"]?.ToString())); return;
                 case "GET /api/docs": Json(res, 200, DocSearch(req.QueryString["q"])); return;
+                case "GET /api/doc": Json(res, 200, DocGet(req.QueryString["id"])); return;
+                case "POST /api/doc/save": Json(res, 200, DocSave(body)); return;
+                case "POST /api/doc/change": Json(res, 200, DocChange(body)); return;
+                case "POST /api/doc/delete": Json(res, 200, DocDelete(body?["id"]?.ToString())); return;
                 case "GET /api/prompts": Json(res, 200, Prompts()); return;
                 case "POST /api/prompt/save": Json(res, 200, PromptSave(body)); return;
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
@@ -234,6 +239,8 @@ public sealed class DiagServer : IDisposable
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
                     if (req.HttpMethod == "GET" && path.StartsWith("/doc/")) { Document(res, path[5..]); return; }
+                    if (req.HttpMethod == "GET" && path.StartsWith("/pdf/")) { DocPdf(res, path[5..], Lang(req.QueryString["lang"])); return; }
+                    if (req.HttpMethod == "GET" && path.StartsWith("/print/")) { Page(res); return; }
                     if (req.HttpMethod == "GET" && path.StartsWith("/p/") && DiagPages.IsName(path[3..])) { Page(res); return; }
                     Send(res, 404, "text/plain", "not found"); return;
             }
@@ -1028,18 +1035,114 @@ public sealed class DiagServer : IDisposable
 
     // ------------------------------------------------------------------ the reference documents (DiagDocs.cs)
     readonly object docsGate = new();
-    Dictionary<string, string> docs = new();
+    readonly string docFolder;
+    sealed record Doc(string Path, string Category, DiagNotes.Note Note)
+    {
+        public string Name => Note?.Title ?? System.IO.Path.GetFileName(Path);
+    }
+    Dictionary<string, Doc> docs = new();
     DateTime docsAt;
+    string NotesFolder => DiagNotes.Folder(docFolder, solution, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent"));
 
     /// <summary>The registered documents by id; looked at again after a minute (a folder can be a slow network drive).</summary>
-    Dictionary<string, string> Docs()
+    Dictionary<string, Doc> Docs()
     {
         if (!docsOn) throw new ArgumentException("the reference documents are switched off (TcAgent settings, page Web Advisor)");
         lock (docsGate)
         {
-            if (DateTime.Now - docsAt > TimeSpan.FromMinutes(1)) { docs = Knowledge.Documents(solution).Where(d => DiagDocs.ForPeople(d.Value)).ToDictionary(d => d.Key, d => d.Value); docsAt = DateTime.Now; }
+            if (DateTime.Now - docsAt > TimeSpan.FromMinutes(1))
+            {
+                docs = Knowledge.DocumentsIn(solution).Where(d => DiagDocs.ForPeople(d.Value.Path)).ToDictionary(d => d.Key, d => new Doc(d.Value.Path,
+                    DiagNotes.CategoryOf(d.Value.Path, d.Value.Root, OwnFolder(d.Value.Root)), DiagNotes.IsNote(d.Value.Path) ? DiagNotes.Read(d.Value.Path) : null));
+                docsAt = DateTime.Now;
+            }
             return docs;
         }
+    }
+
+    /// <summary>The folder for kept documents, or the knowledge folder of a project: its name says nothing about a document.</summary>
+    bool OwnFolder(string root) => string.Equals(Path.GetFileName(root.TrimEnd('\\', '/')), "knowledge", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(Path.GetFullPath(root).TrimEnd('\\', '/'), Path.GetFullPath(NotesFolder).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
+    Doc DocOf(string id) => id != null && Docs().TryGetValue(id, out var d) && File.Exists(d.Path) ? d : throw new ArgumentException("no such document");
+
+    void DocsChanged() { lock (docsGate) docsAt = default; }
+
+    JsonObject DocJson(string id, Doc d) => new()
+    {
+        ["id"] = id, ["name"] = d.Name, ["category"] = d.Category, ["note"] = d.Note != null, ["checked"] = d.Note?.Checked?.ToString("s"), ["created"] = d.Note?.Created.ToString("s")
+    };
+
+    JsonObject DocGet(string id)
+    {
+        var d = DocOf(id); var o = DocJson(id, d);
+        if (d.Note == null) return o;
+        var n = DiagNotes.Read(d.Path);          // it may have been corrected in an editor
+        o["text"] = WithDocNames(n.Text); o["question"] = n.Question;
+        return o;
+    }
+
+    string WithDocNames(string text) => DiagDocs.WithNames(text, x => Docs().TryGetValue(x, out var f) ? f.Name : null);
+
+    /// <summary>An answer of the chat becomes a document: only by the button of a person.</summary>
+    JsonObject DocSave(JsonObject b)
+    {
+        MayEdit(); Docs();
+        string S(string k) => b?[k]?.ToString();
+        var f = DiagNotes.Save(NotesFolder, S("category"), S("title"), S("question"), S("text"), DateTime.Now);
+        Audit("document save", ok: true, Path.GetFileName(f));
+        return Changed(f);
+    }
+
+    /// <summary>What the list says about a file after a change; its id belongs to the path as the list writes it.</summary>
+    JsonObject Changed(string path)
+    {
+        DocsChanged();
+        var d = Docs().FirstOrDefault(x => string.Equals(Path.GetFullPath(x.Value.Path), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
+        return d.Key == null ? throw new ArgumentException("kept, but not in the list: " + Path.GetFileName(path)) : DocJson(d.Key, d.Value);
+    }
+
+    JsonObject DocChange(JsonObject b)
+    {
+        MayEdit();
+        var id = b?["id"]?.ToString(); var d = DocOf(id); var path = d.Path;
+        if (d.Note == null) throw new ArgumentException("only documents kept from the chat can be changed here");
+        if (b?["title"] != null || b?["checked"] != null) DiagNotes.Change(d.Path, b["title"]?.ToString(), b["checked"] is JsonValue v && v.TryGetValue<bool>(out var c) ? c : null, DateTime.Now);
+        if (b?["category"]?.ToString() is { } category) path = DiagNotes.Move(d.Path, NotesFolder, category);
+        Audit("document change", ok: true, d.Name);
+        return Changed(path);
+    }
+
+    JsonObject DocDelete(string id)
+    {
+        MayEdit();
+        var d = DocOf(id);
+        if (d.Note == null) throw new ArgumentException("only documents kept from the chat can be deleted here");
+        File.Delete(d.Path);
+        Audit("document delete", ok: true, d.Name);
+        DocsChanged();
+        return new JsonObject { ["deleted"] = id };
+    }
+
+    (string Key, DateTime At, byte[] Pdf) lastPdf;
+
+    void DocPdf(HttpListenerResponse res, string id, string lang)
+    {
+        var d = DocOf(id);
+        if (d.Note == null) throw new ArgumentException("only documents kept from the chat become a PDF");
+        // the page asks once to see that it works and shows the same one then
+        var key = id + "|" + lang + "|" + File.GetLastWriteTimeUtc(d.Path).Ticks;
+        var last = lastPdf;
+        if (last.Key != key || DateTime.UtcNow - last.At > TimeSpan.FromMinutes(5))
+        {
+            lastPdf = last = (key, DateTime.UtcNow, DiagPdf.Print($"http://localhost:{port}/print/{id}?lang={lang}"));
+            Audit("document pdf", ok: true, d.Name);
+        }
+        var pdf = last.Pdf;
+        res.Headers["Content-Security-Policy"] = DiagRequests.FrameAncestors(frameAncestors);
+        res.Headers["Content-Disposition"] = DiagDocs.Disposition(DiagPages.Slug(d.Name) + ".pdf", false);
+        res.StatusCode = 200; res.ContentType = "application/pdf"; res.ContentLength64 = pdf.Length;
+        try { res.OutputStream.Write(pdf); } catch (HttpListenerException) { }
     }
 
     readonly SemaphoreSlim docSearch = new(1, 1);
@@ -1048,15 +1151,15 @@ public sealed class DiagServer : IDisposable
     JsonObject DocSearch(string query)
     {
         var known = Docs();
-        JsonObject Doc(string path, int page, string text) => new() { ["id"] = DiagDocs.IdOf(path), ["name"] = Path.GetFileName(path), ["page"] = page, ["text"] = text };
+        JsonObject Hit(string id, Doc d, int page, string text) { var o = DocJson(id, d); o["page"] = page; o["text"] = d.Note == null || text == null ? text : System.Text.RegularExpressions.Regex.Replace(text, @"^.*?checked: .*? --- ", ""); return o; }
         if (string.IsNullOrWhiteSpace(query))
-            return new JsonObject { ["count"] = known.Count, ["hits"] = new JsonArray(known.Values.OrderBy(Path.GetFileName, StringComparer.CurrentCultureIgnoreCase).Take(100).Select(f => (JsonNode)Doc(f, 0, null)).ToArray()) };
+            return new JsonObject { ["count"] = known.Count, ["hits"] = new JsonArray(known.OrderBy(d => d.Value.Name, StringComparer.CurrentCultureIgnoreCase).Take(500).Select(d => (JsonNode)Hit(d.Key, d.Value, 0, null)).ToArray()) };
         if (query.Length > DiagDocs.MaxQueryChars) throw new ArgumentException($"at most {DiagDocs.MaxQueryChars} characters");
         if (!docSearch.Wait(0)) throw new ArgumentException("a search is still running");       // the first one reads every document
         try
         {
-            var (hits, note) = Knowledge.SearchPages(known.Values, query);
-            return new JsonObject { ["count"] = known.Count, ["hits"] = new JsonArray(hits.Select(h => (JsonNode)Doc(h.Path, h.Page, h.Snippet)).ToArray()), ["note"] = note };
+            var (hits, note) = Knowledge.SearchPages(known.Values.Select(d => d.Path), query);
+            return new JsonObject { ["count"] = known.Count, ["hits"] = new JsonArray(hits.Select(h => (JsonNode)Hit(DiagDocs.IdOf(h.Path), known[DiagDocs.IdOf(h.Path)], h.Page, h.Snippet)).ToArray()), ["note"] = note };
         }
         finally { docSearch.Release(); }
     }
@@ -1065,8 +1168,8 @@ public sealed class DiagServer : IDisposable
     /// its document is in a registered folder right now.</summary>
     void Document(HttpListenerResponse res, string id)
     {
-        if (!Docs().TryGetValue(id, out var path) || !File.Exists(path)) { Send(res, 404, "text/plain", "no such document"); return; }
-        var (type, download) = DiagDocs.ContentOf(path);
+        if (!Docs().TryGetValue(id, out var doc) || !File.Exists(doc.Path)) { Send(res, 404, "text/plain", "no such document"); return; }
+        var path = doc.Path; var (type, download) = DiagDocs.ContentOf(path);
         res.Headers["Content-Security-Policy"] = (type == "application/pdf" ? "" : "default-src 'none'; ") + DiagRequests.FrameAncestors(frameAncestors);
         res.Headers["Content-Disposition"] = DiagDocs.Disposition(path, download);
         Audit("document", ok: true, Path.GetFileName(path));
@@ -1203,7 +1306,7 @@ public sealed class DiagServer : IDisposable
                     var (t, p, err) = DiagPages.Extract(e["text"]?.ToString());
                     if (p != null || err != null) { page = p; broken = err; }
                     var (rest, orders) = DiagAdvice.Extract(t);
-                    if (!string.IsNullOrWhiteSpace(rest)) { e["text"] = docsOn ? DiagDocs.WithNames(rest, id => Docs().TryGetValue(id, out var f) ? Path.GetFileName(f) : null) : rest; send(e); }
+                    if (!string.IsNullOrWhiteSpace(rest)) { e["text"] = docsOn ? WithDocNames(rest) : rest; send(e); }
                     foreach (var o in orders) send(new JsonObject { ["kind"] = "advice", ["advice"] = o });
                     return;
                 }

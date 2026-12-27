@@ -348,6 +348,37 @@ What to know:
 - The text of a drawing is searched - device tags, terminals, part lists - not its lines. A scan without text cannot be searched,
   a file over 50 MB neither; the search says so. The first search reads all documents and takes longer.
 
+### Categories are folders
+
+The tab Knowledge sorts the documents by the folder they are in, and calls a category exactly like the folder: `Wiring diagrams\Station 10`
+below a registered folder is the category *Wiring diagrams / Station 10*. A document that lies directly in the registered folder has the
+name of that folder. The buttons above the list show one category. There is nothing else to maintain: rename or move a folder in the
+Explorer, and the page follows within a minute.
+
+### Explanations as documents
+
+Ask the chat to explain something, "with a schema" if you like: it draws the parts and links as a diagram in its answer. The agent only
+names the boxes and links; the page checks and draws them.
+
+**Keep as document** below an answer keeps it, with its diagrams, under a name and in a category (a folder that is there, or a new one).
+Only this button writes, never the agent. The document is then in the tab Knowledge and in the tab Reference of the IDE, and the chat finds it.
+
+- It is marked **written by the AI, not checked** with its date and question, until somebody presses **Mark as checked**. The chat is
+  told so, too, when it uses the document for a later answer.
+- **As PDF** makes a PDF of it inside the page, to download or print. The PC of TcAgent needs Microsoft Edge or Google Chrome for it.
+- The pencil in the list changes name and category or deletes it. Documents that were not kept here are never changed, moved or deleted.
+- With `--no-page-edit` nothing can be kept or changed.
+
+Where they are kept says the setting **Where documents are kept** (`TCAGENT_WEB_DOC_FOLDER`):
+
+| Setting | Folder |
+|---|---|
+| empty | `%LOCALAPPDATA%\TcAgent\web-advisor\documents\<project>`, outside the PLC project |
+| `project` | `.tcagent\knowledge` of the project, in the version control with it |
+| a path | a folder of your own, also a network drive |
+
+They are Markdown files with a small head (question, date, checked), so any editor opens them. At most 500 documents of 40 000 characters.
+
 ## What keeps it read-only
 
 - **The page's own endpoints** only read over ADS and read files; the only files they write are the views and templates,

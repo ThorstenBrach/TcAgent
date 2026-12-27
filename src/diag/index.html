@@ -48,6 +48,7 @@
           <label for="dq" data-t="docLabel"></label>
           <div class="row"><input type="text" id="dq" autocomplete="off" maxlength="200" style="flex:1"><button class="btn primary" type="submit" data-t="docGo"></button><button class="btn" type="button" id="dall" data-t="docAll" hidden></button></div>
         </div>
+        <div class="pane" id="dcatbar" hidden><div class="examples" id="dcats" role="group" data-ta="docCat"></div></div>
         <div class="pane" id="dres" aria-live="polite"></div>
       </section>
     </form>
@@ -82,7 +83,7 @@
   <form method="dialog"><button class="btn primary" data-t="close"></button></form>
 </dialog>
 <dialog id="docview" aria-labelledby="docname">
-  <div class="bar"><h2 id="docname"></h2><span class="gap"></span><button class="btn primary" id="docclose" type="button" data-t="close"></button></div>
+  <div class="bar"><h2 id="docname"></h2><span class="gap"></span><button class="btn" id="doccheck" type="button" hidden></button><button class="btn" id="docpdf" type="button" data-t="docPdf" hidden></button><button class="btn primary" id="docclose" type="button" data-t="close"></button></div>
   <div id="docbox"></div>
 </dialog>
 <footer><b data-t="roTitle"></b> <span data-t="roText"></span> <span id="ver"></span></footer>

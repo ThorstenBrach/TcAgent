@@ -67,7 +67,7 @@ public static class DiagRequests
     /// thread and ADS load - so what the browser marks as coming from another page is refused (Sec-Fetch-Site; our page inside
     /// the frame of an HMI is same-origin). null = accepted.</summary>
     public static string ForeignPageRefusal(string path, string secFetchSite) =>
-        ((path ?? "").StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/doc/", StringComparison.OrdinalIgnoreCase)) && (secFetchSite ?? "").Trim().ToLowerInvariant() is "cross-site" or "same-site"
+        ((path ?? "").StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/doc/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/pdf/", StringComparison.OrdinalIgnoreCase)) && (secFetchSite ?? "").Trim().ToLowerInvariant() is "cross-site" or "same-site"
             ? "requests from another web page are refused" : null;
 
     /// <summary>The ports a request may name: the PLCs of the target, not every ADS service of it. null = accepted.</summary>
@@ -319,6 +319,9 @@ public static class DiagRequests
          $"exactly one fenced block that starts with ```{DiagAdvice.Fence} and holds one JSON object with the properties finding (one sentence: what is wrong), evidence (a list of texts, each a variable path with its value or a line of code), " +
          "proposal (what to change, one or two sentences), order (the complete order for the engineer and their agent: what happens at the machine, where in the code, what to do, how to prove it) and confidence (high, medium or low). " +
          "The page shows it as a card, and the person hands it over with a button; you cannot hand it over yourself, so never say that you did. ") +
+        "When a drawing makes an explanation clearer, or the person asks for a schema or sketch, add one fenced block that starts with ```tcagent-diagram and holds one JSON object: title, direction (down or right), " +
+        "nodes (a list of id, text in plain words, shape: box, round, diamond for a decision or store, and state: ok, warn, alarm or off only for what you read live) and links (a list of from, to, label). At most 25 nodes; never draw with characters. " +
+        (docs && pages ? "The person can keep an answer as a document with a button below it; when they want one, write it with headings, and never say that you saved it. " : "") +
         (pages ? $"When the person wants a page, view, dashboard or overview for the browser built, do not search and do not explain: answer with exactly {DiagPages.PageWish} and nothing else; to change a saved view answer with its name, for example [PAGE station-3]. You then get the building blocks and the wish again. A question about views is answered normally: they are in the tab Views, where the person can rename and delete them. "
                : "Pages of their own cannot be created here. ") +
         "Safety: never suggest bypassing a safety function, a door switch, an emergency stop or a guard; for anything about safety refer to the responsible person.");

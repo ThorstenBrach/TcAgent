@@ -79,9 +79,18 @@ public static class Knowledge
             foreach (var (raw, note) in ParseList(File.ReadAllLines(list)))
                 o.Add(Classify(raw, l.Label, levelName, list, note));
         }
+        // documents kept from the chat of the web Advisor, when they are not in a folder of the list above anyway
+        if (NotesFolder(solutionDir) is { } notes && Directory.Exists(notes) && !o.Any(e => string.Equals(e.Value.TrimEnd('\\'), notes.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)))
+            o.Add(new("documents", notes, notes, "project", "project", notes, "kept from the chat of the web Advisor"));
         foreach (var raw in (Environment.GetEnvironmentVariable("TCAGENT_KNOWLEDGE") ?? "").Split(';').Select(s => s.Trim().Trim('"')).Where(s => s.Length > 0))
             o.Add(Classify(raw, "environment", null, "TCAGENT_KNOWLEDGE", null));
         return o;
+    }
+
+    static string NotesFolder(string solutionDir)
+    {
+        try { return DiagNotes.Folder(DiagOptions.Load(Path.Combine(KnowledgeLayers.UserRoot, "settings.json")).DocFolder, solutionDir, Root); }
+        catch (Exception ex) when (ex is ArgumentException or IOException) { return null; }
     }
 
     static Entry Classify(string raw, string level, string levelName, string origin, string note)
@@ -274,11 +283,14 @@ public static class Knowledge
 
     // ------------------------------------------------------------------ the web Advisor (DiagDocs.cs)
     /// <summary>The registered documents by id. Without the folders a person shared with the chat of the IDE: those are theirs.</summary>
-    public static Dictionary<string, string> Documents(string solutionDir)
+    public static Dictionary<string, string> Documents(string solutionDir) => DocumentsIn(solutionDir).ToDictionary(d => d.Key, d => d.Value.Path);
+
+    /// <summary>The same with the registered folder each one lies in.</summary>
+    public static Dictionary<string, (string Path, string Root)> DocumentsIn(string solutionDir)
     {
-        var o = new Dictionary<string, string>(StringComparer.Ordinal);
+        var o = new Dictionary<string, (string, string)>(StringComparer.Ordinal);
         foreach (var e in Inventory(solutionDir).Where(e => e.Type is "folder" or "share" or "documents" && e.Origin != null))
-            try { if (Directory.Exists(e.Value) || File.Exists(e.Value)) foreach (var f in Files(e.Value).Take(MaxFilesPerFolder)) o[DiagDocs.IdOf(f)] = f; }
+            try { if (Directory.Exists(e.Value) || File.Exists(e.Value)) foreach (var f in Files(e.Value).Take(MaxFilesPerFolder)) o[DiagDocs.IdOf(f)] = (f, File.Exists(e.Value) ? Path.GetDirectoryName(e.Value) : e.Value); }
             catch (Exception ex) { Log.Info($"documents of {e.Value}: {ex.Message}"); }
         return o;
     }

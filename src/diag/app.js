@@ -306,29 +306,112 @@ async function ask(given) {
       const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.buildThis; cards.append(b);
       b.onclick = () => { if ($("send").disabled) return; b.remove(); setChanging(null); ask(L.buildThisAsk.replace("{q}", () => text.slice(0, 500))); };
     }
+    if (normal && pages.edit && health && health.docs && !stopping && !jobs.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, text, answer);
     wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
   } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
   finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
 }
 
 // ------------------------------------------------------------------ the tab Knowledge
-/** The reference documents: all of them, or the pages with the words; a click opens the page in the browser. */
+const catName = c => c ? c.replaceAll("/", " / ") : L.docNoCat;       // a category is a folder and is called like it
+let docList = [], docCat = null;       // the category that is shown, null = all
+const when = t => new Date(t).toLocaleString(langNow(), { dateStyle:"short", timeStyle:"short" });
+const aiMark = d => d.note ? `<span class="aimark${d.checked ? " done" : ""}">${esc(L.docAi)}, ${esc(d.checked ? L.docChecked : L.docUnchecked)}</span> <span class="hint">${esc(when(d.created))}</span>` : "";
+const PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3"/></svg>';
+
+/** The documents by category, or the pages with the words; a click opens one over the page. */
 async function showDocs(q) {
-  const box = $("dres"); box.innerHTML = `<p class="hint">${esc(q ? L.docReading : L.thinking)}</p>`;
+  const box = $("dres"); box.innerHTML = `<p class="hint">${esc(q ? L.docReading : L.thinking)}</p>`; $("dcatbar").hidden = true;
   try {
     const r = await api("/api/docs" + (q ? "?q=" + encodeURIComponent(q) : ""));
-    box.innerHTML = (r.hits.length ? r.hits.map(h => `<div class="find">${Blocks.docLink(encodeURIComponent(h.id), h.page, esc(h.name))}${h.text ? `<div class="hint">${esc(h.text)}</div>` : ""}</div>`).join("") : `<p>${esc(r.count ? L.docNone : L.docEmpty)}</p>`) + (r.note ? `<p class="hint">${esc(r.note)}</p>` : "");
+    if (!q) { docList = r.hits; drawDocs(r.count); return; }
+    box.innerHTML = r.hits.length ? "" : `<p>${esc(r.count ? L.docNone : L.docEmpty)}</p>`; r.hits.forEach(h => box.append(docRow(h)));
+    if (r.note) box.insertAdjacentHTML("beforeend", `<p class="hint">${esc(r.note)}</p>`);
   } catch (e) { box.innerHTML = `<p class="x">${esc(e.message)}</p>`; }
 }
+function drawDocs(count) {
+  const box = $("dres"), last = c => c === "" ? 1 : 0;
+  const cats = [...new Set(docList.map(d => d.category))].sort((a, b) => last(a) - last(b) || a.localeCompare(b)); if (docCat !== null && !cats.includes(docCat)) docCat = null;
+  box.innerHTML = docList.length ? "" : `<p>${esc(count ? L.docNone : L.docEmpty)}</p>`; $("dcats").innerHTML = ""; $("dcatbar").hidden = cats.length < 2;
+  [null, ...cats].forEach(c => { const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = (c === null ? L.docAllCat : catName(c)) + " (" + (c === null ? docList : docList.filter(d => d.category === c)).length + ")"; b.setAttribute("aria-pressed", c === docCat); b.onclick = () => { docCat = c; drawDocs(count); }; $("dcats").append(b); });
+  cats.filter(c => docCat === null || c === docCat).forEach(c => { const h = document.createElement("h3"); h.className = "doccat"; h.textContent = catName(c); if (cats.length > 1 || c) box.append(h); docList.filter(d => d.category === c).forEach(d => box.append(docRow(d))); });
+}
+function docRow(d) {
+  const row = document.createElement("div"); row.className = "find";
+  row.innerHTML = `<div class="docrow"><div>${Blocks.docLink(encodeURIComponent(d.id), d.page, esc(d.name))} ${aiMark(d)}${d.text ? `<div class="hint">${esc(d.text)}</div>` : ""}</div>${pages.edit && d.note ? `<button type="button" class="iconbtn">${PEN}</button>` : ""}</div>`;
+  if (d.note) row.querySelector("a").dataset.note = d.id;
+  const b = row.querySelector(".iconbtn"); if (b) { tip(b, L.docEdit); b.onclick = () => { const f = row.querySelector(".keepdoc"); if (f) { f.remove(); return; } docForm(row, d, () => showDocs($("dq").value.trim())); }; }
+  return row;
+}
+/** Name and category of a document. A new one has a text, one that is there has an id. */
+function docForm(box, d, done) {
+  const f = document.createElement("div"); f.className = "keepdoc"; f.setAttribute("role", "group"); f.setAttribute("aria-label", d.id ? L.docEdit : L.docSave);      // no form: the list lies in one
+  const cats = [...new Set([...docList.map(x => x.category).filter(Boolean), ...(d.category ? [d.category] : [])])].sort((a, b) => a.localeCompare(b));
+  f.innerHTML = `<label>${esc(L.docTitle)}<input type="text" maxlength="100"></label><label>${esc(L.docCat)}<select>${d.category === "" ? `<option value="">${esc(L.docNoCat)}</option>` : ""}${cats.map(c => `<option value="${esc(c)}">${esc(catName(c))}</option>`).join("")}<option value="*">${esc(L.docCatNew)}</option></select></label><label hidden>${esc(L.docCatName)}<input type="text" maxlength="40"></label>
+    <button class="btn primary" type="button">${esc(L.save)}</button><button class="btn" type="button">${esc(L.cancel)}</button>${d.id ? `<button class="btn" type="button">${esc(L.del)}</button>` : ""}<p role="status"></p>`;
+  const sel = f.querySelector("select"), fresh = f.querySelector("label[hidden]"), title = f.querySelector("input"), [save, no, del] = f.querySelectorAll("button");
+  sel.value = d.category; title.value = d.name;
+  sel.onchange = () => { fresh.hidden = sel.value !== "*"; if (!fresh.hidden) fresh.querySelector("input").focus(); };
+  const run = async work => { save.disabled = true; try { done(await work(), f); } catch (e) { save.disabled = false; f.querySelector("[role=status]").textContent = e.message; } };
+  save.onclick = () => run(() => {
+    const category = sel.value === "*" ? fresh.querySelector("input").value.trim() : sel.value;
+    return d.id ? api("/api/doc/change", { id:d.id, ...(title.value.trim() !== d.name ? { title:title.value } : {}), ...(category !== d.category ? { category } : {}) }) : api("/api/doc/save", { title:title.value, category, question:d.question, text:d.text });
+  });
+  no.onclick = () => f.remove();
+  if (del) del.onclick = () => { if (del.textContent !== L.delSure) { del.textContent = L.delSure; setTimeout(() => { del.textContent = L.del; }, 4000); return; } run(() => api("/api/doc/delete", { id:d.id })); };
+  f.onkeydown = e => { if (e.key === "Escape") f.remove(); else if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save.click(); } };
+  box.append(f); if (!d.id) { title.focus(); title.select(); } f.scrollIntoView({ block:"nearest" });
+}
+/** Below an answer: the person keeps it as a document, the agent writes nothing. */
+function offerKeep(cards, question, answer) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.docSave; cards.append(b);
+  const head = /^#{1,4}\s+(.+)$/m.exec(answer), drawing = /```tcagent-diagram[^\n]*\n[\s\S]*?"title"\s*:\s*"([^"\\]+)"/.exec(answer);
+  b.onclick = async () => {
+    if (cards.querySelector(".keepdoc")) return;
+    if (!docList.length) try { docList = (await api("/api/docs")).hits; } catch { }
+    docForm(cards, { name:(head ? head[1].replace(/[*`]/g, "") : drawing ? drawing[1] : question).slice(0, 100), category:L.docCatFirst, question, text:answer }, (r, f) => {
+      f.remove(); b.remove(); docList = []; $("dres").innerHTML = "";
+      cards.insertAdjacentHTML("beforeend", `<a class="viewlink doclink" data-note="${esc(r.id)}" href="/doc/${esc(r.id)}"><span>${esc(L.docKept)} <b>${esc(r.name)}</b> (${esc(catName(r.category))})</span><span aria-hidden="true">›</span></a>`);
+      cards.lastChild.scrollIntoView({ block:"nearest" });
+    });
+  };
+}
+const noteHtml = d => `<h1>${esc(d.name)}</h1><p>${aiMark(d)}</p>${d.question ? `<p class="hint">${esc(L.docQuestion)} ${esc(d.question)}</p>` : ""}${Blocks.md(d.text)}`;
+let open = null;      // the kept document in the dialog
+async function openNote(id) {
+  const box = document.createElement("div"); box.className = "docpage"; box.tabIndex = 0; $("docbox").replaceChildren(box);
+  try {
+    open = await api("/api/doc?id=" + encodeURIComponent(id)); $("docname").textContent = open.name; box.innerHTML = noteHtml(open);
+    $("docpdf").hidden = false; $("docpdf").disabled = false; $("docpdf").textContent = L.docPdf; $("doccheck").hidden = !pages.edit; $("doccheck").textContent = open.checked ? L.docUncheck : L.docCheck;
+  } catch (e) { box.innerHTML = `<p class="note bad">${esc(e.message)}</p>`; }
+}
+$("doccheck").onclick = async () => { const d = open; if (!d) return; try { await api("/api/doc/change", { id:d.id, checked:!d.checked }); await openNote(d.id); if (location.pathname === "/docs") showDocs($("dq").value.trim()); else $("dres").innerHTML = ""; } catch (e) { $("docbox").firstChild.insertAdjacentHTML("afterbegin", `<p class="note bad">${esc(e.message)}</p>`); } };
+$("docpdf").onclick = async () => {
+  const d = open, b = $("docpdf"); if (!d) return; b.disabled = true; b.textContent = L.docPdfWait;
+  const address = "/pdf/" + encodeURIComponent(d.id) + "?lang=" + langNow();
+  try {
+    const r = await fetch(address); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    if (open !== d) return;
+    if (navigator.pdfViewerEnabled === false) { const a = document.createElement("a"); a.href = address; a.download = ""; a.click(); b.disabled = false; b.textContent = L.docPdf; }
+    else { showFile(d.name, address); b.hidden = $("doccheck").hidden = true; }
+  } catch (e) { b.disabled = false; b.textContent = L.docPdf; $("docbox").firstChild.insertAdjacentHTML("afterbegin", `<p class="note bad">${esc(e.message)}</p>`); }
+};
+function showFile(name, address) { const f = document.createElement("iframe"); f.title = name; f.src = address; $("docbox").replaceChildren(f); }
 // a document opens over the page: a new window is lost behind an HMI. A Word file is a download, and without a PDF viewer the browser does what it can.
 document.addEventListener("click", e => {
   const a = e.target.closest("a.doclink"); if (!a || e.ctrlKey || e.shiftKey || e.metaKey) return;
-  const name = a.textContent; if (/\.docx\b/i.test(name) || /\.pdf\b/i.test(name) && navigator.pdfViewerEnabled === false) return;
-  e.preventDefault(); $("docname").textContent = name;
-  const f = document.createElement("iframe"); f.title = name; f.src = a.href; $("docbox").replaceChildren(f); $("docview").showModal(); $("docclose").focus();
+  const name = a.textContent, note = a.dataset.note || /\.md\b|^[^.]*$/i.test(name) && docList.some(d => d.note && a.pathname === "/doc/" + d.id) && a.pathname.slice(5); if (!note && (/\.docx\b/i.test(name) || /\.pdf\b/i.test(name) && navigator.pdfViewerEnabled === false)) return;
+  e.preventDefault(); open = null; $("docpdf").hidden = $("doccheck").hidden = true; $("docname").textContent = note ? "" : name;
+  if (note) openNote(note); else showFile(name, a.href);
+  if (!$("docview").open) $("docview").showModal(); $("docclose").focus();
 });
 $("docclose").onclick = () => $("docview").close();
-$("docview").onclose = () => $("docbox").replaceChildren();
+$("docview").onclose = () => { open = null; $("docbox").replaceChildren(); };
+/** /print/<id>: only the document, as the browser of the server prints it. */
+async function printPage(id) {
+  document.body.classList.add("print"); setLook("light"); const box = document.createElement("div"); box.id = "printbox"; box.className = "docpage"; document.body.append(box);
+  try { const d = await api("/api/doc?id=" + encodeURIComponent(id)); document.title = d.name; box.innerHTML = noteHtml(d); } catch (e) { box.textContent = e.message; }
+}
 $("docs").onsubmit = e => { e.preventDefault(); const q = $("dq").value.trim(); $("dall").hidden = !q; showDocs(q); };
 $("dall").onclick = () => { $("dq").value = ""; $("dall").hidden = true; showDocs(""); };
 
@@ -455,6 +538,9 @@ $("pdelete").onclick = async () => {
   document.body.classList.toggle("embed", q.get("embed") === "1");
   setLook(look === "dark" || look === "light" ? look : store.get("tcagent-look", "light") === "dark" ? "dark" : "light");
 }
+if (location.pathname.startsWith("/print/")) { applyLang(); refreshHealth().then(() => { applyLang(); printPage(location.pathname.slice(7)); }); }
+else {
 applyLang();
 refreshHealth().then(async () => { applyLang(); refreshHealth(); await Promise.all([loadPages(), loadTemplates()]); if (location.pathname === "/" && health && !health.chat) go(lastView()); else route(); });
 setInterval(refreshHealth, 5000);
+}

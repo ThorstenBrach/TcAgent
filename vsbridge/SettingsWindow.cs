@@ -250,6 +250,7 @@ namespace TcAgentBridge
             FrameworkElement Editor(SettingRow r)
             {
                 if (r.Key == "TCAGENT_PROXY") return ProxyEditor(r);
+                if (r.Key == "TCAGENT_WEB_DOC_FOLDER") return DocFolderEditor(r);
                 if (r.Key == "TCAGENT_WEB_LANGUAGES") return LanguagesEditor(r);
                 if (r.Key == "TCAGENT_WEB_LANGUAGE") return StartLanguageEditor(r);
                 if (r.Key == "TCAGENT_SEARCH") return SearchServiceEditor(w, exe, r.Value, search.Text.Trim().Length == 0 ? searchPreview : null, searchDrafts, v => { r.Value = v.Length == 0 && string.IsNullOrEmpty(r.Original) ? r.Original : v; Changed(); });
@@ -431,6 +432,48 @@ namespace TcAgentBridge
 
             // ---- TCAGENT_PROXY: a choice (inherit / Windows proxy / none / own address), the address box only for the last,
             //      and Test with the value as chosen, not yet saved (ChatProxy.cs, #569)
+            FrameworkElement DocFolderEditor(SettingRow r)
+            {
+                var places = new[]
+                {
+                    new Choice(T("folder of TcAgent, one per project", "Ordner von TcAgent, je Projekt einer"), ""),
+                    new Choice(T("with the PLC project (.tcagent\\knowledge)", "beim SPS-Projekt (.tcagent\\knowledge)"), "project"),
+                    new Choice(T("this folder:", "dieser Ordner:"), "folder"),
+                };
+                var v = (r.Value ?? "").Trim();
+                var place = v.Length == 0 ? "" : v.Equals("project", StringComparison.OrdinalIgnoreCase) ? "project" : "folder";
+                var box = new ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left };
+                foreach (var p in places) box.Items.Add(p);
+                box.SelectedItem = places.First(p => p.Value == place);
+                var tb = new TextBox { Text = place == "folder" ? v : "", MinWidth = 260, Padding = new Thickness(3, 2, 3, 2) };
+                var browse = new Button { Content = T("Browse …", "Durchsuchen …"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0) };
+                var err = new TextBlock { Foreground = SetRed, FontSize = 11, Visibility = Visibility.Collapsed };
+                var line = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
+                DockPanel.SetDock(browse, Dock.Right); line.Children.Add(browse); line.Children.Add(tb);
+                void Update()
+                {
+                    var own = box.SelectedItem is Choice c && c.Value == "folder";
+                    var val = own ? tb.Text.Trim() : (box.SelectedItem as Choice)?.Value ?? "";
+                    // the server refuses a relative folder, %...% is allowed
+                    var bad = own && (val.Contains("\"") || !(val.StartsWith("%") || val.StartsWith(@"\\") || val.Length > 2 && val[1] == ':' && val[2] == '\\'));
+                    line.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+                    err.Text = bad ? T("a full path, e.g. D:\\Plants\\Documents", "ein vollständiger Pfad, z. B. D:\\Anlagen\\Dokumente") : "";
+                    err.Visibility = bad ? Visibility.Visible : Visibility.Collapsed;
+                    r.Value = bad || val.Length == 0 && string.IsNullOrEmpty(r.Original) ? r.Original : val;
+                    Changed();
+                }
+                box.SelectionChanged += (s, e) => { Update(); if (line.Visibility == Visibility.Visible) tb.Focus(); };
+                tb.TextChanged += (s, e) => Update();
+                browse.Click += (s, e) =>
+                {
+                    var picked = FolderPicker.Choose(w, T("Where documents are kept", "Ablage der Dokumente"), System.IO.Directory.Exists(tb.Text.Trim()) ? tb.Text.Trim() : null);
+                    if (picked != null) tb.Text = picked;
+                };
+                line.Visibility = place == "folder" ? Visibility.Visible : Visibility.Collapsed;
+                var sp = new StackPanel(); sp.Children.Add(box); sp.Children.Add(line); sp.Children.Add(err);
+                return sp;
+            }
+
             FrameworkElement ProxyEditor(SettingRow r)
             {
                 var modes = new[]

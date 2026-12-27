@@ -13,18 +13,126 @@ const Blocks = (() => {
   /** a small, safe markdown: paragraphs, headings, bullet lists, **bold**, `code`, a page of a reference document */
   const docLink = (id, page, name) => `<a class="doclink" href="/doc/${id}${+page ? "#page=" + +page : ""}" target="_blank" rel="noopener">${name}${+page ? ", " + ((document.documentElement.lang === "de" ? "Seite " : "p. ")) + +page : ""}</a>`;
   function md(text) {
-    const out = []; let list = null;
-    const close = () => { if (list) { out.push(`<ul>${list.join("")}</ul>`); list = null; } };
-    for (const raw of String(text ?? "").split("\n")) {
-      const line = esc(raw).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>')
-        .replace(/\[\[doc:([0-9a-f]{16}):(\d{1,5}):([^\]]*)\]\]/g, (m, id, page, name) => docLink(id, page, name));
-      const li = /^\s*[-*]\s+(.*)/.exec(line), h = /^#{1,4}\s+(.*)/.exec(line);
-      if (li) { (list ??= []).push(`<li>${li[1]}</li>`); continue; }
+    const out = [], rows = String(text ?? "").replace(/\r/g, "").split("\n"); let list = null, kind = "";
+    const inline = raw => esc(raw).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>')
+      .replace(/\[\[doc:([0-9a-f]{16}):(\d{1,5}):([^\]]*)\]\]/g, (m, id, page, name) => docLink(id, page, name));
+    const close = () => { if (list) { out.push(`<${kind}>${list.join("")}</${kind}>`); list = null; } };
+    const cells = r => r.trim().replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim()));
+    for (let i = 0; i < rows.length; i++) {
+      const fence = /^\s*```\s*([\w-]*)/.exec(rows[i]);
+      if (fence) {
+        const body = []; while (++i < rows.length && !/^\s*```\s*$/.test(rows[i])) body.push(rows[i]);
+        close(); out.push(fence[1] === "tcagent-diagram" ? diagram(body.join("\n")) : `<pre class="code">${esc(body.join("\n"))}</pre>`); continue;
+      }
+      if (/^\s*\|.*\|\s*$/.test(rows[i]) && /^\s*\|[\s:|-]+\|\s*$/.test(rows[i + 1] || "")) {
+        const head = cells(rows[i]), body = []; i += 2;
+        while (i < rows.length && /^\s*\|.*\|\s*$/.test(rows[i])) body.push(cells(rows[i++]));
+        i--; close(); out.push(`<div class="mdtable"><table><thead><tr>${head.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`); continue;
+      }
+      const li = /^\s*(?:[-*]|(\d{1,3})[.)])\s+(.*)/.exec(rows[i]), h = /^(#{1,4})\s+(.*)/.exec(rows[i]);
+      if (li) { const k = li[1] ? "ol" : "ul"; if (list && kind !== k) close(); kind = k; (list ??= []).push(`<li${li[1] ? ` value="${+li[1]}"` : ""}>${inline(li[2])}</li>`); continue; }
+      if (!rows[i].trim() && list) continue;          // an empty line inside a list
       close();
-      if (h) out.push(`<h3>${h[1]}</h3>`); else if (line.trim()) out.push(`<p>${line}</p>`);
+      if (h) out.push(`<h${h[1].length > 2 ? 4 : 3}>${inline(h[2])}</h${h[1].length > 2 ? 4 : 3}>`); else if (rows[i].trim() && !/^\s*-{3,}\s*$/.test(rows[i])) out.push(`<p>${inline(rows[i])}</p>`);
     }
     close();
     return out.join("");
+  }
+
+  // ---------------------------------------------------------------- a drawn diagram (fence tcagent-diagram): boxes and links as data
+  const NODES = 40, LINKS = 80, SHAPES = ["box", "round", "diamond", "store"], STATES = ["ok", "warn", "alarm", "off"];
+  /** checked: {title, right, nodes, links}, or an Error that says what is wrong */
+  function diagramOf(json) {
+    const d = JSON.parse(json), text = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+    if (!Array.isArray(d.nodes) || !d.nodes.length || d.nodes.length > NODES) throw new Error(`nodes 1-${NODES}`);
+    const ids = new Map();
+    d.nodes.forEach(n => { const id = text(n && n.id, 60); if (!id || ids.has(id)) throw new Error("node id: " + (id || "?")); ids.set(id, { id, text:text(n.text, 90) || id, shape:SHAPES.includes(n.shape) ? n.shape : "box", state:STATES.includes(n.state) ? n.state : "" }); });
+    const links = Array.isArray(d.links) ? d.links : []; if (links.length > LINKS) throw new Error(`links 0-${LINKS}`);
+    return { title:text(d.title, 120), right:d.direction === "right", nodes:[...ids.values()], links:links.map(l => {
+      const from = ids.get(text(l && l.from, 60)), to = ids.get(text(l && l.to, 60)); if (!from || !to) throw new Error("link: " + text(l && l.from, 60) + " - " + text(l && l.to, 60));
+      return { from, to, label:text(l.label, 40) }; }) };
+  }
+  const wrapped = (t, n) => { const o = [""]; for (const w of t.split(" ")) { const x = o[o.length - 1]; if (x && (x + " " + w).length > n) o.push(w); else o[o.length - 1] = x ? x + " " + w : w; } return o; };
+
+  function diagram(json) {
+    let d; try { d = diagramOf(json); } catch (e) { return `<div class="note warn">${esc((typeof L === "object" && L.dgBroken || "") + e.message)}</div><pre class="code">${esc(json)}</pre>`; }
+    try { return drawn(d); } catch (e) { return `<div class="note warn">${esc(e.message)}</div>`; }
+  }
+
+  /** Layers along the main direction (m), order across it (c); a link over several layers gets a place in each of them, a link
+      back runs around the outside: to the right, or below when the diagram goes to the right. */
+  let drawings = 0;
+  function drawn(d) {
+    const tip = "dgarrow" + ++drawings;            // of its own: one in a hidden drawing is not drawn
+    const R = d.right, out = new Map(d.nodes.map(n => [n, []])), seen = new Map(), back = new Set();
+    d.links.forEach(l => out.get(l.from).push(l));
+    for (const n of d.nodes) {
+      n.lines = wrapped(n.text, n.shape === "diamond" ? 16 : 24);
+      n.w = Math.max(64, Math.max(...n.lines.map(x => x.length)) * 7.4 + 26); n.h = n.lines.length * 18 + 18;
+      if (n.shape === "diamond") { n.w = n.w * 1.35 + 10; n.h = n.h * 1.5 + 12; } if (n.shape === "store") n.h += 12;
+      n.cs = R ? n.h : n.w; n.ms = R ? n.w : n.h; n.layer = 0;
+    }
+    const visit = n => { seen.set(n, 1); for (const l of out.get(n)) { if (l.from === l.to || seen.get(l.to) === 1) back.add(l); else if (!seen.has(l.to)) visit(l.to); } seen.set(n, 2); };
+    d.nodes.forEach(n => seen.has(n) || visit(n));
+    const ahead = d.links.filter(l => !back.has(l));
+    for (let i = 0, on = true; on && i <= d.nodes.length; i++) { on = false; for (const l of ahead) if (l.to.layer <= l.from.layer) { l.to.layer = l.from.layer + 1; on = true; } }
+    const layers = Array.from({ length:Math.max(...d.nodes.map(n => n.layer)) + 1 }, () => []);
+    d.nodes.forEach(n => { n.up = []; n.down = []; layers[n.layer].push(n); });
+    for (const l of ahead) {
+      l.path = [l.from];
+      for (let y = l.from.layer + 1; y < l.to.layer; y++) { const p = { cs:10, ms:0, layer:y, up:[], down:[] }; layers[y].push(p); l.path.push(p); }
+      l.path.push(l.to); for (let i = 1; i < l.path.length; i++) { l.path[i - 1].down.push(l.path[i]); l.path[i].up.push(l.path[i - 1]); }
+    }
+    const mean = (a, f) => a.length ? a.reduce((s, x) => s + f(x), 0) / a.length : null;
+    const number = () => layers.forEach(y => y.forEach((n, i) => { n.i = i; })); number();
+    for (let k = 0; k < 8; k++) {                    // fewer crossings: each one goes where its neighbours are
+      const side = k % 2 ? "down" : "up", ys = k % 2 ? [...layers].reverse() : layers;
+      ys.forEach(y => { y.forEach(n => { n.want = mean(n[side], x => x.i) ?? n.i; }); y.sort((a, b) => a.want - b.want || a.i - b.i); y.forEach((n, i) => { n.i = i; }); });
+    }
+    const GAP = 28; layers.forEach(y => { let c = 0; y.forEach(n => { n.c = c + n.cs / 2; c += n.cs + GAP; }); });
+    const settle = (y, want) => {                    // as near as possible to the wanted place, in order and without overlap
+      const a = [], b = [], sep = i => (y[i - 1].cs + y[i].cs) / 2 + GAP;
+      y.forEach((n, i) => { a[i] = i ? Math.max(want[i], a[i - 1] + sep(i)) : want[i]; });
+      for (let i = y.length - 1; i >= 0; i--) b[i] = i < y.length - 1 ? Math.min(want[i], b[i + 1] - sep(i + 1)) : want[i];
+      y.forEach((n, i) => { n.c = (a[i] + b[i]) / 2; });
+    };
+    for (let k = 0; k < 12; k++) (k % 2 ? [...layers].reverse() : layers).forEach(y => settle(y, y.map(n => mean(k > 9 ? [...n.up, ...n.down] : k % 2 ? n.down : n.up, x => x.c) ?? n.c)));
+    const least = Math.min(...layers.flat().map(n => n.c - n.cs / 2)); layers.flat().forEach(n => { n.c += 8 - least; });
+    const far = Math.max(...layers.flat().map(n => n.c + n.cs / 2));
+    const room = Math.max(44, ...d.links.map(l => l.label ? R ? l.label.length * 7 + 30 : 54 : 0)); let m = 8;
+    layers.forEach((y, i) => { const h = Math.max(...y.map(n => n.ms)); y.from = m; y.to = m + h; y.forEach(n => { n.m = m + h / 2; }); m += h + (i < layers.length - 1 ? room : 0); });
+    const XY = (c, q) => (R ? [q, c] : [c, q]).map(v => v.toFixed(1)).join(" "), lines = [], labels = [];
+    const label = (l, c, q, start) => { if (l.label) { const [x, y] = XY(c, q).split(" "); labels.push(`<text x="${x}" y="${+y + 4}" class="dglabel" text-anchor="${start ? "start" : "middle"}">${esc(l.label)}</text>`); } };
+    const arrow = p => `<path d="${p}" class="dgline" marker-end="url(#${tip})"/>`;
+    for (const l of ahead) {
+      let p = ""; l.path.forEach((n, i) => {
+        if (!i) { p = "M" + XY(n.c, n.m + n.ms / 2); return; }
+        const a = l.path[i - 1], q0 = i > 1 ? layers[a.layer].to : a.m + a.ms / 2, q1 = i < l.path.length - 1 ? layers[n.layer].from : n.m - n.ms / 2, h = (q1 - q0) / 2;
+        p += `C${XY(a.c, q0 + h)} ${XY(n.c, q1 - h)} ${XY(n.c, q1)}`; if (i < l.path.length - 1) p += "L" + XY(n.c, layers[n.layer].to);
+        if (i === 1) label(l, (a.c + n.c) / 2, (q0 + q1) / 2);
+      });
+      lines.push(arrow(p));
+    }
+    let k = 0, wide = far, low = m; const last = n => layers[n.layer][layers[n.layer].length - 1] === n;
+    let next = far + 18;                             // the short way back inside, the long one around it
+    for (const l of [...back].sort((x, y) => (x.from.layer - x.to.layer) - (y.from.layer - y.to.layer))) {
+      const x = next, a = l.from, b = l.to; let p; k++;
+      if (last(a)) p = "M" + XY(a.c + a.cs / 2, a.m + (a === b ? a.ms / 4 : 0)); else { const q = layers[a.layer].to + 8 + 4 * k; p = `M${XY(a.c + a.cs / 4, a.m + a.ms / (a.shape === "diamond" ? 4 : 2))}L${XY(a.c + a.cs / 4, q)}`; a.leave = q; low = Math.max(low, q); }
+      const q0 = last(a) ? a.m + (a === b ? a.ms / 4 : 0) : a.leave, q1 = last(b) ? b.m - (a === b ? b.ms / 4 : 0) : layers[b.layer].from - 8 - 4 * k;
+      p += `L${XY(x, q0)}L${XY(x, q1)}` + (last(b) ? "L" + XY(b.c + b.cs / 2, q1) : `L${XY(b.c + b.cs / 4, q1)}L${XY(b.c + b.cs / 4, b.m - b.ms / (b.shape === "diamond" ? 4 : 2))}`);
+      lines.push(arrow(p)); next = x + 18 + (l.label ? R ? 14 : l.label.length * 7 + 4 : 0); wide = Math.max(wide, x + (l.label && !R ? l.label.length * 7 + 8 : 0)); label(l, x + (R ? 12 : 6), (q0 + q1) / 2, !R); if (R && l.label) wide = Math.max(wide, x + 20);
+    }
+    const top = Math.min(0, ...[...back].filter(l => !last(l.to)).map(l => layers[l.to.layer].from - 14 - 4 * k));
+    const shape = n => {
+      const [x, y] = XY(n.c, n.m).split(" ").map(Number), w = n.w, h = n.h, x0 = x - w / 2, y0 = y - h / 2, c = `class="dgnode ${n.state}"`;
+      const s = n.shape === "diamond" ? `<path ${c} d="M${x} ${y0}L${x + w / 2} ${y}L${x} ${y + h / 2}L${x0} ${y}Z"/>`
+        : n.shape === "store" ? `<path ${c} d="M${x0} ${y0 + 7}a${w / 2} 7 0 0 1 ${w} 0v${h - 14}a${w / 2} 7 0 0 1 ${-w} 0Z"/><path ${c} style="fill:none" d="M${x0} ${y0 + 7}a${w / 2} 7 0 0 0 ${w} 0"/>`
+        : `<rect ${c} x="${x0}" y="${y0}" width="${w}" height="${h}" rx="${n.shape === "round" ? h / 2 : 6}"/>`;
+      const ty = y + 5 - (n.lines.length - 1) * 9 + (n.shape === "store" ? 5 : 0);
+      return s + n.lines.map((t, i) => `<text x="${x}" y="${ty + i * 18}" text-anchor="middle" class="dgtext">${esc(t)}</text>`).join("");
+    };
+    const [W, H] = R ? [low + 10, wide + 10 - top] : [wide + 10, low + 10 - top];
+    return `<figure class="diagram">${d.title ? `<figcaption>${esc(d.title)}</figcaption>` : ""}<div><svg role="img" aria-label="${esc((d.title ? d.title + ". " : "") + d.links.map(l => l.from.text + " → " + l.to.text + (l.label ? " (" + l.label + ")" : "")).join("; "))}" width="${Math.ceil(W)}" height="${Math.ceil(H)}" viewBox="${R ? `${top} 0 ${W - top} ${H + top}` : `0 ${top} ${W} ${H}`}" style="min-width:${Math.ceil(Math.min(W, W * .62))}px"><defs><marker id="${tip}" viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" class="dghead"/></marker></defs>${lines.join("")}${labels.join("")}${d.nodes.map(shape).join("")}</svg></div></figure>`;
   }
 
   // ---------------------------------------------------------------- numbers, limits, states

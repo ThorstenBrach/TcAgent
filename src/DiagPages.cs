@@ -458,7 +458,7 @@ public static class DiagPages
         if (!File.Exists(f)) return;
         var h = Path.Combine(folder, "history");
         Directory.CreateDirectory(h);
-        File.Move(f, Path.Combine(h, $"{name}.{DateTime.Now:yyyyMMdd-HHmmss-fff}.json"), true);
+        File.Move(f, Path.Combine(h, $"{name}.{DateTime.Now:yyyyMMdd-HHmmss-fffffff}.json"), true);
         foreach (var old in Directory.GetFiles(h, name + ".*.json").OrderByDescending(x => x, StringComparer.Ordinal).Skip(20)) File.Delete(old);
     }
 

@@ -20,7 +20,7 @@ namespace TcAgentBridge
     public sealed partial class BridgePackage
     {
         const int CmdWebAdvisor = 0x0131;   // cmdidWebAdvisor in TcAgentBridge.vsct
-        static readonly string[] webKeys = { "TCAGENT_WEB_PORT", "TCAGENT_WEB_TARGET", "TCAGENT_WEB_PLC_PORT", "TCAGENT_WEB_LANGUAGE", "TCAGENT_WEB_LANGUAGES", "TCAGENT_WEB_CHAT", "TCAGENT_WEB_DOCS", "TCAGENT_WEB_CODE", "TCAGENT_WEB_CSS", "TCAGENT_WEB_PAGE_EDIT", "TCAGENT_WEB_FRAME_ANCESTORS" };
+        static readonly string[] webKeys = { "TCAGENT_WEB_PORT", "TCAGENT_WEB_TARGET", "TCAGENT_WEB_PLC_PORT", "TCAGENT_WEB_LANGUAGE", "TCAGENT_WEB_LANGUAGES", "TCAGENT_WEB_CHAT", "TCAGENT_WEB_DOCS", "TCAGENT_WEB_DOC_FOLDER", "TCAGENT_WEB_CODE", "TCAGENT_WEB_CSS", "TCAGENT_WEB_PAGE_EDIT", "TCAGENT_WEB_FRAME_ANCESTORS" };
 
         DispatcherTimer webTimer;
         Process webProcess;
