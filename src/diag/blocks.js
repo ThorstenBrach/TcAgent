@@ -306,6 +306,22 @@ const Blocks = (() => {
   }
 
   // ---------------------------------------------------------------- step chain (SFC): the chart, its live state, one step in detail
+  /** A line that changes the size of the part behind it: drag it (mouse or finger), or the arrow keys; a double click or tap gives the usual size back.
+      get/set the size in pixels, null = the usual one; up = the part grows against the axis (it is below or right of the line). */
+  function splitter(line, o) {
+    const row = line.classList.contains("row"), most = () => Math.max(o.min, o.max()), fit = v => Math.round(Math.min(most(), Math.max(o.min, v)));
+    const keep = v => { try { v === null ? localStorage.removeItem(o.key) : localStorage.setItem(o.key, v); } catch { } }, tell = () => { line.setAttribute("aria-valuemin", o.min); line.setAttribute("aria-valuemax", Math.round(most())); line.setAttribute("aria-valuenow", Math.round(o.get())); };
+    const to = v => { const x = v === null ? null : fit(v); o.set(x); tell(); return x; };
+    let from = null, size = 0, last = null, tapped = 0;
+    line.onpointerdown = e => { if (e.button) return; e.preventDefault(); line.setPointerCapture(e.pointerId); from = row ? e.clientY : e.clientX; size = o.get(); last = null; line.classList.add("drag"); };
+    line.onpointermove = e => { if (from !== null) last = to(size + ((row ? e.clientY : e.clientX) - from) * (o.up ? -1 : 1)); };
+    line.onpointerup = line.onpointercancel = () => { if (from === null) return; from = null; line.classList.remove("drag"); if (last !== null && Math.abs(last - size) > 3) { keep(last); return; }
+      if (last !== null) to(size);
+      if (Date.now() - tapped < 450) { tapped = 0; keep(null); to(null); } else tapped = Date.now(); };
+    line.onkeydown = e => { const d = { [row ? "ArrowDown" : "ArrowRight"]: 1, [row ? "ArrowUp" : "ArrowLeft"]: -1 }[e.key]; if (!d) return; e.preventDefault(); keep(to(o.get() + d * 24 * (o.up ? -1 : 1))); };
+    // the size of the last time, within the room there is now
+    return () => { let v = null; try { v = parseFloat(localStorage.getItem(o.key)); } catch { } to(v > 0 ? v : null); };
+  }
   const NS = 214, TH = 40, GAP = 30;
   /** Two lines of a text at most, by its measured width. */
   function twoLines(s, w, font) {
@@ -375,11 +391,28 @@ const Blocks = (() => {
 
   function sequenceBlock(b, box, pg) {
     const t = pg.t, q = t.seq, args = { instance: b.instance, ...(b.pou ? { pou: b.pou } : {}), ...(b.port ? { port: b.port } : {}) }, ask = (path, more) => pg.api(path + "?" + new URLSearchParams({ ...args, ...more }));
-    box.innerHTML = `<div class="sqhead"><span class="pill s-off" role="status"></span><span class="gap"></span><button type="button" class="btn sqmode"></button><button type="button" class="btn sqall"></button></div><div class="note warn sqnote" hidden></div>` +
-      `<div class="sqbody"><div class="sqchart" tabindex="-1"></div><div class="sqdetail" hidden><div class="sqtitle"><h4></h4><button type="button" class="iconbtn" aria-label="${esc(t.close)}" title="${esc(t.close)}">×</button></div>` +
+    box.innerHTML = `<div class="sqhead"><span class="pill s-off" role="status"></span><span class="gap"></span><span class="sqzoom" role="group">${[["out", "zoomOut", "M5 12h14"], ["full", "zoomFull"], ["in", "zoomIn", "M5 12h14M12 5v14"], ["fit", "zoomFit", "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"]].map(([k, l, p]) => `<button type="button" data-zoom="${k}" title="${esc(q[l])}" aria-label="${esc(q[l])}">${p ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>` : "100 %"}</button>`).join("")}</span><button type="button" class="btn sqmode"></button><button type="button" class="btn sqall"></button></div><div class="note warn sqnote" hidden></div>` +
+      `<div class="sqbody"><div class="sqchart" tabindex="-1"></div><div class="split col" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${esc(q.widthOf)}"></div><div class="sqdetail" hidden><div class="sqtitle"><h4></h4><button type="button" class="iconbtn" aria-label="${esc(t.close)}" title="${esc(t.close)}">×</button></div>` +
       `<div class="tabs" role="tablist">${["wait", "code", "runs"].map(k => `<button type="button" role="tab" data-tab="${k}">${esc(q[k])}</button>`).join("")}</div><div class="sqpane"></div><button type="button" class="btn primary sqone">${esc(q.explainStep)}</button></div></div><div class="note md sqanswer" hidden></div>`;
     const $ = s => box.querySelector(s), chartBox = $(".sqchart"), detail = $(".sqdetail"), pane = $(".sqpane"), note = $(".sqnote"), answer = $(".sqanswer"), pill = $(".pill");
     let chain = null, svg = null, live = null, open = null, tab = "wait", step = null, moved = 0, file = null, lead = null, drawn = "", fetching = 0, compact = b.style === "compact" || (b.style === undefined && box.clientWidth > 0 && box.clientWidth < 420);
+    // -------------------------------------------- zoom, and the line between the chart and the step
+    let zoom = 1;
+    function size() { const s = chartBox.querySelector("svg.sq"); $(".sqzoom").hidden = compact; if (!s || !svg) return; s.setAttribute("width", svg.W * zoom); s.setAttribute("height", svg.H * zoom); $("[data-zoom=full]").textContent = Math.round(zoom * 100) + " %"; }
+    /** The point x, y of the chart box (its middle when left out) stays where it is. */
+    function zoomTo(z, x = chartBox.clientWidth / 2, y = chartBox.clientHeight / 2) { const old = zoom, left = chartBox.scrollLeft + x, top = chartBox.scrollTop + y; zoom = Math.min(2, Math.max(.2, z)); moved = Date.now(); size(); chartBox.scrollLeft = left * zoom / old - x; chartBox.scrollTop = top * zoom / old - y; }
+    const steps = d => zoomTo(Math.round((zoom * (d > 0 ? 1.2 : 1 / 1.2)) * 20) / 20 || .2);
+    box.querySelectorAll("[data-zoom]").forEach(x => { x.onclick = () => { const k = x.dataset.zoom; if (!svg) return; if (k === "in") steps(1); else if (k === "out") steps(-1); else if (k === "full") zoomTo(1);
+      else zoomTo(Math.min(1, (chartBox.clientWidth - 2) / svg.W, (parseFloat(getComputedStyle(chartBox).maxHeight) || 720) / svg.H)); }; });
+    chartBox.addEventListener("wheel", e => { if (!e.ctrlKey || compact) return; e.preventDefault(); const r = chartBox.getBoundingClientRect(); zoomTo(zoom * Math.exp(-e.deltaY * .0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+    // two fingers: the distance is the zoom, the point between them stays (one finger scrolls)
+    let pinch = null; const two = e => { const [a, c] = e.touches, r = chartBox.getBoundingClientRect(); return { d: Math.hypot(a.clientX - c.clientX, a.clientY - c.clientY) || 1, x: (a.clientX + c.clientX) / 2 - r.left, y: (a.clientY + c.clientY) / 2 - r.top }; };
+    chartBox.addEventListener("touchstart", e => { pinch = e.touches.length === 2 && !compact ? { ...two(e), zoom } : null; }, { passive: true });
+    chartBox.addEventListener("touchmove", e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const n = two(e); zoomTo(pinch.zoom * n.d / pinch.d, n.x, n.y); }, { passive: false });
+    ["touchend", "touchcancel"].forEach(k => chartBox.addEventListener(k, () => { pinch = null; }));
+    const body = $(".sqbody"), widthNow = splitter($(".split"), { key: "tcagent-step-width", min: 300, max: () => body.clientWidth - 280, up: true, get: () => detail.offsetWidth, set: v => { detail.style.width = v === null || !body.classList.contains("wide") ? "" : v + "px"; } });
+    function sides() { const wide = !detail.hidden && body.clientWidth >= 720; body.classList.toggle("wide", wide); widthNow(); }
+    new ResizeObserver(sides).observe(body);
     const titled = name => { const n = svg && svg.steps.find(s => s.name === name); return n ? n.title : name; };
     const long = a => { const u = live.usual[a.step]; return u !== undefined && a.seconds > Math.max(2 * u, u + 2); };
 
@@ -388,15 +421,15 @@ const Blocks = (() => {
       chartBox.innerHTML = svg.html;
       chartBox.querySelectorAll(".sqs").forEach(g => { const go = () => choose(g.dataset.step); g.onclick = go; g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } }; });
       chartBox.querySelectorAll(".sqj").forEach(g => { g.onclick = () => center(g.dataset.jump); });
-      mode(); lead = null;
+      mode(); size(); lead = null;
     }
-    function mode() { $(".sqmode").textContent = compact ? q.whole : q.compact; chartBox.classList.toggle("small", compact); drawn = ""; if (compact) chartBox.innerHTML = ""; else if (svg && !chartBox.querySelector("svg")) { const s = svg; chartBox.innerHTML = s.html; } }
+    function mode() { $(".sqzoom").hidden = compact; $(".sqmode").textContent = compact ? q.whole : q.compact; chartBox.classList.toggle("small", compact); drawn = ""; if (compact) chartBox.innerHTML = ""; else if (svg && !chartBox.querySelector("svg")) { const s = svg; chartBox.innerHTML = s.html; } }
     $(".sqmode").onclick = async () => { compact = !compact; chartBox.innerHTML = ""; if (compact) mode(); else { await load().catch(() => {}); } draw(); };
     function center(name) { const p = svg && svg.at.get(name), s = chartBox.querySelector("svg"); if (!p || !s) return; const k = s.getBoundingClientRect().width / svg.W || 1;
       chartBox.scrollTo({ left: (p.x + p.w / 2) * k - chartBox.clientWidth / 2, top: (p.y + p.h / 2) * k - chartBox.clientHeight / 2, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" }); }
     ["wheel", "pointerdown", "keydown"].forEach(e => chartBox.addEventListener(e, () => { moved = Date.now(); }, { passive: true }));
 
-    function choose(name) { open = name; step = null; detail.hidden = !name; chartBox.querySelectorAll(".sqs").forEach(g => g.classList.toggle("open", g.dataset.step === name)); if (name) { $("h4").textContent = titled(name) + (titled(name) !== name ? ` (${name})` : ""); pane.innerHTML = `<p class="hint">${esc(t.thinking)}</p>`; tabs(); detailNow(); } }
+    function choose(name) { open = name; step = null; detail.hidden = !name; sides(); chartBox.querySelectorAll(".sqs").forEach(g => g.classList.toggle("open", g.dataset.step === name)); if (name) { $("h4").textContent = titled(name) + (titled(name) !== name ? ` (${name})` : ""); pane.innerHTML = `<p class="hint">${esc(t.thinking)}</p>`; tabs(); detailNow(); } }
     $(".sqtitle button").onclick = () => choose(null);
     function tabs() { detail.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x.dataset.tab === tab)); }
     detail.querySelectorAll("[data-tab]").forEach(x => { x.onclick = () => { tab = x.dataset.tab; tabs(); drawPane(); }; });
@@ -561,6 +594,6 @@ const Blocks = (() => {
     return { close() { closed = true; timers.forEach(clearInterval); if (es) es.close(); } };
   }
 
-  return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
+  return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, splitter, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
 })();
 if (typeof module !== "undefined") module.exports = Blocks;

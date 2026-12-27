@@ -877,7 +877,7 @@ public sealed class DiagServer : IDisposable
                 {
                     if (syms.TryGetInstance(op.Path, out var s) && s.DataType is IStructType or IArrayType) continue;       // a whole structure has no value to show
                     var j = look.Look(op, out _);
-                    if (j["error"] == null) { j["path"] = (c.Port == plcPort ? "" : c.Port + ":") + j["path"]; vars.Add(j); }
+                    if (j["error"] == null && j["whole"] == null) { j["path"] = (c.Port == plcPort ? "" : c.Port + ":") + j["path"]; vars.Add(j); }
                 }
                 return 0;
             });

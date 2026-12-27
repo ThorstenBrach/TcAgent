@@ -288,6 +288,9 @@ SFC as the IDE does - branches next to each other, a jump leaves to the right - 
 - **A click on a step** shows **Waits for** (each way out as logic gates, and in words what is missing), **Code** (its actions and
   transitions with the live values at the end of the lines, the lines that hold it marked) and **History** (its last runs).
 - **Explain this step** and **Explain the chain** ask the chat, which gets the chain, the code and the values with the question.
+- **Zoom** with the buttons above the chart (smaller, original size, larger, whole chain) two fingers, or Ctrl and the mouse wheel. The line between
+  the chart and the step changes their widths, as the line above the input box of the chat changes its height; the arrow keys work
+  too, a double click or tap gives the usual size back, and the browser remembers it.
 - **Compact** shows only the step before, the one now and the next one, for a small panel; on a narrow page it starts that way.
 
 What a step waits for is more than its transition: when the action sets a variable (`nState := DONE;`) and the transition only compares

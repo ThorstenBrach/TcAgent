@@ -87,9 +87,13 @@ public sealed class ConditionWatch : IDisposable
         if (err == null) v = Read(path, out err);
         j["path"] = path;
         if (err != null) { j["error"] = err; return j; }
-        j["value"] = v switch { null => null, bool b => b, string s => s, IConvertible c => JsonValue.Create(Convert.ToDouble(c, System.Globalization.CultureInfo.InvariantCulture)), _ => v.ToString() };
+        j["value"] = v switch { null => null, bool b => b, string s => s, DateTime t => t.ToString("yyyy-MM-dd HH:mm:ss.fff"), Array => TypeName(path, j), IConvertible c => JsonValue.Create(Convert.ToDouble(c, System.Globalization.CultureInfo.InvariantCulture)),
+            _ => v.ToString() is { } text && (text.StartsWith("System.") || text.StartsWith("TwinCAT.")) ? TypeName(path, j) : v.ToString() };
         return j;
     }
+
+    /// <summary>A structure, an array or a reference to one has no single value: its type in braces, as "{ST_Head}", and the mark "whole".</summary>
+    string TypeName(string path, JsonObject j) { j["whole"] = true; return "{" + (symbols.TryGetInstance(path, out var s) ? s.TypeName : "…") + "}"; }
 
     /// <summary>One reading of every operand and the result.</summary>
     public JsonObject Cycle()
