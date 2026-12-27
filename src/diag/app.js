@@ -602,7 +602,7 @@ let routing = 0;
 async function route() {
   const mine = ++routing, m = /^\/p\/([a-z0-9-]+)$/.exec(location.pathname);
   if (shown) { shown.view.close(); shown = null; }
-  Io.close(); const docs = location.pathname === "/docs", io = location.pathname === "/io", sig = /^\/s\/([SK]\d+)$/.exec(location.pathname);
+  Io.close(); const docs = location.pathname === "/docs", io = location.pathname === "/io", key = location.pathname === "/signal" && new URLSearchParams(location.search).get("key"), sig = key ? [0, "@" + key] : /^\/s\/([SK]\d+)$/.exec(location.pathname);
   $("home").hidden = !!m || docs || io || !!sig; $("docs").hidden = !docs; $("views").hidden = !m && !io; $("page").hidden = io; $("iolist").hidden = !io; $("signal").hidden = !sig; drawNav();
   if (io) { document.title = L.ioTitle + " - TcAgent Web Advisor"; Io.show(); return; }
   if (sig) { Io.scanned(sig[1]); return; }

@@ -246,12 +246,16 @@ public sealed partial class DiagServer : IDisposable
                 case "GET /io": Page(res); return;
                 case "GET /api/io": Json(res, 200, IoList()); return;
                 case "GET /api/io/at": Json(res, 200, IoAt(req.QueryString["symbol"], req.QueryString["terminal"])); return;
+                case "GET /signal": Page(res); return;
+                case "GET /api/io/formats": { var formats = Formats(out var why); Json(res, 200, new JsonObject { ["formats"] = formats, ["why"] = why }); return; }
+                case "POST /api/io/format": Json(res, 200, StickerFormat(body)); return;
                 case "POST /api/io/give": Json(res, 200, IoGive(body)); return;
                 case "POST /api/io/assign": Json(res, 200, IoAssign(body)); return;
                 case "POST /api/io/forget": Json(res, 200, IoForget(body?["id"]?.ToString())); return;
-                case "GET /api/signals": Json(res, 200, Signals(req.QueryString["ids"])); return;
+                case "GET /api/signals": Json(res, 200, Signals(req.QueryString["ids"], req.QueryString.GetValues("key"))); return;
                 case "GET /api/history": Json(res, 200, history.Of(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); return;
                 case "GET /stickers.pdf": StickersPdf(res, req.Url!.Query); return;
+                case "GET /stickers.xlsx": StickersTable(res, req.QueryString["ids"]); return;
                 case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health(fromPhone)); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
@@ -287,7 +291,8 @@ public sealed partial class DiagServer : IDisposable
 
     static JsonObject Err(string m) => new() { ["error"] = m };
 
-    static readonly JsonSerializerOptions JsonOut = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    // the resolver: without it a number added as itself (JsonArray.Add(12.5)) cannot be written, e.g. the edges of a trace
+    static readonly JsonSerializerOptions JsonOut = new() { TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(), Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     static void Send(HttpListenerResponse res, int status, string type, string text)
     {

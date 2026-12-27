@@ -15,6 +15,9 @@ public sealed partial class DiagServer
     readonly object ioGate = new();
     DiagIo ioNow; DateTime ioAt;
     readonly DiagHistory history = new();
+    /// <summary>signals somebody looks at without a QR code: recorded for half an hour as well</summary>
+    readonly Dictionary<string, DateTime> opened = new(StringComparer.OrdinalIgnoreCase);
+    static readonly string StickerFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "sticker-formats.json");
 
     /// <summary>The I/O configuration as it is saved in the project, read again when one of its files changed.</summary>
     DiagIo Io()
@@ -44,16 +47,17 @@ public sealed partial class DiagServer
         return new JsonObject
         {
             ["edit"] = pageEdit, ["phones"] = set.Phone != "0", ["address"] = StickerAddress(out var why), ["addressWhy"] = why, ["fixed"] = !string.IsNullOrWhiteSpace(set.PhoneAddress), ["file"] = LabelFile,
+            ["formats"] = Formats(out var bad), ["formatsWhy"] = bad,
             ["problems"] = new JsonArray(io.Problems.Take(20).Select(p => (JsonNode)p).ToArray()),
             ["devices"] = new JsonArray(io.Devices.Select(d => (JsonNode)new JsonObject
             {
                 ["name"] = d.Name, ["off"] = d.Off,
                 ["terminals"] = new JsonArray(d.Boxes.Select(b => (JsonNode)new JsonObject
                 {
-                    ["key"] = b.Key, ["path"] = b.Path, ["name"] = b.Name, ["product"] = b.Product, ["desc"] = b.Desc, ["level"] = b.Level, ["off"] = b.Off, ["label"] = byBox.TryGetValue(b, out var bl) ? LabelJson(bl) : null,
+                    ["key"] = b.Key, ["path"] = b.Path, ["name"] = b.Name, ["tag"] = b.Tag, ["product"] = b.Product, ["desc"] = b.Desc, ["level"] = b.Level, ["off"] = b.Off, ["label"] = byBox.TryGetValue(b, out var bl) ? LabelJson(bl) : null,
                     ["channels"] = new JsonArray(b.Channels.Select(c => (JsonNode)new JsonObject
                     {
-                        ["key"] = c.Key, ["name"] = c.Name, ["output"] = c.Output, ["type"] = c.Type, ["symbol"] = c.Symbol, ["comment"] = c.Symbol != null && comments.TryGetValue(c.Symbol, out var t) ? t : null,
+                        ["key"] = c.Key, ["name"] = c.Name, ["tag"] = c.Tag, ["output"] = c.Output, ["type"] = c.Type, ["symbol"] = c.Symbol, ["comment"] = c.Symbol != null && comments.TryGetValue(c.Symbol, out var t) ? t : null,
                         ["label"] = byChannel.TryGetValue(c, out var cl) ? LabelJson(cl) : null
                     }).ToArray())
                 }).ToArray())
@@ -64,6 +68,21 @@ public sealed partial class DiagServer
                 ["now"] = places[l.Id].Channel?.Symbol ?? places[l.Id].Box?.Path, ["nowAt"] = (places[l.Id].Channel is { } c ? c.Box.Path + "^" + c.Sub : places[l.Id].Box?.Path)?.Replace("^", " · ")
             }).ToArray())
         };
+    }
+
+    static JsonArray Formats(out string why)
+    {
+        why = null;
+        try { return new JsonArray(DiagStickers.List(StickerFile).Select(f => (JsonNode)f).ToArray()); } catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { why = ex.Message; return new(); }
+    }
+
+    /// <summary>{format} keeps a sticker format, {delete} removes the one with this name. The answer has all of them.</summary>
+    JsonObject StickerFormat(JsonObject body)
+    {
+        MayEdit();
+        lock (ioGate) if (body?["delete"] is { } name) DiagStickers.Delete(StickerFile, name.ToString()); else DiagStickers.Save(StickerFile, body?["format"]);
+        Audit("sticker format", ok: true, (body["delete"] ?? body["format"]?["name"])?.ToString());
+        return new JsonObject { ["formats"] = Formats(out _) };
     }
 
     /// <summary>The comments of the declarations, from the symbols of the PLC. Without the PLC there are none.</summary>
@@ -116,11 +135,27 @@ public sealed partial class DiagServer
         try { res.OutputStream.Write(pdf); } catch (HttpListenerException) { }
     }
 
-    // ---------------------------------------------------------------- what a scanned ID shows
-    JsonObject Signals(string ids)
+    /// <summary>The same as a table, for the software of a label printer: it makes the code from the last column.</summary>
+    void StickersTable(HttpListenerResponse res, string ids)
     {
-        var wanted = (ids ?? "").Split(',').Where(DiagLabels.IsId).Distinct().Take(1000).ToList(); if (wanted.Count == 0) throw new ArgumentException("ids: S1,K2,..");
+        var s = Signals(ids, null); var site = s["address"]?.ToString() ?? throw new ArgumentException("no address for the codes");
+        var rows = new List<string[]> { new[] { "Text", "Designation", "Comment", "Variable", "Terminal", "Channel", "ID", "QR code" } };
+        foreach (var i in ((JsonArray)s["items"])!.OfType<JsonObject>().Where(i => i["state"]?.ToString() is not ("unknown" or "lost")))
+            rows.Add(new[] { "text", "tag", "comment", "symbol", "terminalName", "channel", "id" }.Select(k => i[k]?.ToString() ?? "").Append(site + "/s/" + i["id"]).ToArray());
+        var file = DiagStickers.Table(rows);
+        res.Headers["Content-Disposition"] = DiagDocs.Disposition("qr-codes.xlsx", true);
+        res.StatusCode = 200; res.ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; res.ContentLength64 = file.Length;
+        try { res.OutputStream.Write(file); } catch (HttpListenerException) { }
+    }
+
+    // ---------------------------------------------------------------- what a scanned ID shows
+    /// <summary>ids: of scanned codes. keys: signals and terminals opened from the list, which need no code.</summary>
+    JsonObject Signals(string ids, string[] keys)
+    {
+        var wanted = (ids ?? "").Split(',').Where(DiagLabels.IsId).Distinct().Take(1000).ToList(); var direct = (keys ?? Array.Empty<string>()).Distinct().Take(8).ToList();
+        if (wanted.Count + direct.Count == 0) throw new ArgumentException("ids: S1,K2,..");
         var io = Io(); var labels = Labels(); var places = labels.Find(io);
+        var textOf = new Dictionary<object, DiagLabels.Label>(); foreach (var l in labels.Labels) if (places[l.Id] is { State: not "lost" } p) textOf.TryAdd((object)p.Channel ?? p.Box, l);
         return new JsonObject
         {
             ["address"] = StickerAddress(out _),
@@ -130,12 +165,27 @@ public sealed partial class DiagServer
                 if (l == null) return (JsonNode)new JsonObject { ["id"] = id, ["state"] = "unknown" };
                 var (state, c, b) = places[id];
                 var o = new JsonObject { ["id"] = id, ["text"] = l.Text ?? "", ["state"] = state, ["was"] = l.Symbol ?? l.Path };
-                if (c != null) Add(o, c); else if (b != null) { o["terminal"] = b.Key; o["name"] = b.Name; o["product"] = b.Product; o["signals"] = new JsonArray(b.Channels.Where(x => x.Symbol != null).Take(40).Select(x => { var j = new JsonObject { ["name"] = x.Name, ["text"] = labels.Labels.FirstOrDefault(y => places[y.Id].Channel == x)?.Text }; Add(j, x); return (JsonNode)j; }).ToArray()); }
+                Fill(o, c, b);
                 return o;
-            }).ToArray())
+            }).Concat(direct.Select(key =>
+            {
+                var c = io.Channels.FirstOrDefault(x => x.Key == key); var b = c == null ? io.Boxes.FirstOrDefault(x => x.Key == key) : null;
+                var o = new JsonObject { ["id"] = "@" + key, ["state"] = c == null && b == null ? "unknown" : "ok", ["text"] = ((object)c ?? b) is { } at && textOf.TryGetValue(at, out var l) ? l.Text : "" };
+                Fill(o, c, b);
+                lock (opened) foreach (var s in (c != null ? new[] { c } : b?.Channels.ToArray() ?? Array.Empty<DiagIo.Channel>()).Where(x => x.Symbol != null).Take(40)) opened[s.Symbol] = DateTime.UtcNow;
+                return (JsonNode)o;
+            })).ToArray())
         };
+        void Fill(JsonObject o, DiagIo.Channel c, DiagIo.Box b)
+        {
+            if (c != null) { Add(o, c); o["terminalName"] = c.Box.Name; return; }
+            if (b == null) return;
+            o["terminal"] = b.Key; o["name"] = b.Name; o["tag"] = b.Tag; o["product"] = b.Product; o["terminalName"] = b.Name;
+            o["signals"] = new JsonArray(b.Channels.Where(x => x.Symbol != null).Take(40).Select(x => { var j = new JsonObject { ["text"] = textOf.GetValueOrDefault(x)?.Text }; Add(j, x); return (JsonNode)j; }).ToArray());
+        }
         void Add(JsonObject o, DiagIo.Channel c)
         {
+            o["channel"] = c.Name; o["tag"] = c.Tag;
             o["symbol"] = c.Symbol; o["output"] = c.Output; o["bool"] = c.Type is "BIT" or "BOOL";
             // what the PLC says counts: a BIT may be linked to more than a BOOL
             if (c.Symbol != null) Try(() => { var at = DiagRequests.SplitPlc(c.Symbol); Ads(at.Port ?? plcPort, (_, syms) => { if (syms.TryGetInstance(at.Path, out var s)) { o["bool"] = s.TypeName is "BOOL" or "BIT"; if (!string.IsNullOrWhiteSpace(s.Comment)) o["comment"] = s.Comment.Trim(); } return 0; }); });
@@ -243,8 +293,10 @@ public sealed partial class DiagServer
             int pause = 5000;
             Try(() =>
             {
-                if (!File.Exists(LabelFile)) return;
-                var io = Io(); var symbols = Labels().Find(io).Values.Select(p => p.Channel?.Symbol).Where(s => s != null).Distinct(StringComparer.OrdinalIgnoreCase).Take(DiagHistory.MaxSignals).ToList();
+                List<string> looked;
+                lock (opened) { foreach (var o in opened.Where(o => DateTime.UtcNow - o.Value > DiagHistory.Keep).ToList()) opened.Remove(o.Key); looked = opened.Keys.ToList(); }
+                if (looked.Count == 0 && !File.Exists(LabelFile)) return;
+                var io = Io(); var symbols = looked.Concat(Labels().Find(io).Values.Select(p => p.Channel?.Symbol)).Where(s => s != null).Distinct(StringComparer.OrdinalIgnoreCase).Take(DiagHistory.MaxSignals).ToList();
                 history.Only(symbols); if (symbols.Count == 0) return;
                 for (int i = 0; i < 10 && !stopping; i++)       // then look whether the IDs changed
                 {

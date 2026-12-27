@@ -58,6 +58,26 @@ const Qr = (() => {
 
   /** always dark on white with a quiet edge, whatever the look of the page */
   const svg = (text, label) => { const m = matrix(text), n = m.length + 8; return `<svg class="qr" role="img" aria-label="${label.replace(/[&<>"]/g, "")}" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path fill="#000" d="${m.map((r, y) => r.map((d, x) => d ? `M${x + 4} ${y + 4}h1v1h-1z` : "").join("")).join("")}"/></svg>`; };
-  return { svg, matrix };
+
+  /** The code as the edge of its black areas, with the quiet edge: {size, path} in modules. Neighbours are one area, so a laser
+      runs no line twice. other: black is what a laser makes bright on a dark plate. */
+  function outline(text, other) {
+    const m = matrix(text), n = m.length, next = new Map(), dark = (x, y) => y >= 0 && y < n && x >= 0 && x < n && !!m[y][x], edge = (a, b, c, d) => { const k = a + " " + b; next.has(k) ? next.get(k).push([c, d]) : next.set(k, [[c, d]]); };
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) { if (!dark(x, y - 1)) edge(x, y, x + 1, y); if (!dark(x + 1, y)) edge(x + 1, y, x + 1, y + 1); if (!dark(x, y + 1)) edge(x + 1, y + 1, x, y + 1); if (!dark(x - 1, y)) edge(x, y + 1, x, y); }
+    let path = other ? `M0 0H${n + 8}V${n + 8}H0Z` : "";
+    for (const [k, ways] of next) while (ways.length) {
+      const start = k.split(" ").map(Number); let at = ways.pop(), from = start; const points = [start];
+      while (at[0] !== start[0] || at[1] !== start[1]) {
+        const out = next.get(at[0] + " " + at[1]), dx = at[0] - from[0], dy = at[1] - from[1];
+        // where two black squares touch at a corner only, turn right: they stay two areas
+        const j = out.length > 1 ? Math.max(0, out.findIndex(([x, y]) => x - at[0] === -dy && y - at[1] === dx)) : 0, to = out.splice(j, 1)[0];
+        if (to[0] - at[0] !== dx || to[1] - at[1] !== dy) points.push(at);
+        from = at; at = to;
+      }
+      path += points.map(([x, y], i) => (i ? "L" : "M") + (x + 4) + " " + (y + 4)).join("") + "Z";
+    }
+    return { size: n + 8, path };
+  }
+  return { svg, outline, matrix };
 })();
 if (typeof module !== "undefined") module.exports = Qr;

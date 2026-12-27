@@ -248,14 +248,34 @@ const Blocks = (() => {
         put(box, `<div class="mid">${esc(show(r.value, b))}${unit(b)}</div><div class="meter"><i style="width:${p}%"></i></div>${b.note ? `<div class="hint">${esc(b.note)}</div>` : ""}` + problem(r)); };
     },
     trend(b, box, pg) {
-      const sec = b.seconds ?? 60, hist = b.items.map(d => pg.hist(d.symbol, sec));
-      return now => {
-        const series = b.items.map((d, i) => hist[i]().map(([t, v]) => [t, scaled(v, d)])), vals = series.flat().map(p => p[1]).filter(v => v !== null);
-        const [a, z] = range(vals), lo = b.min ?? a, hi = Math.max(b.max ?? z, lo + 1e-9);
-        put(box, `<div class="plotbox"><svg class="plot" viewBox="0 0 600 160" preserveAspectRatio="none" style="height:160px" role="img" aria-label="${esc(b.title || b.items.map(d => d.label).join(", "))}">` +
-          [40, 80, 120].map(y => `<line x1="0" x2="600" y1="${y}" y2="${y}" stroke="var(--soft)" vector-effect="non-scaling-stroke"/>`).join("") + series.map((p, i) => poly(p, now - sec * 1000, now, lo, hi, 600, 160, color(i))).join("") +
-          `</svg><span style="top:3px">${esc(show(+hi.toPrecision(4)))}</span><span style="bottom:3px">${esc(show(+lo.toPrecision(4)))}</span><span class="when">${esc(pg.t.last)} ${span(sec)}</span></div><div class="legend now">` +
-          b.items.map((d, i) => { const r = pg.v(d.symbol); return `<span title="${esc(r.error || d.symbol)}"><b style="color:${color(i)}">■</b><span>${esc(d.label)}</span><b>${r.error ? `<span class="x">${esc(pg.t.unreadable)}</span>` : esc(show(r.value, d)) + " " + esc(d.unit || "")}</b></span>`; }).join("") + "</div>");
+      // ranges: only the page of an I/O signal (io.js) has them - buttons for the time shown, a time axis, and since when a signal is on
+      let sec = b.ranges ? b.ranges[1] : b.seconds ?? 60; const hist = b.items.map(d => pg.hist(d.symbol, b.seconds ?? 60)), W = 600; let plot = box, draw = null;
+      if (b.ranges) {
+        const bar = el("", "examples ranges"); plot = el(""); plot.style.display = "contents"; box.append(bar, plot);
+        b.ranges.forEach(s => { const x = document.createElement("button"); x.type = "button"; x.className = "chipbtn"; x.textContent = span(s); x.setAttribute("aria-pressed", s === sec); x.onclick = () => { sec = s; bar.querySelectorAll("button").forEach(y => y.setAttribute("aria-pressed", y === x)); draw(Date.now()); }; bar.append(x); });
+      }
+      return draw = now => {
+        const t0 = now - sec * 1000, rows = hist.map(h => h()), cut = r => { let i = r.length; while (i > 0 && r[i - 1][0] > t0) i--; return i ? [[t0, r[i - 1][1]], ...r.slice(i)] : r; };
+        // a BOOL has a lane of its own with edges, numbers share the area above
+        const bool = b.items.map((d, i) => { const v = pg.v(d.symbol).value; return typeof v === "boolean" || (v === null || v === undefined) && rows[i].some(p => typeof p[1] === "boolean"); }), lanes = bool.filter(Boolean).length, analog = lanes < bool.length;
+        const top = !lanes ? 160 : analog ? 120 : 0, lane = Math.max(analog ? 26 : 30, (160 - top) / (lanes || 1)), H = top + lanes * lane, series = rows.map((r, i) => cut(r).map(([t, v]) => [t, scaled(v, b.items[i])]));
+        const [a, z] = range(series.filter((r, i) => !bool[i]).flat().map(p => p[1]).filter(v => v !== null)), lo = b.min ?? a, hi = Math.max(b.max ?? z, lo + 1e-9), pct = y => (y / H * 100).toFixed(2) + "%", line = (x1, y1, x2, y2) => `<line x1="${x1}" x2="${x2}" y1="${y1}" y2="${y2}" stroke="var(--soft)" vector-effect="non-scaling-stroke"/>`;
+        const step = b.ranges ? [5, 10, 15, 30, 60, 120, 300].find(s => s >= sec / 6) || 600 : 0, ticks = []; if (step) for (let t = Math.ceil(t0 / step / 1000) * step * 1000; t < now; t += step * 1000) ticks.push([t, (t - t0) / (now - t0)]);
+        let svg = (analog ? [1, 2, 3].map(q => line(0, top * q / 4, W, top * q / 4)).join("") : "") + ticks.map(([, x]) => line((x * W).toFixed(1), 0, (x * W).toFixed(1), H)).join(""), marks = "", n = 0;
+        series.forEach((p, i) => {
+          if (!bool[i]) { svg += poly(p, t0, now, lo, hi, W, top, color(i)); return; }
+          const y = top + n++ * lane, edge = []; let was = null, on = "", x0 = 0; const X = t => (t - t0) / (now - t0) * W;
+          if (p.length && p[p.length - 1][1] !== null) p.push([now, p[p.length - 1][1]]);
+          for (const [t, v] of p) { if (was !== null && v !== was) edge.push([t, was]); if (was === 1 && v !== 1) on += `<rect x="${x0.toFixed(1)}" y="4" width="${Math.max(1, X(t) - x0).toFixed(1)}" height="${lane - 8}"/>`; if (v === 1 && was !== 1) x0 = X(t); edge.push([t, v]); was = v; }
+          if (was === 1) on += `<rect x="${x0.toFixed(1)}" y="4" width="${(W - x0).toFixed(1)}" height="${lane - 8}"/>`;
+          svg += (y ? line(0, y, W, y) : "") + `<g transform="translate(0 ${y})"><g fill="${color(i)}" opacity=".16">${on}</g>${poly(edge, t0, now, 0, 1, W, lane, color(i))}</g>`;
+          marks += lanes === 1 && !analog ? `<span style="top:3px">TRUE</span><span style="bottom:3px">FALSE</span>` : `<span class="lane" style="top:calc(${pct(y)} + 3px)">${esc(b.items[i].label)}</span>`;
+        });
+        const since = i => { const h = rows[i], v = h.length ? h[h.length - 1][1] : null; if (typeof v !== "boolean") return ""; let k = h.length - 1; while (k > 0 && h[k - 1][1] === v) k--; return ` ${pg.t.since} ${span((now - h[k][0]) / 1000)}${k ? "" : " +"}`; };
+        put(plot, `<div class="plotbox"><svg class="plot" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px" role="img" aria-label="${esc(b.title || b.items.map(d => d.label).join(", "))}">${svg}</svg>` +
+          (analog ? `<span style="top:3px">${esc(show(+hi.toPrecision(4)))}</span><span style="${lanes ? `top:calc(${pct(top)} - 20px)` : "bottom:3px"}">${esc(show(+lo.toPrecision(4)))}</span>` : "") + marks + (step ? "" : `<span class="when">${esc(pg.t.last)} ${span(sec)}</span>`) + "</div>" +
+          (step ? `<div class="axis">${ticks.filter(([, x]) => x > .05 && x < .95).map(([t, x]) => `<i style="left:${(x * 100).toFixed(2)}%">${new Date(t).toLocaleTimeString(document.documentElement.lang, { hour: "2-digit", minute: "2-digit", ...(step < 60 ? { second: "2-digit" } : {}) })}</i>`).join("")}</div>` : "") + `<div class="legend now${b.ranges ? " wide" : ""}">` +
+          b.items.map((d, i) => { const r = pg.v(d.symbol); return `<span title="${esc(r.error || d.symbol)}"><b style="color:${color(i)}">■</b><span>${esc(d.label)}</span><b>${r.error ? `<span class="x">${esc(pg.t.unreadable)}</span>` : b.ranges && typeof r.value === "boolean" ? esc((r.value ? pg.t.ioOn : pg.t.ioOff) + since(i)) : esc(show(r.value, d)) + " " + esc(d.unit || "")}</b></span>`; }).join("") + "</div>");
       };
     },
     timeline(b, box, pg) {

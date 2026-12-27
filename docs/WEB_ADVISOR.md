@@ -395,16 +395,34 @@ a year, a new one is needed, so give the PC a fixed address. To start again, del
 A sticker on a sensor, a valve or a terminal opens on a phone what the PLC sees there. It needs the setting **Connect a phone**, an open
 project and a phone that is connected as described above.
 
+**The names** are the reference designations of the electrical drawing, when the I/O tree has them: `+BP1-110S2:4` as the name of a channel,
+`+S1-611K4 (EL1018)` as the name of a terminal. Else it is the comment of the variable, else its name. You can write another text.
+
+**Without a sticker:** the name and the graph button of each linked signal in the list open the same diagnosis on the PC.
+
 **A whole bus:** right click on the EtherCAT master - or on a terminal or coupler - in the project tree of the IDE > **QR codes for the I/Os
 (TcAgent) ...**. The page opens with all linked signals and all terminals with linked signals below that node selected; then only **Stickers as PDF** is
 missing. After an extension of the machine **Only without a code yet** leaves the new ones.
 
 **Single ones:** tab **Views** > **QR codes for I/Os**. The list shows the terminals of the saved project with the linked PLC variables. Tick
-signals or whole terminals, correct the text, choose the label sheet (A4) and the first free label, press **Stickers as PDF** and print
+signals or whole terminals, correct the text, choose the format and the first free label, press **Stickers as PDF** and print
 it at 100 %.
 
-**Scan:** the page shows the state now, the last ten minutes - also from before the scan, because TcAgent keeps the changes of signals that have an ID
-while the web Advisor runs -, and the way from the EtherCAT master over the couplers to the terminal with their state on the bus. The code of a
+**The format:** there are A4 sheets, labels of DYMO, NIIMBOT and Brother printers and a flag that is folded around a cable. **Own format ...**
+starts with the chosen one: size of the sheet (for a label printer: of one label) and of the labels, margins, place and size of the code, how
+often each label is printed, up to five lines of text with designation, comment, variable, terminal and channel, with a picture of the result.
+The formats are kept for all projects of this PC in `%LOCALAPPDATA%\TcAgent\web-advisor\sticker-formats.json`; copy the file to pass them on.
+
+**Other programs:** **Files for other programs** makes a ZIP file with
+
+- `labels.xlsx` and `labels.csv`: a row for each label with text, designation, terminal and the content of the QR code. Software of label
+  printers reads such a table and makes the code from the column **QR code**.
+- `svg`: each label as a drawing in its real size, for a laser or an engraver. The code is made of closed outlines that do not overlap. **Inverted** in the
+  format is for material that gets bright, e.g. anodised aluminium. Text is text: some laser programs want it converted to curves first.
+- `png`: each label as a picture with 300 dpi, for apps that take pictures only.
+
+**Scan:** the page shows the state now, a YT graph of the last 30 seconds, 2 or 10 minutes - also from before the scan, because TcAgent keeps the changes of
+signals that have an ID while the web Advisor runs -, a recording every 20 ms for short pulses, and the way from the EtherCAT master over the couplers to the terminal with their state on the bus. The code of a
 terminal shows all its signals. **Add more signals** collects: every code you scan next goes onto the same page, up to eight, for example the
 two valves and the two switches of a cylinder.
 
@@ -416,7 +434,7 @@ TcAgent finds the signal again:
 |---|---|
 | Signal linked to another channel or terminal | found by its variable |
 | Variable or terminal renamed | found by the channel; TwinCAT keeps the Id of a terminal when it gets a new name |
-| Both at once, or the terminal replaced by another product | TcAgent does not guess: the list shows the ID in red, **Assign again** gives it a new signal |
+| Both at once, or the terminal replaced by another product | TcAgent does not guess: the list shows it in red, **Assign again** gives it a new signal |
 
 **Keep the new places** stores what was found again; printing and assigning do it, too. An ID is never given twice.
 
@@ -427,7 +445,8 @@ Good to know:
 - The list is the *saved* project. If another configuration runs on the machine, wiring and state do not match; the bus state is shown only when
   the terminals on the bus are the ones of the project.
 - The bus state is there for EtherCAT. A signal of a terminal without communication may still show its last value: look at **Terminal and bus** first.
-- TcAgent reads signals with an ID about twice a second as long as the web Advisor runs (from 41 signals on once a second, at most 1000 signals), many of them with one request.
+- The graph has a value about every half second (from 41 signals on every second). Shorter pulses are only in the recording.
+- TcAgent reads signals with an ID, and those opened from the list in the last half hour, about twice a second as long as the web Advisor runs (from 41 signals on once a second, at most 1000 signals), many of them with one request.
 
 ## Reference documents
 

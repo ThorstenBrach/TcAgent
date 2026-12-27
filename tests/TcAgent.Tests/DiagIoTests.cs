@@ -139,10 +139,40 @@ public class DiagIoTests : IDisposable
     }
 
     [Fact]
+    public void TheDesignationOfTheDrawingIsFound()
+    {
+        Assert.Equal("+S1_1-611K4", DiagIo.TagOf("+S1_1-611K4 (EL1018)")); Assert.Equal("+BP1_1-110P1-110S2:4", DiagIo.TagOf("+BP1_1-110P1-110S2:4")); Assert.Equal("=A1+S2-K3", DiagIo.TagOf(" =A1+S2-K3 "));
+        foreach (var no in new[] { "Term 2 (EL1008)", "Input", "+24V", "-", "+Reserve", "-K3 spare", "", null }) Assert.Null(DiagIo.TagOf(no));
+        Assert.Equal("-S2:4", new DiagIo.Channel { Sub = "Channel 1^-S2:4" }.Tag); Assert.Null(new DiagIo.Channel { Sub = "Channel 1^Input" }.Tag);
+    }
+
+    static JsonObject Paper(string name) => JsonNode.Parse("""{"pageWidth":57,"pageHeight":32,"columns":1,"rows":1,"width":57,"height":32,"left":0,"top":0,"gapX":0,"gapY":0,"qrSize":0,"copies":1,"qr":"left","script":"x","lines":[{"text":"{name}","size":9.5,"bold":true},{"text":" ","size":0}]}""")!.AsObject() is var o && (o["name"] = name) != null ? o : null;
+
+    [Fact]
+    public void AStickerFormatIsCheckedAndKept()
+    {
+        var file = Path.Combine(dir, "a", "sticker-formats.json"); Assert.Empty(DiagStickers.List(file));
+        DiagStickers.Save(file, Paper("Roll")); DiagStickers.Save(file, Paper("Cable")); var wide = Paper("roll"); wide["copies"] = 2.0; DiagStickers.Save(file, wide);
+        var all = DiagStickers.List(file); Assert.Equal(new[] { "Cable", "roll" }, all.Select(f => f["name"]!.ToString())); Assert.Equal(2, all[1]["copies"]!.GetValue<double>());
+        Assert.Null(all[0]["script"]); Assert.Single(all[0]["lines"]!.AsArray());
+        foreach (var (key, bad) in new (string, JsonNode)[] { ("columns", 2.0), ("rows", 1.5), ("width", "57"), ("qr", "middle"), ("name", " "), ("height", 40.0), ("copies", 0.0), ("lines", new JsonArray(new JsonObject { ["text"] = "x", ["size"] = 900 })) })
+        { var f = Paper("x"); f[key] = bad; Assert.Throws<ArgumentException>(() => DiagStickers.Check(f)); }
+        DiagStickers.Delete(file, "Cable"); Assert.Single(DiagStickers.List(file)); Assert.Throws<ArgumentException>(() => DiagStickers.Delete(file, "Cable"));
+    }
+
+    [Fact]
+    public void TheTableHoldsTextAndNoFormulas()
+    {
+        using var z = new System.IO.Compression.ZipArchive(new MemoryStream(DiagStickers.Table(new[] { new[] { "+S1-611K4", "a<b>&\u0001" } })));
+        using var r = new StreamReader(z.GetEntry("xl/worksheets/sheet1.xml")!.Open()); var x = System.Xml.Linq.XDocument.Parse(r.ReadToEnd());
+        Assert.Equal(new[] { "+S1-611K4", "a<b>&" }, x.Descendants().Where(e => e.Name.LocalName == "t").Select(e => e.Value)); Assert.DoesNotContain(x.Descendants(), e => e.Name.LocalName == "f");
+    }
+
+    [Fact]
     public void APhoneSeesASignalButChangesNoId()
     {
         foreach (var ok in new[] { "/s/S12", "/s/K3", "/io.js", "/api/signals", "/api/io/at", "/api/history" }) Assert.True(DiagPhoneRules.Allowed("GET", ok, false), ok);
-        foreach (var no in new[] { "/io", "/api/io", "/stickers.pdf", "/s/x", "/s/S1/..", "/print/stickers" }) Assert.False(DiagPhoneRules.Allowed("GET", no, true), no);
-        foreach (var no in new[] { "/api/io/give", "/api/io/assign", "/api/io/forget" }) Assert.False(DiagPhoneRules.Allowed("POST", no, true), no);
+        foreach (var no in new[] { "/io", "/api/io", "/stickers.pdf", "/s/x", "/s/S1/..", "/print/stickers", "/signal", "/api/io/formats", "/stickers.xlsx" }) Assert.False(DiagPhoneRules.Allowed("GET", no, true), no);
+        foreach (var no in new[] { "/api/io/give", "/api/io/assign", "/api/io/forget", "/api/io/format" }) Assert.False(DiagPhoneRules.Allowed("POST", no, true), no);
     }
 }

@@ -18,14 +18,14 @@ namespace TcAgent;
 public sealed class DiagIo
 {
     /// <summary>Sub = the way inside the terminal as TwinCAT names it in a link: Channel 1^Input.</summary>
-    public sealed class Channel { public Box Box; public string Key, Sub, Type; public bool Output; public string Symbol; public string Name => Sub.Replace("^", " · "); }
+    public sealed class Channel { public Box Box; public string Key, Sub, Type; public bool Output; public string Symbol; public string Name => Sub.Replace("^", " · "); public string Tag => Sub.Split('^').Reverse().Select(TagOf).FirstOrDefault(t => t != null); }
 
     public sealed class Box
     {
         public Device Device; public Box Parent;
         public string Key, Id, Name, Product, Desc; public uint Vendor, Code; public bool Off; public int Level;
         public readonly List<Channel> Channels = new();
-        public string Path => (Parent?.Path ?? Device.Path) + "^" + Name;
+        public string Path => (Parent?.Path ?? Device.Path) + "^" + Name; public string Tag => TagOf(Name);
     }
 
     public sealed class Device { public string Id, Name, NetId, Project; public bool EtherCat, Off; public readonly List<Box> Boxes = new(); public string Path => Name; }
@@ -39,6 +39,10 @@ public sealed class DiagIo
     public IEnumerable<Channel> Channels => Boxes.SelectMany(b => b.Channels);
 
     public bool Stale() => Files.Any(f => { try { return File.GetLastWriteTimeUtc(f.Key) != f.Value; } catch (IOException) { return true; } });
+
+    /// <summary>The reference designation of the electrical drawing (IEC 81346), when the name in the I/O tree is one:
+    /// "+S1-611K4 (EL1018)" -> "+S1-611K4", "+BP1-110S2:4" stays. Else null.</summary>
+    public static string TagOf(string name) => Regex.Match(name ?? "", @"\A\s*([=+-][A-Za-z][^\s()]*)(?:\s*\([^()]*\))?\s*\z") is { Success: true } m && m.Groups[1].Value.Any(char.IsDigit) ? m.Groups[1].Value : null;
 
     /// <summary>All TwinCAT projects below the folder. plcPort: a variable of this PLC is written without its port.</summary>
     public static DiagIo Load(string folder, int plcPort)

@@ -93,6 +93,7 @@
     <Compile Include="..\..\src\DiagAdvice.cs" Link="src\DiagAdvice.cs" />
     <Compile Include="..\..\src\DiagDocs.cs" Link="src\DiagDocs.cs" />
     <Compile Include="..\..\src\DiagIo.cs" Link="src\DiagIo.cs" />
+    <Compile Include="..\..\src\DiagStickers.cs" Link="src\DiagStickers.cs" />
     <Compile Include="..\..\src\DiagStyle.cs" Link="src\DiagStyle.cs" />
     <Compile Include="..\..\src\DiagSequence.cs" Link="src\DiagSequence.cs" />
     <Compile Include="..\..\src\AuditCheck.cs" Link="src\AuditCheck.cs" />
