@@ -32,7 +32,7 @@ The web Advisor comes with TcAgent and is **switched off** until a person allows
 Keep the project open while you ask: the chat reads the program through the IDE. Without it, it only has the names, comments
 and values on the PLC.
 
-The same page of the settings has the port, the language, the chat, whether views can be changed, the PLC and the HMI addresses. On top it shows
+The same page of the settings has the port, the languages, the chat, whether views can be changed, the PLC and the HMI addresses. On top it shows
 with a coloured dot whether the web Advisor runs, or why it does not (for example a port that is in use), with **Open in the browser** and **Restart**. With two projects open in two IDEs only the first one
 gets the port.
 
@@ -57,7 +57,8 @@ It must be allowed in the settings, too. The options win over the values of the 
 | `--no-docs` | Without the reference documents, although the settings allow them. |
 | `--no-code` | A step of a step chain without its program code, although the settings allow it. |
 | `--no-page-edit` | Saved views can be opened but not created, changed or deleted. |
-| `--lang de\|en` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
+| `--langs de,en,pl` | Languages the page can be switched to, see [Languages](#languages). |
+| `--lang <code>` | Language the page starts with (default: the settings, else the answer language of the TcAgent Chat). |
 
 The chat uses **Claude Code**, signed in on this PC (`claude auth login`). Questions go to the AI service of that login,
 together with the values and code the agent reads to answer them.
@@ -206,6 +207,7 @@ you name; it does not read the messages of the TwinCAT EventLogger yet.
 - **Grid:** 12 columns; `w` is the width of a block. On a narrow screen the blocks go below each other.
 - **Place:** `x` (0-11), `y` and `h` (rows of 58 px, 1-40) make a block a tile with a fixed place and height; all three or none, only on the top
   level. **Arrange** on the page writes them. A block without them comes below the others; without any the blocks flow as before.
+- **`lang`** is the language the texts are written in, **`texts`** holds the others: `"lang": "en", "texts": { "de": { "Air pressure": "Luftdruck" } }`.
 - **`params`** (up to 3) give the view a selector. `{station}` in a symbol, title, text or question is replaced by the chosen
   value. The address keeps the choice: `/p/station?station=2`.
 - **Numbers:** shown value = value * `factor`, with `decimals` and `unit`. **Limits** are in the shown unit: outside `lo`/`hi`
@@ -256,11 +258,27 @@ Put an iFrame control on the HMI page with the address of the chat or of one vie
 | `http://localhost:8851/` | The whole web Advisor |
 | `http://localhost:8851/p/station?station=2&embed=1` | One view without header, tabs, list and edit buttons |
 | `...&look=dark` | The same in the dark look (`look=light` for the light one) |
-| `...&lang=en` | The same in English (`lang=de` for German), whatever the settings say |
+| `...&lang=en` | The same in English, or in any other of the [languages](#languages) of the settings |
 
 The page allows frames from localhost origins; an HMI served from another host needs
 `--frame-ancestors https://<hmi-host>:<port>` (and, for now, a browser on the same PC as the server). For a panel where nobody
 should change views, start the server with `--no-page-edit`; `embed=1` only hides the buttons.
+
+## Languages
+
+The globe in the header switches the language of the page, of the answers in the chat and of the views; with more than two
+languages it opens a list. The settings, page **Web Advisor**, say which ones there are: **+ Add a language** adds any of about
+45, a tick switches one on or off, and **Language of the page** is the one it starts with. German and English come with TcAgent.
+
+- **The page:** the first time somebody switches to an added language, the chat's AI translates the texts of the page, once.
+  Meanwhile they are English. They are kept in `%LOCALAPPDATA%\TcAgent\web-advisor\languages\<code>.json` for all projects,
+  English on the left and the translation on the right. Have a native speaker look over it and correct the file; a new version of
+  TcAgent only adds what is new.
+- **Your views:** a new view gets its texts in all languages that are switched on. A view from before, or after a language was
+  added, has the button **Translate**: one question to the AI for all missing languages. Your corrections stay
+  (`texts` in the [view format](#view-format)).
+- **Not translated:** what comes from the PLC project (names of steps, comments, code) and a few messages of the server. Languages
+  written from right to left keep the layout from left to right.
 
 ## A look of its own
 

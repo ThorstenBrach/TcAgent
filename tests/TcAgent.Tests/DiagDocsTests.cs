@@ -74,8 +74,8 @@ public class DiagDocsTests
             Assert.False(DiagnosisRole.Lists("tc_docs_add"));
         }
         finally { Environment.SetEnvironmentVariable(DiagnosisRole.DocsEnvName, null); }
-        Assert.DoesNotContain("tc_docs", DiagRequests.OperatorPrompt(false, null, "local", 851));
-        Assert.Contains("tc_docs", DiagRequests.OperatorPrompt(false, null, "local", 851, docs: true));
+        Assert.DoesNotContain("tc_docs", DiagRequests.OperatorPrompt("en", null, "local", 851));
+        Assert.Contains("tc_docs", DiagRequests.OperatorPrompt("en", null, "local", 851, docs: true));
         Assert.Equal("a%0D%0Ab.pdf", DiagDocs.Disposition("a\r\nb.pdf", false).Split("''")[1]);
     }
 }

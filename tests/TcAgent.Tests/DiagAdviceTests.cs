@@ -67,8 +67,8 @@ public class DiagAdviceTests
     [Fact]
     public void ThePromptAsksForItOnlyWithAProject()
     {
-        Assert.Contains(DiagAdvice.Fence, DiagRequests.OperatorPrompt(true, @"D:\Plants\Line 1", "local", 851));
-        Assert.DoesNotContain(DiagAdvice.Fence, DiagRequests.OperatorPrompt(true, null, "local", 851));
-        Assert.True(DiagRequests.OperatorPrompt(true, @"D:\Plants\Line 1", "local", 851, "LineA on ADS port 851, CellB on ADS port 852").Length < 6500);     // cmd.exe takes 8191 characters
+        Assert.Contains(DiagAdvice.Fence, DiagRequests.OperatorPrompt("de", @"D:\Plants\Line 1", "local", 851));
+        Assert.DoesNotContain(DiagAdvice.Fence, DiagRequests.OperatorPrompt("de", null, "local", 851));
+        Assert.True(DiagRequests.OperatorPrompt("de", @"D:\Plants\Line 1", "local", 851, "LineA on ADS port 851, CellB on ADS port 852").Length < 6500);     // cmd.exe takes 8191 characters
     }
 }

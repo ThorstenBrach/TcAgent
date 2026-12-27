@@ -2946,7 +2946,8 @@ client.
 | `TCAGENT_SEARCH` | – | Web search service for `tc_docs`: `user-defined` or the id of another own service – see [Web search service](#web-search-service). Empty: the AI client searches the web itself. `searxng:<url>` (an own server) from older versions still works |
 | `TCAGENT_WEB` | off | `1` allows the [web Advisor](WEB_ADVISOR.md): the IDE starts it with the open project and ends it with it. Read only from your own settings and the Windows variables, not from an MCP configuration |
 | `TCAGENT_WEB_PORT` | `8851` | Port of its page (`http://localhost:8851/`) |
-| `TCAGENT_WEB_LANGUAGE` | – | Language its page starts with: `de` or `en`; empty = as the TcAgent Chat. Can be switched on the page |
+| `TCAGENT_WEB_LANGUAGES` | `de, en` | Languages the page can be switched to: any language code (`pl`, `pt-br` ...), a minus in front switches one off – see [WEB_ADVISOR.md](WEB_ADVISOR.md#languages) |
+| `TCAGENT_WEB_LANGUAGE` | – | Language its page starts with, one of them; empty = as the TcAgent Chat. Can be switched on the page |
 | `TCAGENT_WEB_CHAT` | on | `0`: the page without the chat, only the parts without AI |
 | `TCAGENT_WEB_DOCS` | off | `1`: the page and its chat search the documents of the tab **Reference** and open them, a PDF on the page of the hit – see [WEB_ADVISOR.md](WEB_ADVISOR.md#reference-documents) |
 | `TCAGENT_WEB_CODE` | on | `0`: a step of a step chain shows what it waits for, but not its program code – see [WEB_ADVISOR.md](WEB_ADVISOR.md#step-chains) |

@@ -176,7 +176,7 @@ public class DiagPagesTests : IDisposable
     [Fact]
     public void GuideNamesEveryBlock()
     {
-        var g = DiagPages.AgentGuide(true, Page(Good));
+        var g = DiagPages.AgentGuide("de", Page(Good));
         foreach (var t in DiagPages.BlockTypes) Assert.Contains("\n- " + t + ": ", g);
         Assert.Contains("GVL.fPressure", g);
         Assert.Contains("German", g);
@@ -197,8 +197,8 @@ public class DiagPagesTests : IDisposable
     [Fact]
     public void GuideTellsHowToNameASignalOfAnotherPlc()
     {
-        Assert.Contains("852:MAIN.nStep", DiagPages.AgentGuide(false, null, 851, "LineA on ADS port 851, CellB on ADS port 852"));
-        Assert.DoesNotContain("852:", DiagPages.AgentGuide(false, null));
+        Assert.Contains("852:MAIN.nStep", DiagPages.AgentGuide("en", null, 851, "LineA on ADS port 851, CellB on ADS port 852"));
+        Assert.DoesNotContain("852:", DiagPages.AgentGuide("en", null));
     }
 
     // the page itself (src/diag)
@@ -251,5 +251,106 @@ public class DiagPagesTests : IDisposable
         finally { Directory.Delete(dir, true); }
         Assert.Equal("", DiagPages.PagesFact(Array.Empty<(string, string)>(), null));
         Assert.Contains("station = Station 3", DiagPages.PagesFact(new[] { ("station", "Station 3") }, "station"));
+    }
+
+    const string TwoTexts = """{"format":"tcagent.page/1","title":"Presse","lang":"de","blocks":[{"type":"value","title":"Druck","symbol":"MAIN.fDruck","unit":"bar"}],"texts":{"en":{"Presse":"Press","Druck":"Pressure"}}}""";
+    static JsonObject J(string s) => (JsonObject)JsonNode.Parse(s)!;
+    static readonly string[] DeEnFr = { "de", "en", "fr" };
+
+    [Fact]
+    public void ViewIsShownInTheLanguageOfThePage()
+    {
+        var p = J(TwoTexts);
+        Assert.Empty(DiagPages.Check(p).Errors);
+        var en = DiagPages.In(p, "en");
+        Assert.Equal("Press", en["title"]!.ToString());
+        Assert.Equal("Pressure", en["blocks"]![0]!["title"]!.ToString());
+        Assert.Equal("MAIN.fDruck", en["blocks"]![0]!["symbol"]!.ToString());
+        Assert.Equal("Presse", p["title"]!.ToString());                                       // the stored one stays as it is
+        Assert.Equal("Druck", DiagPages.In(p, "fr")["blocks"]![0]!["title"]!.ToString());     // nobody has translated it yet
+        Assert.False(DiagPages.NeedsTranslation(p, new[] { "de", "en" }));
+        Assert.True(DiagPages.NeedsTranslation(p, DeEnFr));
+    }
+
+    [Theory]
+    [InlineData("\"Polski\"", "{}")]
+    [InlineData("\"de\"", """{"de":{"Presse":"x"}}""")]
+    [InlineData("\"de\"", """{"../x":{"Presse":"x"}}""")]
+    [InlineData("\"de\"", """{"en":{"Presse":5}}""")]
+    public void OtherTextsAreRefused(string lang, string texts) =>
+        Assert.NotEmpty(DiagPages.Check(J("""{"format":"tcagent.page/1","title":"Presse","lang":""" + lang + ""","blocks":[{"type":"plc"}],"texts":""" + texts + "}")).Errors);
+
+    [Fact]
+    public void TranslationFillsOnlyWhatIsMissing()
+    {
+        var p = J(TwoTexts);
+        var texts = DiagPages.Untranslated(p, DeEnFr);
+        Assert.Equal(new[] { "Presse", "Druck" }, texts);
+        Assert.Contains("fr (French)", DiagPages.TranslateRequest(p, texts, DeEnFr));
+        static string Answer(string json) => "```tcagent-texts\n" + json + "\n```";
+        var t = DiagPages.Translated(p, texts, DeEnFr, Answer("""{"lang":"de","texts":{"en":["Other","Other"],"fr":["Presse F","Pression"]}}"""));
+        Assert.Empty(DiagPages.Check(t).Errors);
+        Assert.Equal("Pressure", t["texts"]!["en"]!["Druck"]!.ToString());                     // a translation somebody corrected stays
+        Assert.Equal("Pression", DiagPages.In(t, "fr")["blocks"]![0]!["title"]!.ToString());
+        Assert.False(DiagPages.NeedsTranslation(t, DeEnFr));
+        Assert.Throws<ArgumentException>(() => DiagPages.Translated(p, texts, DeEnFr, Answer("""{"lang":"de","texts":{"en":["a","b"],"fr":["one"]}}""")));
+        Assert.Throws<ArgumentException>(() => DiagPages.Translated(p, texts, DeEnFr, "no block"));
+    }
+
+    [Fact]
+    public void ViewWithoutLanguageGetsItWithTheTranslation()
+    {
+        var p = J("""{"format":"tcagent.page/1","title":"Ventil {n}","params":[{"name":"n","options":["1","2"]}],"blocks":[{"type":"plc"}]}""");
+        var texts = DiagPages.Untranslated(p, new[] { "de", "en" });
+        Assert.Contains("Ventil {n}", texts);
+        var t = DiagPages.Translated(p, texts, new[] { "de", "en" }, "```tcagent-texts\n" + new JsonObject { ["lang"] = "de", ["texts"] = new JsonObject { ["en"] = new JsonArray(texts.Select(x => (JsonNode)x.Replace("Ventil", "Valve")).ToArray()) } }.ToJsonString() + "\n```");
+        Assert.Equal("de", t["lang"]!.ToString());
+        Assert.Equal("Valve {n}", DiagPages.In(t, "en")["title"]!.ToString());
+    }
+
+    [Fact]
+    public void GuideAsksForTheLanguagesOfTheSettings()
+    {
+        Assert.Contains("es (Spanish)", DiagPages.AgentGuide("de", null, langs: new[] { "de", "es" }));
+        Assert.DoesNotContain("\"texts\"", DiagPages.AgentGuide("de", null, langs: new[] { "de" }));
+    }
+
+    [Fact]
+    public void AddedLanguageIsKeptInAFileAPersonCanCorrect()
+    {
+        var t = new DiagTexts(dir, Asset("texts.js"));
+        var source = t.Source();
+        Assert.Contains(source, x => x.English == "Ask" && x.German == "Fragen");
+        Assert.Contains(source, x => x.English == "Execution time of task 1" && x.German.StartsWith("Rechenzeit"));
+        var file = t.Load("pl", out var error);
+        Assert.Null(error);
+        Assert.Equal(source.Count, t.Missing(file, "pl").Count);
+        var english = new List<string> { "Ask", "The chat is not available: ", "Controller", "Small" };
+        file = DiagPages.Translated(file, english, new[] { "pl" }, "```tcagent-texts\n{\"lang\":\"en\",\"texts\":{\"pl\":[\"Zapytaj\",\"Czat niedostępny:\",\"Sterownik\",\"Mały\"]}}\n```");
+        t.Save("pl", file);
+        file = t.Load("pl", out error);
+        Assert.Null(error);
+        Assert.Equal(source.Count - 4, t.Missing(file, "pl").Count);
+        var page = t.ForPage(file, "pl");
+        Assert.Equal("Zapytaj", page["send"]!.ToString());
+        Assert.Equal("Czat niedostępny: ", page["chatOff"]!.ToString());                       // the blank at the end stays
+        Assert.Equal("Mały", page["tileSizes"]![0]!.ToString());
+        Assert.Equal("Question", page["question"]!.ToString());                                // English until it is translated
+        var c = t.Controller("pl", null);
+        Assert.Equal("Sterownik", c["title"]!.ToString());
+        Assert.Empty(DiagPages.Check(c).Errors);
+        File.WriteAllText(Path.Combine(dir, "pl.json"), "{ broken");
+        Assert.Equal(source.Count, t.Missing(t.Load("pl", out error), "pl").Count);
+        Assert.NotNull(error);
+        Assert.Throws<ArgumentException>(() => t.Load("../x", out _));
+    }
+
+    [Fact]
+    public void GermanHasEveryTextOfThePage()
+    {
+        var js = Asset("texts.js");
+        var all = JsonNode.Parse(js[js.IndexOf('{')..(js.LastIndexOf('}') + 1)])!;
+        static IEnumerable<string> Keys(JsonNode n, string at) => n is JsonObject o ? o.SelectMany(kv => Keys(kv.Value!, at + "/" + kv.Key)) : new[] { at + (n is JsonArray a ? a.Count : "") };
+        Assert.Equal(Keys(all["en"]!, ""), Keys(all["de"]!, ""));
     }
 }

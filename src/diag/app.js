@@ -1,60 +1,6 @@
 /* The page of the web Advisor: a tab with the chat and the tools next to it, a tab with the saved views (in the
    code: pages). The building blocks are in blocks.js. SPDX-License-Identifier: MIT */
 "use strict";
-const T = {
-  en: { connecting:"connecting ...", readonly:"READ-ONLY", askTitle:"Ask about the machine", newChat:"New conversation",
-    welcome:"Ask in your own words what the machine does or why it does not start. I read the current values and the program, but I cannot change anything. I also build views with live values for you, just say what they should show.",
-    question:"Question", placeholder:"Why does the station not start?", send:"Ask", tabWatch:"Live values", tabTrace:"Trace", tabCond:"Condition", tabAdvisor:"Advisor", tabDocs:"Documents", docLabel:"Search the wiring diagram and the manuals", docGo:"Search", docNone:"Nothing found. Try the device tag or the name on the drawing.", docEmpty:"No documents are registered yet (IDE: Knowledge window, tab Reference).", docReading:"searching - the first time takes longer ...",
-    searchLabel:"Search signal (name or comment)", signal:"Signal", value:"Value", watchHint:"Search a signal and add it; the values update every half second.",
-    traceVars:"Signals (separated by ;)", traceInterval:"Interval ms", traceSeconds:"Duration s", traceStart:"Start trace", traceStop:"Stop", edges:"Edges",
-    condText:"Condition (as in the code)", condPou:"POU (optional)", condInst:"Instance (optional)", condGo:"Check", advGo:"Look now",
-    roTitle:"Read-only.", roText:"This page cannot change code, values or the PLC state. Questions, traces and saved views are logged.",
-    evidence:"What I looked at", thinking:"looking ...", step:{ search:"searching signals", read:"reading values", code:"reading the program", cond:"checking a condition", plant:"checking the plant state", io:"looking at the I/O", docs:"looking in the documents" }, stopAsk:"Stop", stopped:"Stopped. The next question starts a new conversation.", chatOff:"The chat is not available: ", remove:"Remove", runtime:"Runtime", plc:"PLC", project:"Project",
-    matches:"project matches PLC", mismatch:"project may not match PLC", nothingWrong:"Nothing is wrong right now.", openFindings:"Open findings", orderShow:"Show the order", orderHint:"For the engineer: it is already in the tab Advisor of the Knowledge window in the IDE.", copy:"Copy", orderTitle:"Order for the engineer", orderGive:"Hand over to engineering", orderGiven:"Handed over. In the IDE: Knowledge window, tab Advisor.", orderCopyOnly:"No project is open here, so it can only be copied.",
-    missingFor:"Missing:", and:"and", or:"or", condUnknown:"Unknown: a part cannot be read.", asList:"As a list with the values",
-    copied:"copied", notCopied:"copying is not allowed here", result:"Result", blocks:"blocks", samples:"samples", gaps:"gaps", running:"recording ...",
-    ex1:"Why does the machine not start?", ex2:"Which faults are active right now?", ex3:"What is the machine doing at the moment?", ex4:"Build a view with the most important values", target:"Target",
-    ownLook:"Own look", inputHeight:"Height of the input box", arrange:"Arrange", arrangeDone:"Save", arrangeAuto:"Automatic", arrangeHint:"Drag a tile by its bar, change its size at the corner or choose one.", arrangeWide:"The page is too narrow to arrange the tiles.", arranged:"Saved.", tileMove:"Move", tileSize:"Size", tileSizes:["Small", "Tall", "Medium", "Wide", "Large"], fresh:"The earlier conversation was ended because it was not used. TcAgent does not know the questions above any more.", about:"About the web Advisor", aboutText:"Ask a running machine in plain language and see its values.", version:"Version", author:"Author", close:"Close", chat:"Chat", chatOn:"available", savedViews:"Saved views", templates:"Saved questions", keys:"/ saved questions · ↑ earlier questions · Shift+Enter new line", keep:"Save as a template", keepName:"Name of the template", kept:"saved, type / to get it back", noTemplates:"No saved question fits. The star on a question you have asked saves it.", example:"example",  port:"port", lookups:"Look-ups", tabs:"Areas", tabChat:"Chat", tabViews:"Views", newJson:"New from description (JSON)", newView:"New view", toLight:"Switch to light colours", toDark:"Switch to dark colours", toLang:"Auf Deutsch umschalten",
-    changing:"You are changing the view:", phChange:"The pressure larger, and the oil temperature next to it", viewName:"Name of the view", rename:"Rename", renameHint:"The place in curly brackets is filled in with the choice", save:"Save", cancel:"Cancel", json:"Description (JSON)", apply:"Apply", change:"Change in the chat", del:"Delete", delSure:"Really delete?",
-    viewNew:"Open the view:", viewChanged:"Changed, open the view:", undo:"Undo the change", undone:"undone", problems:"The view cannot be used yet:",
-    missing:"Not found in the PLC (these places stay empty):", making:"building the view ...", repairing:"correcting the view ...", broken:"This view cannot be shown: ",
-    seq:{ chain:"Step chain", zoomIn:"Zoom in", zoomOut:"Zoom out", zoomFit:"Fit the whole chain", zoomFull:"Original size", widthOf:"Width of the step details", jump:"goes to", wait:"Waits for", code:"Code", runs:"History", whole:"Show the whole chain", compact:"Compact", explainAll:"Explain the chain", explainStep:"Explain this step", end:"the end", reading:"reading ...", unknown:"state unknown", last:"last", then:"then",
-      activeSince:"active for", waitsSince:"waiting for", waitsFor:"Waits for:", goesOn:"Everything is there, it goes on.", several:"one of several conditions, see below", usual:"This step usually takes about {u}, now it is {n}.", usualIs:"Usually", notActive:"This step is not active. The values are those of now.",
-      next:"On to", when:" when", back:"jump", met:"fulfilled", notMet:"not yet", noWay:"No transition behind this step.", noneActive:"No step is active.", derived:"Taken from the code of the step; the transition only checks", call:"A part is a call of a function block. Its answer cannot be read, so it is shown as open as long as the step does not go on.",
-      action:"Action", entry:"Entry action", exit:"Exit action", actionWhen:"runs in every cycle", entryWhen:"once at the beginning", exitWhen:"once at the end", notText:"Not written as text (ST), see it in the IDE.", noCode:"This step has no action of its own.", codeOff:"The code is switched off in the TcAgent settings, page Web Advisor.", variable:"Variable", meaning:"Meaning",
-      noRuns:"Not seen yet since the page began to watch.", runsNote:"Seen since this page watches the chain, read 20 times a second.", mismatch:"The PLC is in step {s}, which the project does not have. Project and PLC do not match.",
-      noFlag:"The PLC does not show which step is active. Switch on the flag SFCCurrentStep (declare and use) in the SFC settings of the function block in the IDE and load the program.",
-      askAll:"Explain the step chain {c} to me: what does the machine do from start to end, and where is it now?", askStep:"Explain the step {s} to me: what does it do, and when does it go on?", askNow:"Explain the step {s} to me: what does it do, and what is it waiting for right now?" },
-    lv_ok:"in range", lv_warn:"outside the range", lv_alarm:"critical", lim_lolo:"critical below", lim_lo:"min", lim_hi:"max", lim_hihi:"critical above", unreadable:"not readable", notInPlc:"not found in the PLC", noBit:"no bit set", last:"last", since:"for",
-    more:"More members are not shown.", came:"Came", gone:"Gone", message:"Message", active:"active", evAll:"All", evActive:"Active", evErrors:"Faults", evWarnings:"Warnings", ev_error:"Fault", ev_warning:"Warning", ev_info:"Info",
-    noEvents:"No messages.", watching:"Watched since", cycle:"Cycle time", exec:"Execution time", record:"Record", tooMany:"too many signals in this view", lost:"No connection to the PLC, the values are old.", serverLost:"No connection to the web Advisor, the values are old." },
-  de: { connecting:"verbinde ...", readonly:"NUR LESEN", askTitle:"Frage zur Maschine", newChat:"Neues Gespräch",
-    welcome:"Fragen Sie in Ihren eigenen Worten, was die Maschine tut oder warum sie nicht startet. Ich lese die aktuellen Werte und das Programm, kann aber nichts ändern. Ich baue Ihnen auch Ansichten mit Live-Werten, sagen Sie einfach, was sie zeigen sollen.",
-    question:"Frage", placeholder:"Warum startet die Station nicht?", send:"Fragen", tabWatch:"Live-Werte", tabTrace:"Trace", tabCond:"Bedingung", tabAdvisor:"Advisor", tabDocs:"Dokumente", docLabel:"Im Stromlaufplan und in den Handbüchern suchen", docGo:"Suchen", docNone:"Nichts gefunden. Versuche es mit dem Betriebsmittelkennzeichen oder dem Namen auf der Zeichnung.", docEmpty:"Es sind noch keine Dokumente eingetragen (IDE: Knowledge-Fenster, Tab Reference).", docReading:"suche - beim ersten Mal dauert es länger ...",
-    searchLabel:"Signal suchen (Name oder Kommentar)", signal:"Signal", value:"Wert", watchHint:"Signal suchen und hinzufügen; die Werte werden jede halbe Sekunde aktualisiert.",
-    traceVars:"Signale (getrennt mit ;)", traceInterval:"Intervall ms", traceSeconds:"Dauer s", traceStart:"Trace starten", traceStop:"Stopp", edges:"Flanken",
-    condText:"Bedingung (wie im Code)", condPou:"POU (optional)", condInst:"Instanz (optional)", condGo:"Prüfen", advGo:"Jetzt prüfen",
-    roTitle:"Nur lesen.", roText:"Diese Seite kann weder Code noch Werte noch den SPS-Zustand ändern. Fragen, Traces und gespeicherte Ansichten werden protokolliert.",
-    evidence:"Was ich angesehen habe", thinking:"sehe nach ...", step:{ search:"suche Signale", read:"lese Werte", code:"lese das Programm", cond:"prüfe eine Bedingung", plant:"prüfe den Anlagenzustand", io:"sehe die E/A an", docs:"sehe in den Dokumenten nach" }, stopAsk:"Stopp", stopped:"Gestoppt. Die nächste Frage beginnt ein neues Gespräch.", chatOff:"Der Chat ist nicht verfügbar: ", remove:"Entfernen", runtime:"Runtime", plc:"SPS", project:"Projekt",
-    matches:"Projekt passt zur SPS", mismatch:"Projekt passt evtl. nicht zur SPS", nothingWrong:"Gerade ist nichts auffällig.", openFindings:"Offene Befunde", orderShow:"Auftrag anzeigen", orderHint:"Für das Engineering: Er steht in der IDE schon im Knowledge-Fenster, Tab Advisor.", copy:"Kopieren", orderTitle:"Auftrag fürs Engineering", orderGive:"An Engineering geben", orderGiven:"Übergeben. In der IDE: Knowledge-Fenster, Tab Advisor.", orderCopyOnly:"Hier ist kein Projekt offen, deshalb lässt er sich nur kopieren.",
-    missingFor:"Es fehlt:", and:"und", or:"oder", condUnknown:"Unbekannt: Ein Teil ist nicht lesbar.", asList:"Als Liste mit den Werten",
-    copied:"kopiert", notCopied:"Kopieren ist hier nicht erlaubt", result:"Ergebnis", blocks:"blockiert", samples:"Werte", gaps:"Lücken", running:"zeichne auf ...",
-    ex1:"Warum startet die Maschine nicht?", ex2:"Welche Störungen sind gerade aktiv?", ex3:"Was macht die Maschine gerade?", ex4:"Baue eine Ansicht mit den wichtigsten Werten", target:"Ziel",
-    ownLook:"Eigenes Aussehen", inputHeight:"Höhe des Eingabefelds", arrange:"Anordnen", arrangeDone:"Speichern", arrangeAuto:"Automatisch", arrangeHint:"Kachel an ihrer Leiste ziehen, die Größe an der Ecke ändern oder auswählen.", arrangeWide:"Die Seite ist zu schmal, um Kacheln anzuordnen.", arranged:"Gespeichert.", tileMove:"Verschieben", tileSize:"Größe", tileSizes:["Klein", "Hoch", "Mittel", "Breit", "Groß"], fresh:"Das frühere Gespräch wurde beendet, weil es nicht mehr benutzt wurde. TcAgent kennt die Fragen darüber nicht mehr.", about:"Über den Web Advisor", aboutText:"Eine laufende Maschine in eigenen Worten fragen und ihre Werte sehen.", version:"Version", author:"Autor", close:"Schließen", chat:"Chat", chatOn:"verfügbar", savedViews:"Gespeicherte Ansichten", templates:"Vorlagen", keys:"/ Vorlagen · ↑ frühere Fragen · Umschalt+Enter neue Zeile", keep:"Als Vorlage speichern", keepName:"Name der Vorlage", kept:"gespeichert, mit / wieder abrufen", noTemplates:"Keine passende Vorlage. Der Stern an einer gestellten Frage speichert sie.", example:"Beispiel",  port:"Port", lookups:"Nachgesehen", tabs:"Bereiche", tabChat:"Chat", tabViews:"Ansichten", newJson:"Neu aus Beschreibung (JSON)", newView:"Neue Ansicht", toLight:"Auf helle Farben umschalten", toDark:"Auf dunkle Farben umschalten", toLang:"Switch to English",
-    changing:"Sie ändern die Ansicht:", phChange:"Den Druck größer und daneben die Öltemperatur", viewName:"Name der Ansicht", rename:"Umbenennen", renameHint:"Die Stelle in geschweiften Klammern wird mit der Auswahl gefüllt", save:"Speichern", cancel:"Abbrechen", json:"Beschreibung (JSON)", apply:"Übernehmen", change:"Im Chat ändern", del:"Löschen", delSure:"Wirklich löschen?",
-    viewNew:"Ansicht öffnen:", viewChanged:"Geändert, Ansicht öffnen:", undo:"Änderung zurücknehmen", undone:"zurückgenommen", problems:"Die Ansicht ist so noch nicht verwendbar:",
-    missing:"In der SPS nicht gefunden (diese Stellen bleiben leer):", making:"baue die Ansicht ...", repairing:"korrigiere die Ansicht ...", broken:"Diese Ansicht kann nicht angezeigt werden: ",
-    seq:{ chain:"Schrittkette", zoomIn:"Vergrößern", zoomOut:"Verkleinern", zoomFit:"Ganze Kette einpassen", zoomFull:"Originalgröße", widthOf:"Breite der Schrittdetails", jump:"springt zu", wait:"Wartet auf", code:"Code", runs:"Verlauf", whole:"Ganze Kette zeigen", compact:"Kompakt", explainAll:"Kette erklären lassen", explainStep:"Schritt erklären lassen", end:"das Ende", reading:"lese ...", unknown:"Zustand unbekannt", last:"zuletzt", then:"danach",
-      activeSince:"aktiv seit", waitsSince:"wartet seit", waitsFor:"Wartet auf:", goesOn:"Alles ist da, es geht weiter.", several:"eine von mehreren Bedingungen, siehe unten", usual:"Dieser Schritt dauert sonst etwa {u}, jetzt sind es {n}.", usualIs:"Sonst etwa", notActive:"Dieser Schritt ist gerade nicht aktiv. Die Werte sind die von jetzt.",
-      next:"Weiter zu", when:", wenn", back:"Sprung", met:"erfüllt", notMet:"noch nicht", noWay:"Hinter diesem Schritt steht keine Transition.", noneActive:"Kein Schritt ist aktiv.", derived:"Aus dem Code des Schritts; die Transition prüft nur", call:"Ein Teil ist der Aufruf eines Bausteins. Seine Antwort ist nicht lesbar, deshalb steht er als offen da, solange der Schritt nicht weitergeht.",
-      action:"Aktion", entry:"Eingangsaktion", exit:"Ausgangsaktion", actionWhen:"läuft in jedem Zyklus", entryWhen:"einmal am Anfang", exitWhen:"einmal am Ende", notText:"Nicht als Text (ST) geschrieben, bitte in der IDE ansehen.", noCode:"Dieser Schritt hat keine eigene Aktion.", codeOff:"Der Code ist in den TcAgent Settings, Seite Web Advisor, ausgeschaltet.", variable:"Variable", meaning:"Bedeutung",
-      noRuns:"Noch nicht gesehen, seit die Seite zusieht.", runsNote:"Gesehen, seit diese Seite die Kette beobachtet, 20-mal pro Sekunde gelesen.", mismatch:"Die SPS ist im Schritt {s}, den das Projekt nicht hat. Projekt und SPS passen nicht zusammen.",
-      noFlag:"Die SPS zeigt nicht, welcher Schritt aktiv ist. Schalte in der IDE in den SFC-Einstellungen des Bausteins das Flag SFCCurrentStep ein (deklarieren und verwenden) und lade das Programm.",
-      askAll:"Erkläre mir die Schrittkette {c}: Was macht die Maschine vom Anfang bis zum Ende, und wo steht sie jetzt?", askStep:"Erkläre mir den Schritt {s}: Was macht er, und wann geht es weiter?", askNow:"Erkläre mir den Schritt {s}: Was macht er, und worauf wartet er gerade?" },
-    lv_ok:"im Bereich", lv_warn:"außerhalb des Bereichs", lv_alarm:"kritisch", lim_lolo:"kritisch unter", lim_lo:"min.", lim_hi:"max.", lim_hihi:"kritisch über", unreadable:"nicht lesbar", notInPlc:"in der SPS nicht gefunden", noBit:"kein Bit gesetzt", last:"letzte", since:"seit",
-    more:"Weitere Elemente werden nicht gezeigt.", came:"Gekommen", gone:"Gegangen", message:"Meldung", active:"aktiv", evAll:"Alle", evActive:"Aktiv", evErrors:"Störungen", evWarnings:"Warnungen", ev_error:"Störung", ev_warning:"Warnung", ev_info:"Info",
-    noEvents:"Keine Meldungen.", watching:"Beobachtet seit", cycle:"Zykluszeit", exec:"Rechenzeit", record:"Aufzeichnen", tooMany:"zu viele Signale in dieser Ansicht", lost:"Keine Verbindung zur SPS, die Werte sind alt.", serverLost:"Keine Verbindung zum Web Advisor, die Werte sind alt." }
-};
 let L = T.en, health = null, pages = { edit:false, pages:[] };
 const $ = id => document.getElementById(id), esc = Blocks.esc;
 const api = async (path, body) => {
@@ -68,14 +14,16 @@ const store = { get:(k, d) => { try { return localStorage.getItem(k) ?? d; } cat
 // ------------------------------------------------------------------ language, look, state of the machine
 // the address (an HMI that embeds the page) before the choice on this device before the settings of the server
 let lang = null;
-{ const known = x => T[x] ? x : null; lang = known(new URLSearchParams(location.search).get("lang")) || known(store.get("tcagent-lang", "")); }
-const langNow = () => lang || (health && health.language === "de" ? "de" : "en");
+{ const known = x => /^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(x || "") ? x : null; lang = known(new URLSearchParams(location.search).get("lang")) || known(store.get("tcagent-lang", "")); }
+const langsNow = () => (health && health.languages) || [];      // those of the settings, {code, name}
+const langNow = () => lang && (!health || langsNow().some(l => l.code === lang)) ? lang : ((health && health.language) || "en");
 const tip = (b, text) => { b.title = text; b.setAttribute("aria-label", text); };
 const isDark = () => document.documentElement.dataset.theme === "dark", lookTip = () => tip($("lookbtn"), isDark() ? L.toLight : L.toDark);
 function applyLang() {
   document.documentElement.lang = langNow();
-  L = T[langNow()];
-  tip($("langbtn"), L.toLang); $("langbtn").lang = langNow() === "de" ? "en" : "de"; lookTip();
+  L = T[langNow()] || T.en;
+  if (health && !T[langNow()]) fetchTexts(langNow());
+  drawLangs(); lookTip();
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = L[e.dataset.t]; });
   document.querySelectorAll("[data-ta]").forEach(e => e.setAttribute("aria-label", L[e.dataset.ta]));
   tip($("aboutbtn"), L.about); drawAbout(); tip($("prename"), L.rename); setChanging(changing); drawExamples();
@@ -91,12 +39,46 @@ function setLook(name, keep) {
 }
 $("lookbtn").onclick = () => setLook(isDark() ? "light" : "dark", true);
 
-$("langbtn").onclick = async () => {
-  lang = langNow() === "de" ? "en" : "de"; store.set("tcagent-lang", lang);
+// two languages: the button switches; more: it opens a list; one: there is nothing to choose
+function drawLangs() {
+  const all = langsNow(), now = langNow(), next = all.find(l => l.code !== now), menu = all.length > 2, b = $("langbtn");
+  b.hidden = all.length < 2; tip(b, menu || !next ? L.language : next.name);
+  if (menu) { b.setAttribute("aria-haspopup", "menu"); b.setAttribute("aria-expanded", String(!$("langmenu").hidden)); } else { b.removeAttribute("aria-haspopup"); b.removeAttribute("aria-expanded"); showLangs(false); }
+  $("langmenu").innerHTML = "";
+  all.forEach(l => { const m = document.createElement("button"); m.type = "button"; m.lang = l.code; m.textContent = l.name; m.setAttribute("role", "menuitemradio"); m.setAttribute("aria-checked", String(l.code === now)); m.onclick = () => { showLangs(false); b.focus(); setLang(l.code); }; $("langmenu").appendChild(m); });
+}
+function showLangs(on) { $("langmenu").hidden = !on; if ($("langbtn").hasAttribute("aria-expanded")) $("langbtn").setAttribute("aria-expanded", String(on)); }
+// The texts of a language somebody added in the settings come from the server; what is missing there is translated once.
+let langMsgEnd = 0;
+function langMsg(text, ms) { clearTimeout(langMsgEnd); $("langmsg").textContent = text; $("langmsg").hidden = !text; if (ms) langMsgEnd = setTimeout(() => { $("langmsg").hidden = true; }, ms); }
+async function fetchTexts(code) {
+  T[code] = T.en;                                                                     // asked once per visit, also when it fails
+  const take = r => { T[code] = r.texts; if (langNow() === code) { applyLang(); refreshHealth(); if (location.pathname !== "/") route(); } };
+  try {
+    const r = await api("/api/language?lang=" + code); take(r);
+    if (!r.missing) return;
+    if (!r.chat) return langMsg(L.langNoChat, 8000);
+    const own = langsNow().find(l => l.code === code);
+    langMsg((own ? own.name + ": " : "") + L.langMaking);
+    const done = await api("/api/language", { lang:code }); langMsg(""); take(done); loadPages();
+  } catch (e) { langMsg(L.langFailed + e.message, 12000); }
+}
+async function setLang(code) {
+  lang = code; store.set("tcagent-lang", lang);
   const q = new URLSearchParams(location.search); q.delete("lang"); history.replaceState(null, "", location.pathname + (q.size ? "?" + q : ""));
   applyLang(); refreshHealth(); await loadPages();
   if (location.pathname !== "/") route();
+}
+$("langbtn").onclick = () => {
+  const all = langsNow();
+  if (all.length > 2) { showLangs($("langmenu").hidden); if (!$("langmenu").hidden) ($("langmenu").querySelector("[aria-checked=true]") || $("langmenu").firstChild).focus(); }
+  else { const next = all.find(l => l.code !== langNow()); if (next) setLang(next.code); }
 };
+$("langmenu").onkeydown = e => {
+  if (e.key === "Escape") { showLangs(false); $("langbtn").focus(); }
+  const step = { ArrowDown:"nextSibling", ArrowUp:"previousSibling" }[e.key]; if (step) { e.preventDefault(); const to = document.activeElement[step]; if (to) to.focus(); }
+};
+document.addEventListener("pointerdown", e => { if (!e.target.closest("#langmenu, #langbtn")) showLangs(false); });
 
 async function refreshHealth() {
   try {
@@ -458,31 +440,37 @@ async function route() {
   document.querySelectorAll("#page .edit").forEach(b => { b.hidden = true; });
   try {
     const r = await api("/api/page?name=" + m[1] + "&lang=" + langNow()); if (mine !== routing) return;
-    const given = new URLSearchParams(location.search), params = firstOptions(r.page);
+    const given = new URLSearchParams(location.search), params = firstOptions(r.shown);
     (r.page.params || []).forEach(p => { if (p.options.some(o => o.value === given.get(p.name))) params[p.name] = given.get(p.name); });
-    const title = Blocks.fill(r.page.title, params);
+    const title = Blocks.fill(r.shown.title, params);
     $("ptitle").textContent = title; document.title = title; if (!document.body.classList.contains("embed")) lastView(m[1]);
     $("pchange").hidden = !pages.edit || !(health && health.chat); $("prename").hidden = $("pdelete").hidden = $("parrange").hidden = !pages.edit || r.builtIn; $("pdesc").hidden = !pages.edit;
     $("pjson").value = JSON.stringify(r.page, null, 2);
-    paramButtons($("pparams"), r.page, params, p => go(m[1], p));
-    shown = { name:m[1], page:r.page, view:Blocks.mount($("pagebox"), r.page, params, context()) };
+    { const b = $("ptranslate"); b.hidden = !pages.edit || !r.translate || !(health && health.chat); b.disabled = false; b.textContent = L.translate; b.title = L.translateHint; }
+    paramButtons($("pparams"), r.shown, params, p => go(m[1], p));
+    shown = { name:m[1], page:r.page, title:r.shown.title, view:Blocks.mount($("pagebox"), r.shown, params, context()) };
   } catch (e) { if (mine === routing) { $("pagebox").innerHTML = `<p class="note bad">${esc(L.broken + e.message)}</p>`; $("pdelete").hidden = !pages.edit || !pages.pages.some(p => p.name === m[1] && !p.builtIn); } }
 }
 
 /** The name is the title. The address stays, so a link or an HMI page that shows the view still finds it. */
 function renaming(on) { $("prenameform").hidden = !on; $("ptitle").hidden = $("prename").hidden = on; }
-$("prename").onclick = () => { if (!shown) return; $("pname").value = shown.page.title; $("pname").title = /\{/.test(shown.page.title) ? L.renameHint : ""; renaming(true); $("pname").focus(); $("pname").select(); };
+$("prename").onclick = () => { if (!shown) return; $("pname").value = shown.title; $("pname").title = /\{/.test(shown.title) ? L.renameHint : ""; renaming(true); $("pname").focus(); $("pname").select(); };
 $("pcancel").onclick = () => renaming(false);
 $("pname").onkeydown = e => { if (e.key === "Escape") renaming(false); };
 $("prenameform").onsubmit = async e => {
   e.preventDefault(); const title = $("pname").value.trim(); if (!title || !shown) return;
-  const name = shown.name;
-  if (await saveShown({ ...shown.page, title })) document.querySelectorAll(".viewlink").forEach(a => { if (a.dataset.view === name) a.querySelector("b").textContent = plain(title); });
+  const { name, page } = shown, now = langNow(), other = page.texts && page.texts[now];      // the name in the language that is shown
+  if (await saveShown(page.lang && page.lang !== now && other ? { ...page, texts:{ ...page.texts, [now]:{ ...other, [page.title]:title } } } : { ...page, title })) document.querySelectorAll(".viewlink").forEach(a => { if (a.dataset.view === name) a.querySelector("b").textContent = plain(title); });
 };
 // ---- the tiles of a view: moved and sized on the page, saved with it
 let tiles = null;
 function arranging(on) { if (!on) tiles = null; ["pauto", "pstop", "pdone"].forEach(id => { $(id).hidden = !on; }); $("page").classList.toggle("arranging", on); }
-$("parrange").onclick = () => { if (!shown) return; tiles = shown.view.arrange(); if (!tiles) { $("pmsg").innerHTML = `<p class="note warn">${esc(L.arrangeWide)}</p>`; return; } arranging(true); $("pmsg").innerHTML = `<p class="note info">${esc(L.arrangeHint)}</p>`; };
+$("parrange").onclick = () => { if (!shown) return; tiles = shown.view.arrange(shown.page.blocks); if (!tiles) { $("pmsg").innerHTML = `<p class="note warn">${esc(L.arrangeWide)}</p>`; return; } arranging(true); $("pmsg").innerHTML = `<p class="note info">${esc(L.arrangeHint)}</p>`; };
+$("ptranslate").onclick = async () => {
+  const b = $("ptranslate"), name = shown && shown.name; if (!name) return; b.disabled = true; b.textContent = L.translating;
+  try { await api("/api/page/translate", { name, lang:langNow() }); await loadPages(); if (shown && shown.name === name) await route(); }
+  catch (e) { if (shown && shown.name === name) { b.disabled = false; b.textContent = L.translate; $("pmsg").innerHTML = `<p class="note bad">${esc(e.message)}</p>`; } }
+};
 $("pstop").onclick = () => route();
 async function saveTiles(blocks) {
   const before = shown.page; if (!await saveShown({ ...before, blocks })) return;
@@ -503,7 +491,7 @@ $("newjson").onclick = async () => {
   try { const r = await api("/api/page/save", { fresh:true, page:{ format:"tcagent.page/1", title:L.newView, blocks:[{ type:"plc", title:L.plc, w:6 }] } }); await loadPages(); go(r.saved); $("pdesc").open = true; }
   catch (e) { $("pmsg").innerHTML = `<p class="note bad">${esc(e.message)}</p>`; }
 };
-$("pchange").onclick = () => { const s = shown; if (!s) return; go(null); setChanging({ name:s.name, title:plain(s.page.title) }); $("q").focus(); };
+$("pchange").onclick = () => { const s = shown; if (!s) return; go(null); setChanging({ name:s.name, title:plain(s.title) }); $("q").focus(); };
 $("pdelete").onclick = async () => {
   const b = $("pdelete"), name = location.pathname.slice(3); if (b.textContent !== L.delSure) { b.textContent = L.delSure; setTimeout(() => { b.textContent = L.del; }, 4000); return; }
   try { await api("/api/page/delete", { name }); if (changing && changing.name === name) setChanging(null); await loadPages(); go(lastView()); } catch (e) { $("pmsg").innerHTML = `<p class="note bad">${esc(e.message)}</p>`; }

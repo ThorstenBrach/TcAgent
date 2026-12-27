@@ -36,4 +36,25 @@ public class DiagOptionsTests
         }
         finally { File.Delete(f); }
     }
+
+    [Theory]
+    [InlineData("de, en", "de,en", "")]
+    [InlineData("FR;de de", "fr,de", "")]
+    [InlineData("en, Polski!", "en", "polski!")]
+    [InlineData("", "de,en", "")]
+    [InlineData("de, en, -pl, pt-BR", "de,en,pt-br", "")]
+    [InlineData("-de", "de,en", "")]
+    public void LanguagesOfThePage(string list, string langs, string unknown)
+    {
+        Assert.Equal(langs, string.Join(",", DiagLang.Read(list, out var no)));
+        Assert.Equal(unknown, string.Join(",", no));
+    }
+
+    [Theory]
+    [InlineData("German", "de,en", "de")]
+    [InlineData("fr-CH", "de,fr", "fr")]
+    [InlineData("it", "de,en", "en")]
+    [InlineData("Polish", "de,pl", "pl")]
+    [InlineData(null, "de,fr", "de")]
+    public void StartsWithOneOfTheLanguages(string wanted, string among, string start) => Assert.Equal(start, DiagLang.Start(wanted, among.Split(',')));
 }

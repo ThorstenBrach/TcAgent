@@ -83,6 +83,8 @@
     <Compile Include="..\..\src\DiagnosisRole.cs" Link="src\DiagnosisRole.cs" />
     <Compile Include="..\..\src\DiagOptions.cs" Link="src\DiagOptions.cs" />
     <Compile Include="..\..\src\DiagRequests.cs" Link="src\DiagRequests.cs" />
+    <Compile Include="..\..\src\DiagLang.cs" Link="src\DiagLang.cs" />
+    <Compile Include="..\..\src\DiagTexts.cs" Link="src\DiagTexts.cs" />
     <Compile Include="..\..\src\DiagPages.cs" Link="src\DiagPages.cs" />
     <Compile Include="..\..\src\DiagPrompts.cs" Link="src\DiagPrompts.cs" />
     <Compile Include="..\..\src\DiagAdvice.cs" Link="src\DiagAdvice.cs" />

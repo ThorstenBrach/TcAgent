@@ -250,6 +250,8 @@ namespace TcAgentBridge
             FrameworkElement Editor(SettingRow r)
             {
                 if (r.Key == "TCAGENT_PROXY") return ProxyEditor(r);
+                if (r.Key == "TCAGENT_WEB_LANGUAGES") return LanguagesEditor(r);
+                if (r.Key == "TCAGENT_WEB_LANGUAGE") return StartLanguageEditor(r);
                 if (r.Key == "TCAGENT_SEARCH") return SearchServiceEditor(w, exe, r.Value, search.Text.Trim().Length == 0 ? searchPreview : null, searchDrafts, v => { r.Value = v.Length == 0 && string.IsNullOrEmpty(r.Original) ? r.Original : v; Changed(); });
                 var d = r.Def;
                 var type = SStr(d, "type");
@@ -329,6 +331,102 @@ namespace TcAgentBridge
                 line.Children.Add(g);
                 sp.Children.Insert(0, line); sp.Children.Insert(1, err);
                 return sp;
+            }
+
+            // ---- the languages of the web Advisor (#666): a tick = can be chosen on the page; any language can be added
+            string LangName(string code)
+            {
+                var name = fmtGerman ? TcAgent.DiagLang.German(code) : TcAgent.DiagLang.English(code);
+                var own = TcAgent.DiagLang.Own(code);
+                return own == name ? name : name + " - " + own;
+            }
+
+            string LanguagesNow()
+            {
+                var r = rows.FirstOrDefault(x => x.Key == "TCAGENT_WEB_LANGUAGES");
+                var v = r?.Value ?? ChatControl.TcSetting("TCAGENT_WEB_LANGUAGES");
+                return string.IsNullOrWhiteSpace(v) ? "de, en" : v;
+            }
+
+            FrameworkElement LanguagesEditor(SettingRow r)
+            {
+                var standard = SStr(r.Def, "default") ?? "de, en";
+                var all = TcAgent.DiagLang.Entries(string.IsNullOrWhiteSpace(r.Value) ? standard : r.Value, out _);
+                var sp = new StackPanel();
+                var list = new StackPanel();
+                var add = new ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+                sp.Children.Add(list); sp.Children.Add(add);
+                bool filling = false;
+                void Take()
+                {
+                    var v = string.Join(", ", all.Select(l => (l.On ? "" : "-") + l.Code));
+                    r.Value = v == standard && string.IsNullOrEmpty(r.Original) ? r.Original : v;
+                    Fill(); Changed();
+                }
+                void Fill()
+                {
+                    filling = true;
+                    list.Children.Clear();
+                    foreach (var l in all.ToList())
+                    {
+                        var line = new DockPanel { MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Left, LastChildFill = true, MinWidth = 260 };
+                        var cb = new CheckBox { Content = LangName(l.Code), IsChecked = l.On, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center,
+                                                IsEnabled = !l.On || all.Count(x => x.On) > 1,        // one always stays
+                                                ToolTip = T("Can be chosen on the page", "Auf der Seite wählbar") };
+                        cb.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+                        cb.Click += (s, e) => { all[all.FindIndex(x => x.Code == l.Code)] = (l.Code, cb.IsChecked == true); Take(); };
+                        if (l.Code != "de" && l.Code != "en")
+                        {
+                            var del = new Button { Content = "✕", Padding = new Thickness(6, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, IsEnabled = cb.IsEnabled,
+                                                   ToolTip = T("Remove from the list; texts that were translated already are kept", "Aus der Liste nehmen; schon übersetzte Texte bleiben erhalten") };
+                            del.Click += (s, e) => { all.RemoveAll(x => x.Code == l.Code); Take(); };
+                            DockPanel.SetDock(del, Dock.Right); line.Children.Add(del);
+                        }
+                        line.Children.Add(cb);
+                        list.Children.Add(line);
+                    }
+                    add.Items.Clear();
+                    add.Items.Add(new Choice(T("+ Add a language …", "+ Sprache hinzufügen …"), ""));
+                    foreach (var n in TcAgent.DiagLang.Names.Where(n => all.All(l => l.Code != n.Code)).OrderBy(n => LangName(n.Code), StringComparer.CurrentCultureIgnoreCase))
+                        add.Items.Add(new Choice(LangName(n.Code), n.Code));
+                    add.SelectedIndex = 0;
+                    filling = false;
+                }
+                add.SelectionChanged += (s, e) =>
+                {
+                    if (filling || !(add.SelectedItem is Choice c) || c.Value.Length == 0) return;
+                    // not while the box is still closing its list
+                    add.Dispatcher.BeginInvoke(new Action(() => { if (all.All(l => l.Code != c.Value)) { all.Add((c.Value, true)); Take(); } }));
+                };
+                Fill();
+                return sp;
+            }
+
+            FrameworkElement StartLanguageEditor(SettingRow r)
+            {
+                var box = new ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left };
+                bool filling = false;
+                void Fill()
+                {
+                    filling = true;
+                    var cur = (r.Value ?? "").Trim().ToLowerInvariant();
+                    box.Items.Clear();
+                    box.Items.Add(new Choice(T("as the TcAgent Chat", "wie der TcAgent Chat"), ""));
+                    var on = TcAgent.DiagLang.Read(LanguagesNow(), out _);
+                    if (cur.Length > 0 && !on.Contains(cur)) on.Add(cur);
+                    foreach (var l in on) box.Items.Add(new Choice(LangName(l), l));
+                    box.SelectedItem = box.Items.OfType<Choice>().First(i => i.Value == cur);
+                    filling = false;
+                }
+                box.DropDownOpened += (s, e) => Fill();                // the list above may have changed meanwhile
+                box.SelectionChanged += (s, e) =>
+                {
+                    if (filling || !(box.SelectedItem is Choice c)) return;
+                    r.Value = c.Value.Length == 0 && string.IsNullOrEmpty(r.Original) ? r.Original : c.Value;
+                    Changed();
+                };
+                Fill();
+                return box;
             }
 
             // ---- TCAGENT_PROXY: a choice (inherit / Windows proxy / none / own address), the address box only for the last,

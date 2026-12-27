@@ -3,7 +3,7 @@
 // to it what needs no AI - live values, a trace, why a condition is FALSE, the Advisor's look at the plant and its findings.
 //
 //   TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]
-//                     [--frame-ancestors https://hmi-host:1010,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--css <file>]
+//                     [--frame-ancestors https://hmi-host:1010,...] [--lang <code>] [--langs de,en,..] [--pages <dir>] [--no-page-edit] [--css <file>]
 //   TcAgent.exe serve --new-css <file>     writes a CSS file to start with
 //
 // It only reads. Its own endpoints read over ADS and read files; the chat runs an agent CLI without a window whose only tools
@@ -26,6 +26,7 @@
 //   GET  /api/pages             the saved pages             GET  /api/page?name=      one page
 //   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
+//   POST /api/page/translate    {name, lang}
 //   GET  /api/docs?q=           the reference documents, or the pages with these words; GET /doc/<id> opens one
 //   GET  /own.css               the look of its own (DiagStyle.cs)   GET /api/style   its stamp: changed = load it again
 //   GET  /api/members?s=        members of a structure or array (table block)
@@ -48,7 +49,7 @@ public sealed class DiagServer : IDisposable
 {
     public const string Usage =
         "  TcAgent.exe serve --solution <dir|.sln> [--target local|<AmsNetId>] [--plc-port 851] [--port 8851] [--no-chat]\n" +
-        "                    [--frame-ancestors <origin>,...] [--lang de|en] [--pages <dir>] [--no-page-edit] [--no-docs] [--no-code] [--css <file>]\n" +
+        "                    [--frame-ancestors <origin>,...] [--lang <code>] [--langs de,en,..] [--pages <dir>] [--no-page-edit] [--no-docs] [--no-code] [--css <file>]\n" +
         "  TcAgent.exe serve --new-css <file.css>   writes a CSS file to start with (colours, font, corners)\n" +
         "      Web Advisor: a page on http://localhost:<port>/ for diagnosis at the running machine - operator chat, live values,\n" +
         "      trace, why a condition is FALSE, Advisor findings, own pages of building blocks. Only reads; only this PC can open it (localhost).\n" +
@@ -56,7 +57,7 @@ public sealed class DiagServer : IDisposable
 
     readonly string solution, target;
     readonly int plcPort, port;
-    readonly bool chatOn, german, pageEdit, docsOn, codeOn;
+    readonly bool chatOn, pageEdit, docsOn, codeOn;
     readonly string pagesDir;
     readonly DiagStyle style;
     readonly List<string> frameAncestors;
@@ -69,10 +70,10 @@ public sealed class DiagServer : IDisposable
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
 
-    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, bool german, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style)
+    DiagServer(string solution, string target, int plcPort, int port, bool chatOn, List<string> frameAncestors, string startLang, List<string> langs, string pagesDir, bool pageEdit, bool docsOn, bool codeOn, DiagStyle style)
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
-        this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.german = german;
+        this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.startLang = startLang; this.langs = langs;
         this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style;
     }
 
@@ -97,14 +98,15 @@ public sealed class DiagServer : IDisposable
         sln = sln == null ? null : Path.GetFullPath(sln);
         int Int(string n, int d) => int.TryParse(O(n), out var v) ? v : d;
         var lang = O("--lang") ?? set.Language ?? ToolRegistry.AnswerLanguage() ?? "en";
-        bool de = lang.StartsWith("de", StringComparison.OrdinalIgnoreCase) || lang.StartsWith("ger", StringComparison.OrdinalIgnoreCase);
+        var langs = DiagLang.Read(O("--langs") ?? set.Languages, out var noLang);
+        if (noLang.Count > 0) Console.Error.WriteLine("Not a language code (like de, en, pl): " + string.Join(", ", noLang));
         var anc = (O("--frame-ancestors") ?? set.FrameAncestors).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         foreach (var a in anc.Where(a => !DiagRequests.IsOrigin(a))) { Console.Error.WriteLine("Not an origin (https://host:port): " + a); return Cli.Usage; }
         // one folder per project, outside the PLC project: the pages of one machine show signals of its program only
         var pages = O("--pages") is { } pd ? Path.GetFullPath(pd)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "pages", sln == null ? "page" : DiagPages.Slug(Path.GetFileName(sln)));
         Program.ClientName = "web-advisor";
-        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, de, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css));
+        using var s = new DiagServer(sln, (O("--target") ?? set.Target).Trim(), Int("--plc-port", set.PlcPort), Int("--port", set.Port), set.Chat && !F("--no-chat"), anc, DiagLang.Start(lang, langs), langs, pages, set.PageEdit && !F("--no-page-edit"), set.Docs && !F("--no-docs"), set.Code && !F("--no-code"), DiagStyle.For(O("--css") ?? set.Css));
         if (Int("--parent", 0) is > 0 and var parent) s.EndWith(parent);
         return s.Serve();
     }
@@ -197,17 +199,21 @@ public sealed class DiagServer : IDisposable
                 case "GET /api/style": Json(res, 200, Style() ?? new JsonObject()); return;
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
+                case "GET /texts.js": Asset(res, "diag-texts.js", "text/javascript"); return;
                 case "GET /logo.png": Picture(res, "diag-logo.png"); return;
-                case "GET /api/pages": Json(res, 200, PageList(German(req.QueryString["lang"]))); return;
-                case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"], German(req.QueryString["lang"]))); return;
+                case "GET /api/pages": Json(res, 200, PageList(Lang(req.QueryString["lang"]))); return;
+                case "GET /api/page": Json(res, 200, PageGet(req.QueryString["name"], Lang(req.QueryString["lang"]))); return;
                 case "GET /api/members": Json(res, 200, Members(DiagRequests.Symbols(new[] { req.QueryString["s"] }, 1)[0])); return;
                 case "POST /api/page/check": Json(res, 200, PageCheck(body?["page"])); return;
                 case "POST /api/page/save": Json(res, 200, PageSave(body)); return;
+                case "POST /api/page/translate": Json(res, 200, PageTranslate(body?["name"]?.ToString(), Lang(body?["lang"]?.ToString()))); return;
                 case "POST /api/page/delete": Json(res, 200, PageDelete(body?["name"]?.ToString())); return;
                 case "GET /api/docs": Json(res, 200, DocSearch(req.QueryString["q"])); return;
                 case "GET /api/prompts": Json(res, 200, Prompts()); return;
                 case "POST /api/prompt/save": Json(res, 200, PromptSave(body)); return;
                 case "POST /api/prompt/delete": Json(res, 200, PromptDelete(body?["name"]?.ToString())); return;
+                case "GET /api/language": Json(res, 200, Language(req.QueryString["lang"])); return;
+                case "POST /api/language": Json(res, 200, LanguageTranslate(Lang(body?["lang"]?.ToString()))); return;
                 case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health()); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
@@ -288,25 +294,100 @@ public sealed class DiagServer : IDisposable
 
     // ------------------------------------------------------------------ pages of building blocks (DiagPages.cs)
     /// <summary>The language the person chose on the page; without a choice the one of the settings.</summary>
-    bool German(string lang) => lang switch { "de" => true, "en" => false, _ => german };
+    readonly string startLang; readonly List<string> langs;
+    /// <summary>The language a page asks for, when it is one of those to choose from.</summary>
+    string Lang(string asked) => langs.Contains(asked) ? asked : startLang;
 
-    JsonObject PageList(bool german)
+    JsonObject PageList(string lang)
     {
-        var builtIn = ControllerPage(german);
+        var builtIn = ControllerPage(lang);
         var a = new JsonArray();
-        foreach (var (name, title, error) in DiagPages.List(pagesDir))
+        foreach (var (name, title, error) in DiagPages.List(pagesDir, lang))
             a.Add(new JsonObject { ["name"] = name, ["title"] = title, ["error"] = error });
         if (!DiagPages.Exists(pagesDir, DiagPages.ControllerPage)) a.Add(new JsonObject { ["name"] = DiagPages.ControllerPage, ["title"] = builtIn["title"]!.ToString(), ["builtIn"] = true });
         return new JsonObject { ["edit"] = pageEdit, ["pages"] = a };
     }
 
     /// <summary>The built-in page, with a part for each PLC when there are several.</summary>
-    JsonObject ControllerPage(bool german) => DiagPages.Controller(german, Running().Select(p => (p.Port == plcPort ? (int?)null : p.Port, PlcName(p.Port) ?? "PLC " + p.Port)).ToList());
+    JsonObject ControllerPage(string lang) => Texts.Controller(lang, Running().Select(p => (p.Port == plcPort ? (int?)null : p.Port, PlcName(p.Port) ?? "PLC " + p.Port)).ToList());
 
-    JsonObject PageGet(string name, bool german)
+    JsonObject PageGet(string name, string lang)
     {
         bool builtIn = name == DiagPages.ControllerPage && !DiagPages.Exists(pagesDir, name);
-        return new JsonObject { ["name"] = name, ["builtIn"] = builtIn, ["page"] = builtIn ? ControllerPage(german) : DiagPages.Load(pagesDir, name) };
+        var page = builtIn ? ControllerPage(lang) : DiagPages.Load(pagesDir, name);
+        return new JsonObject { ["name"] = name, ["builtIn"] = builtIn, ["page"] = page, ["shown"] = DiagPages.In(page, lang), ["translate"] = !builtIn && DiagPages.NeedsTranslation(page, langs) };
+    }
+
+    readonly SemaphoreSlim translating = new(1, 1);
+
+    DiagTexts texts;
+    /// <summary>One folder for all projects: these are the texts of TcAgent, not of a machine.</summary>
+    DiagTexts Texts => texts ??= new DiagTexts(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "languages"), Resource("diag-texts.js"));
+
+    /// <summary>The texts of the page in a language a person added; missing = how many are still English.</summary>
+    JsonObject Language(string asked)
+    {
+        var lang = Lang(asked);
+        var file = Texts.Load(lang, out var error);
+        return new JsonObject { ["lang"] = lang, ["texts"] = Texts.ForPage(file, lang), ["missing"] = Texts.Missing(file, lang).Count, ["chat"] = chatOn, ["problem"] = error };
+    }
+
+    /// <summary>Has the agent translate what is missing. The person allowed that by adding the language in the settings.</summary>
+    JsonObject LanguageTranslate(string lang)
+    {
+        if (DiagTexts.BuiltIn(lang)) throw new ArgumentException("this language is built in");
+        if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
+        // two pages may ask at once: the second one waits and finds the work done
+        if (!translating.Wait(TimeSpan.FromMinutes(5))) throw new ArgumentException("another translation is still running");
+        try
+        {
+            var file = Texts.Load(lang, out var error);
+            if (error != null) throw new ArgumentException(error);           // corrected by hand and broken: never written over
+            var missing = Texts.Missing(file, lang);
+            if (missing.Count > 0) Audit("page language", ok: true, lang);
+            foreach (var part in missing.Chunk(80))
+            {
+                var english = part.Select(x => x.English).ToList();
+                var request = DiagPages.TranslateRequest(file, english, new[] { lang }) + "\n\nThe same texts in German, only to show what is meant:\n" + new JsonArray(part.Select(x => (JsonNode)x.German).ToArray()).ToJsonString();
+                file = DiagPages.Translated(file, english, new[] { lang }, AskOnce(request, lang));
+                Texts.Save(lang, file);
+            }
+            return Language(lang);
+        }
+        finally { translating.Release(); }
+    }
+
+    /// <summary>One question to an agent of its own, without the chat of a page.</summary>
+    string AskOnce(string request, string lang)
+    {
+        var answer = new StringBuilder(); string error = null;
+        using (var chat = new DiagChat(solution, target, plcPort, lang, null, false, false))
+            chat.Ask(request, e => { if (e["kind"]?.ToString() == "text") answer.Append(e["text"]); else if (e["kind"]?.ToString() == "error") error = e["text"]?.ToString(); }, () => { }, () => stopping);
+        return error == null ? answer.ToString() : throw new ArgumentException(error);
+    }
+
+    /// <summary>Translates the texts of a saved page once and keeps them with it. A conversation of its own, so the one of the person does not know about it.</summary>
+    JsonObject PageTranslate(string name, string lang)
+    {
+        MayEdit();
+        if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
+        var before = DiagPages.Load(pagesDir, name);
+        var texts = DiagPages.Untranslated(before, langs);
+        if (texts.Count == 0) return new JsonObject { ["saved"] = name };
+        if (!translating.Wait(0)) throw new ArgumentException(lang == "de" ? "Es wird gerade schon etwas übersetzt." : "Another translation is running right now.");
+        try
+        {
+            Audit("page translate", ok: true, name);
+            var answer = AskOnce(DiagPages.TranslateRequest(before, texts, langs), lang);
+            lock (pagesGate)
+            {
+                // the page may have been changed meanwhile: what is new on it has no translation yet and stays as it is
+                var now = DiagPages.Load(pagesDir, name);
+                DiagPages.Save(pagesDir, name, DiagPages.Translated(now, texts, langs, answer));
+            }
+            return new JsonObject { ["saved"] = name };
+        }
+        finally { translating.Release(); }
     }
 
     /// <summary>errors = the page cannot be used; missing = symbols the PLC does not have (it can be saved, the values stay empty).</summary>
@@ -539,7 +620,7 @@ public sealed class DiagServer : IDisposable
         return new JsonObject
         {
             ["version"] = Program.ServerVersion, ["target"] = target, ["plcPort"] = plcPort, ["readOnly"] = true,
-            ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = german ? "de" : "en",
+            ["project"] = solution == null ? null : Path.GetFileName(solution), ["language"] = startLang, ["languages"] = new JsonArray(langs.Select(l => (JsonNode)new JsonObject { ["code"] = l, ["name"] = DiagLang.Own(l) }).ToArray()),
             ["docs"] = docsOn, ["style"] = Style(), ["chat"] = chatOn && CliAdvisor.Resolve("claude") != null, ["chatOff"] = !chatOn ? "switched off (--no-chat)" : CliAdvisor.Resolve("claude") == null ? "Claude Code (claude) not found in PATH" : null,
             ["runtime"] = r.State(10000), ["plc"] = r.State(plcPort), ["code"] = codeFact,
             ["plcs"] = new JsonArray(all.Select(p => (JsonNode)new JsonObject { ["port"] = p.Port, ["state"] = p.Port == plcPort ? r.State(p.Port) : p.State, ["name"] = PlcName(p.Port) }).ToArray())
@@ -1001,7 +1082,7 @@ public sealed class DiagServer : IDisposable
         var text = b?["text"]?.ToString()?.Trim();
         if (string.IsNullOrEmpty(text)) throw new ArgumentException("no question");
         if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
-        bool german = German(b?["lang"]?.ToString());
+        var lang = Lang(b?["lang"]?.ToString());
         var key = b?["session"]?.ToString() is { Length: >= 8 and <= 64 } s && s.All(ch => char.IsLetterOrDigit(ch) || ch == '-') ? s : throw new ArgumentException("session id missing");
         EndChats();
         DiagChat chat, quiet = null; bool started = false;
@@ -1013,21 +1094,21 @@ public sealed class DiagServer : IDisposable
                 {
                     // the one that was quiet longest makes room; its page says so with the next question
                     var old = chats.Where(c => c.Value.Users == 0).OrderByDescending(c => c.Value.IdleFor).FirstOrDefault();
-                    if (old.Value == null) throw new ArgumentException(german ? $"Es werden gerade schon {DiagRequests.MaxChatSessions} andere Fragen beantwortet. Bitte gleich noch einmal versuchen."
+                    if (old.Value == null) throw new ArgumentException(lang == "de" ? $"Es werden gerade schon {DiagRequests.MaxChatSessions} andere Fragen beantwortet. Bitte gleich noch einmal versuchen."
                                                                               : $"{DiagRequests.MaxChatSessions} other questions are being answered right now. Please try again in a moment.");
                     chats.TryRemove(old.Key, out quiet);
                 }
-                chats[key] = chat = new DiagChat(solution, target, plcPort, german, PlcsForAgent(), pageEdit, docsOn);
+                chats[key] = chat = new DiagChat(solution, target, plcPort, lang, PlcsForAgent(), pageEdit, docsOn);
                 started = true;
             }
             chat.Users++; chat.SeenNow();
         }
         quiet?.Dispose();
-        try { ChatAnswer(res, b, key, chat, text, german, started); }
+        try { ChatAnswer(res, b, key, chat, text, lang, started); }
         finally { lock (chats) { chat.Users--; chat.SeenNow(); } }
     }
 
-    void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, bool german, bool started)
+    void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, string lang, bool started)
     {
         var asked = text;
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
@@ -1038,8 +1119,8 @@ public sealed class DiagServer : IDisposable
         string Guided(string name)
         {
             JsonObject current = null;
-            if (name != null) Try(() => current = (JsonObject)PageGet(name, german)["page"]);
-            return DiagPages.AgentGuide(german, current, plcPort, PlcsForAgent()) + asked;
+            if (name != null) Try(() => current = (JsonObject)PageGet(name, lang)["page"]);
+            return DiagPages.AgentGuide(lang, current, plcPort, PlcsForAgent(), langs) + asked;
         }
         if (wantsPage) text = Guided(changes);
         else if (pageEdit)
@@ -1052,10 +1133,10 @@ public sealed class DiagServer : IDisposable
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
         if (started && b["goesOn"] is JsonValue g && g.TryGetValue<bool>(out var on) && on) Try(() => SseSend(res, new JsonObject { ["kind"] = "fresh" }));
-        if (chat.German != german)
+        if (chat.Lang != lang)
         {
-            chat.German = german;      // switched during the conversation
-            text = DiagRequests.LanguageSwitch(german) + text;
+            chat.Lang = lang;      // switched during the conversation
+            text = DiagRequests.LanguageSwitch(lang) + text;
         }
         try { AskWithPage(chat, text, changes, wantsPage || !pageEdit ? null : n => (Known(n), Guided(Known(n))), e => SseSend(res, e), () => SsePing(res)); }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
@@ -1170,7 +1251,7 @@ public sealed class DiagChat : IDisposable
 
 
     /// <summary>The language of the answers, unless the person writes in another one.</summary>
-    public bool German { get; set; }
+    public string Lang { get; set; }
 
     public TimeSpan IdleFor => DateTime.Now - last;
 
@@ -1182,9 +1263,9 @@ public sealed class DiagChat : IDisposable
     public void SeenNow() { gone = null; seen = DateTime.Now; }
     public void Goodbye() => gone = DateTime.Now;
 
-    public DiagChat(string solution, string target, int plcPort, bool german, string plcs, bool pages, bool docs)
+    public DiagChat(string solution, string target, int plcPort, string lang, string plcs, bool pages, bool docs)
     {
-        German = german;
+        Lang = lang;
         var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
         // an empty working folder of its own: the CLI finds no project files there
         workDir = Path.Combine(Path.GetTempPath(), "tcagent-web-advisor", Guid.NewGuid().ToString("N")[..8]);
@@ -1193,7 +1274,7 @@ public sealed class DiagChat : IDisposable
         var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor", [DiagnosisRole.TargetEnvName] = target, [DiagnosisRole.DocsEnvName] = docs ? "1" : "0" };
         if (solution != null) env["TCAGENT_SOLUTION"] = solution;
         File.WriteAllText(mcpFile, new JsonObject { ["mcpServers"] = new JsonObject { ["tcagent"] = new JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new JsonArray(), ["env"] = env } } }.ToJsonString());
-        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(german, solution, target, plcPort, plcs, pages, docs));
+        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(lang, solution, target, plcPort, plcs, pages, docs));
         var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
             ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
             : new ProcessStartInfo(claude, args);

@@ -167,16 +167,16 @@ public sealed class DiagRequestsTests
     {
         Assert.Equal((852, "MAIN.nStep"), DiagRequests.SplitPlc("852:MAIN.nStep"));
         Assert.Equal((null, "MAIN.nStep"), DiagRequests.SplitPlc("MAIN.nStep"));
-        var p = DiagRequests.OperatorPrompt(false, null, "local", 851, "LineA on ADS port 851, CellB on ADS port 852");
+        var p = DiagRequests.OperatorPrompt("en", null, "local", 851, "LineA on ADS port 851, CellB on ADS port 852");
         Assert.Contains("CellB on ADS port 852", p);
-        Assert.DoesNotContain("several PLC projects", DiagRequests.OperatorPrompt(false, null, "local", 851));
+        Assert.DoesNotContain("several PLC projects", DiagRequests.OperatorPrompt("en", null, "local", 851));
     }
 
     [Fact]
     public void ThePageWishIsPartOfThePromptOnlyWhenPagesCanBeChanged()
     {
-        Assert.Contains(DiagPages.PageWish, DiagRequests.OperatorPrompt(true, null, "local", 851));
-        Assert.DoesNotContain(DiagPages.PageWish, DiagRequests.OperatorPrompt(true, null, "local", 851, null, false));
+        Assert.Contains(DiagPages.PageWish, DiagRequests.OperatorPrompt("de", null, "local", 851));
+        Assert.DoesNotContain(DiagPages.PageWish, DiagRequests.OperatorPrompt("de", null, "local", 851, null, false));
         Assert.True(DiagPages.IsPageWish(" [PAGE]\n"));
         Assert.False(DiagPages.IsPageWish("The page [PAGE] is ..."));
         Assert.False(DiagPages.IsPageWish(null));
@@ -190,9 +190,9 @@ public sealed class DiagRequestsTests
     [Fact]
     public void OperatorPromptPassesTheCommandLine()
     {
-        foreach (var de in new[] { true, false })
+        foreach (var lang in DiagLang.Names.Select(l => l.Code))
         {
-            var p = DiagRequests.OperatorPrompt(de, @"D:\Plants\Line 1", "local", 851);
+            var p = DiagRequests.OperatorPrompt(lang, @"D:\Plants\Line 1", "local", 851);
             Assert.DoesNotMatch("[\"&|<>^%!\\r\\n]", p);
             Assert.Contains("cannot change anything", p);
             Assert.Contains("Evidence:", p);

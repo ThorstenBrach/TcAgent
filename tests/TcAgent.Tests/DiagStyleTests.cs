@@ -58,8 +58,8 @@ public class DiagStyleTests : IDisposable
         var defined = Names(css.Split("*{box-sizing")[0]);
         Assert.Contains("--headink", defined);
         Assert.Equal(defined, Names(starter));
-        // every variable the style uses is defined, --w is set by the page for each block
-        Assert.Empty(Regex.Matches(css, @"var\((--\w+)").Select(m => m.Groups[1].Value).Distinct().Except(defined).Except(new[] { "--w" }));
+        // every variable the style uses is defined, --w, --x, --y, --h are set by the page for each block
+        Assert.Empty(Regex.Matches(css, @"var\((--\w+)").Select(m => m.Groups[1].Value).Distinct().Except(defined).Except(new[] { "--w", "--x", "--y", "--h" }));
     }
 
     [Fact]

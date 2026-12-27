@@ -22,6 +22,13 @@ header{background:var(--head);color:var(--headink);display:flex;flex-wrap:wrap;a
 .logo{display:flex;align-items:center;gap:10px;font-weight:600;font-size:17px}
 .logo img{display:block}
 .logo button{padding:0;border:0;background:none;border-radius:50%;cursor:pointer}.logo button:hover{filter:brightness(1.2)}.logo button:focus-visible{outline-color:var(--headink)}
+#langmenu{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:170px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#langmenu[hidden]{display:none}
+.icons #langmenu button{display:block;width:100%;height:auto;min-height:44px;padding:0 14px;border:0;border-radius:5px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.icons #langmenu button:hover,.icons #langmenu button:focus-visible{background:var(--soft)}
+.icons #langmenu button[aria-checked=true]{font-weight:700;box-shadow:inset 3px 0 0 var(--acc)}
+#langmsg{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;max-width:calc(100vw - 24px);padding:10px 16px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#langmsg[hidden]{display:none}
 dialog{width:min(520px,calc(100vw - 24px));border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:20px}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{margin:0;font-size:19px}dialog p{margin:4px 0}dialog table{margin:14px 0 10px}dialog th{width:38%;border-bottom:1px solid var(--soft)}dialog form{display:flex;justify-content:flex-end;margin-top:12px}
@@ -31,7 +38,7 @@ dialog h2{margin:0;font-size:19px}dialog p{margin:4px 0}dialog table{margin:14px
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:#8A9199}
 .dot.ok{background:#5FD38D}.dot.bad{background:#FF6B6B}
 .badge{border:1px solid var(--headink);border-radius:4px;padding:2px 8px;font-weight:600;font-size:12px}
-.icons{display:flex;gap:4px;margin:-6px -10px -6px -8px}
+.icons{position:relative;display:flex;gap:4px;margin:-6px -10px -6px -8px}
 .icons button{width:44px;height:44px;padding:0;border:0;border-radius:6px;background:none;color:var(--headink);cursor:pointer;display:flex;align-items:center;justify-content:center}
 .icons button:hover{background:color-mix(in srgb,var(--headink) 14%,transparent)}
 .icons button:focus-visible{outline-color:var(--headink);outline-offset:-3px}
