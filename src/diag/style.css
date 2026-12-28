@@ -48,6 +48,8 @@ dialog h2{margin:0;font-size:19px}dialog p{margin:4px 0}dialog table{margin:14px
 #shell{flex:1 1 0;min-height:0;width:100%;padding:0 20px;max-width:1600px;margin:0 auto}
 #tabs{background:var(--card);border-bottom:1px solid var(--line);padding:0 20px;display:flex;gap:4px}
 #tabs a{padding:12px 18px 9px;border-bottom:3px solid transparent;color:var(--mut);text-decoration:none;font-size:15px;min-height:46px}
+#tabscan{display:inline-flex;align-items:center;gap:8px;margin:5px 0 5px auto;min-height:44px;padding:0 14px;border:0;border-radius:22px;background:var(--acc);color:var(--on);font:inherit;font-weight:600;cursor:pointer}#tabscan[hidden]{display:none}
+#scan{width:min(720px,100vw);height:100vh;height:100dvh;max-width:none;max-height:none;margin:0 auto;padding:10px 12px;border-radius:0}#scan[open]{display:flex;flex-direction:column;gap:10px}#scan h2{flex:1}#scanview{flex:1 1 0;min-height:0;position:relative;background:#000;border-radius:10px;overflow:hidden}#scanview[hidden]{display:none}#scanview video{width:100%;height:100%;object-fit:cover}#scanview i{position:absolute;inset:0;margin:auto;width:min(62vw,300px);aspect-ratio:1;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 2000px rgba(0,0,0,.35)}#scansay{min-height:2.6em;font-size:16px}#scanphoto{text-align:center;display:flex;align-items:center;justify-content:center}
 #tabs a[aria-current=page]{color:var(--ink);font-weight:600;border-bottom-color:var(--brand)}
 #views{display:flex;gap:16px;height:100%}
 aside,#page,#docs{overflow:auto;overscroll-behavior:contain;padding:16px 2px}
@@ -307,3 +309,5 @@ body.stickers{margin:0}@page sticker{size:A4;margin:0}.sheet{page:sticker;displa
 .sheet svg,.fmtlabel svg{display:block}
 @media (max-width:820px),(max-height:440px){html,body{height:auto}body{display:block;overflow:visible}#tabs{position:sticky;top:0;z-index:5}#shell{padding:10px 16px}main,#home,#views,#docs,#signal{height:auto}#home,#views{flex-wrap:wrap}aside,#page,#docs,#signal,#iolist{overflow:visible;padding:0}
 aside{flex:1 1 100%}#navpages{display:flex;flex-wrap:wrap}#page,#iolist{flex:1 1 100%}#page>.bar:first-child{position:static}#chat{flex:1 1 100%;margin:0;height:auto;min-height:70vh}.msg{max-width:100%}footer{display:block;padding-top:8px}}
+@media (max-width:480px){#tabs{padding:0 10px;gap:0}#tabs a{padding-left:10px;padding-right:10px}#tabscan{padding:0 12px}}
+@media (max-width:360px){#tabscan span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

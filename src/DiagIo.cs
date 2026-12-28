@@ -219,6 +219,12 @@ public sealed class DiagLabels
 
     public readonly List<Label> Labels = new();
     int next = 1;
+    /// <summary>The mark of the plant in every code, so that a phone does not take the sticker of another machine for one of this.</summary>
+    public string Plant { get; private set; } = NewPlant();
+    static string NewPlant() => new(Enumerable.Range(0, 5).Select(_ => "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[System.Security.Cryptography.RandomNumberGenerator.GetInt32(32)]).ToArray());
+
+    /// <summary>What the QR code of an ID holds: no address, the page on the phone reads it (scan.js).</summary>
+    public string CodeOf(string id) => $"TCA:{Plant}:{id}";
 
     public static bool IsId(string s) => s != null && Regex.IsMatch(s, @"\A[SK][1-9][0-9]{0,5}\z");
     public static string FileOf(string solution) => Path.Combine(solution, ".tcagent", "web-advisor", "labels.json");
@@ -227,6 +233,7 @@ public sealed class DiagLabels
     {
         var l = new DiagLabels(); if (!File.Exists(file)) return l;
         var o = JsonNode.Parse(File.ReadAllText(file)) as JsonObject; if (o?["format"]?.ToString() != Format) throw new ArgumentException(file + ": not the format " + Format);
+        if (o["plant"]?.ToString() is { } plant && Regex.IsMatch(plant, @"\A[A-Z0-9]{4,8}\z")) l.Plant = plant;       // a file from before has none: it gets one with the next save
         foreach (var x in (o["labels"] as JsonArray ?? new()).OfType<JsonObject>())
         {
             string S(string k) => x[k] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -241,7 +248,7 @@ public sealed class DiagLabels
     {
         var o = new JsonObject
         {
-            ["format"] = Format, ["about"] = "IDs of the QR codes of the TcAgent Web Advisor. Keep this file with the project: without it the printed codes lead nowhere.", ["next"] = next,
+            ["format"] = Format, ["about"] = "IDs of the QR codes of the TcAgent Web Advisor. Keep this file with the project: without it the printed codes lead nowhere.", ["plant"] = Plant, ["next"] = next,
             ["labels"] = new JsonArray(Labels.OrderBy(l => int.Parse(l.Id[1..])).Select(l => { var j = new JsonObject { ["id"] = l.Id }; foreach (var (k, v) in new[] { ("text", l.Text), ("symbol", l.Symbol), ("channel", l.Channel), ("terminal", l.Box), ("product", l.Product), ("path", l.Path) }) if (!string.IsNullOrEmpty(v)) j[k] = v; return (JsonNode)j; }).ToArray())
         };
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);

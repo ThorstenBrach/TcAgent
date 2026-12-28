@@ -1,5 +1,5 @@
 /* The QR codes of the I/Os (TcAgent-internal#652): /io = the list on the PC with the stickers, /s/S12 = what a scanned code
-   shows, /signal?key=.. = the same from the list, without a code, /print/stickers = the sheet for the printer. A code holds only
+   shows (scan.js), /signal?key=.. = the same from the list, without a code, /print/stickers = the sheet for the printer. A code holds only
    an ID; what it belongs to is in the project (DiagIo.cs). A person never needs the ID: signals and terminals are shown by their
    reference designation, as in the electrical drawing. "@key" stands for a signal opened without a code.
    Uses $, L, api, go, context and store of app.js. SPDX-License-Identifier: MIT */
@@ -45,11 +45,11 @@ const Io = (() => {
   }
 
   /** One sticker as it is printed, drawn or cut by a laser: all in mm, only what is black.
-      i: {name, designation, comment, variable, terminal, channel, id}, address: what the code holds. */
-  function sticker(i, address, f) {
+      i: {name, designation, comment, variable, terminal, channel, id}, code: what the QR code holds. */
+  function sticker(i, holds, f) {
     const pad = Math.min(1.5, f.height * .06, f.width * .06), w = f.width - 2 * pad, h = f.height - 2 * pad, top = f.qr === "top", seen = new Set();
     const wanted = f.lines.map(l => ({ ...l, text: fill(l.text, i).trim() })).filter(l => { const x = l.text.toLowerCase(); return x && ![...seen].some(y => y.includes(x)) && seen.add(x); });
-    const q = Math.min(f.qrSize || (top ? Math.min(w, wanted.length ? h * .68 : h) : Math.min(h, wanted.length ? w * .6 : w)), w, h), code = Qr.outline(address, f.invert);
+    const q = Math.min(f.qrSize || (top ? Math.min(w, wanted.length ? h * .68 : h) : Math.min(h, wanted.length ? w * .6 : w)), w, h), code = Qr.outline(holds, f.invert);
     const tw = top ? w : w - q - 1, th = top ? h - q : h, rows = wanted.flatMap(l => broken(l, tw).map(text => ({ text, size: l.size, bold: l.bold, high: l.size * MM * 1.15 })));
     let high = rows.reduce((a, r) => a + r.high, 0), over = tw < 4 && rows.length > 0; while (rows.length && high > th + .01) { high -= rows.pop().high; over = true; }
     const x = f.qr === "right" ? pad : top ? f.width / 2 : pad + q + 1; let y = top ? pad + q : pad + (h - high) / 2;
@@ -82,15 +82,16 @@ const Io = (() => {
   }
   /** Everything another program can take: a table for label software, each label as a drawing (SVG) and as a picture (PNG). */
   async function pack(ids, f) {
-    const r = await api("/api/signals?ids=" + ids.join(",")); if (!r.address) throw new Error(list.addressWhy || "no address");
+    const r = await api("/api/signals?ids=" + ids.join(","));
     const x = await fetch("/stickers.xlsx?ids=" + ids.join(",")); if (!x.ok) throw new Error("stickers.xlsx: " + x.status);
     const files = [["labels.xlsx", new Uint8Array(await x.arrayBuffer())]], cell = v => /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v, csv = [["Text", "Designation", "Comment", "Variable", "Terminal", "Channel", "ID", "QR code", "File"]];
     for (const [n, i] of r.items.entries()) {
-      const w = wordsOf(i), file = `${String(n + 1).padStart(4, "0")} ${w.name.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "")}`, s = sticker(w, r.address + "/s/" + i.id, f);
-      files.push([`svg/${file}.svg`, svgOf(s)], [`png/${file}.png`, await pngOf(s)]); csv.push([w.name, w.designation, w.comment, i.symbol || "", w.terminal, w.channel, i.id, r.address + "/s/" + i.id, file]);
+      const w = wordsOf(i), file = `${String(n + 1).padStart(4, "0")} ${w.name.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "")}`, s = sticker(w, codeOf(r.plant, i.id), f);
+      files.push([`svg/${file}.svg`, svgOf(s)], [`png/${file}.png`, await pngOf(s)]); csv.push([w.name, w.designation, w.comment, i.symbol || "", w.terminal, w.channel, i.id, codeOf(r.plant, i.id), file]);
     }
     files.splice(1, 0, ["labels.csv", "\ufeff" + csv.map(l => l.map(cell).join(",")).join("\r\n") + "\r\n"]); return zip(files);
   }
+  const codeOf = (plant, id) => `TCA:${plant}:${id}`;
   const wordsOf = i => ({ name: i.signals ? nameOfT(i) : nameOf(i), designation: i.tag || "", comment: i.signals ? i.product || "" : i.comment || "", variable: i.symbol ? last(i) : "", terminal: i.terminalName || "", channel: i.channel || "", id: i.id });
 
   // ---------------------------------------------------------------- the list
@@ -119,8 +120,6 @@ const Io = (() => {
   function draw() {
     const q = $("ioq") ? $("ioq").value : "", all = $("ioall") ? $("ioall").checked : false, sheets = formats(list.formats), kept1 = store.get("tcagent-sheet", "21"), sheet = sheets[kept1] ? kept1 : "21", n = list.devices.reduce((a, d) => a + d.terminals.length, 0);
     const notes = [];
-    if (list.addressWhy) notes.push(["bad", esc(list.addressWhy)]);
-    else notes.push([list.fixed ? "info" : "warn", esc(fill(list.fixed ? L.ioAddress : L.ioAddressAuto, { a: list.address }))]);
     if (list.formatsWhy) notes.push(["warn", esc(list.formatsWhy)]);
     list.problems.forEach(p => notes.push(["warn", esc(p)]));
     if (!n) notes.push(["warn", esc(L.ioNone)]);
@@ -204,7 +203,7 @@ const Io = (() => {
     const all1 = list.devices.flatMap(x => x.terminals).flatMap(t => t.channels.filter(c => c.symbol).map(c => ({ ...c, channel: c.name, terminalName: t.name, id: "S1" }))), c = all1.find(x => picked.has(x.key)) || all1[0], sample = c ? { ...wordsOf(c), name: picked.get(c.key) || nameOf(c) } : { name: "+S1-B2:4", designation: "+S1-B2:4", comment: "", variable: "bSensor", terminal: "+S1-K4 (EL1008)", channel: "Channel 1", id: "S1" };
     const read = () => { const r = { name: at("#fmtname").value.trim(), qr: at('[data-n="qr"]').value, invert: at("#fmtinvert").checked, lines: [] }; d.querySelectorAll("input[data-n]").forEach(x => { r[x.dataset.n] = number(x.value); }); for (let i = 0; i < 5; i++) { const t = at(`[data-line="${i}"]`).value.trim(); if (t) r.lines.push({ text: t, size: number(at(`[data-size="${i}"]`).value), bold: at(`[data-bold="${i}"]`).checked }); } return r; };
     const show1 = () => { const r = read(), bad = ["width", "height"].some(n => !(r[n] >= 5)) || r.lines.some(l => !(l.size >= 3)) || !(r.qrSize >= 0); if (bad) return;
-      const s = sticker(sample, (list.address || "x".repeat(28)) + "/s/S1000", r), z = Math.min(3, 300 / (r.width * 3.78), 210 / (r.height * 3.78)); at("#fmtshow").innerHTML = `<div style="zoom:${z.toFixed(3)}">${svgOf(s)}</div>`; const over = s.over; at("#fmtsay").textContent = [fill(L.ioF_qrIs, { n: say(Math.round(s.qr * 10) / 10) }), s.qr < 13 ? L.ioF_small : "", over ? L.ioF_over : ""].filter(Boolean).join(" "); at("#fmtsay").classList.toggle("x", s.qr < 13 || over); };
+      const s = sticker(sample, codeOf(list.plant, "S1000"), r), z = Math.min(3, 300 / (r.width * 3.78), 210 / (r.height * 3.78)); at("#fmtshow").innerHTML = `<div style="zoom:${z.toFixed(3)}">${svgOf(s)}</div>`; const over = s.over; at("#fmtsay").textContent = [fill(L.ioF_qrIs, { n: say(Math.round(s.qr * 10) / 10) }), s.qr < 10 ? L.ioF_small : "", over ? L.ioF_over : ""].filter(Boolean).join(" "); at("#fmtsay").classList.toggle("x", s.qr < 10 || over); };
     d.addEventListener("focusin", e => { if (e.target.dataset.line) line = e.target; }); d.addEventListener("input", show1); d.addEventListener("change", show1); d.onclose = () => d.remove();
     d.addEventListener("click", async e => { const b = e.target.closest("button"); if (!b) return;
       if (b.id === "fmtno") d.close(); else if (b.dataset.put) { line.setRangeText(b.dataset.put, line.selectionStart, line.selectionEnd, "end"); line.focus(); show1(); }
@@ -244,7 +243,7 @@ const Io = (() => {
     const first = r.items.find(i => i.id === id);
     $("sigtitle").textContent = shown.length > 1 ? fill(L.ioSeveral, { n: shown.length }) : first.state === "unknown" ? L.ioTitle : title(first); document.title = $("sigtitle").textContent + " - TcAgent";
     if (list) { const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.textContent = "‹ " + L.ioTitle; b.onclick = () => go(null, null, "/io"); $("sigbar").append(b); }
-    const more = document.createElement("button"); more.type = "button"; more.className = "btn"; more.textContent = ids ? L.ioCollectEnd : L.ioCollect; more.onclick = () => { keep(ids ? null : shown); scanned(id); }; $("sigbar").append(more);
+    const more = document.createElement("button"); more.type = "button"; more.className = "btn"; more.textContent = ids ? L.ioCollectEnd : L.ioCollect; more.onclick = async () => { keep(ids ? null : shown); await scanned(id); if (!ids && health && health.phone) scan(); }; $("sigbar").append(more);
     if (ids) shown.forEach(x => { const c = document.createElement("button"), i = r.items.find(y => y.id === x); c.type = "button"; c.className = "chipbtn"; c.textContent = `${title(i)} ✕`; c.setAttribute("aria-label", `${L.ioDrop} ${title(i)}`); c.onclick = () => { const rest = shown.filter(y => y !== x); keep(rest.length ? rest : null); if (!rest.length || x !== id) scanned(id); else open1(rest[rest.length - 1]); }; $("sigbar").append(c); });
     const notes = ids ? [["info", list ? L.ioCollectingList : L.ioCollecting]] : [];
     r.items.forEach(i => { if (i.state === "unknown") notes.push(["bad", fill(L.ioUnknown, i)]); else if (i.state === "lost") notes.push(["bad", fill(L.ioGone, { id: i.text ? `${i.text} (${i.id})` : i.id, was: i.was })]); else if (!i.symbol && !i.signals) notes.push(["warn", fill(L.ioUnlinked, { id: title(i) })]); });
@@ -254,15 +253,23 @@ const Io = (() => {
     if (blocks.length) view = Blocks.mount($("sigbox"), { format: "tcagent.page/1", title: id, blocks }, {}, context()); else $("sigbox").innerHTML = "";
   }
 
+  /** The camera on the phone: a sticker of this plant opens its page. */
+  const scan = () => Scan.open(async c => {
+    const r = await api("/api/signals?ids=" + c.id);
+    if (c.plant !== r.plant) return L.scPlant;
+    if (r.items[0].state === "unknown") return fill(L.ioUnknown, r.items[0]);
+    go(null, null, "/s/" + c.id);
+  });
+
   // ---------------------------------------------------------------- the sheet for the printer
   async function print() {
     const q = new URLSearchParams(location.search), key = q.get("sheet") || "21", f = formats(key[0] === "=" ? (await api("/api/io/formats")).formats : [])[key]; if (!f) throw new Error("no such format: " + key);
     const n = pageOf(f), skip = Math.max(0, Math.min(n - 1, parseInt(q.get("skip")) || 0)), paper = document.createElement("style"); paper.textContent = `@page sticker{size:${f.pageWidth}mm ${f.pageHeight}mm;margin:0}`; document.head.append(paper);
     document.body.classList.add("print", "stickers"); const box = document.createElement("div"); box.id = "printbox"; document.body.append(box);
-    const r = await api("/api/signals?ids=" + (q.get("ids") || "").replace(/[^SK0-9,]/g, "")); if (!r.address) throw new Error("no address");
-    const cells = [...Array(skip).fill("<div></div>"), ...r.items.flatMap(i => Array(f.copies).fill(svgOf(sticker(wordsOf(i), r.address + "/s/" + i.id, f))))], pages = [];
+    const r = await api("/api/signals?ids=" + (q.get("ids") || "").replace(/[^SK0-9,]/g, ""));
+    const cells = [...Array(skip).fill("<div></div>"), ...r.items.flatMap(i => Array(f.copies).fill(svgOf(sticker(wordsOf(i), codeOf(r.plant, i.id), f))))], pages = [];
     while (cells.length) pages.push(cells.splice(0, n));
     box.innerHTML = pages.map(p => `<div class="sheet" style="width:${f.pageWidth}mm;height:${f.pageHeight - .4}mm;padding:${f.top}mm 0 0 ${f.left}mm;grid-template-columns:repeat(${f.columns},${f.width}mm);grid-auto-rows:${f.height}mm;gap:${f.gapY}mm ${f.gapX}mm">${p.join("")}</div>`).join("");
   }
-  return { show, scanned, close, print, blocksOf };
+  return { show, scanned, scan, close, print, blocksOf };
 })();

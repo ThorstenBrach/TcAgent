@@ -1,4 +1,5 @@
-/* A QR code as SVG (ISO/IEC 18004, byte mode, error correction M, versions 1-10: up to 213 characters). For the address a phone
+/* A QR code as SVG (ISO/IEC 18004, versions 1-10: up to 213 characters, error correction M). A short text of capitals, digits and
+   : / . - + * $ % is packed closer and gets the stronger correction Q: 21 x 21 for a sticker. For the address a phone
    scans; nothing is loaded from outside. SPDX-License-Identifier: MIT */
 "use strict";
 const Qr = (() => {
@@ -13,9 +14,13 @@ const Qr = (() => {
     const r = new Array(n).fill(0); for (const b of data) { const f = b ^ r.shift(); r.push(0); for (let i = 0; i < n; i++) r[i] ^= mul(g[i + 1], f); }
     return r;
   }
-  function codewords(bytes, v) {
-    const e = ECC[v], k = BLOCKS[v], room = TOTAL[v] - e * k, bits = [], put = (x, n) => { for (let i = n - 1; i >= 0; i--) bits.push(x >> i & 1); };
-    put(4, 4); put(bytes.length, v < 9 ? 8 : 16); bytes.forEach(b => put(b, 8)); put(0, Math.min(4, room * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+  const ALNUM = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+  const need = (bytes, v, packed) => 4 + (packed ? (v < 9 ? 9 : 11) + (bytes.length >> 1) * 11 + bytes.length % 2 * 6 : (v < 9 ? 8 : 16) + bytes.length * 8);
+  function codewords(bytes, v, packed, strong) {
+    const e = strong ? 13 : ECC[v], k = BLOCKS[v], room = TOTAL[v] - e * k, bits = [], put = (x, n) => { for (let i = n - 1; i >= 0; i--) bits.push(x >> i & 1); };
+    if (packed) { const x = bytes.map(b => ALNUM.indexOf(String.fromCharCode(b))); put(2, 4); put(x.length, v < 9 ? 9 : 11); for (let i = 0; i < x.length; i += 2) i + 1 < x.length ? put(x[i] * 45 + x[i + 1], 11) : put(x[i], 6); }
+    else { put(4, 4); put(bytes.length, v < 9 ? 8 : 16); bytes.forEach(b => put(b, 8)); }
+    put(0, Math.min(4, room * 8 - bits.length)); while (bits.length % 8) bits.push(0);
     const all = []; for (let i = 0; i < bits.length; i += 8) all.push(parseInt(bits.slice(i, i + 8).join(""), 2)); for (let p = 0xEC; all.length < room; p ^= 0xEC ^ 0x11) all.push(p);
     const short = Math.floor(room / k), longer = room % k, data = [], ecc = [];           // the longer blocks come last
     for (let i = 0, at = 0; i < k; i++) { const n = short + (i >= k - longer ? 1 : 0); data.push(all.slice(at, at + n)); ecc.push(correction(data[i], e)); at += n; }
@@ -35,21 +40,21 @@ const Qr = (() => {
   }
 
   function matrix(text) {
-    const bytes = [...new TextEncoder().encode(text)], v = TOTAL.findIndex((t, i) => (t - ECC[i] * BLOCKS[i]) * 8 >= 4 + (i < 9 ? 8 : 16) + bytes.length * 8); if (v < 0) throw new Error("QR: too long");
+    const bytes = [...new TextEncoder().encode(text)], packed = [...text].every(c => ALNUM.includes(c)), v = TOTAL.findIndex((t, i) => (t - ECC[i] * BLOCKS[i]) * 8 >= need(bytes, i, packed)), strong = v === 0 && need(bytes, 0, packed) <= 104; if (v < 0) throw new Error("QR: too long");
     const n = 21 + 4 * v, m = Array.from({ length:n }, () => new Array(n).fill(0)), fixed = Array.from({ length:n }, () => new Array(n).fill(false));
     const set = (x, y, d) => { if (x >= 0 && y >= 0 && x < n && y < n) { m[y][x] = d ? 1 : 0; fixed[y][x] = true; } };
     for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
     for (const [cx, cy] of [[3, 3], [n - 4, 3], [3, n - 4]]) for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) { const d = Math.max(Math.abs(x), Math.abs(y)); set(cx + x, cy + y, d !== 2 && d !== 4); }
     const al = ALIGN[v], z = al.length - 1;
     al.forEach((cx, i) => al.forEach((cy, j) => { if (i === 0 && j === 0 || i === 0 && j === z || i === z && j === 0) return; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) set(cx + x, cy + y, Math.max(Math.abs(x), Math.abs(y)) !== 1); }));
-    const format = mask => {                          // error correction M = 00
-      let r = mask; for (let i = 0; i < 10; i++) r = r << 1 ^ (r >> 9) * 0x537; const b = (mask << 10 | r) ^ 0x5412, bit = i => b >> i & 1;
+    const format = mask => {                          // error correction M = 00, Q = 11
+      const kind = strong ? 24 | mask : mask; let r = kind; for (let i = 0; i < 10; i++) r = r << 1 ^ (r >> 9) * 0x537; const b = (kind << 10 | r) ^ 0x5412, bit = i => b >> i & 1;
       for (let i = 0; i <= 5; i++) set(8, i, bit(i)); set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8)); for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
       for (let i = 0; i < 8; i++) set(n - 1 - i, 8, bit(i)); for (let i = 8; i < 15; i++) set(8, n - 15 + i, bit(i)); set(8, n - 8, 1);
     };
     format(0);
     if (v >= 6) { const ver = v + 1; let r = ver; for (let i = 0; i < 12; i++) r = r << 1 ^ (r >> 11) * 0x1F25; const b = ver << 12 | r; for (let i = 0; i < 18; i++) { const a = n - 11 + i % 3, c = Math.floor(i / 3); set(a, c, b >> i & 1); set(c, a, b >> i & 1); } }
-    const words = codewords(bytes, v); let at = 0;
+    const words = codewords(bytes, v, packed, strong); let at = 0;
     for (let right = n - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (let k = 0; k < n; k++) for (let j = 0; j < 2; j++) { const x = right - j, y = (right + 1 & 2) === 0 ? n - 1 - k : k; if (!fixed[y][x] && at < words.length * 8) { m[y][x] = words[at >> 3] >> 7 - (at & 7) & 1; at++; } } }
     let best = null, least = Infinity;
     MASKS.forEach((f, i) => { format(i); const t = m.map((row, y) => row.map((d, x) => fixed[y][x] ? d : d ^ (f(x, y) === 0 ? 1 : 0))), p = penalty(t); if (p < least) { least = p; best = t; } });

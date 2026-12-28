@@ -212,6 +212,8 @@ public sealed partial class DiagServer : IDisposable
                 case "GET /blocks.js": Asset(res, "diag-blocks.js", "text/javascript"); return;
                 case "GET /app.js": Asset(res, "diag-app.js", "text/javascript"); return;
                 case "GET /docs": Page(res); return;
+                case "GET /scan.js": Asset(res, "diag-scan.js", "text/javascript"); return;
+                case "GET /jsqr.js": Asset(res, "diag-jsqr.js", "text/javascript"); return;
                 case "GET /io.js": Asset(res, "diag-io.js", "text/javascript"); return;
                 case "GET /pdf.js": Asset(res, "diag-pdf.js", "text/javascript"); return;
                 case "GET /pdfjs.mjs": Asset(res, "diag-pdfjs.mjs", "text/javascript"); return;

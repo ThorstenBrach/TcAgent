@@ -581,11 +581,13 @@ function drawNav() {
   { const a = document.querySelector("#navpages [aria-current]"), list = document.querySelector("aside"); if (a && list.scrollHeight > list.clientHeight + 1) { const r = a.getBoundingClientRect(), l = list.getBoundingClientRect(); if (r.top < l.top || r.bottom > l.bottom) list.scrollTop += r.top - l.top - l.height / 2; } }
   [["tabchat", now === "/"], ["tabdocs", now === "/docs"], ["tabviews", now.startsWith("/p/") || now === "/io"]].forEach(([id, on]) => on ? $(id).setAttribute("aria-current", "page") : $(id).removeAttribute("aria-current"));
   document.body.classList.toggle("noedit", !pages.edit);
+  $("tabscan").hidden = !(health && health.io && health.phone);
   $("navio").hidden = !(health && health.io && health.phones && pages.edit); now === "/io" ? $("navio").setAttribute("aria-current", "page") : $("navio").removeAttribute("aria-current");
   $("newjson").hidden = !pages.edit || !health || health.chat;       // with the chat nobody needs it
 }
 $("tabchat").onclick = e => { e.preventDefault(); if (location.pathname !== "/") go(null); };
 $("tabviews").onclick = e => { e.preventDefault(); if (!location.pathname.startsWith("/p/")) go(lastView()); };
+$("tabscan").onclick = () => Io.scan();
 $("navio").onclick = e => { e.preventDefault(); if (location.pathname !== "/io") go(null, null, "/io"); };
 $("tabdocs").onclick = e => { e.preventDefault(); if (location.pathname !== "/docs") go("", null, "/docs"); };
 

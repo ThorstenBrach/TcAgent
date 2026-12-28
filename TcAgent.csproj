@@ -45,6 +45,8 @@
     <EmbeddedResource Include="src\diag\app.js" LogicalName="diag-app.js" />
     <EmbeddedResource Include="src\diag\qr.js" LogicalName="diag-qr.js" />
     <EmbeddedResource Include="src\diag\io.js" LogicalName="diag-io.js" />
+    <EmbeddedResource Include="src\diag\scan.js" LogicalName="diag-scan.js" />
+    <EmbeddedResource Include="src\diag\jsqr\jsQR.js" LogicalName="diag-jsqr.js" />
     <EmbeddedResource Include="src\diag\pdf.js" LogicalName="diag-pdf.js" />
     <EmbeddedResource Include="src\diag\pdfjs\pdf.min.mjs" LogicalName="diag-pdfjs.mjs" />
     <EmbeddedResource Include="src\diag\pdfjs\pdf.worker.min.mjs" LogicalName="diag-pdfjs.worker.mjs" />

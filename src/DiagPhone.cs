@@ -30,7 +30,7 @@ public static class DiagPhoneRules
 
     static readonly HashSet<string> view = new(StringComparer.Ordinal)
     {
-        "GET /", "GET /index.html", "GET /style.css", "GET /own.css", "GET /blocks.js", "GET /app.js", "GET /texts.js", "GET /qr.js", "GET /io.js", "GET /pdf.js", "GET /logo.png", "GET /api/style", "GET /api/pages", "GET /api/page",
+        "GET /", "GET /index.html", "GET /style.css", "GET /own.css", "GET /blocks.js", "GET /app.js", "GET /texts.js", "GET /qr.js", "GET /io.js", "GET /scan.js", "GET /jsqr.js", "GET /pdf.js", "GET /logo.png", "GET /api/style", "GET /api/pages", "GET /api/page",
         "GET /api/members", "GET /api/language", "GET /api/health", "GET /api/read", "GET /api/stream", "POST /api/trace", "POST /api/trace/stop", "GET /api/trace", "GET /api/trace.csv", "POST /api/condition",
         "GET /api/sequence", "GET /api/sequence/live", "GET /api/sequence/step", "GET /api/advisor", "GET /api/signals", "GET /api/io/at", "GET /api/history"
     };
@@ -139,9 +139,6 @@ public sealed class DiagPhone : IDisposable
         NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
             .Select(n => n.GetIPProperties()).OrderBy(p => p.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any)) ? 0 : 1)
             .SelectMany(p => p.UnicastAddresses).Select(a => a.Address).Where(a => a.AddressFamily == AddressFamily.InterNetwork && !a.ToString().StartsWith("169.254.")).ToList();
-
-    /// <summary>https://address:port as phones see it, also while the access is closed: it stands in the QR codes of the I/Os.</summary>
-    public static string SiteOf(string wanted, int port) => "https://" + AddressOf(wanted) + (port == 443 ? "" : ":" + port);
 
     static IPAddress AddressOf(string wanted)
     {

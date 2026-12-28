@@ -139,6 +139,14 @@ public class DiagIoTests : IDisposable
     }
 
     [Fact]
+    public void ThePlantInTheCodesStays()
+    {
+        var file = DiagLabels.FileOf(dir); var l = new DiagLabels(); Assert.Matches(@"\ATCA:[2-9A-Z]{5}:S12\z", l.CodeOf("S12")); Assert.NotEqual(l.Plant, new DiagLabels().Plant);
+        l.Save(file); Assert.Equal(l.Plant, DiagLabels.Load(file).Plant); var o = JsonNode.Parse(File.ReadAllText(file))!; o["plant"] = "x:/"; File.WriteAllText(file, o.ToJsonString());
+        Assert.Matches(@"\A[2-9A-Z]{5}\z", DiagLabels.Load(file).Plant);
+    }
+
+    [Fact]
     public void TheDesignationOfTheDrawingIsFound()
     {
         Assert.Equal("+S1_1-611K4", DiagIo.TagOf("+S1_1-611K4 (EL1018)")); Assert.Equal("+BP1_1-110P1-110S2:4", DiagIo.TagOf("+BP1_1-110P1-110S2:4")); Assert.Equal("=A1+S2-K3", DiagIo.TagOf(" =A1+S2-K3 "));
@@ -171,7 +179,7 @@ public class DiagIoTests : IDisposable
     [Fact]
     public void APhoneSeesASignalButChangesNoId()
     {
-        foreach (var ok in new[] { "/s/S12", "/s/K3", "/io.js", "/api/signals", "/api/io/at", "/api/history" }) Assert.True(DiagPhoneRules.Allowed("GET", ok, false), ok);
+        foreach (var ok in new[] { "/s/S12", "/s/K3", "/io.js", "/scan.js", "/jsqr.js", "/api/signals", "/api/io/at", "/api/history" }) Assert.True(DiagPhoneRules.Allowed("GET", ok, false), ok);
         foreach (var no in new[] { "/io", "/api/io", "/stickers.pdf", "/s/x", "/s/S1/..", "/print/stickers", "/signal", "/api/io/formats", "/stickers.xlsx" }) Assert.False(DiagPhoneRules.Allowed("GET", no, true), no);
         foreach (var no in new[] { "/api/io/give", "/api/io/assign", "/api/io/forget", "/api/io/format" }) Assert.False(DiagPhoneRules.Allowed("POST", no, true), no);
     }

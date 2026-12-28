@@ -10,6 +10,7 @@ the following third-party components. Their license texts follow below.
 | System.Reactive | used by the ADS communication | MIT – .NET Foundation and Contributors |
 | PdfPig (`UglyToad.PdfPig.*`) | reading PDF documents for `tc_docs` | Apache License 2.0 |
 | PDF.js 4.10.38 (`pdf.min.mjs`, `pdf.worker.min.mjs`, unchanged, inside `TcAgent.exe`) | shows PDF documents in the page of the web Advisor | Apache License 2.0 – Mozilla Foundation and contributors |
+| jsQR 1.4.0 (`jsQR.js`, unchanged, inside `TcAgent.exe`) | reads the QR codes of the I/Os on a phone whose browser cannot do it itself | Apache License 2.0 – Cosmo Wolfe and contributors |
 | Whisper.net (`Whisper.net.dll`, inside `TcAgent.exe`) | speech to text for the voice input of the TcAgent Chat (`TcAgent.exe stt`); its native whisper.cpp libraries and the Whisper models are not included - see below | MIT – Sandro Hanea |
 | Adobe Glyph List, Zapf Dingbats Glyph List (embedded in PdfPig) | mapping PDF glyph names to characters | BSD-3-Clause – Adobe Systems Incorporated |
 | Adobe Core 14 AFM files (embedded in PdfPig) | metrics of the 14 standard PDF fonts | Adobe AFM license (below) |
@@ -93,6 +94,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+## jsQR
+
+Source: <https://github.com/cozmo/jsQR>, licensed under the Apache License, Version 2.0 (full text below, in the section PdfPig).
 
 ---
 

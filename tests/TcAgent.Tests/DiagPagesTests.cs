@@ -221,7 +221,7 @@ public class DiagPagesTests : IDisposable
     [Fact]
     public void ThePageLoadsNothingFromOutsideAndRunsNoText()
     {
-        foreach (var f in new[] { "index.html", "app.js", "blocks.js", "io.js", "style.css" })
+        foreach (var f in new[] { "index.html", "app.js", "blocks.js", "io.js", "scan.js", "style.css" })
         {
             var s = Asset(f).Replace("<a href=\"https://github.com/ThorstenBrach/TcAgent\" target=\"_blank\" rel=\"noopener noreferrer\">", "");      // the link in About, only followed by a click
             Assert.DoesNotMatch(@"https?://", s.Replace("xmlns=\"http://www.w3.org/2000/svg\"", ""));        // the name of the format in a drawing file, nothing is loaded

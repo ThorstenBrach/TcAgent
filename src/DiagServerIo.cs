@@ -46,7 +46,7 @@ public sealed partial class DiagServer
         var comments = Comments(io.Channels.Where(c => c.Symbol != null).Select(c => c.Symbol).Distinct(StringComparer.OrdinalIgnoreCase).Take(5000));
         return new JsonObject
         {
-            ["edit"] = pageEdit, ["phones"] = set.Phone != "0", ["address"] = StickerAddress(out var why), ["addressWhy"] = why, ["fixed"] = !string.IsNullOrWhiteSpace(set.PhoneAddress), ["file"] = LabelFile,
+            ["edit"] = pageEdit, ["phones"] = set.Phone != "0", ["plant"] = labels.Plant, ["file"] = LabelFile,
             ["formats"] = Formats(out var bad), ["formatsWhy"] = bad,
             ["problems"] = new JsonArray(io.Problems.Take(20).Select(p => (JsonNode)p).ToArray()),
             ["devices"] = new JsonArray(io.Devices.Select(d => (JsonNode)new JsonObject
@@ -94,13 +94,6 @@ public sealed partial class DiagServer
         return r;
     }
 
-    /// <summary>What stands in front of /s/ID in the code: the address phones use.</summary>
-    string StickerAddress(out string why)
-    {
-        why = null;
-        try { return DiagPhone.SiteOf(set.PhoneAddress, set.PhonePort); } catch (ArgumentException ex) { why = ex.Message; return null; }
-    }
-
     JsonObject ChangeLabels(string what, Func<DiagIo, DiagLabels, JsonObject> f)
     {
         MayEdit();
@@ -138,10 +131,10 @@ public sealed partial class DiagServer
     /// <summary>The same as a table, for the software of a label printer: it makes the code from the last column.</summary>
     void StickersTable(HttpListenerResponse res, string ids)
     {
-        var s = Signals(ids, null); var site = s["address"]?.ToString() ?? throw new ArgumentException("no address for the codes");
+        var s = Signals(ids, null); var labels = Labels();
         var rows = new List<string[]> { new[] { "Text", "Designation", "Comment", "Variable", "Terminal", "Channel", "ID", "QR code" } };
         foreach (var i in ((JsonArray)s["items"])!.OfType<JsonObject>().Where(i => i["state"]?.ToString() is not ("unknown" or "lost")))
-            rows.Add(new[] { "text", "tag", "comment", "symbol", "terminalName", "channel", "id" }.Select(k => i[k]?.ToString() ?? "").Append(site + "/s/" + i["id"]).ToArray());
+            rows.Add(new[] { "text", "tag", "comment", "symbol", "terminalName", "channel", "id" }.Select(k => i[k]?.ToString() ?? "").Append(labels.CodeOf(i["id"]!.ToString())).ToArray());
         var file = DiagStickers.Table(rows);
         res.Headers["Content-Disposition"] = DiagDocs.Disposition("qr-codes.xlsx", true);
         res.StatusCode = 200; res.ContentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; res.ContentLength64 = file.Length;
@@ -158,7 +151,7 @@ public sealed partial class DiagServer
         var textOf = new Dictionary<object, DiagLabels.Label>(); foreach (var l in labels.Labels) if (places[l.Id] is { State: not "lost" } p) textOf.TryAdd((object)p.Channel ?? p.Box, l);
         return new JsonObject
         {
-            ["address"] = StickerAddress(out _),
+            ["plant"] = labels.Plant,
             ["items"] = new JsonArray(wanted.Select(id =>
             {
                 var l = labels.Labels.FirstOrDefault(x => x.Id == id);

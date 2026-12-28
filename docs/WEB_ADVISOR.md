@@ -421,12 +421,16 @@ The formats are kept for all projects of this PC in `%LOCALAPPDATA%\TcAgent\web-
   format is for material that gets bright, e.g. anodised aluminium. Text is text: some laser programs want it converted to curves first.
 - `png`: each label as a picture with 300 dpi, for apps that take pictures only.
 
-**Scan:** the page shows the state now, a YT graph of the last 30 seconds, 2 or 10 minutes - also from before the scan, because TcAgent keeps the changes of
+**Scan:** open the web Advisor on the connected phone and press **Scan**. The code on the sticker holds no address, only the mark of the plant and an ID, e.g.
+`TCA:7K3FQ:S12`: the PC may get another address and the stickers stay, a phone that is not connected can do nothing with it, and a sticker of another
+plant is recognised as such. The pictures of the camera stay on the phone, **Light** helps in a dark cabinet.
+
+The page shows the state now, a YT graph of the last 30 seconds, 2 or 10 minutes - also from before the scan, because TcAgent keeps the changes of
 signals that have an ID while the web Advisor runs -, a recording every 20 ms for short pulses, and the way from the EtherCAT master over the couplers to the terminal with their state on the bus. The code of a
 terminal shows all its signals. **Add more signals** collects: every code you scan next goes onto the same page, up to eight, for example the
 two valves and the two switches of a cylinder.
 
-**The I/Os may change, the stickers stay.** A code holds only a fixed ID such as `S12`, no variable and no terminal. What it belongs to is
+**The I/Os may change, the stickers stay.** The ID in the code is fixed, there is no variable and no terminal in it. What it belongs to is
 in `.tcagent/web-advisor/labels.json` beside the solution; keep this file with the project, also in version control. After a change of the project
 TcAgent finds the signal again:
 
@@ -440,8 +444,10 @@ TcAgent finds the signal again:
 
 Good to know:
 
-- The address of the PC is in the code. **Give the PC a fixed address before you print** and enter it in the settings; with another address the printed codes lead
-  nowhere.
+- **Allow the camera** when the browser of the phone asks. Without it, or in a browser that refuses it, **Take a photo instead** works as well.
+- The camera app of the phone shows only the text of a code: the web Advisor reads it.
+- The mark of the plant is made with the first codes and is in `labels.json`. A copy of the project for another machine has the same mark; delete the
+  file there before you print, else a sticker of one machine opens the signal of the other.
 - The list is the *saved* project. If another configuration runs on the machine, wiring and state do not match; the bus state is shown only when
   the terminals on the bus are the ones of the project.
 - The bus state is there for EtherCAT. A signal of a terminal without communication may still show its last value: look at **Terminal and bus** first.
