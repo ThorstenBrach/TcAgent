@@ -72,7 +72,7 @@ namespace TcAgentBridge
             {
                 AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 120, MinHeight = 24,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Consolas"), FontSize = 12,
-                Padding = new Thickness(4, 2, 4, 2), IsEnabled = !busy
+                Padding = new Thickness(4, 2, 4, 2)
             };
             var where = "";
             if (!string.IsNullOrEmpty(ctx))
@@ -83,8 +83,7 @@ namespace TcAgentBridge
             }
             var hint = new TextBlock
             {
-                Text = busy ? $"TcAgent is still working on the last question – Esc closes."
-                            : $"Ask {backendName}{(where.Length > 0 ? "  ·  " + where : "")}   –   Enter send · Shift+Enter new line · Esc cancel",
+                Text = (busy ? "Still working, this goes along or waits its turn  ·  " : "") + $"Ask {backendName}{(where.Length > 0 ? "  ·  " + where : "")}   –   Enter send · Shift+Enter new line · Esc cancel",
                 FontSize = 11, Opacity = 0.75, Margin = new Thickness(2, 0, 2, 4), TextTrimming = TextTrimming.CharacterEllipsis
             };
             var panel = new StackPanel { Margin = new Thickness(6) };

@@ -116,6 +116,7 @@ namespace TcAgentBridge
 
             G("Chat input", "Chat-Eingabe");
             L("Send", "Senden", "Enter");
+            L("Add to the running answer (Claude Code) or to the queue", "In die laufende Antwort einwerfen (Claude Code) oder in die Warteschlange", "Enter");
             L("New line", "Neue Zeile", "Shift+Enter");
             L("Prepared prompts", "Vorbereitete Prompts", "/");
             L("Earlier prompts", "Frühere Prompts", "↑ / ↓");

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- **Messages while the agent works:** you no longer have to wait for the end of an answer, in the TcAgent Chat and in the Web Advisor. With Claude Code, Enter puts the message into the running answer: it is read after the current step, the bubble says when, and the answer goes on below it. Other clients take no messages in between; there it waits above the input, can be changed or removed, and goes out after the answer. Stop sends nothing more by itself: a message that was not read yet comes back. (TcAgent-internal#681)
 - **Call stack and core dumps:** after a PLC exception or at a breakpoint the agent reads the call stack itself with the new tool `tc_callstack` - object, line, code and instance of every call - and no longer asks for a screenshot. It also lists the core dumps of this PC and shows the call stack of a dump without a PLC. It only reads. (TcAgent-internal#397)
 - **Waiting time for questions:** the setting **Wait for answers to questions (s)** (`TCAGENT_ASK_WAIT`, page General, default 45) says how long the agent waits for an answer. More than 50 s only counts for Claude Code in the chat, because other clients abort long calls. (TcAgent-internal#680)
 - **Several ADS writes with one confirmation:** `ads_write` takes a list of variables with `writes`. The question shows all of them with their values, and nothing is written when one of them cannot be. (TcAgent-internal#679)

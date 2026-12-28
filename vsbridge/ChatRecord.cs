@@ -270,6 +270,7 @@ namespace TcAgentBridge
             {
                 if (!(Sel() is ChatHistory.Conversation c)) return;
                 if (busy) { status.Text = "Wait until the agent has answered, or stop it first."; return; }
+                ClearFollowUps();
                 history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); TokensClear(); ResetWorkflow();
                 ForgetConversation();
                 KillSession();
@@ -317,6 +318,7 @@ namespace TcAgentBridge
         /// <summary>The solution was closed or another one opened: the conversation of the old one ends here.</summary>
         void SolutionChanged(bool opened)
         {
+            ClearFollowUps();
             if (busy) Stop();
             history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
             ForgetConversation();

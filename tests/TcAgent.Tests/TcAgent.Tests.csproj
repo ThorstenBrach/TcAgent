@@ -106,6 +106,7 @@
     <Compile Include="..\..\src\PackageMerge.cs" Link="src\PackageMerge.cs" />
     <Compile Include="..\..\src\KnowledgeLanguage.cs" Link="src\KnowledgeLanguage.cs" />
     <Compile Include="..\..\src\RegisteredVersion.cs" Link="src\RegisteredVersion.cs" />
+    <Compile Include="..\..\src\InjectedMessages.cs" Link="src\InjectedMessages.cs" />
     <Compile Include="..\..\src\ToolArgs.cs" Link="src\ToolArgs.cs" />
     <Compile Include="..\..\src\TcUnitEvents.cs" Link="src\TcUnitEvents.cs" />
     <Compile Include="..\..\src\AdsValue.cs" Link="src\AdsValue.cs" />

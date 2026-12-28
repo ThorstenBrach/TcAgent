@@ -383,6 +383,13 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (`@POUs/Reset`, `@Axis1/Reset`).
 - **TcAgent Knowledge** – a tool window with everything the agent knows about your work and where it comes
   from: see [The knowledge window](#the-knowledge-window).
+- **Messages while the agent works** – you can go on writing during an answer; **Send** stays next to **Stop**. With Claude Code,
+  Enter puts the message into the running answer: the bubble says *sent*, then *read by Claude at 0:31* once it was read after
+  the current step (a tool call that runs, or a card that waits for you, comes first), and the answer goes on below it. The
+  other clients, and an older Claude Code, take no messages in between: there the message waits in a list above the input,
+  where you can change it (✎), remove it (✕) or hold the list (**Pause**); it goes out after the answer, one message at a time.
+  After **Stop** nothing is sent by itself: messages not read yet go back into the list until you press **Send** there. A
+  message never answers an open question or confirmation card.
 - **Documents in the chat** – paste (Ctrl+V), drop or attach (**Attach …**) manuals, data sheets, screenshots and long texts. Text files
   and Word documents go into the prompt; PDFs and images are read by the agent from the attachments folder.
 - **GitHub Copilot over ACP** – the Copilot backend runs as a persistent session over the open Agent Client Protocol

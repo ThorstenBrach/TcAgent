@@ -341,7 +341,7 @@ namespace TcAgentBridge
             finally
             {
                 lateAnswers.Answered(id, r);
-                if (id != null && r != null) Dispatcher.BeginInvoke(new Action(SendLateAnswers));
+                if (id != null && r != null) Dispatcher.BeginInvoke(new Action(() => SendLateAnswers()));
             }
         }
 
@@ -356,10 +356,11 @@ namespace TcAgentBridge
 
         // UI thread, after a late answer and at the end of a turn. While the agent works it may still collect the answer itself
         // (tc_ask_user action=wait), so the message waits for the end of the turn.
-        void SendLateAnswers()
+        bool SendLateAnswers()
         {
-            if (busy || lateAnswers.TakeMessage() is not string text) return;
+            if (busy || lateAnswers.TakeMessage() is not string text) return false;
             Send(text, answer: true);
+            return true;
         }
 
         // ------------------------------------------------------------------ question card

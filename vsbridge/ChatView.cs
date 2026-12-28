@@ -72,6 +72,8 @@ namespace TcAgentBridge
         readonly Border contextChip = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 1, 2, 1), Margin = new Thickness(0, 0, 4, 2), Visibility = Visibility.Collapsed };
         readonly TextBlock contextChipText = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
         bool contextOff;           // ✕ on the chip: the next question goes without the editor context
+        const string KeysText = "Enter send · Shift+Enter new line · / prepared prompts · ↑/↓ earlier prompts · Esc stop (while working) or back to the editor · Ctrl+V pastes files and screenshots";
+        readonly TextBlock keys = new TextBlock { Text = KeysText, Opacity = 0.55, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 2, 8, 0) };
         readonly TextBlock placeholder = new TextBlock { Opacity = 0.5, Margin = new Thickness(7, 5, 4, 0), IsHitTestVisible = false, TextTrimming = TextTrimming.CharacterEllipsis };
 
         static readonly string[] Suggestions =
@@ -145,8 +147,6 @@ namespace TcAgentBridge
             var frame = new Border { CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Margin = new Thickness(6, 2, 6, 0), Child = box };
             frame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             // the keys in full, wrapped when the window is narrow (never cut off)
-            var keys = new TextBlock { Text = "Enter send · Shift+Enter new line · / prepared prompts · ↑/↓ earlier prompts · Esc stop (while working) or back to the editor · Ctrl+V pastes files and screenshots",
-                                       Opacity = 0.55, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(10, 2, 8, 0) };
             keys.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             var bottom = new DockPanel();
@@ -155,6 +155,7 @@ namespace TcAgentBridge
             bottom.Children.Add(statusRow);
             DockPanel.SetDock(keys, Dock.Bottom); bottom.Children.Add(keys);
             var changesBar = ChangesBar(); DockPanel.SetDock(changesBar, Dock.Top); bottom.Children.Add(changesBar);   // ChatChangesBar.cs (#434)
+            var queueBox = QueueBar(); DockPanel.SetDock(queueBox, Dock.Top); bottom.Children.Add(queueBox);            // the messages that wait (ChatFollowUp.cs, #681)
             bottom.Children.Add(frame);
 
             var root = new DockPanel();
@@ -184,7 +185,7 @@ namespace TcAgentBridge
                 b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             }
             Symbol(send, "\uE724", "Send (Enter)");
-            // Stop takes the place of Send while the agent works: a filled square
+            // Stop next to Send while the agent works: a filled square
             var square = new System.Windows.Shapes.Rectangle { Width = 10, Height = 10, RadiusX = 1.5, RadiusY = 1.5, VerticalAlignment = VerticalAlignment.Center };
             square.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, EnvironmentColors.ToolWindowTextBrushKey);
             stop.Content = square;
@@ -484,12 +485,16 @@ namespace TcAgentBridge
             if (b != null) b.MaxWidth = Math.Max(160, width - 40 - AvatarSize - TailWidth);
         }
 
-        void AddMessage(UIElement e)
+        // unread messages for the running answer stay at the end, what the agent writes comes above them (ChatFollowUp.cs, #681)
+        UIElement AddMessage(UIElement e, bool last = false)
         {
-            msgs.Children.Add(Speaker(e));      // answers and cards from the figure, the user's messages from the user's picture
+            var row = Speaker(e);
+            var at = last ? -1 : FirstUnread();
+            if (at >= 0) msgs.Children.Insert(at, row); else msgs.Children.Add(row);      // answers and cards from the figure, the user's messages from the user's picture
             while (msgs.Children.Count > MaxMessages) msgs.Children.RemoveAt(0);
             ShowEmptyState();
             ScrollDown();
+            return row;
         }
 
         void ScrollDown()
@@ -505,7 +510,7 @@ namespace TcAgentBridge
         };
 
         // ------------------------------------------------------------------ messages
-        void AddUserBubble(string text, string ctx, IList<Attachment> att, bool fromCode)
+        UIElement AddUserBubble(string text, string ctx, IList<Attachment> att, bool fromCode, UIElement note = null)
         {
             var panel = new StackPanel();
             // @Names as pills that show the element in the Solution Explorer (ChatMentions.cs, #619); else the plain text
@@ -524,12 +529,14 @@ namespace TcAgentBridge
                 save.Click += (s, e) => SaveAsPrompt(text);
                 panel.Children.Add(new TextBlock(save) { FontSize = 11, Opacity = 0.7, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 2, 0, 0) });
             }
-            AddMessage(new Border
+            if (note != null) panel.Children.Add(note);        // sent / read, for a message into the running answer
+            var row = AddMessage(new Border
             {
                 Tag = "user", HorizontalAlignment = HorizontalAlignment.Right, MaxWidth = BubbleMax, Margin = new Thickness(40, 6, 0, 6),
                 Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(10), Background = UserBubble, Child = panel
-            });
+            }, last: note != null);
             scroller.ScrollToEnd();
+            return row;
         }
 
         // "Open object: MAIN\nCursor: impl, line 12, column 3" -> "📄 MAIN · line 12"; nothing if no editor was open
@@ -640,8 +647,21 @@ namespace TcAgentBridge
             string t;
             lock (pending) { t = pending.ToString(); pending.Clear(); }
             flushTimer?.Stop();
+            // "read by": what was written before it stays above that message, the rest starts a new bubble below it (#681)
+            for (int i; (i = t.IndexOf(ReadMark)) >= 0;)
+            {
+                var end = t.IndexOf('\n', i);
+                ShowAgent(t.Substring(0, i));
+                MessageRead(t.Substring(i + 1, end - i - 1));
+                t = t.Substring(end + 1);
+            }
+            ShowAgent(t);
+        }
+
+        void ShowAgent(string t)
+        {
             if (t.Length == 0) return;
-            if (cur == null) StartAgent(Current?.Name ?? "Agent");
+            if (cur == null) StartAgent((busy ? turnBackend : null)?.Name ?? Current?.Name ?? "Agent");
             cur.Raw.Append(t);
             Render(cur);
             ScrollDown();

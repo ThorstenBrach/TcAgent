@@ -325,6 +325,7 @@ namespace TcAgentBridge
             };
             clear.Click += (s, e) =>
             {
+                ClearFollowUps();
                 history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
                 ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
                 KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); questionNo = 0; UpdateContextChip(); status.Text = "New conversation."; WarmUp();
@@ -383,7 +384,12 @@ namespace TcAgentBridge
 
         void UpdatePlaceholder()
         {
-            placeholder.Text = $"Ask {ShortName(Current?.Name) ?? "the agent"} about this solution …";
+            if (busy) FollowUpHints();         // what Enter does while the agent works (ChatFollowUp.cs, #681)
+            else
+            {
+                placeholder.Text = $"Ask {ShortName(Current?.Name) ?? "the agent"} about this solution …";
+                keys.Text = KeysText;
+            }
             backendBox.ToolTip = Current?.Name;
         }
 
@@ -487,6 +493,7 @@ namespace TcAgentBridge
             public AcpState Acp;                // ACP backends (ChatAcp.cs)
             public string Server;               // TcAgent version registered when the session started
             public Task Writes = Task.CompletedTask;    // the writes to stdin, in order (WriteIn)
+            public readonly TcAgent.InjectedMessages Injected = new TcAgent.InjectedMessages();     // messages sent into the running answer (ChatFollowUp.cs, #681)
             public volatile bool InputStuck;    // a write has not finished for a while: the agent does not read its input
         }
         Session sess;
@@ -649,6 +656,7 @@ namespace TcAgentBridge
                 Task.Run(() => { try { ControlRequest(s, ctl); } catch (Exception ex) { BridgePackage.Instance?.LogLine("Chat: control request: " + ex.Message); } });
                 return;
             }
+            if (InjectedEvent(s, line)) return;             // a message sent while it works was read (ChatFollowUp.cs, #681)
             if (ContextAnswer(line)) return;                // the fill after a compaction (ChatTokens.cs, #599)
             var t = s.TurnSw?.Elapsed.TotalSeconds ?? 0;
             var (show, final, stat, sum, done) = ClaudeEvent(line, t, s.Answer.Length > 0);
@@ -657,7 +665,9 @@ namespace TcAgentBridge
             if (final != null) s.Answer.AppendLine(final);
             if (sum != null) s.Summary = sum;
             if (show != null) AgentAppend(show);
-            if (done) s.Turn.TrySetResult(s.Answer.ToString());
+            // a message that came too late for this answer gets a second one: the turn goes on until that is there too (#681)
+            if (done && s.Injected.Result()) s.Turn?.TrySetResult(s.Answer.ToString());
+            else if (done && claudeError is ClaudeError err) { AgentAppend("\n⚠ " + err.Text + "\n"); claudeError = null; }
         }
 
         // ------------------------------------------------------------------ Permission questions of Claude Code
@@ -898,26 +908,32 @@ namespace TcAgentBridge
             catch { }
         }
 
-        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false, bool answer = false)
+        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false, bool answer = false, FollowUp queued = null)
         {
-            if (busy) return;
+            if (busy)
+            {
+                // a message while the agent works: into the running answer or into the queue (ChatFollowUp.cs, #681)
+                if (regen == null && !compact && !answer && queued == null) SendWhileBusy(external, externalCtx);
+                return;
+            }
             ReloadSettingsIfChanged();
-            var text = (external ?? input.Text).Trim();
+            var text = (queued?.Text ?? external ?? input.Text).Trim();
             if (text.Length == 0) return;
             var be = Current;
             if (be == null) return;
 
             string ctx = compact ? null
+                       : queued != null ? queued.Ctx
                        : regen != null ? regen.Ctx
                        : external != null ? (contextBox.IsChecked == true ? externalCtx : null)
                                           : (contextBox.IsChecked == true && !contextOff ? EditorContext() : null);
-            contextOff = false;
+            if (queued == null) contextOff = false;
             // the @Names in the question and their tree paths: always, also without editor context (ChatMentions.cs, #619)
-            if (!compact && regen == null && MentionPrompt(text) is string refs) ctx = (ctx != null ? ctx + "\n\n" : "") + refs;
-            var att = regen != null ? new List<Attachment>(regen.Att) : external == null && !compact ? TakeAttachments() : new List<Attachment>();
+            if (!compact && regen == null && queued == null && MentionPrompt(text) is string refs) ctx = (ctx != null ? ctx + "\n\n" : "") + refs;
+            var att = regen != null ? new List<Attachment>(regen.Att) : queued != null ? queued.Att : external == null && !compact ? TakeAttachments() : new List<Attachment>();
             var turn = new ChatTurn { Id = ChatTurnActions.NewTurnId(), Text = text, Ctx = ctx, Att = att, Backend = ShortName(be.Name) };
             if (compact) SystemLine("⇣ Compacting the conversation …");
-            else AddUserBubble(text, ctx, att, external != null && regen == null && !answer);
+            else AddUserBubble(text, ctx, att, queued != null ? queued.FromCode : external != null && regen == null && !answer);
             var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
             if (!compact && firstElement != null) turnQuestions[turn.Id] = firstElement;                            // for the Ratings tab (#597)
             if (!compact) RecordQuestion(text, ctx, att, turn.Id);
@@ -925,10 +941,11 @@ namespace TcAgentBridge
             var before = ContextPercent();
             TokensTurnStart(text);
             var answered = history.Count;
-            if (external == null) { RememberPrompt(text); input.Clear(); }
+            if (external == null && queued == null) { RememberPrompt(text); input.Clear(); }
             var docs = AttachmentPrompt(att);
             if (docs != null) ctx = (ctx != null ? ctx + "\n\n" : "") + docs;
-            busy = true; send.IsEnabled = false; stop.IsEnabled = true; send.Visibility = Visibility.Collapsed; stop.Visibility = Visibility.Visible;
+            busy = true; stoppedByUser = false; stop.IsEnabled = true; stop.Visibility = Visibility.Visible;      // Send stays: messages for the running answer (#681)
+            turnBackend = be; turnCtx = ctx; turnAdded.Clear();
             beforeCard.Clear(); turnTools = 0; turnFails = 0; lastTool = null; runningCall = null; turnStart = DateTime.Now; workingName = ShortName(be.Name);
             lock (turnCalls) { turnCalls.Clear(); turnKnowledge.NewTurn(be.Key); } turnWorkflow = workflowName;
             SetState(be, "working");
@@ -938,6 +955,7 @@ namespace TcAgentBridge
             UpdateElapsed();                   // ⏱ 0:00 (#588)
             bool failed = false;
             compacting = compact;
+            UpdatePlaceholder(); UpdateQueue();
             try
             {
                 if (IsPersistent(be)) await SendPersistent(be, text, ctx);
@@ -956,6 +974,9 @@ namespace TcAgentBridge
                 turnClock.Stop();
                 compacting = false;
                 ChatSounds.WorkEnded(this);
+                FlushAgent();                   // what is still to be shown, also "read by" of the messages added on the way (#681)
+                if (turnAdded.Count > 0) { DropEmptyBubble(); turn.Text = QuestionWithAdded(text); }
+                TakeBackUnread();               // messages the agent has not read go back into the queue
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
@@ -973,7 +994,7 @@ namespace TcAgentBridge
                 if (history.Count > answered && !stoppedByUser && !compact)
                     try { AddAnswerBar(turn, stats, history[answered], firstElement); }       // 👍 👎 ↻ ⧉ 🗑 (ChatAnswerBar.cs, #579)
                     catch (Exception ex) { SystemLine("Action bar: " + ex.Message, true); }
-                SetFinishedFigure(figure, stats); send.IsEnabled = true; stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; send.Visibility = Visibility.Visible; PickAfterTurn();
+                SetFinishedFigure(figure, stats); stop.IsEnabled = false; stop.Visibility = Visibility.Collapsed; PickAfterTurn();
                 var st = backendState.TryGetValue(be.Key, out var bs) ? bs.State : null;
                 if (!failed && st == "working") SetState(be, sess != null && sess.Be == be || !IsPersistent(be) ? "ready" : "idle", null);
                 status.Text = doneText ?? status.Text;
@@ -981,7 +1002,10 @@ namespace TcAgentBridge
                 UpdateContextChip();
                 // answers to question cards the agent did not collect in this turn go to it now; not after Stop (#680)
                 if (stoppedByUser) { if (lateAnswers.DropAnswered()) SystemLine("⊘ Your answer to the question card was not passed on, because you stopped the agent."); }
-                else _ = Dispatcher.BeginInvoke(new Action(SendLateAnswers));
+                // then the queue, one message after the other; it waits after an answer that failed (#681)
+                if (!stoppedByUser && queue.Count > 0 && (failed || !compact && history.Count <= answered)) queuePaused = true;
+                UpdatePlaceholder(); UpdateQueue();
+                _ = Dispatcher.BeginInvoke(new Action(SendNext));
             }
         }
 
@@ -999,21 +1023,14 @@ namespace TcAgentBridge
             if (!compacting) s.Greeted = true;
             status.Text = compacting ? $"{be.Name} is compacting the conversation ..." : $"{be.Name} is working ... ({(warm ? "session running" : "session starting")})";
             StartAgent(be.Name);
-            var msg = new Dictionary<string, object>
-            {
-                ["type"] = "user",
-                ["message"] = new Dictionary<string, object>
-                {
-                    ["role"] = "user",
-                    ["content"] = new object[] { new Dictionary<string, object> { ["type"] = "text", ["text"] = prompt } }
-                }
-            };
+            s.Injected.Begin();
             // not s.In.WriteAsync: on the synchronous pipe stream it can wait on the UI thread (WriteIn)
-            var written = WriteIn(s, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(msg) + "\n", "the question");
+            var written = WriteIn(s, ClaudeUserLine(Guid.NewGuid().ToString(), prompt), "the question");
             await Task.WhenAny(written, s.Turn.Task);
             if (written.IsFaulted && !s.Turn.Task.IsCompleted) s.Turn.TrySetResult(null);     // the session ended: reported below
             var answer = await s.Turn.Task;
             s.Turn = null;
+            FlushAgent();                       // before the lines below, and for the messages read on the way (#681)
             if (answer == null)
             {
                 string err; lock (s.Err) err = s.Err.ToString().Trim();
@@ -1027,7 +1044,7 @@ namespace TcAgentBridge
             if (s.Interrupted) { FlushAgent(); SystemLine("⊘ Stopped by you - the conversation goes on with the next question."); }
             doneText = Done(s.TurnSw.Elapsed.TotalSeconds) + (s.Summary != null ? " · " + s.Summary : "");
             if (!s.Interrupted && claudeError == null) ChatSounds.TurnEnded(s.TurnSw.Elapsed);     // the "done" notice after a long turn (ChatSounds.cs)
-            if (answer.Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(text, answer.Trim()));
+            if (answer.Length > 0 && !compacting) history.Add(new KeyValuePair<string, string>(QuestionWithAdded(text), answer.Trim()));
             if (!s.Interrupted) ClaudeFailed(be);
             if (compacting && !s.Interrupted && compactSeen && compactError == null) await AskContextUsage(s);     // the ring shows the new fill at once (#599)
         }
@@ -1259,6 +1276,7 @@ namespace TcAgentBridge
         void Stop()
         {
             stoppedByUser = busy;
+            HoldQueue();            // nothing goes out by itself after Stop (#681)
             if (starting != null)
             {
                 KillSession();          // the question is dropped; the next one starts a new session
@@ -1301,7 +1319,8 @@ namespace TcAgentBridge
         {
             s.Interrupted = true;
             var turn = s.Turn;
-            var json = new JavaScriptSerializer().Serialize(new Dictionary<string, object>
+            // first the messages it has not read: otherwise they would start a new answer right after the stop (#681)
+            var json = CancelUnread(s) + new JavaScriptSerializer().Serialize(new Dictionary<string, object>
             {
                 ["type"] = "control_request", ["request_id"] = "stop-" + Guid.NewGuid().ToString("N"),
                 ["request"] = new Dictionary<string, object> { ["subtype"] = "interrupt" }

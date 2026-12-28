@@ -9,6 +9,7 @@
 //   start {backend}   question {text, where, attachments[]}   answer {text, seconds, tools}   tool {name, ok, result}
 //   plan {items[{text, status}]}   card {question, answer}   stopped {}   session {id}
 //   knowledge {loaded} = the skills and lessons a question loaded, "skills/<name>=<fingerprint>;lessons/<id>=" (internal#603)
+//   added {text} = a message sent while the agent still worked, at the time it read it (internal#681)
 //   question {turn} = the id of the question; deleted {turn} = the user deleted that question and its answer in the chat
 //   (#579): Load leaves out everything from that question up to the next one
 // Only names and first lines of tool results are kept, no attachment contents.
@@ -128,6 +129,9 @@ namespace TcAgent
             return n;
         }
 
+        /// <summary>A question with a message that was added while the agent worked on it (TcAgent-internal#681).</summary>
+        public static string WithAdded(string question, string added) => question + "\n\n+ " + added;
+
         // ------------------------------------------------------------------ reading
         public sealed class Entry
         {
@@ -166,13 +170,16 @@ namespace TcAgent
                 return r;
             }
 
-            /// <summary>Question and answer pairs, in order (a question without an answer has null).</summary>
+            /// <summary>Question and answer pairs, in order (a question without an answer has null). What was added while the
+            /// agent worked belongs to the question.</summary>
             public List<KeyValuePair<string, string>> Pairs()
             {
                 var list = new List<KeyValuePair<string, string>>();
                 foreach (var e in Entries)
                 {
                     if (e.Type == "question") list.Add(new KeyValuePair<string, string>(e.S("text") ?? "", null));
+                    else if (e.Type == "added" && list.Count > 0 && list[list.Count - 1].Value == null)
+                        list[list.Count - 1] = new KeyValuePair<string, string>(WithAdded(list[list.Count - 1].Key, e.S("text")), null);
                     else if (e.Type == "answer" && list.Count > 0 && list[list.Count - 1].Value == null)
                         list[list.Count - 1] = new KeyValuePair<string, string>(list[list.Count - 1].Key, e.S("text") ?? "");
                 }
@@ -327,7 +334,8 @@ namespace TcAgent
             var at = entries.FindIndex(e => e.Type == "question" && e.S("turn") == turn);
             if (at < 0) return null;
             var answer = entries.Skip(at + 1).TakeWhile(e => e.Type != "question").Where(e => e.Type == "answer").Select(e => e.S("text")).ToList();
-            return "Question\n" + entries[at].S("text") + "\n\nAnswer\n" + (answer.Count == 0 ? "(no answer saved)" : string.Join("\n\n", answer));
+            var question = entries.Skip(at + 1).TakeWhile(e => e.Type != "question").Where(e => e.Type == "added").Aggregate(entries[at].S("text"), (q, e) => WithAdded(q, e.S("text")));
+            return "Question\n" + question + "\n\nAnswer\n" + (answer.Count == 0 ? "(no answer saved)" : string.Join("\n\n", answer));
         }
 
         /// <summary>The arguments for explorer.exe that show the folder of the conversations: the file marked when it exists,
@@ -444,6 +452,7 @@ namespace TcAgent
                         FlushTools();
                         sb.Append($"[{e.Time:HH:mm}] User: ").Append(e.S("text")).Append(e.S("where") != null ? "  (" + e.S("where") + ")" : "").Append('\n');
                         break;
+                    case "added": FlushTools(); sb.Append($"[{e.Time:HH:mm}] User (added while the agent worked): ").Append(e.S("text")).Append('\n'); break;
                     case "answer":
                         FlushTools();
                         var a = e.S("text") ?? "";
@@ -472,13 +481,13 @@ namespace TcAgent
             foreach (var f in Files(solutionDir))
             {
                 var c = Load(f);
-                foreach (var e in c.Entries.Where(x => x.Type == "question" || x.Type == "answer"))
+                foreach (var e in c.Entries.Where(x => x.Type == "question" || x.Type == "added" || x.Type == "answer"))
                 {
                     var text = e.S("text") ?? "";
                     var low = text.ToLowerInvariant();
                     if (!words.All(low.Contains)) continue;
                     var at = Math.Max(0, low.IndexOf(words[0], StringComparison.Ordinal) - 80);
-                    hits.Add($"{Path.GetFileNameWithoutExtension(f)}  {e.Time:yyyy-MM-dd HH:mm}  {(e.Type == "question" ? "User" : "Agent")}: " +
+                    hits.Add($"{Path.GetFileNameWithoutExtension(f)}  {e.Time:yyyy-MM-dd HH:mm}  {(e.Type == "answer" ? "Agent" : "User")}: " +
                              (at > 0 ? "..." : "") + Short(text.Substring(at), 240));
                     if (hits.Count >= max) break;
                 }

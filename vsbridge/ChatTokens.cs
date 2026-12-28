@@ -141,8 +141,10 @@ namespace TcAgentBridge
                 var t = CurrentTokens();
                 if (t != null && us != null)
                 {
-                    t.In = L(us, "input_tokens"); t.Out = L(us, "output_tokens");
-                    t.CacheRead = L(us, "cache_read_input_tokens"); t.CacheWrite = L(us, "cache_creation_input_tokens");
+                    // added up: a message sent while it works can bring a second result (#681)
+                    long? Sum(long? had, string key) => L(us, key) is long n ? (had ?? 0) + n : had;
+                    t.In = Sum(t.In, "input_tokens"); t.Out = Sum(t.Out, "output_tokens");
+                    t.CacheRead = Sum(t.CacheRead, "cache_read_input_tokens"); t.CacheWrite = Sum(t.CacheWrite, "cache_creation_input_tokens");
                     tokensReported = true;
                 }
                 // total_cost_usd counts up over the CLI session, also after --resume: the question's share is the difference

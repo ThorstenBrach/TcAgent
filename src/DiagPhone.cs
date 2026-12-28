@@ -36,7 +36,7 @@ public static class DiagPhoneRules
     };
     static readonly HashSet<string> chat = new(StringComparer.Ordinal)
     {
-        "GET /docs", "GET /pdfjs.mjs", "GET /pdfjs.worker.mjs", "GET /api/docs", "GET /api/doc", "GET /api/prompts", "GET /api/symbols", "POST /api/chat", "POST /api/rate", "POST /api/chat/bye", "POST /api/chat/stop", "POST /api/voice", "POST /api/voice/load"
+        "GET /docs", "GET /pdfjs.mjs", "GET /pdfjs.worker.mjs", "GET /api/docs", "GET /api/doc", "GET /api/prompts", "GET /api/symbols", "POST /api/chat", "POST /api/rate", "POST /api/chat/bye", "POST /api/chat/add", "POST /api/chat/stop", "POST /api/voice", "POST /api/voice/load"
     };
 
     /// <summary>A new address of the server is closed for phones until it is in the list.</summary>

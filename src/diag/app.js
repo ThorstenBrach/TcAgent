@@ -147,15 +147,15 @@ $("phend").onclick = () => { phoneCode = null; phoneDo("/api/phone/end", {}); };
 $("about").onclick = e => { if (e.target === $("about")) $("about").close(); };      // a click beside it
 
 // ------------------------------------------------------------------ chat
-let session = null, changing = null;      // changing: {name, title} of the view that Change was pressed on
+let session = null, busy = false, changing = null;      // changing: {name, title} of the view that Change was pressed on
 try { session = sessionStorage.getItem("tcagent-session"); } catch { }
 function newSession() { const s = [...crypto.getRandomValues(new Uint32Array(4))].join("-").slice(0, 40); try { sessionStorage.setItem("tcagent-session", s); } catch { } return s; }
 session ||= newSession();
 let turns = 0;                            // questions of this conversation that this page shows
-const toServer = (path, s) => fetch(path, { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session:s }) }).catch(() => { });
+const toServer = (path, s, more) => fetch(path, { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session:s, ...more }) }).catch(() => { });
 addEventListener("pagehide", () => toServer("/api/chat/bye", session));        // the chat ends with the page, unless it is loaded again
 addEventListener("pageshow", e => { if (e.persisted) refreshHealth(); });
-$("newchat").onclick = () => { setChanging(null); toServer("/api/chat/stop", session); turns = 0; session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
+$("newchat").onclick = () => { setChanging(null); toServer("/api/chat/stop", session, { end:true }); added = []; if (busy) { stopping = true; stopped = Promise.resolve({ goesOn:false }); } turns = 0; session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
 
 /** The figure of the agent in front of its answers, the same drawing as in the chat of the IDE (vsbridge/ChatView.cs AgentIcon), with the thought bubbles that rise from
     its hat while it works (class working), and a cloud with the details for the mouse. */
@@ -264,15 +264,40 @@ const answerHtml = (answer, tools, wait) => (answer ? Blocks.md(answer) : "") + 
 const STEP = { ads_symbols:"search", ads_read:"read", tc_plc_search:"code", tc_plc_read:"code", tc_plc_references:"code", tc_tree:"code", tc_lib_signatures:"code",
   tc_condition:"cond", tc_plc_state:"plant", tc_advisor:"plant", tc_status:"plant", tc_io_vars:"io", tc_docs:"docs" };
 
-let stopping = false;
+let stopping = false, stopped = null;      // stopped: the answer to "stop"; goesOn = the conversation is still there
 $("stop").onclick = async () => {
   stopping = true; $("stop").disabled = true;
-  turns = 0; try { await api("/api/chat/stop", { session }); } catch { }
+  stopped = api("/api/chat/stop", { session }).catch(() => ({ goesOn:false }));
 };
+
+// ---- messages while the answer is still running: Claude reads them after its current step (#681)
+let added = [];         // {id, text, el, accepted}: not read yet
+const messageId = () => { const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = b[6] & 15 | 64; b[8] = b[8] & 63 | 128; return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? "-" : "") + x.toString(16).padStart(2, "0")).join(""); };
+const addedState = (m, t, read) => { const s = m.el.querySelector(".state"); s.textContent = t; s.classList.toggle("read", !!read); };
+/** What is not read yet stays at the end, the answer grows above it. */
+const unreadLast = () => added.forEach(m => $("msgs").append(m.el));
+async function add() {
+  const q = $("q"), text = q.value.trim(); if (!text || stopping) return;
+  const m = { id:messageId(), text, el:bubble("me", esc(text) + '<span class="state" role="status"></span>'), accepted:false };
+  addedState(m, "◌ " + L.addSent); starOn(m.el, text); added.push(m); q.value = ""; remember(text); $("msgs").scrollTop = 1e9;
+  m.sent = api("/api/chat/add", { session, id:m.id, text }).then(r => { m.accepted = r.accepted; if (!r.accepted) addedState(m, "◌ " + L.addWaits); }, () => addedState(m, "◌ " + L.addWaits));
+}
+/** After an answer: what was not read comes next; after Stop it goes back into the input. */
+async function addedNext() {
+  await Promise.all(added.map(m => m.sent));
+  if (busy || !added.length) return;
+  const back = stopping || added.some(m => m.accepted) ? added.splice(0) : [];      // accepted and not read: the conversation has ended
+  back.forEach(m => m.el.remove());
+  if (back.length) { $("q").value = back.map(m => m.text).concat($("q").value.trim() || []).join("\n").slice(0, $("q").maxLength); return; }
+  const m = added.shift(); m.el.remove(); ask(m.text);
+}
+function hints() {
+  $("q").placeholder = busy ? L.phAdd : changing ? L.phChange : L.placeholder; $("qhint").textContent = busy ? L.keysAdd : L.keys;
+}
 
 /** The next question changes this view; null = the normal chat. */
 function setChanging(view) {
-  changing = view; $("mode").hidden = !view; $("modetext").textContent = view ? L.changing + " " + view.title : ""; $("q").placeholder = view ? L.phChange : L.placeholder;
+  changing = view; $("mode").hidden = !view; $("modetext").textContent = view ? L.changing + " " + view.title : ""; hints();
 }
 $("endchange").onclick = () => setChanging(null);
 
@@ -346,11 +371,13 @@ function rateBar(box, turn) {
 }
 
 async function ask(given) {
+  if (busy) { if (!given) add(); return; }
   const text = given || $("q").value.trim();
-  if (!text || $("send").disabled) return;
-  $("send").disabled = true; $("send").hidden = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false;
-  const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [], normal = !changing; let read = false, turn = null;
-  cards.className = "cards"; body.after(cards); box.classList.add("working");
+  if (!text) return;
+  busy = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false; stopped = null; hints();
+  const me = bubble("me", esc(text)), jobs = [], normal = !changing; let read = false, turn = null, box, body, cards;
+  const answerBox = () => { box = bubble("bot", "<div></div>"); body = box.firstChild; cards = document.createElement("div"); cards.className = "cards"; body.after(cards); box.classList.add("working"); unreadLast(); };
+  answerBox();
   let answer = "", tools = [], wait = L.thinking, lastLook = 0;       // lastLook: where the text after the last look-up begins
   const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
   const draw = () => { const follow = atEnd(), open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); if (follow) $("msgs").scrollTop = 1e9; };
@@ -363,6 +390,12 @@ async function ask(given) {
       if (ev.kind === "turn") turn = ev.id;
       else if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
       else if (ev.kind === "tool") { lastLook = answer.length; tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
+      else if (ev.kind === "read") {      // the answer goes on below the message Claude has just read
+        const m = added.find(x => x.id === ev.id); if (!m) return;
+        const now = wait, follow = atEnd(); wait = ""; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
+        box.classList.remove("working"); added.splice(added.indexOf(m), 1); $("msgs").append(m.el); addedState(m, "✓ " + L.addRead, true);
+        answer = ""; tools = []; lastLook = 0; wait = now; answerBox(); draw(); if (follow) $("msgs").scrollTop = 1e9;
+      }
       else if (ev.kind === "fresh") box.insertAdjacentHTML("beforebegin", `<p class="hint">${esc(L.fresh)}</p>`);
       else if (ev.kind === "building") { wait = L.making; draw(); }
       else if (ev.kind === "repair") { wait = L.repairing; draw(); }
@@ -370,17 +403,17 @@ async function ask(given) {
       else if (ev.kind === "advice") orderCard(cards, ev.advice);
       else if (ev.kind === "page") jobs.push(keepView(cards, ev.page, ev.name, ev.check));
     });
-    if (!stopping) turns++;
+    const goesOn = !stopping || (await stopped).goesOn; turns = goesOn ? turns + 1 : 0;
     await Promise.all(jobs);
     if (read && normal && pages.edit && !stopping && !jobs.length && answer) {      // what the answer is based on, as a view with live values
       const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.buildThis; cards.append(b);
-      b.onclick = () => { if ($("send").disabled) return; b.remove(); setChanging(null); ask(L.buildThisAsk.replace("{q}", () => text.slice(0, 500))); };
+      b.onclick = () => { if (busy) return; b.remove(); setChanging(null); ask(L.buildThisAsk.replace("{q}", () => text.slice(0, 500))); };
     }
     if (normal && pages.edit && health && health.docs && !stopping && !jobs.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, text, finalPart(answer, lastLook));
-    wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
+    wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + (goesOn ? L.stopped : L.stoppedEnd); if (answer || tools.length || cards.firstChild) draw(); else box.remove();
     { const follow = atEnd(); if (turn && !stopping) rateBar(box, turn); if (answer) copyIcon(box, finalPart(answer, lastLook)); if (follow) $("msgs").scrollTop = 1e9; }
   } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
-  finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
+  finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); busy = false; $("stop").hidden = true; hints(); $("q").focus(); addedNext(); }
 }
 
 // ------------------------------------------------------------------ voice input: the browser records, TcAgent writes the text
@@ -429,7 +462,7 @@ function spoken(text) {
   const q = $("q"), a = q.selectionStart, before = q.value.slice(0, a), after = q.value.slice(q.selectionEnd);
   const left = before && !/\s$/.test(before) ? " " : "", right = after && !/^\s/.test(after) ? " " : "";
   q.value = (before + left + text + right + after).slice(0, q.maxLength); q.selectionStart = q.selectionEnd = (before + left + text).length; q.dispatchEvent(new Event("input", { bubbles:true }));
-  if (health.voice && health.voice.autoSend && !$("send").disabled) ask(); else if (!matchMedia("(pointer:coarse)").matches) q.focus();      // the keyboard of a panel stays away
+  if (health.voice && health.voice.autoSend) ask(); else if (!matchMedia("(pointer:coarse)").matches) q.focus();      // the keyboard of a panel stays away
 }
 {
   const HOLD = 600; let down = 0;            // pressed since; the release after a longer press ends the recording

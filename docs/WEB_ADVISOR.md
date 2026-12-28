@@ -74,7 +74,7 @@ The page has the tabs **Chat**, **Views** with the [views of your own](#own-view
 and dark colours and between the [languages](#languages) (also for the answers of the chat); the browser keeps both choices. A click on the TcAgent
 picture opens **About**: the version, the PLCs with port and state, the project, whether the chat is available.
 
-**The chat.** The question in plain language. While it works, the page shows the current step and the time; thought bubbles rise from the figure of the agent (the mouse on it shows the details). **Stop** ends the answer, and the next question starts a new conversation. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used.
+**The chat.** The question in plain language. While it works, the page shows the current step and the time; thought bubbles rise from the figure of the agent (the mouse on it shows the details). A further message can be sent while the answer is still running: it is read after the current step, and the answer goes on below it. **Stop** ends the answer, the conversation goes on with the next question; a message that was not read yet comes back into the input. The answer names signals by their comment; "What I looked at" lists the tools and values the agent used.
 
 When an answer is based on values it read, **Build a view of this** below it makes a view with these values and conditions, live. The
 same goes for everything else you want to watch: ask for a view with the signals, a recording (trace), a condition as logic gates or

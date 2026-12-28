@@ -442,7 +442,7 @@ namespace TcAgentBridge
                 input.CaretIndex = caret;
                 FocusInputAt(caret);
                 status.Text = VT("voice.status.done", (ms / 1000.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + (where != null ? ", " + where : ""));
-                if (Voice.AutoSend && !busy && input.Text.Trim().Length > 0) Send();
+                if (Voice.AutoSend && input.Text.Trim().Length > 0) Send();
             }
             catch (Exception ex) { status.Text = VT("voice.status.failed", ex.Message); BridgePackage.Instance?.LogLine("Voice input: " + ex); }
             finally { EndLive(false); transcribing = false; UpdateMicButton(); }

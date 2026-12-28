@@ -22,7 +22,8 @@
 //   GET  /api/advisor           what is wrong now + open findings
 //   POST /api/chat              {session, text} -> the answer as SSE (text, tool, error, done); with page: true (and
 //                               current: the page now) the agent proposes a page of building blocks -> event page
-//   POST /api/chat/stop, /bye   {session}: the person stops the answer; the page closes (the chat ends unless it comes back)
+//   POST /api/chat/add          {session, id, text}: a message into the running answer -> {accepted}; the answer's stream says {read, id}
+//   POST /api/chat/stop, /bye   {session}: the person stops the answer (end: true = New chat, the conversation is over); the page closes (the chat ends unless it comes back)
 //   GET  /api/pages             the saved pages             GET  /api/page?name=      one page
 //   POST /api/page/check        {page} -> errors, symbols that the PLC does not have
 //   POST /api/page/save         {name, page, overwrite}     POST /api/page/delete     {name}
@@ -275,6 +276,7 @@ public sealed partial class DiagServer : IDisposable
                 case "POST /api/chat": Chat(res, body, pageEdit && fromPhone == null); return;
                 case "POST /api/rate": Json(res, 200, Rate(body)); return;
                 case "POST /api/chat/bye": Goodbye(body?["session"]?.ToString()); Json(res, 200, new JsonObject()); return;
+                case "POST /api/chat/add": Json(res, 200, ChatAdd(body)); return;
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
                     if (req.HttpMethod == "GET" && path.StartsWith("/doc/")) { Document(res, path[5..]); return; }
@@ -1314,6 +1316,7 @@ public sealed partial class DiagServer : IDisposable
     void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, string lang, bool started, bool pageEdit)
     {
         var asked = text;
+        chat.NewQuestion();
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
         string Known(string name) => DiagPages.IsName(name) && (name == DiagPages.ControllerPage || DiagPages.Exists(pagesDir, name)) ? name : null;
         var changes = Known(b["change"]?.ToString());
@@ -1345,6 +1348,7 @@ public sealed partial class DiagServer : IDisposable
         void Out(JsonObject e)
         {
             var kind = e["kind"]?.ToString();
+            if (kind == "read" && chat.TextOf(e["id"]?.ToString()) is { } added) asked = ChatHistory.WithAdded(asked, added);
             if (kind == "text") answer.Append(answer.Length > 0 ? "\n\n" : "").Append(e["text"]);
             else if (kind == "page") answer.Append(answer.Length > 0 ? "\n\n" : "").Append("[view] ").Append(e["page"]?["title"]);
             else if (kind == "tool" && e["tool"]?.ToString() is { Length: > 0 } t) tools[t] = tools.GetValueOrDefault(t) + 1;
@@ -1383,13 +1387,29 @@ public sealed partial class DiagServer : IDisposable
         return new JsonObject();
     }
 
-    /// <summary>The person stops the answer. The conversation ends with it; the next question starts a new one.</summary>
+    /// <summary>The person stops the answer. The conversation goes on with the next question; only when Claude Code does not
+    /// stop in time it ends, and the next question starts a new one (goesOn = false).</summary>
     JsonObject ChatStop(JsonObject b)
     {
         var key = b?["session"]?.ToString() ?? "";
-        bool there = chats.TryGetValue(key, out var chat);
-        if (there) { Forget(key, chat); Audit("chat stop", ok: true, ""); }
-        return new JsonObject { ["stopped"] = there };
+        bool there = chats.TryGetValue(key, out var chat), goesOn = there && !(b["end"] is JsonValue v && v.TryGetValue<bool>(out var end) && end) && chat.Stop();        // end: New chat
+        if (there && !goesOn) Forget(key, chat);
+        if (there) Audit("chat stop", ok: true, goesOn ? "" : "the conversation ended");
+        return new JsonObject { ["stopped"] = there, ["goesOn"] = goesOn };
+    }
+
+    /// <summary>A message while the answer is still running (#681). accepted = false: the answer is just over or this Claude Code
+    /// takes none; the page then sends it as the next question.</summary>
+    JsonObject ChatAdd(JsonObject b)
+    {
+        if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
+        var text = b?["text"]?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(text)) throw new ArgumentException("no message");
+        if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
+        if (!Guid.TryParseExact(b["id"]?.ToString(), "D", out var id)) throw new ArgumentException("message id missing");
+        var ok = chats.TryGetValue(b["session"]?.ToString() ?? "", out var chat) && chat.Add(id.ToString(), text);
+        if (ok) Audit("chat (added)", ok: true, text.Length > 300 ? text[..300] + "..." : text);
+        return new JsonObject { ["accepted"] = ok };
     }
 
     /// <summary>Ends the chats nobody can see any more, with their processes.</summary>
@@ -1447,13 +1467,13 @@ public sealed partial class DiagServer : IDisposable
                 }
                 send(e);
             }, ping, () => stopping);
-            if (wish && page == null && broken == null && !stopping && !chat.Broken)
+            if (wish && page == null && broken == null && !stopping && !chat.Broken && !chat.Stopped)
             {
                 send(new JsonObject { ["kind"] = "building" });
                 (changes, text) = guided(wished); guided = null; round = -1;
                 continue;
             }
-            if (page != null || broken != null)
+            if ((page != null || broken != null) && !chat.Stopped)
             {
                 var check = broken != null ? new JsonObject { ["errors"] = Strings(new[] { broken }), ["missing"] = new JsonArray() } : PageCheck(page);
                 var problems = ((JsonArray)check["errors"]).Concat(check["missing"] as JsonArray ?? new JsonArray()).Select(x => x!.ToString()).ToList();
@@ -1488,6 +1508,56 @@ public sealed class DiagChat : IDisposable
     /// <summary>true when an answer was left before its end: what is still to come would be taken for the answer of the next question.</summary>
     public bool Broken { get; private set; }
 
+
+    // messages into the running answer and Stop (#681)
+    readonly InjectedMessages injected = new();
+    readonly ConcurrentDictionary<string, string> added = new();
+    readonly object writing = new();
+    volatile bool stopped;
+
+    /// <summary>The person stopped the answer: no further round for the same question.</summary>
+    public bool Stopped => stopped;
+
+    /// <summary>The next question begins: an earlier Stop counts no longer.</summary>
+    public void NewQuestion()
+    {
+        if (!Monitor.TryEnter(turn)) return;        // one is still being answered
+        stopped = false; added.Clear();
+        Monitor.Exit(turn);
+    }
+
+    public string TextOf(string id) => id != null && added.TryGetValue(id, out var t) ? t : null;
+
+    void Write(string line)
+    {
+        lock (writing) { proc.StandardInput.WriteLine(line); proc.StandardInput.Flush(); }
+    }
+
+    /// <summary>A message into the running answer; Claude Code reads it after its current step. false: there is none, or this
+    /// Claude Code takes no messages in between.</summary>
+    public bool Add(string id, string text)
+    {
+        // a new conversation: Claude Code has not said anything yet, so it is not known whether it reports what it reads
+        for (int i = 0; i < 100 && injected.Supported == null && Users > 0 && !disposed; i++) Thread.Sleep(100);
+        if (stopped || disposed) return false;
+        added[id] = text;
+        if (!injected.Add(id)) { added.TryRemove(id, out _); return false; }
+        SeenNow();
+        try { Write(DiagRequests.ClaudeUserLine(InjectedMessages.Note + "\n\n[Message]\n" + text, id)); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) { }        // Claude Code has ended: the answer ends with that
+        return true;
+    }
+
+    /// <summary>Ends the running answer; true: the conversation can go on.</summary>
+    public bool Stop()
+    {
+        stopped = true;
+        if (Monitor.TryEnter(turn)) { Monitor.Exit(turn); return !Broken && !disposed; }
+        try { Write(DiagRequests.ClaudeStopLines(injected.Unread())); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { return false; }
+        if (!Monitor.TryEnter(turn, 8000)) return false;
+        Monitor.Exit(turn);
+        return !Broken && !disposed;
+    }
 
     /// <summary>The language of the answers, unless the person writes in another one.</summary>
     public string Lang { get; set; }
@@ -1538,19 +1608,30 @@ public sealed class DiagChat : IDisposable
         try
         {
             last = DateTime.Now;
+            if (stopped) { finished = true; send(new JsonObject { ["kind"] = "done" }); return; }       // between two rounds of one question
             while (lines.TryTake(out _)) { }                         // leftovers of an earlier turn
             if (proc.HasExited) throw new Exception("the chat has ended - reload the page");
-            proc.StandardInput.WriteLine(DiagRequests.ClaudeUserLine(text));
-            proc.StandardInput.Flush();
+            injected.Begin();
+            Write(DiagRequests.ClaudeUserLine(text, Guid.NewGuid().ToString()));
+            if (stopped) Write(DiagRequests.ClaudeStopLines(Array.Empty<string>()));                     // stopped just now
             var until = DateTime.Now.AddMinutes(10);
             while (!cancelled() && !disposed && DateTime.Now < until)
             {
                 if (!lines.TryTake(out var line, 1000)) { ping(); continue; }
                 if (disposed) break;
                 if (line == null) { send(new JsonObject { ["kind"] = "error", ["text"] = "Claude Code ended (signed in? claude auth login)" }); break; }
+                if (DiagRequests.ClaudeLifecycle(line) is var (id, state))
+                {
+                    injected.Lifecycle(id, state, out var read, out var over);
+                    if (read) { until = DateTime.Now.AddMinutes(10); send(new JsonObject { ["kind"] = "read", ["id"] = id }); }
+                    if (over) { finished = true; send(new JsonObject { ["kind"] = "done" }); return; }
+                    continue;
+                }
                 foreach (var e in DiagRequests.ClaudeEvents(line))
                 {
-                    if (e.Kind == "ready") continue;
+                    if (e.Kind == "ready" || e.Kind == "error" && stopped) continue;        // the "error" of a stopped answer
+                    // a message that came too late for this answer gets one of its own: go on until that is there too
+                    if (e.Kind == "done" && !injected.Result()) continue;
                     var j = new JsonObject { ["kind"] = e.Kind };
                     if (e.Text != null) j["text"] = e.Text;
                     if (e.Tool != null) { j["tool"] = e.Tool; j["input"] = e.Input; }
@@ -1561,7 +1642,7 @@ public sealed class DiagChat : IDisposable
             }
             send(new JsonObject { ["kind"] = "done" });
         }
-        finally { Broken |= !finished; last = DateTime.Now; Monitor.Exit(turn); }
+        finally { injected.End(); Broken |= !finished; last = DateTime.Now; Monitor.Exit(turn); }
     }
 
     public void Dispose()

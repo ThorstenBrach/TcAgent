@@ -248,11 +248,29 @@ public static class DiagRequests
         $"[The person switched the page to {DiagLang.English(lang)}: from now on answer in {DiagLang.English(lang)} unless they write in another language.]\n";
 
     /// <summary>One question of the operator as a line for Claude Code's stream-json input.</summary>
-    public static string ClaudeUserLine(string text) => new JsonObject
+    public static string ClaudeUserLine(string text, string uuid = null)
     {
-        ["type"] = "user",
-        ["message"] = new JsonObject { ["role"] = "user", ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) }
-    }.ToJsonString();
+        var o = new JsonObject { ["type"] = "user" };
+        if (uuid != null) o["uuid"] = uuid;                      // Claude Code reports by it what it has read (InjectedMessages.cs)
+        o["message"] = new JsonObject { ["role"] = "user", ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text }) };
+        return o.ToJsonString();
+    }
+
+    /// <summary>Takes back the messages Claude Code has not read, then ends the running answer; the conversation stays (#681).</summary>
+    public static string ClaudeStopLines(IEnumerable<string> unread)
+    {
+        static string Line(string id, JsonObject request) => new JsonObject { ["type"] = "control_request", ["request_id"] = id, ["request"] = request }.ToJsonString();
+        return string.Join("\n", unread.Select(u => Line("cancel-" + u, new JsonObject { ["subtype"] = "cancel_async_message", ["message_uuid"] = u }))
+                                       .Append(Line("stop-" + Guid.NewGuid().ToString("N"), new JsonObject { ["subtype"] = "interrupt" })));
+    }
+
+    /// <summary>The id and the state of a command_lifecycle event ("started" = the model has read that message), null for other lines.</summary>
+    public static (string Id, string State)? ClaudeLifecycle(string line)
+    {
+        if (line == null || !line.Contains("\"command_lifecycle\"")) return null;
+        try { return JsonNode.Parse(line) is JsonObject e && e["type"]?.ToString() == "command_lifecycle" ? (e["command_uuid"]?.ToString(), e["state"]?.ToString()) : null; }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
 
     public sealed record ChatEvent(string Kind, string Text = null, string Tool = null, string Input = null, double? Cost = null);
 
