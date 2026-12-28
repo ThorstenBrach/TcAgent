@@ -29,8 +29,7 @@ namespace TcAgentBridge
         readonly ListView adviceList = MultiList();
         readonly ComboBox adviceShow = new ComboBox { MinWidth = 110, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
                                                       ItemsSource = new[] { "open", "from operators", "not rated", "done", "all" }, SelectedIndex = 0 };
-        readonly TextBox adviceText = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(6),
-                                                    BorderThickness = new Thickness(0), FontFamily = new System.Windows.Media.FontFamily("Consolas") };
+        readonly PreviewBox adviceText = new PreviewBox();     // formatted (#683)
         readonly TextBlock adviceHeading = Heading("");
         List<Dictionary<string, object>> advice = new List<Dictionary<string, object>>();
         List<Dictionary<string, object>> adviceStats = new List<Dictionary<string, object>>();
@@ -76,8 +75,6 @@ namespace TcAgentBridge
             adviceList.SelectionChanged += (s, e) => { ShowAdvice(); ShowAdviceHead(); UpdateGates(); };
             adviceList.MouseDoubleClick += (s, e) => { if (Sel()) ActOnAdvice(); };
             adviceShow.SelectionChanged += (s, e) => FillAdvice();
-            adviceText.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
-            adviceText.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             var show = new WrapPanel { Margin = new Thickness(6, 6, 6, 0) };
             show.Children.Add(Label("Show:"));
             show.Children.Add(adviceShow);
@@ -152,28 +149,28 @@ namespace TcAgentBridge
         void ShowAdvice()
         {
             var a = SelectedAdvice;
-            if (a == null) { adviceText.Text = ""; return; }
+            if (a == null) { adviceText.Show(new List<PreviewPart>()); return; }
             var all = SelectedAdvices;
             if (all.Count > 1)
             {
                 var m = new StringBuilder($"{all.Count} advice selected - Act on it, Mark as done, Delete and the rating apply to all of them.\n\n");
-                foreach (var x in all) m.AppendLine($"{S(x, "id")}  [{S(x, "state")}{(S(x, "rating") is string rr ? ", " + rr : "")}]  {S(x, "finding")}");
-                adviceText.Text = m.ToString();
+                foreach (var x in all) m.AppendLine($"- **{S(x, "id")}** [{S(x, "state")}{(S(x, "rating") is string rr ? ", " + rr : "")}] {S(x, "finding")}");
+                adviceText.Show(PreviewText.Parse(m.ToString(), true));
                 return;
             }
             var sb = new StringBuilder();
             sb.AppendLine(S(a, "finding")).AppendLine();
-            sb.AppendLine("Evidence:");
-            foreach (var e in (a.TryGetValue("evidence", out var ev) ? ev as System.Collections.IEnumerable : null)?.Cast<object>() ?? Enumerable.Empty<object>()) sb.AppendLine("  " + e);
-            if (S(a, "proposal") is string p) sb.AppendLine().AppendLine("Proposal: " + p);
-            sb.AppendLine().AppendLine($"Confidence: {S(a, "confidence")}" + (S(a, "why") is string w ? " - " + w : ""));
-            sb.AppendLine().AppendLine("Order" + (S(a, "workflow") is string wf ? $" (workflow {wf})" : "") + ":").AppendLine(S(a, "order"));
-            if (S(a, "diff") is string d) sb.AppendLine().AppendLine("Diff:").AppendLine(d);
+            sb.AppendLine("**Evidence**").AppendLine();
+            foreach (var e in (a.TryGetValue("evidence", out var ev) ? ev as System.Collections.IEnumerable : null)?.Cast<object>() ?? Enumerable.Empty<object>()) sb.AppendLine("- " + e);
+            if (S(a, "proposal") is string p) sb.AppendLine().AppendLine("**Proposal**").AppendLine().AppendLine(p);
+            sb.AppendLine().AppendLine($"**Confidence:** {S(a, "confidence")}" + (S(a, "why") is string w ? " - " + w : ""));
+            sb.AppendLine().AppendLine("**Order" + (S(a, "workflow") is string wf ? $" (workflow {wf})" : "") + "**").AppendLine().AppendLine(S(a, "order"));
+            if (S(a, "diff") is string d) sb.AppendLine().AppendLine("**Diff**").AppendLine().AppendLine(PreviewText.CodeBlock(d, "diff"));
             if (S(a, "rating") is string r) sb.AppendLine().AppendLine($"Rated {r} by {S(a, "ratedBy")}" + (S(a, "comment") is string c ? ": " + c : ""));
             if (S(a, "state") == "done") sb.AppendLine($"Done by {S(a, "doneBy")} ({S(a, "doneAt")})" + (S(a, "doneComment") is string dc ? ": " + dc : ""));
             else if (S(a, "state") == "acted") sb.AppendLine($"Sent to an agent ({S(a, "actedAt")})");
             sb.AppendLine().AppendLine($"{S(a, "id")} · {S(a, "time")}");
-            adviceText.Text = sb.ToString();
+            adviceText.Show(PreviewText.Parse(sb.ToString(), true));
         }
 
         async void RateAdvice(string rating)

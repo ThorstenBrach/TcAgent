@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Changed
 
+- **Knowledge window, readable previews:** the tabs Files (skills, workflows, rules and all other Markdown files), Advisor and Feedback show formatted text in the font of the chat instead of raw Markdown in a code font. Feedback has a switch **Preview | Edit**; what is copied and shared stays the same. Code, diffs and the output of actions keep the code font. (TcAgent-internal#683)
 - The web Advisor started by the IDE uses the proxy of the settings. (TcAgent-internal#671)
 - `ads_symbols` shows the first 500 matches and says how many there are (`max` for more); in a large project one call returned 16 MB. (TcAgent-internal#647)
 

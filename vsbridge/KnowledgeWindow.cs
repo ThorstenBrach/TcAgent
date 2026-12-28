@@ -172,6 +172,8 @@ namespace TcAgentBridge
         readonly Grid detailKv = new Grid();
         readonly TextBox detail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Padding = new Thickness(4), MaxHeight = 320,
                                                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = Brushes.Transparent };
+        // the file as formatted text (#683); in the same expander as detail, which shows code and the output of the actions
+        readonly PreviewBox detailPreview = new PreviewBox { MaxHeight = 320 };
         // sources
         readonly ListView sourceList = NewList(), installedList = NewList();
         readonly TextBlock sourcesHeading = Heading(""), installedHeading = Heading("");
@@ -196,6 +198,9 @@ namespace TcAgentBridge
                                                           ItemsSource = new[] { "open", "all", "resolved", "wontfix", "duplicate" }, SelectedIndex = 0 };
         readonly TextBox feedbackText = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(6),
                                                       FontFamily = new FontFamily("Consolas"), FontSize = 12, BorderThickness = new Thickness(0, 1, 0, 0) };
+        readonly PreviewBox feedbackPreview = new PreviewBox { BorderThickness = new Thickness(0, 1, 0, 0) };
+        readonly RadioButton feedbackShow = new RadioButton { Content = "Preview", IsChecked = true, ToolTip = "The text as it looks in the issue" };
+        readonly RadioButton feedbackEdit = new RadioButton { Content = "Edit", ToolTip = "The Markdown text itself - what is copied, saved and shared" };
         readonly TextBlock feedbackInfo = new TextBlock { Margin = new Thickness(8, 0, 8, 4), TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
         string feedbackUrl;
         // workflow runs
@@ -536,6 +541,7 @@ namespace TcAgentBridge
         static Expander Output(TextBox box)
         {
             var e = new Expander { Header = "Output (empty)", Content = box, IsExpanded = false, Margin = new Thickness(6, 2, 6, 2) };
+            box.Tag = e;        // the box is not always the content (preview of a file, #683)
             e.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             return e;
@@ -545,7 +551,7 @@ namespace TcAgentBridge
         static void Out(TextBox box, string text)
         {
             box.Text = text ?? "";
-            if (box.Parent is Expander e) { e.Header = box.Text.Length > 0 ? "Output" : "Output (empty)"; e.IsExpanded = box.Text.Length > 0; }
+            if (box.Tag is Expander e) { e.Content = box; e.Header = box.Text.Length > 0 ? "Output" : "Output (empty)"; e.IsExpanded = box.Text.Length > 0; }
         }
 
         static GridSplitter Splitter()
@@ -1607,7 +1613,7 @@ namespace TcAgentBridge
             detailTitle.Inlines.Clear();
             detailKv.Children.Clear();
             detailKv.RowDefinitions.Clear();
-            var exp = detail.Parent as Expander;
+            var exp = detail.Tag as Expander;
             detailTile.Content = l == null ? null : Tile(l.Icon as IconTile, 64);
             detailTile.Visibility = l == null ? Visibility.Collapsed : Visibility.Visible;
             detailSub.Text = l == null ? "" : S(l.D, "description") ?? TcAgent.KnowledgeIconCatalog.Kind(S(l.D, "kind"))?.Description ?? "";
@@ -1646,9 +1652,11 @@ namespace TcAgentBridge
             {
                 var f = Directory.Exists(path) ? new[] { "SKILL.md", "WORKFLOW.md" }.Select(m => Path.Combine(path, m)).FirstOrDefault(File.Exists) : path;
                 detail.Text = f != null && File.Exists(f) ? string.Join("\n", File.ReadLines(f).Take(60)) : "";
-                if (exp != null) exp.Header = f != null ? "Preview of " + Path.GetFileName(f) : "Preview";
+                var formatted = PreviewText.IsMarkdown(f);
+                if (formatted) detailPreview.Show(PreviewText.Parse(detail.Text));
+                if (exp != null) { exp.Content = formatted ? (object)detailPreview : detail; exp.Header = f != null ? "Preview of " + Path.GetFileName(f) : "Preview"; }
             }
-            catch { detail.Text = ""; }
+            catch { detail.Text = ""; if (exp != null) exp.Content = detail; }
         }
 
         // one line of the detail: a label, a text and links to actions
@@ -3686,12 +3694,37 @@ namespace TcAgentBridge
             var textHead = Heading("");
             Heading(textHead, "Issue text", "anonymized and editable - check it before you share it");
             var list = WithEmpty(feedbackList, "No reports with this status - the agent writes one with tc_feedback when a tool fails or is missing.");
+            var textBar = new DockPanel { Margin = new Thickness(0, 0, 8, 0) };
+            var modes = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 4, 0, 2) };
+            foreach (var m in new[] { feedbackShow, feedbackEdit })
+            {
+                m.Template = TabTemplate; m.Padding = new Thickness(8, 2, 8, 1);
+                m.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+                m.Checked += (s, e) => ShowFeedbackText();
+                modes.Children.Add(m);
+            }
+            DockPanel.SetDock(modes, Dock.Right);
+            textBar.Children.Add(modes); textBar.Children.Add(textHead);
+            feedbackPreview.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            feedbackText.TextChanged += (s, e) => ShowFeedbackText();
+            ShowFeedbackText();
+            var textArea = new Grid();
+            textArea.Children.Add(feedbackPreview); textArea.Children.Add(feedbackText);
             ShowFeedbackHead();
             // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
             // height when dragged (0 = the tile never shows again, internal#496)
-            var detail = Rows((feedbackHead, AutoH, 0), (textHead, AutoH, 0), (feedbackInfo, AutoH, 0), (feedbackText, Star(1), 80));
+            var detail = Rows((feedbackHead, AutoH, 0), (textBar, AutoH, 0), (feedbackInfo, AutoH, 0), (textArea, Star(1), 80));
             return feedbackPage = FoldDetail(Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback"),
                                              detail, "Select one or more reports to get the anonymized text for an issue.", () => feedbackList.SelectedItem == null, feedbackList);
+        }
+
+        // the issue text as it will look, or the text itself to edit (#683); the text box always holds the text that is shared
+        void ShowFeedbackText()
+        {
+            var edit = feedbackEdit.IsChecked == true;
+            feedbackText.Visibility = edit ? Visibility.Visible : Visibility.Collapsed;
+            feedbackPreview.Visibility = edit ? Visibility.Collapsed : Visibility.Visible;
+            if (!edit) feedbackPreview.Show(PreviewText.ParseIssue(feedbackText.Text));
         }
 
         // the selected report (internal#496): the tile of its type 64x64, id, status and summary - one report only

@@ -896,8 +896,8 @@ and open with a double-click (documents with their program, pages in the browser
 
 The reports of `tc_feedback` (**Show:** open, all, resolved …). For the selected reports the window builds the text of
 an issue and **anonymizes** it: names of this computer, user, solution and projects, your `privateTerms`
-(`settings.json`), user folders, solution paths, network paths and IP addresses are replaced. You edit the text as
-needed and then **Copy**, **Save as …** or **Share with the TcAgent developers …** (opens a new issue in the browser
+(`settings.json`), user folders, solution paths, network paths and IP addresses are replaced. **Preview** shows the text as it will look
+in the issue, **Edit** the text itself. You edit it as needed and then **Copy**, **Save as …** or **Share with the TcAgent developers …** (opens a new issue in the browser
 – you check and send it yourself; `feedbackUrl` in `settings.json` changes the target). The text ends with a
 **Diagnostics** block: versions of TcAgent, the extension, TwinCAT, the IDE and Windows, the runtime state and which
 knowledge levels are configured – no names or paths. **Copy diagnostics** (also in the chat menu ⋯, without the IDE
