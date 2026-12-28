@@ -100,6 +100,13 @@ conversation was ended, it says that the earlier questions are not known any mor
 Templates are kept per project in `prompts\prompts.json` below the [folder of the views](#where-views-are-stored) and are the same for everybody who opens this
 web Advisor. `--no-page-edit` allows to use them, but not to save or delete them.
 
+### Rate an answer
+
+Thumb up or down below an answer says whether it helped; a second press takes it back. After a thumb down the page asks for the reasons and what
+would have been better, both optional. The ratings are listed in the IDE in the **Knowledge window, tab Ratings**, as the backend **Web Advisor**; they are stored
+with those of the TcAgent Chat. With a thumb down the question and the answer are kept, too, for 90 days and only on the PC of the web Advisor
+(`%LOCALAPPDATA%\TcAgent\web-advisor\rated`), because the engineer was not there. The agent learns nothing from it by itself: the engineer decides what becomes a lesson, and the chat looks through the lessons before it explains a fault.
+
 ### Orders for the engineer
 
 The chat cannot change anything. When something has to be changed - or when you ask for it: "write an order for the engineer" - the answer has a
@@ -517,7 +524,7 @@ They are Markdown files with a small head (question, date, checked), so any edit
   server only: TcAgent started in the **diagnosis role** (`TCAGENT_ROLE=diagnosis`, `TCAGENT_MODE=ask`). That server lists
   and runs only an allow list of reading tools - `ads_read`, `ads_symbols`, `tc_plc_state`, `tc_condition`, `tc_plc_read`,
   `tc_plc_search`, `tc_plc_references`, `tc_tree`, `tc_status`, `tc_io_vars`, `tc_lib_signatures`, `tc_version` and
-  `tc_advisor` with `list`, `stats`, `watch_list`, `watch_check` - and refuses every other tool by name, plugin tools too.
+  `tc_advisor` with `list`, `stats`, `watch_list`, `watch_check`, `tc_lessons` with `search` - and refuses every other tool by name, plugin tools too.
   Tools that read but compile, open a project, move the editor or write files (`tc_build`, `tc_check`, `tc_open`,
   `tc_editor_open`, `tc_export` ...) are not in the list. The chat reads the target of the settings only, no other controller.
 - **An order** the chat writes is shown in full before a person hands it over. Invisible characters are removed, and the order says in

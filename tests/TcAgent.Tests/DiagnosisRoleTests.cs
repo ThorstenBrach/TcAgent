@@ -31,7 +31,8 @@ public sealed class DiagnosisRoleTests
         {
             Assert.True(registered.Contains(t), t + " is not a registered tool");
             Assert.True(Policy.HasExplicitClass(t), t + " has no explicit class");
-            Assert.Equal(ToolClass.Read, Policy.ClassOf(t));
+            foreach (var action in DiagnosisRole.ActionsOf(t) ?? new string[] { null })
+                Assert.Equal(ToolClass.Read, Policy.ClassOf(t, action == null ? null : new JsonObject { ["action"] = action }));
         }
     }
 
@@ -83,6 +84,16 @@ public sealed class DiagnosisRoleTests
     [InlineData("stats")]
     public void AdvisorReadingActionsRun(string action) =>
         Assert.Null(DiagnosisRole.Refusal("tc_advisor", new JsonObject { ["action"] = action }, ToolClass.Read));
+
+    [Theory]
+    [InlineData("search", true)]
+    [InlineData("add", false)]
+    [InlineData("remove", false)]
+    public void LessonsAreOnlySearched(string action, bool runs)
+    {
+        var args = new JsonObject { ["action"] = action };
+        Assert.Equal(runs, DiagnosisRole.Refusal("tc_lessons", args, Policy.ClassOf("tc_lessons", args)) == null);
+    }
 
     [Fact]
     public void AllowedToolRunsOnlyAsRead()

@@ -920,6 +920,9 @@ the question and the answer are shown as text and your running chat stays as it 
 that only the rating is left. **Open folder** and **Open feedback file** show the file the rating is
 stored in, **Open used file** lists the skills, lessons and the workflow of the answer. **Delete …** (also the Del key) deletes the selected ratings, several with Ctrl / Shift + click; a right-click
 on a model shows only its ratings or deletes all of them. The answers in the chat and the reports in the Feedback tab stay. In a team folder a rating is deleted for everyone.
+Ratings of operators in the [web Advisor](WEB_ADVISOR.md#rate-an-answer) have the backend **Web Advisor**; **Show > from operators** lists only them. **Open** shows the
+question and the answer of a 👎, and **Let the agent check it …** puts both into the input of the chat: the agent looks for what was wrong and may propose a lesson, which
+is saved only with your yes.
 The store is only appended to: a deleted rating stays in the file, but nothing shows or counts it any more. The ratings come from the feedback store (`TCAGENT_FEEDBACK`), in a team folder those of the team.
 
 ### Advisor

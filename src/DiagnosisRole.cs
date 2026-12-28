@@ -34,6 +34,7 @@ public static class DiagnosisRole
         ["tc_lib_signatures"] = null,
         ["tc_version"] = null,
         ["tc_advisor"] = new[] { "list", "stats", "watch_list", "watch_check" },
+        ["tc_lessons"] = new[] { "search" },            // what the engineers found out before, also from an answer an operator rated as bad (#677)
     };
 
     /// <summary>The reference documents only when the person allowed them (setting TCAGENT_WEB_DOCS); the chat passes it on with this variable.</summary>

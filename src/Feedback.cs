@@ -399,6 +399,9 @@ public static class Feedback
         return r;
     }
 
+    /// <summary>A rating of an answer of the web Advisor (#677) into the same store.</summary>
+    public static void KeepRating(JsonObject meta) => Append(WriteFile(), Ratings.Record(meta, DateTime.Now, Environment.MachineName, Program.ServerVersion));
+
     /// <summary>`TcAgent.exe feedback rate --file <json>` (the TcAgent Chat, #579): a rating record; a 👎 with reasons or a
     /// comment also gets a feedback entry. Prints the entry id, if any.</summary>
     static int RateCli(string[] args)
@@ -456,7 +459,11 @@ public static class Feedback
         {
             var what = JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? throw new Exception("not a JSON object");
             var records = Ratings.Delete(AllLines(), what, DateTime.Now, Environment.MachineName, Program.ServerVersion);
-            foreach (var r in records) Append(WriteFile(), r);
+            foreach (var r in records)
+            {
+                Append(WriteFile(), r);
+                try { DiagRatings.Forget(DiagRatings.Folder, r["turn"]?.ToString()); } catch (Exception ex) { Log.Error("Texts of a deleted rating: " + ex.Message); }
+            }
             Console.WriteLine($"{records.Count} rating(s) deleted");
             Console.WriteLine("turns: " + string.Join(",", records.Select(r => r["turn"])));
             return Cli.Ok;

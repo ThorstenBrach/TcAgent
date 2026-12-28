@@ -273,6 +273,7 @@ public sealed partial class DiagServer : IDisposable
                 case "POST /api/advice": Json(res, 200, AdviceKeep(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
                 case "POST /api/chat": Chat(res, body, pageEdit && fromPhone == null); return;
+                case "POST /api/rate": Json(res, 200, Rate(body)); return;
                 case "POST /api/chat/bye": Goodbye(body?["session"]?.ToString()); Json(res, 200, new JsonObject()); return;
                 case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
                 default:
@@ -1340,10 +1341,46 @@ public sealed partial class DiagServer : IDisposable
             chat.Lang = lang;      // switched during the conversation
             text = DiagRequests.LanguageSwitch(lang) + text;
         }
-        try { AskWithPage(chat, text, changes, wantsPage || !pageEdit ? null : n => (Known(n), Guided(Known(n))), e => SseSend(res, e), () => SsePing(res)); }
+        var answer = new StringBuilder(); var tools = new Dictionary<string, int>(); var since = DateTime.Now;
+        void Out(JsonObject e)
+        {
+            var kind = e["kind"]?.ToString();
+            if (kind == "text") answer.Append(answer.Length > 0 ? "\n\n" : "").Append(e["text"]);
+            else if (kind == "page") answer.Append(answer.Length > 0 ? "\n\n" : "").Append("[view] ").Append(e["page"]?["title"]);
+            else if (kind == "tool" && e["tool"]?.ToString() is { Length: > 0 } t) tools[t] = tools.GetValueOrDefault(t) + 1;
+            else if (kind == "error") answer.Clear();
+            else if (kind == "done" && answer.Length > 0 && !stopping)
+                SseSend(res, new JsonObject { ["kind"] = "turn", ["id"] = Rateable(new(DiagRatings.NewTurn(since), asked, answer.ToString(), Math.Round((DateTime.Now - since).TotalSeconds, 1), tools)) });
+            SseSend(res, e);
+        }
+        try { AskWithPage(chat, text, changes, wantsPage || !pageEdit ? null : n => (Known(n), Guided(Known(n))), Out, () => SsePing(res)); }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
         finally { if (chat.Broken) Forget(key, chat); }
+    }
+
+    // ------------------------------------------------------------------ 👍 / 👎 (DiagRatings.cs)
+    readonly Queue<DiagRatings.Answer> answers = new();      // the last ones given; only these can be rated
+
+    string Rateable(DiagRatings.Answer a)
+    {
+        lock (answers) { answers.Enqueue(a); while (answers.Count > 100) answers.Dequeue(); }
+        return a.Turn;
+    }
+
+    /// <summary>A person rates an answer. Only the id comes from the page, the texts are the ones this server sent.</summary>
+    JsonObject Rate(JsonObject b)
+    {
+        lock (answers)        // one after the other: the last click counts
+        {
+            var a = answers.FirstOrDefault(x => x.Turn == b?["turn"]?.ToString()) ?? throw new ArgumentException("this answer can no longer be rated");
+            var meta = DiagRatings.Meta(b, a, solution);
+            Feedback.KeepRating(meta);
+            var value = meta["value"]!.ToString();
+            if (value == "down") DiagRatings.Keep(DiagRatings.Folder, a, DateTime.Now); else DiagRatings.Forget(DiagRatings.Folder, a.Turn);
+            Audit("rating", ok: true, a.Turn + " " + value);
+        }
+        return new JsonObject();
     }
 
     /// <summary>The person stops the answer. The conversation ends with it; the next question starts a new one.</summary>

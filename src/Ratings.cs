@@ -30,7 +30,12 @@ public static class Ratings
         "changed too much", "misunderstood the task", "other"
     };
 
-    static readonly string[] Copied = { "conversation", "backend", "model", "effort", "workflow", "step", "seconds", "tokensIn", "tokensOut", "cost", "solution", "question" };
+    /// <summary>The reasons of an operator in the web Advisor (#677): people ask there for all kinds of things, not only for a fault.</summary>
+    public static readonly string[] OperatorReasons = { "not correct", "incomplete", "question misunderstood", "hard to understand", "too long", "too slow", "other" };
+
+    static bool FromOperator(JsonObject o) => S(o, "source") == DiagRatings.Source;
+
+    static readonly string[] Copied = { "conversation", "backend", "model", "effort", "workflow", "step", "seconds", "tokensIn", "tokensOut", "cost", "solution", "question", "source" };
 
     /// <summary>The record for the store from the metadata the chat sends (unknown fields are dropped).</summary>
     public static JsonObject Record(JsonObject meta, DateTime now, string machine, string version)
@@ -53,7 +58,7 @@ public static class Ratings
             r["tools"] = t;
         }
         if (value == "down" && meta["reasons"] is JsonArray reasons)
-            r["reasons"] = new JsonArray(reasons.OfType<JsonValue>().Select(x => x.ToString()).Where(x => Reasons.Contains(x)).Distinct()
+            r["reasons"] = new JsonArray(reasons.OfType<JsonValue>().Select(x => x.ToString()).Where(x => (FromOperator(meta) ? OperatorReasons : Reasons).Contains(x)).Distinct()
                                                 .Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
         foreach (var k in new[] { "skills", "lessons" })           // names and ids only, what the turn used (#603)
             if (meta[k] is JsonArray used)
@@ -73,6 +78,7 @@ public static class Ratings
     /// <summary>The feedback entry of a 👎 with reasons (tc_feedback fields), or null without reasons and comment.</summary>
     public static Dictionary<string, string> DownReport(JsonObject meta)
     {
+        if (FromOperator(meta)) return null;       // about the machine, not about TcAgent: the engineer reads it in the Ratings tab
         var reasons = meta?["reasons"] is JsonArray a ? a.OfType<JsonValue>().Select(x => x.ToString()).Where(x => Reasons.Contains(x)).Distinct().ToList() : new List<string>();
         var comment = (meta?["comment"] as JsonValue)?.ToString().Trim();
         if (reasons.Count == 0 && string.IsNullOrEmpty(comment)) return null;
@@ -213,9 +219,10 @@ public static class Ratings
     /// <summary>The data of the Ratings tab (TcAgent.exe knowledge json, #597): the totals, the counts per backend and model, the
     /// 👎 reasons and the rated answers, newest first. question(conversation, turn) = its text from the saved chat, null if gone;
     /// lessonTitle(id) = the title of a lesson, null if it is not known here (another project, deleted);
-    /// hashNow(key) = the fingerprint of a used file now; fileOf(id) = the feedback file with the record; pathOf(key) = a used file here.</summary>
+    /// hashNow(key) = the fingerprint of a used file now; textOf(turn) = the file with the texts of an answer an operator rated; fileOf(id) = the feedback file with the record; pathOf(key) = a used file here.</summary>
     public static JsonObject Json(IEnumerable<string> lines, Func<string, string, string> question, int max = 500, Func<string, string> lessonTitle = null,
-                                  Func<string, string> hashNow = null, Func<string, string> fileOf = null, Func<string, string> pathOf = null)
+                                  Func<string, string> hashNow = null, Func<string, string> fileOf = null, Func<string, string> pathOf = null,
+                                  Func<string, string> textOf = null)
     {
         var all = lines?.ToList();
         var rated = Current(all);
@@ -228,6 +235,7 @@ public static class Ratings
             ["items"] = new JsonArray(rated.OrderByDescending(o => S(o, "time"), StringComparer.Ordinal).Take(max).Select(o => (JsonNode)new JsonObject
             {
                 ["id"] = S(o, "id"), ["file"] = S(o, "id") is { } id ? fileOf?.Invoke(id) : null,
+                ["source"] = S(o, "source"), ["text"] = FromOperator(o) ? textOf?.Invoke(S(o, "turn")) : null,
                 ["turn"] = S(o, "turn"), ["conversation"] = S(o, "conversation"), ["value"] = S(o, "value"), ["time"] = S(o, "time"), ["machine"] = S(o, "machine"),
                 ["backend"] = S(o, "backend"), ["model"] = S(o, "model"), ["reasons"] = (o["reasons"] as JsonArray)?.DeepClone(),
                 ["workflow"] = S(o, "workflow"), ["step"] = S(o, "step"),
@@ -270,7 +278,7 @@ public static class Ratings
     public static string Format(Summary s)
     {
         var o = new StringBuilder();
-        o.AppendLine($"Answer ratings (TcAgent Chat): {s.Up} 👍, {s.Down} 👎");
+        o.AppendLine($"Answer ratings (TcAgent Chat and web Advisor): {s.Up} 👍, {s.Down} 👎");
         if (s.Up + s.Down == 0) return o.Append("  none yet - rate answers with 👍 / 👎 under each answer in the chat.").ToString();
         void Rows(string title, List<Row> rows, int max)
         {

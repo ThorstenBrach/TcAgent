@@ -164,12 +164,12 @@ const withFigure = msg => { msg.insertAdjacentHTML("beforeend", FIGURE); return 
 withFigure($("msgs").firstElementChild);
 
 /** The icon in the lower right corner of a long message: back to its beginning. */
-const longMessages = new ResizeObserver(all => { for (const { target:m } of all) { const b = m.querySelector(".tostart"); b.hidden = m.offsetHeight - (b.hidden ? 0 : b.offsetHeight) <= 180; } });
+const longMessages = new ResizeObserver(all => { for (const { target:m } of all) { m.querySelector(".tostart").hidden = m.offsetHeight - m.querySelector(".foot").offsetHeight <= 180; } });
 function withStart(m) {
   const b = document.createElement("button"); b.type = "button"; b.className = "tostart"; b.hidden = true; tip(b, L.toStart);
   b.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10v1.2H5zM10 6l4.6 4.6-.85.85L10.6 8.3V17H9.4V8.3l-3.15 3.15-.85-.85z"/></svg>`;
   b.onclick = () => { m.tabIndex = -1; m.focus({ preventScroll:true }); m.scrollIntoView({ block:"start" }); m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash"); };
-  m.append(b); longMessages.observe(m);
+  const foot = document.createElement("div"); foot.className = "foot"; foot.append(b); m.append(foot); longMessages.observe(m);
 }
 /** Follows a growing answer only while the end is in view: who reads further up or jumped to a beginning stays there. */
 const atEnd = () => { const m = $("msgs"); return m.scrollHeight - m.scrollTop - m.clientHeight < 40; };
@@ -307,11 +307,41 @@ function orderCard(cards, a) {
   cards.append(c);
 }
 
+const THUMB = { up:"M9.80692 3.05725C9.99774 2.26837 10.8793 1.75966 11.6653 2.10609L11.6663 2.10707C11.7751 2.14494 11.8792 2.19572 11.9798 2.2516C12.1526 2.34767 12.3794 2.4998 12.6058 2.7262C13.068 3.18866 13.5018 3.9388 13.5013 5.0797C13.5009 5.72162 13.3683 6.61569 13.2435 7.32187C13.1992 7.57202 13.1524 7.80394 13.1136 7.9996H13.9993C15.881 7.99976 17.2984 9.71267 16.9466 11.5611L16.3226 14.8374C15.8312 17.4174 13.2439 19.0304 10.7112 18.3355L5.15847 16.8111C4.24013 16.5589 3.54505 15.8069 3.3655 14.8716L3.04714 13.2134C2.80129 11.932 3.59011 10.7663 4.64968 10.2193C8.08614 8.44484 9.36751 4.87612 9.80692 3.05725ZM11.2786 3.02698C11.1087 2.94201 10.8383 3.04632 10.7786 3.29163C10.3201 5.18981 8.94346 9.12778 5.10867 11.108C4.3388 11.5054 3.88685 12.2834 4.02859 13.024L4.34695 14.6832C4.45467 15.2443 4.87212 15.6959 5.42312 15.8472L10.9759 17.3706C12.9457 17.9112 14.9578 16.6574 15.3401 14.6509L15.9642 11.3736C16.1985 10.1414 15.2536 8.99976 13.9993 8.9996H12.5013C12.3495 8.9996 12.2055 8.93056 12.1106 8.8121C12.0084 8.68436 11.9835 8.52327 12.0179 8.36679C12.0214 8.35086 12.0269 8.32696 12.0335 8.29648C12.0468 8.23455 12.0662 8.14368 12.0892 8.03183C12.1353 7.80733 12.1967 7.49544 12.2581 7.14805C12.383 6.44156 12.5009 5.62517 12.5013 5.0797C12.5017 4.22134 12.186 3.72069 11.8987 3.43323C11.7503 3.28478 11.6017 3.18677 11.4934 3.12659C11.4396 3.09668 11.3965 3.07665 11.3694 3.06507C11.3566 3.05959 11.3478 3.05517 11.3431 3.05335L11.3392 3.05237C11.3185 3.04524 11.2982 3.03676 11.2786 3.02698Z", down:"M9.8066 16.9403C9.99729 17.7293 10.8789 18.2379 11.665 17.8915L11.666 17.8905C11.699 17.8791 11.7316 17.8662 11.7636 17.8524C11.8186 17.8288 11.8929 17.7941 11.9794 17.746C12.1523 17.6499 12.3791 17.4978 12.6054 17.2714C13.0677 16.8089 13.5015 16.0589 13.5009 14.9179C13.5005 14.2759 13.368 13.3819 13.2431 12.6757C13.1989 12.4254 13.152 12.1937 13.1132 11.998H13.999C15.8808 11.998 17.2983 10.2851 16.9462 8.43649L16.3222 5.16016C15.8308 2.58019 13.2436 0.967127 10.7109 1.66215L5.15818 3.18655C4.23987 3.43871 3.54477 4.19074 3.36522 5.12598L3.04686 6.78417C2.80092 8.06564 3.58979 9.23122 4.6494 9.77828C8.08605 11.5527 9.36718 15.1214 9.8066 16.9403ZM11.2783 16.9706C11.1083 17.0555 10.8378 16.9514 10.7783 16.7059C10.3197 14.8077 8.94338 10.8698 5.10838 8.88961C4.33846 8.49212 3.88647 7.71422 4.0283 6.97362L4.34666 5.31445C4.45439 4.75332 4.87185 4.30171 5.42283 4.1504L10.9755 2.62698C12.9454 2.08635 14.9575 3.34013 15.3398 5.34668L15.9638 8.62399C16.1984 9.85633 15.2535 10.998 13.999 10.998H12.5009C12.3491 10.998 12.2052 11.067 12.1103 11.1855C12.0155 11.3039 11.9795 11.4593 12.0126 11.6074L12.0136 11.6122C12.0145 11.6162 12.0158 11.6229 12.0175 11.6308C12.021 11.6467 12.0266 11.6705 12.0332 11.7011C12.0465 11.763 12.0658 11.8537 12.0888 11.9658C12.135 12.1903 12.1963 12.502 12.2578 12.8495C12.3827 13.5561 12.5006 14.3723 12.5009 14.9179C12.5014 15.7764 12.1857 16.2769 11.8984 16.5643C11.75 16.7128 11.6014 16.8108 11.4931 16.871C11.4229 16.91 11.3492 16.9351 11.2783 16.9706Z" };
+const REASONS = ["not correct", "incomplete", "question misunderstood", "hard to understand", "too long", "too slow", "other"];       // Ratings.OperatorReasons
+
+/** Thumb up / down below a finished answer. A thumb down counts at once; the reasons and a comment can follow. */
+function rateBar(box, turn) {
+  const bar = document.createElement("div"), foot = box.querySelector(".foot"); let now = null, form = null;
+  bar.className = "rate"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", L.rate);
+  const button = (value, name) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${THUMB[value]}"/></svg>`; tip(b, name); b.setAttribute("aria-pressed", "false"); bar.append(b); return b; };
+  const up = button("up", L.rateUp), down = button("down", L.rateDown), said = document.createElement("span"); said.setAttribute("role", "status"); bar.append(said); foot.prepend(bar);
+  const send = async (value, more) => {
+    up.disabled = down.disabled = true;
+    try { await api("/api/rate", { turn, value, ...more }); now = value === "clear" ? null : value; up.setAttribute("aria-pressed", now === "up"); down.setAttribute("aria-pressed", now === "down"); said.textContent = now ? L.rateThanks : ""; return true; }
+    catch (e) { said.textContent = e.message; return false; }
+    finally { up.disabled = down.disabled = false; }
+  };
+  const close = () => { if (form) form.remove(); form = null; };
+  up.onclick = () => { close(); send(now === "up" ? "clear" : "up"); };
+  down.onclick = async () => { if (now === "down") { close(); send("clear"); } else if (await send("down")) why(); };
+  function why() {
+    close(); said.textContent = ""; form = document.createElement("form"); form.className = "why";
+    form.innerHTML = `<b>${esc(L.rateWhy)}</b><div class="examples">${REASONS.map((r, i) => `<button class="chipbtn" type="button" aria-pressed="false">${esc(L.rateReasons[i])}</button>`).join("")}</div>
+      <label>${esc(L.rateBetter)}<textarea rows="2" maxlength="2000"></textarea></label><p class="hint">${esc(L.rateKept)}</p><div class="bar"><button class="btn primary">${esc(L.rateSend)}</button><button class="btn" type="button">${esc(L.rateSkip)}</button></div>`;
+    const chips = [...form.querySelectorAll(".chipbtn")];
+    chips.forEach(c => c.onclick = () => c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") !== "true"));
+    form.onsubmit = async e => { e.preventDefault(); if (await send("down", { reasons:REASONS.filter((r, i) => chips[i].getAttribute("aria-pressed") === "true"), comment:form.querySelector("textarea").value })) close(); };
+    form.querySelector(".bar [type=button]").onclick = () => { close(); said.textContent = L.rateThanks; };
+    foot.before(form); form.scrollIntoView({ block:"nearest" });
+  }
+}
+
 async function ask(given) {
   const text = given || $("q").value.trim();
   if (!text || $("send").disabled) return;
   $("send").disabled = true; $("send").hidden = true; $("stop").hidden = false; $("stop").disabled = false; stopping = false;
-  const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [], normal = !changing; let read = false;
+  const me = bubble("me", esc(text)), box = bubble("bot", "<div></div>"), body = box.firstChild, cards = document.createElement("div"), jobs = [], normal = !changing; let read = false, turn = null;
   cards.className = "cards"; body.after(cards); box.classList.add("working");
   let answer = "", tools = [], wait = L.thinking, lastLook = 0;       // lastLook: where the text after the last look-up begins
   const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
@@ -322,7 +352,8 @@ async function ask(given) {
   try {
     await chatEvents(changing ? { text, change:changing.name } : { text, view:lastView() }, ev => {
       if (ev.tool === "ads_read" || ev.tool === "tc_condition") read = true;
-      if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
+      if (ev.kind === "turn") turn = ev.id;
+      else if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
       else if (ev.kind === "tool") { lastLook = answer.length; tools.push(ev.tool + (ev.input ? " " + ev.input : "")); wait = (L.step[STEP[ev.tool]] || L.thinking.replace(/ \.\.\.$/, "")) + " ..."; draw(); }
       else if (ev.kind === "fresh") box.insertAdjacentHTML("beforebegin", `<p class="hint">${esc(L.fresh)}</p>`);
       else if (ev.kind === "building") { wait = L.making; draw(); }
@@ -339,6 +370,7 @@ async function ask(given) {
     }
     if (normal && pages.edit && health && health.docs && !stopping && !jobs.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, text, finalPart(answer, lastLook));
     wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + L.stopped; if (answer || tools.length || cards.firstChild) draw(); else box.remove();
+    if (turn && !stopping) { const follow = atEnd(); rateBar(box, turn); if (follow) $("msgs").scrollTop = 1e9; }
   } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
   finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); $("send").disabled = false; $("send").hidden = false; $("stop").hidden = true; $("q").focus(); }
 }

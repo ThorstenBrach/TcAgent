@@ -25,7 +25,7 @@ namespace TcAgentBridge
         readonly ListView ratingModels = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Single };
         readonly ListView ratingReasons = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Single };
         readonly ListView ratingList = new ListView { BorderThickness = new Thickness(0), SelectionMode = SelectionMode.Extended };
-        static readonly string[] RatingShow = { "all", "👍 good", "👎 bad" };
+        static readonly string[] RatingShow = { "all", "👍 good", "👎 bad", "from operators" };
         readonly ComboBox ratingShow = new ComboBox { MinWidth = 100, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center, ItemsSource = RatingShow, SelectedIndex = 0 };
 
         // only the answers that used one file (a double-click on its ratings in the Files tab) or of one model; a click takes the filter away
@@ -220,6 +220,8 @@ namespace TcAgentBridge
             bool One() => ratingList.SelectedItems.Count == 1;
             var acts = new[] { 
                                A("Open", "Shows the rated answer in the chat, or as text when its conversation is not shown there (or double-click)", OpenRatedAnswer, One, "Enter"),
+                               A("Let the agent check it …", "An answer of the web Advisor an operator found bad: puts it into the input of the chat; the agent looks for what was wrong and may propose a lesson", CheckRatedAnswer,
+                                 () => One() && S(((Line)ratingList.SelectedItem).D, "text") != null),
                                A("Open folder", "Show the feedback file with the rating in the Explorer", () => ShowInExplorer(S((ratingList.SelectedItem as Line)?.D, "file")), One),
                                A("Open feedback file", "Open the file the rating is stored in, at its line", () => OpenFeedbackFile(ratingList, "rating"), One),
                                DropDown("Open used file", "The skills, lessons and the workflow the answer used, in the editor", () => One() && RatingKeys(((Line)ratingList.SelectedItem).D).Any(), UsedFiles), Sep,
@@ -252,7 +254,7 @@ namespace TcAgentBridge
             ratingOnly.Background = TileBack; ratingOnly.BorderThickness = new Thickness(0);
             ratingOnly.Click += (s, e) => { ratingFilter = null; ratingOnly.Visibility = Visibility.Collapsed; FillRatings(); };
             bar.Children.Add(ratingOnly);
-            var list = WithEmpty(ratingList, "No ratings here - rate an answer with 👍 / 👎 in the bar under it in the TcAgent Chat.");
+            var list = WithEmpty(ratingList, "No ratings here - rate an answer with 👍 / 👎 in the bar under it in the TcAgent Chat, or in the web Advisor.");
             var answers = Rows((bar, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(1), 50));
             FillRatings();
             return ratingsPage = Remember(Rows((ratingsHeading, AutoH, 0), (tables, Star(1), 80), (Splitter(), AutoH, 0), (answers, Star(2), 130)), "ratings");
@@ -274,11 +276,11 @@ namespace TcAgentBridge
             ratingReasons.ItemsSource = Part("reasons").Select(x => new Line { D = x, C1 = S(x, "reason"), N1 = I(x, "count") }).ToList();
             var titles = r != null && r.TryGetValue("lessonTitles", out var lt) ? lt as Dictionary<string, object> : null;
             var want = ratingShow.SelectedIndex == 1 ? "up" : ratingShow.SelectedIndex == 2 ? "down" : null;
-            ratingList.ItemsSource = Part("items").Where(x => (want == null || S(x, "value") == want) && (ratingFilter == null || ratingFilter(x))).Select(x => new Line
+            ratingList.ItemsSource = Part("items").Where(x => (want == null || S(x, "value") == want) && (ratingShow.SelectedIndex != 3 || S(x, "source") != null) && (ratingFilter == null || ratingFilter(x))).Select(x => new Line
             {
                 D = x, C1 = S(x, "value") == "up" ? "👍 good" : "👎 bad", Mark = S(x, "value") == "up" ? Green : Red,
                 C2 = RatingTime(S(x, "time")), C3 = S(x, "backend") ?? "–", C4 = S(x, "model") ?? "–",
-                C5 = string.Join(", ", Strings(x, "reasons")), C6 = S(x, "comment"), C7 = S(x, "question") ?? "(conversation no longer saved)",
+                C5 = string.Join(", ", Strings(x, "reasons")), C6 = S(x, "comment"), C7 = S(x, "question") ?? (S(x, "source") == null ? "(conversation no longer saved)" : S(x, "value") == "up" ? "(not kept with a 👍)" : "(kept on " + S(x, "machine") + " only, 90 days)"),
                 C8 = RatingUsed(x) is string used && used.Length > 0 ? used : x.TryGetValue("skills", out var known) && known != null ? "none" : "–", Cloud = () => AnswerCloud(x, titles)
             }).ToList();
             Summary();
@@ -313,12 +315,38 @@ namespace TcAgentBridge
             }).ToArray();
         }
 
+        // question and answer an operator found bad; null for others, or when they are not on this PC
+        static Dictionary<string, object> RatedText(Line l) => S(l.D, "text") is string f && System.IO.File.Exists(f)
+            ? new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(System.IO.File.ReadAllText(f)) as Dictionary<string, object> : null;
+
+        // the agent checks the answer and may propose a lesson; the person reads the text in the chat input and sends it
+        void CheckRatedAnswer()
+        {
+            ThreadHelper.ThrowIfNotOnUIThread();
+            if (!(ratingList.SelectedItem is Line l)) return;
+            try
+            {
+                if (!(RatedText(l) is Dictionary<string, object> kept)) { Hint(l.C7); return; }
+                BridgePackage.Instance?.ShowChat(true);
+                if (ChatControl.Instance == null) { Error("The TcAgent Chat could not be opened."); return; }
+                ChatControl.Instance.Prefill(ChatTurnActions.OperatorPrompt(S(kept, "question"), S(kept, "answer"), Strings(l.D, "reasons"), S(l.D, "comment")));
+                status.Text = "The request is in the chat input - read it, change it, send it.";
+            }
+            catch (Exception ex) { Error(ex.Message); }
+        }
+
         void OpenRatedAnswer()
         {
             ThreadHelper.ThrowIfNotOnUIThread();
             if (!(ratingList.SelectedItem is Line l)) { Hint("Select a rating first."); return; }
             try
             {
+                if (S(l.D, "source") != null)          // of the web Advisor: its texts are in a file of this PC
+                {
+                    if (!(RatedText(l) is Dictionary<string, object> kept)) { Hint(l.C7); return; }
+                    ChatControl.TextDialog("Rated answer", string.Join(" · ", new[] { l.C1, l.C2, l.C3, l.C5, l.C6 }.Where(x => !string.IsNullOrEmpty(x))) + "\n\n" + S(kept, "question") + "\n\n" + S(kept, "answer"));
+                    return;
+                }
                 var turn = S(l.D, "turn");
                 if (ChatControl.Instance?.HasTurn(turn) == true)
                 {
