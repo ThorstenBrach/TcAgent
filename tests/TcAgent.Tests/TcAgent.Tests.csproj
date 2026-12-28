@@ -141,6 +141,8 @@
     <Compile Include="..\..\vsbridge\VoiceCore.cs" Link="vsbridge\VoiceCore.cs" />
     <!-- when and in which pieces the window TcAgent Changes draws (#641) - pure, no WPF -->
     <Compile Include="..\..\vsbridge\ChangesRefresh.cs" Link="vsbridge\ChangesRefresh.cs" />
+    <!-- which messages of the chat are laid out after a resize (#682) - pure, no WPF -->
+    <Compile Include="..\..\vsbridge\MessageRows.cs" Link="vsbridge\MessageRows.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

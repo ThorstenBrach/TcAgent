@@ -48,8 +48,8 @@ namespace TcAgentBridge
         static readonly Brush WarnBrush = Freeze(new SolidColorBrush(Color.FromRgb(0xE8, 0x8A, 0x1A)));
         static Brush Freeze(SolidColorBrush b) { b.Freeze(); return b; }
 
-        readonly StackPanel msgs = new StackPanel { Margin = new Thickness(8, 4, 8, 4) };
         readonly ScrollViewer scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        readonly MessagePanel msgs;      // only the messages in the view follow a resize at once (MessagePanel.cs, #682)
         readonly WrapPanel chips = new WrapPanel { Margin = new Thickness(4, 4, 4, 0) };
         readonly Button attach = new Button { Content = "📎 Attach …", Padding = new Thickness(6, 1, 6, 1), ToolTip = "Attach documents for the agent - or paste (Ctrl+V) / drop files and screenshots into the input" };
         readonly List<Attachment> attachments = new List<Attachment>();
@@ -113,8 +113,9 @@ namespace TcAgentBridge
             ib.Children.Add(ibText);
             infoBar.Child = ib;
 
+            msgs.BeforeMeasure = LimitUserBubble;
+            msgs.Log = t => BridgePackage.Instance?.LogLine(t);
             scroller.Content = msgs;
-            scroller.SizeChanged += (s, e) => UpdateBubbleWidths();
             BuildEmptyState();
             var area = new Grid();
             area.Children.Add(scroller); area.Children.Add(emptyState); area.Children.Add(BuildPromptPanel()); area.Children.Add(BuildMentionPanel());   // @ references (ChatMentions.cs, #619)
@@ -476,9 +477,11 @@ namespace TcAgentBridge
         // the user's bubble: the width of the chat less the left indent and the picture with the tip (ChatBubbles.cs)
         double BubbleMax => Math.Max(160, scroller.ActualWidth - 60 - AvatarSize - TailWidth);
 
-        void UpdateBubbleWidths()
+        // the row of a user's message for a new width of the list: the left indent, the picture and the tip stay free
+        static void LimitUserBubble(UIElement row, double width)
         {
-            foreach (var b in Bubbles()) if (b.Tag as string == "user") b.MaxWidth = BubbleMax;
+            var b = (row as Grid)?.Children.OfType<Border>().FirstOrDefault(x => x.Tag as string == "user");
+            if (b != null) b.MaxWidth = Math.Max(160, width - 40 - AvatarSize - TailWidth);
         }
 
         void AddMessage(UIElement e)

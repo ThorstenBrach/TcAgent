@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Fixed
 
+- **Resizing the IDE with a long chat:** moving a splitter or docking a window next to the TcAgent Chat no longer blocks the IDE for seconds. Only the messages in the view follow the new width at once, the others while the IDE is idle. (TcAgent-internal#682)
 - **A late answer to a question counts:** the agent waits only for a while for the answer to a question card. An answer that came later was lost and had to be typed again; now the TcAgent Chat sends it to the agent as the next message. Not after Stop or New chat, and confirmations are not affected. (TcAgent-internal#680)
 
 ## [0.65.0] – 2026-12-24

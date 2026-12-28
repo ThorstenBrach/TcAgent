@@ -291,6 +291,7 @@ namespace TcAgentBridge
         public ChatControl()
         {
             Instance = this;
+            msgs = new MessagePanel(scroller) { Margin = new Thickness(8, 4, 8, 4) };
             LoadSettings();
             FillBackends(null);
 
