@@ -48,7 +48,7 @@ public sealed partial class ToolRegistry
                     ["questions"] = new JsonObject { ["type"] = "array", ["items"] = question, ["description"] = "1-4 questions" },
                     ["action"] = new JsonObject { ["type"] = "string", ["description"] = "ask (default) or wait: get the answer of a question that returned PENDING" },
                     ["id"] = new JsonObject { ["type"] = "string", ["description"] = "wait: the id from the PENDING answer" },
-                    ["waitSeconds"] = new JsonObject { ["type"] = "integer", ["description"] = "how long this call waits for the answer before it returns PENDING (default 45 or TCAGENT_JOB_WAIT; keep it below the client's call timeout)" }
+                    ["waitSeconds"] = new JsonObject { ["type"] = "integer", ["description"] = "how long this call waits for the answer before it returns PENDING (default 45 or TCAGENT_ASK_WAIT; keep it below the client's call timeout)" }
                 },
                 ["required"] = new JsonArray()
             },
@@ -69,7 +69,8 @@ public sealed partial class ToolRegistry
 
     string AskUser(JsonObject a)
     {
-        int wait = JobWait(a);
+        int wait = Math.Clamp(Int(a, "waitSeconds", AskQuestions.DefaultWait(Environment.GetEnvironmentVariable("TCAGENT_ASK_WAIT"),
+                                  Environment.GetEnvironmentVariable("TCAGENT_JOB_WAIT"), Environment.GetEnvironmentVariable("TCAGENT_CLIENT"))), 1, 3600);
         if (string.Equals(Str(a, "action"), "wait", StringComparison.OrdinalIgnoreCase))
         {
             var id = Str(a, "id") ?? throw new Exception("id is required for action=wait (from the PENDING answer)");
@@ -86,7 +87,7 @@ public sealed partial class ToolRegistry
         var pending = new PendingAsk { Id = "q" + Guid.NewGuid().ToString("N")[..6], Questions = qs };
         pending.Task = System.Threading.Tasks.Task.Run(() =>
         {
-            var ans = AskAnswers(qs, skipCardWhenModal: true);
+            var ans = AskAnswers(qs, skipCardWhenModal: true, id: pending.Id);
             return (ans, LastAskBlockedByDialog);
         });
         lock (pendingAsks)
@@ -111,10 +112,26 @@ public sealed partial class ToolRegistry
     {
         if (AsksInClientDialogFirst()) p.Task.Wait();
         if (!p.Task.Wait(TimeSpan.FromSeconds(waitSeconds)))
-            return AskQuestions.PendingText(p.Id, (int)(DateTime.Now - p.Started).TotalSeconds);
+            return AskQuestions.PendingText(p.Id, (int)(DateTime.Now - p.Started).TotalSeconds,
+                                            TellChat("ask_pending", p.Id)?["passedOn"]?.ToString() == "true");
+        TellChat("ask_taken", p.Id);          // before the agent gets the answer: the chat must not send it a second time
         lock (pendingAsks) pendingAsks.Remove(p);
         var (answers, blocked) = p.Task.Result;
         return AskOutcome(p.Questions, answers, blocked);
+    }
+
+    static bool InChat => (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase);
+
+    // late answers (vsbridge/LateAnswers.cs, #680): only for the agent of the TcAgent Chat; null = no chat or an older bridge
+    JsonObject TellChat(string command, string id)
+    {
+        if (!InChat) return null;
+        try
+        {
+            int pid = TwinCatSession.QuestionIde(tc.AttachedPid);
+            return BridgeClient.Available(pid) ? BridgeClient.Call(pid, command, new JsonObject { ["id"] = id }, 3000) : null;
+        }
+        catch (Exception ex) { Log.Error($"tc_ask_user, {command}: {ex.Message}"); return null; }
     }
 
     string AskOutcome(List<AskQuestions.Question> qs, Dictionary<string, string> answers, bool blocked)
@@ -141,7 +158,7 @@ public sealed partial class ToolRegistry
     /// <summary>The last AskAnswers skipped the chat card because a modal IDE dialog was open.</summary>
     bool LastAskBlockedByDialog;
 
-    Dictionary<string, string> AskAnswers(List<AskQuestions.Question> qs, bool ideCardFallback = true, bool skipCardWhenModal = false)
+    Dictionary<string, string> AskAnswers(List<AskQuestions.Question> qs, bool ideCardFallback = true, bool skipCardWhenModal = false, string id = null)
     {
         int pid = TwinCatSession.QuestionIde(tc.AttachedPid);
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
@@ -154,7 +171,10 @@ public sealed partial class ToolRegistry
             if (!BridgeClient.Available(pid)) return null;
             try
             {
-                var r = BridgeClient.Call(pid, "ask", AskQuestions.ForCard(qs), 30 * 60_000);
+                var card = AskQuestions.ForCard(qs);
+                if (id != null && InChat) card["id"] = id;
+                // with an id the call has returned PENDING long ago: the question lives as long as its card (#680)
+                var r = BridgeClient.Call(pid, "ask", card, id != null ? 24 * 60 * 60_000 : 30 * 60_000);
                 if (r["answered"]?.GetValue<bool>() != true) return new Dictionary<string, string>();
                 var d = new Dictionary<string, string>();
                 if (r["answers"] is JsonObject ans) foreach (var kv in ans) d[kv.Key] = kv.Value?.ToString();

@@ -86,6 +86,21 @@ public sealed class AskQuestionsTests
         Assert.StartsWith("PENDING (id q1a2b3)", t);
         Assert.Contains("tc_ask_user action=wait id=q1a2b3", t);
         Assert.Contains("do not ask it again", t);
+        var chat = AskQuestions.PendingText("q1a2b3", 45, passedOn: true);         // #680: no polling in the TcAgent Chat
+        Assert.StartsWith("PENDING (id q1a2b3)", chat);
+        Assert.Contains("as the next message", chat);
+        Assert.Contains("do not ask it again", chat);
     }
+
+    [Theory]   // #680
+    [InlineData(null, null, "chat:claude", 45)]
+    [InlineData("", "30", "", 30)]              // as before: TCAGENT_JOB_WAIT
+    [InlineData("300", "30", "chat:claude", 300)]
+    [InlineData("99999", null, "chat:claude", 1500)]
+    [InlineData("300", null, "chat:copilot", 50)]     // the client would abort the call and the answer would be lost
+    [InlineData("300", null, null, 50)]
+    [InlineData("soon", null, "chat:claude", 45)]
+    public void TheDefaultWaitFollowsTheSettingAndTheClient(string? ask, string? job, string? client, int seconds) =>
+        Assert.Equal(seconds, AskQuestions.DefaultWait(ask, job, client));
 }
 

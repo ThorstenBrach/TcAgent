@@ -331,7 +331,36 @@ namespace TcAgentBridge
             }, "cancel", "confirmation", PendingCards.Label(title ?? "Refactoring", text));
 
         /// <summary>Question of the TcAgent tool tc_ask_user (any AI client): the same card. Call from a background thread.</summary>
-        internal Dictionary<string, object> AskFromTool(Dictionary<string, object> input) => AskQuestions(input);
+        /// <param name="id">The id of a question of the chat's own agent: its answer is passed on as the next message if no call
+        /// waits for it any more (LateAnswers.cs, #680). null = another client, nothing is sent here.</param>
+        internal Dictionary<string, object> AskFromTool(Dictionary<string, object> input, string id = null)
+        {
+            lateAnswers.Asked(id);
+            Dictionary<string, object> r = null;
+            try { return r = AskQuestions(input); }
+            finally
+            {
+                lateAnswers.Answered(id, r);
+                if (id != null && r != null) Dispatcher.BeginInvoke(new Action(SendLateAnswers));
+            }
+        }
+
+        readonly LateAnswers lateAnswers = new LateAnswers();
+
+        /// <summary>tc_ask_user returned PENDING: true = the answer will reach the agent even if it does not wait for it.</summary>
+        internal bool AskPending(string id) => lateAnswers.Knows(id);
+
+        /// <summary>The agent got the answer of this question from its tool call. Without a running turn nobody listens to that call
+        /// any more (the client gave it up): then the answer is sent as a message all the same.</summary>
+        internal void AskTaken(string id) { if (busy) lateAnswers.Taken(id); }
+
+        // UI thread, after a late answer and at the end of a turn. While the agent works it may still collect the answer itself
+        // (tc_ask_user action=wait), so the message waits for the end of the turn.
+        void SendLateAnswers()
+        {
+            if (busy || lateAnswers.TakeMessage() is not string text) return;
+            Send(text, answer: true);
+        }
 
         // ------------------------------------------------------------------ question card
         // Questions of AskUserQuestion: {"questions":[{"question","header","options":[{"label","description"}],"multiSelect"}]}.

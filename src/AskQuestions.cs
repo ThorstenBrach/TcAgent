@@ -123,8 +123,24 @@ public static class AskQuestions
         return sb.ToString();
     }
 
+    /// <summary>Seconds tc_ask_user waits by default: TCAGENT_ASK_WAIT, else TCAGENT_JOB_WAIT, else 45. Most AI clients abort a
+    /// call after about 60 s, and the answer would be lost: more than 50 s only for Claude Code in the TcAgent Chat (it aborts a
+    /// call without a sign of life after 30 minutes).</summary>
+    public static int DefaultWait(string askWait, string jobWait, string client)
+    {
+        int s = int.TryParse(askWait, out var a) && a > 0 ? a : int.TryParse(jobWait, out var j) && j > 0 ? j : 45;
+        bool patient = (client ?? "").StartsWith("chat:claude", StringComparison.OrdinalIgnoreCase);
+        return Math.Clamp(s, 1, patient ? 1500 : 50);
+    }
+
     /// <summary>The answer of tc_ask_user while the user has not answered yet (#487): the card stays open.</summary>
-    public static string PendingText(string id, int seconds) =>
+    /// <param name="passedOn">The TcAgent Chat sends the answer as the next message if nobody collects it (#680).</param>
+    public static string PendingText(string id, int seconds, bool passedOn = false) => passedOn ?
+        $"PENDING (id {id}): the question is shown to the user and not answered yet ({seconds} s). It stays open - do not ask it again " +
+        "and do not guess the answer. Do now what does not depend on it, then end your turn and say in one sentence what you are waiting for: " +
+        "the chat sends you the answer as the next message as soon as the user gives it. " +
+        $"tc_ask_user action=wait id={id} waits for it in this turn instead."
+        :
         $"PENDING (id {id}): the question is shown to the user and not answered yet ({seconds} s). It stays open - do not ask it again " +
         $"and do not guess the answer. Get the answer with tc_ask_user action=wait id={id} (waits again and returns the answer " +
         "or PENDING); meanwhile you may tell the user that you are waiting for their answer.";

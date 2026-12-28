@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- **Waiting time for questions:** the setting **Wait for answers to questions (s)** (`TCAGENT_ASK_WAIT`, page General, default 45) says how long the agent waits for an answer. More than 50 s only counts for Claude Code in the chat, because other clients abort long calls. (TcAgent-internal#680)
 - **Several ADS writes with one confirmation:** `ads_write` takes a list of variables with `writes`. The question shows all of them with their values, and nothing is written when one of them cannot be. (TcAgent-internal#679)
 - **Web Advisor, copy an answer:** an icon next to the thumbs copies the text of an answer, with its formatting for Word or an e-mail. Copying also works inside the frame of an HMI. (TcAgent-internal#678)
 - **Web Advisor, rating of answers:** thumb up or down below each answer, with reasons and a comment after a thumb down. The Ratings tab of the Knowledge window lists them as **Web Advisor**, shows the question and the answer, and lets the agent check a bad one and propose a lesson. (TcAgent-internal#677)
@@ -43,6 +44,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 - The web Advisor started by the IDE uses the proxy of the settings. (TcAgent-internal#671)
 - `ads_symbols` shows the first 500 matches and says how many there are (`max` for more); in a large project one call returned 16 MB. (TcAgent-internal#647)
+
+### Fixed
+
+- **A late answer to a question counts:** the agent waits only for a while for the answer to a question card. An answer that came later was lost and had to be typed again; now the TcAgent Chat sends it to the agent as the next message. Not after Stop or New chat, and confirmations are not affected. (TcAgent-internal#680)
 
 ## [0.65.0] – 2026-12-24
 

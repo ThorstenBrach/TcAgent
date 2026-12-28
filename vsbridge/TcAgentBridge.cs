@@ -128,8 +128,9 @@ namespace TcAgentBridge
                 NamedPipeServerStream pipe = null;
                 try
                 {
-                    // several instances: a request that waits for the user (a question card, "ask") must not block the others
-                    pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 4, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, PipeAccess());
+                    // several instances: a request that waits for the user (a question card, "ask") must not block the others;
+                    // an open card keeps its instance until it is answered, also after its client has gone (#680)
+                    pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 32, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, PipeAccess());
                     pipe.WaitForConnection();
                     var p = pipe; pipe = null;
                     System.Threading.Tasks.Task.Run(() => Serve(p));
@@ -185,6 +186,9 @@ namespace TcAgentBridge
                 r = new Dictionary<string, object> { ["version"] = BridgeVersion, ["pid"] = System.Diagnostics.Process.GetCurrentProcess().Id, ["is64bit"] = Environment.Is64BitProcess };
             // tc_ask_user: waits for the user's answer in the chat - not on the UI thread (the card is shown there)
             else if (cmd == "ask") r = AskUser(req);
+            // tc_ask_user returned PENDING / handed the answer to the agent: late answers (LateAnswers.cs, #680)
+            else if (cmd == "ask_pending") r = new Dictionary<string, object> { ["passedOn"] = ChatControl.Instance?.AskPending(Str(req, "id")) == true };
+            else if (cmd == "ask_taken") { ChatControl.Instance?.AskTaken(Str(req, "id")); r = new Dictionary<string, object>(); }
             // confirmation before a runtime action: a gate card in the chat when it is open (waits here, not on the UI thread)
             else if (cmd == "choice") r = ChoiceInChat(Str(req, "title"), Str(req, "text"));
             else if (cmd == "confirm") r = ConfirmInChat(Str(req, "title"), Str(req, "text"), Str(req, "target"), Str(req, "local") != "False", Str(req, "external") == "True");
@@ -269,7 +273,7 @@ namespace TcAgentBridge
         {
             ui.Invoke(new Action(() => ShowChat()));
             var chat = ChatControl.Instance ?? throw new Exception("The TcAgent Chat window could not be opened");
-            var answers = chat.AskFromTool(req);
+            var answers = chat.AskFromTool(req, Str(req, "id"));
             Log("tc_ask_user: " + (answers == null ? "not answered" : string.Join("; ", answers.Values)));
             return new Dictionary<string, object> { ["answered"] = answers != null, ["answers"] = answers ?? new Dictionary<string, object>() };
         }

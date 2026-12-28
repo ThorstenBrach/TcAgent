@@ -770,6 +770,7 @@ namespace TcAgentBridge
             var s = sess; sess = null;
             startGeneration++; starting = null; startingBe = null;
             CancelOpenCards();          // a card that is still open counts as "deny" / "not answered"
+            lateAnswers.Clear();
             if (s == null) return;
             SetState(s.Be, "idle");
             s.Turn?.TrySetResult(null);
@@ -866,6 +867,7 @@ namespace TcAgentBridge
         }
 
         // regen: a question sent again by Regenerate (its context and attachments as before, #579)
+        // answer: the answer to a question card that nobody collected (SendLateAnswers, #680)
         // compact: "/compact" goes to the agent's own session as it is (no prompt around it, no question bubble, no answer bar) - #599
         /// <summary>The question the agent works on now, for the change log: every question of this chat is its own changeset in
         /// the window TcAgent Changes (#625). TcAgent.exe reads it before each recorded change (TCAGENT_QUESTION_FILE).</summary>
@@ -895,7 +897,7 @@ namespace TcAgentBridge
             catch { }
         }
 
-        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false)
+        async void Send(string external = null, string externalCtx = null, ChatTurn regen = null, bool compact = false, bool answer = false)
         {
             if (busy) return;
             ReloadSettingsIfChanged();
@@ -914,7 +916,7 @@ namespace TcAgentBridge
             var att = regen != null ? new List<Attachment>(regen.Att) : external == null && !compact ? TakeAttachments() : new List<Attachment>();
             var turn = new ChatTurn { Id = ChatTurnActions.NewTurnId(), Text = text, Ctx = ctx, Att = att, Backend = ShortName(be.Name) };
             if (compact) SystemLine("⇣ Compacting the conversation …");
-            else AddUserBubble(text, ctx, att, external != null && regen == null);
+            else AddUserBubble(text, ctx, att, external != null && regen == null && !answer);
             var firstElement = msgs.Children.Count > 0 ? msgs.Children[msgs.Children.Count - 1] : null;   // the question (#579)
             if (!compact && firstElement != null) turnQuestions[turn.Id] = firstElement;                            // for the Ratings tab (#597)
             if (!compact) RecordQuestion(text, ctx, att, turn.Id);
@@ -976,6 +978,9 @@ namespace TcAgentBridge
                 status.Text = doneText ?? status.Text;
                 doneText = null;
                 UpdateContextChip();
+                // answers to question cards the agent did not collect in this turn go to it now; not after Stop (#680)
+                if (stoppedByUser) { if (lateAnswers.DropAnswered()) SystemLine("⊘ Your answer to the question card was not passed on, because you stopped the agent."); }
+                else _ = Dispatcher.BeginInvoke(new Action(SendLateAnswers));
             }
         }
 

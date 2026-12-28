@@ -447,7 +447,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   as Deny when you start a new chat or stop the answer, and says so.
 - **Follow-up questions** (every backend) – when the agent needs a decision, it asks with `tc_ask_user`: a card in the chat
   shows the question with options to click and a field for a free answer; **Answer** is active once every question has an
-  answer, **Skip** (Esc) lets the agent go on without it. Outside the chat the AI client shows its own
+  answer, **Skip** (Esc) lets the agent go on without it. You can take your time: the agent waits 45 s (Settings > General,
+  **Wait for answers to questions**), after that the card stays open and the chat sends your answer to the agent as the next
+  message, as soon as the agent is not working on something else. Outside the chat the AI client shows its own
   question dialog, if it has one.
 - **Inline question** – press **Ctrl+Shift+Q** in the TwinCAT editor, type, press Enter. You stay in the code; the answer
   streams into the chat window. Esc cancels. (The hotkey can be changed with `askHotkey` in
@@ -2980,6 +2982,7 @@ client.
 | `TCAGENT_DOC_TEMPLATES` | – | Additional example manuals for `tc_userdoc` (`;`-separated files/folders) |
 | `TCAGENT_FEEDBACK` | TcAgent folder | Feedback store: a `.jsonl` file or a (shared) folder/UNC path |
 | `TCAGENT_JOB_WAIT` | `45` | Seconds `tc_refactor apply/result` waits for your decisions before returning progress |
+| `TCAGENT_ASK_WAIT` | `45` | Seconds the agent waits for your answer to a question card before it goes on or ends its turn; a later answer goes to it as the next message. More than 50 only counts for Claude Code in the TcAgent Chat (up to 1500), because other clients abort long calls |
 | `TCAGENT_PATHS` | `readable` | How the TcAgent Chat shows TwinCAT tree paths: `readable` (`PLC › Machine › POUs › ConveyorFB`, breadcrumbs on cards) or `raw` (`TIPC^…`); tools and Copy keep the raw path |
 | `TCAGENT_ACTIVATE_GATE` | on | `0` lets `tc_activate` go on without the clean build it otherwise needs first |
 | `TCAGENT_SPEC_GATE` | on | `0` turns off the question before new code (FB, program, function, method) without a specification |
