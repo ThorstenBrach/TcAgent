@@ -100,6 +100,11 @@ conversation was ended, it says that the earlier questions are not known any mor
 Templates are kept per project in `prompts\prompts.json` below the [folder of the views](#where-views-are-stored) and are the same for everybody who opens this
 web Advisor. `--no-page-edit` allows to use them, but not to save or delete them.
 
+### Copy an answer
+
+The icon next to the thumbs copies the text of the answer, with its formatting where the other program takes it (Word, e-mail), without drawings and
+without the list of what the agent looked at.
+
 ### Rate an answer
 
 Thumb up or down below an answer says whether it helped; a second press takes it back. After a thumb down the page asks for the reasons and what

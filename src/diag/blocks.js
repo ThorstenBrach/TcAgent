@@ -798,7 +798,29 @@ const Blocks = (() => {
   /** The order of a finding: closed at first, with what it is for and a button that copies the text one sees. */
   const orderHtml = (f, t) => `<details class="ev order"><summary>${esc(t.orderShow)}</summary><p>${esc(t.orderHint)}</p><pre>${esc(f.order)}</pre><button class="btn" type="button" data-copy>${esc(t.copy)}</button></details>`;
   function copyButtons(box, t) {
-    box.querySelectorAll("button[data-copy]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.parentElement.querySelector("pre").textContent); b.textContent = t.copied; } catch { b.textContent = t.notCopied; } });
+    box.querySelectorAll("button[data-copy]").forEach(b => b.onclick = () => { b.textContent = copyText(b.parentElement.querySelector("pre").textContent) ? t.copied : t.notCopied; });
+  }
+
+  /** Copies a text, with its formatting when there is html. By the copy command of the browser: a frame in an HMI may not use navigator.clipboard. */
+  function copyText(plain, html) {
+    const had = document.activeElement, box = document.createElement("textarea"); let done = false;
+    box.value = plain; box.readOnly = true; box.style.cssText = "position:fixed;top:0;left:-9999px;font-size:16px";
+    const fill = e => { e.preventDefault(); e.clipboardData.setData("text/plain", plain); if (html) e.clipboardData.setData("text/html", html); done = true; };
+    document.body.append(box); box.focus({ preventScroll:true }); box.select(); box.setSelectionRange(0, plain.length);
+    document.addEventListener("copy", fill, { once:true });
+    try { done = document.execCommand("copy") && done; } catch { done = false; }
+    document.removeEventListener("copy", fill); box.remove(); if (had && had.focus) had.focus({ preventScroll:true });
+    return done;
+  }
+
+  /** The text of an answer for other programs: without drawings, a link to a document of this page as its name. */
+  function plainOf(text) {
+    const box = el(md(String(text ?? "").replace(/```tcagent-diagram[\s\S]*?(```|$)/g, "")));
+    box.querySelectorAll("a.doclink").forEach(a => a.replaceWith(a.textContent)); box.querySelectorAll(".mono").forEach(s => { const c = document.createElement("code"); c.textContent = s.textContent; s.replaceWith(c); });
+    const html = box.innerHTML.replace(/ class="[^"]*"/g, "");
+    box.querySelectorAll("li").forEach(li => li.prepend(li.parentElement.nodeName === "OL" ? [...li.parentElement.children].indexOf(li) + 1 + ". " : "- "));
+    box.style.cssText = "position:fixed;top:0;left:-9999px;width:800px"; document.body.append(box); const plain = box.innerText.trim(); box.remove();      // innerText needs the layout for its line ends
+    return { plain, html };
   }
 
   function advisorInto(box, r, t) {
@@ -863,6 +885,6 @@ const Blocks = (() => {
     return { close() { closed = true; [...pg.over].forEach(f => f(true)); timers.forEach(clearInterval); if (es) es.close(); }, arrange: blocks => grid.children.length ? arrange(grid, blocks, p.blocks, ctx.t) : null };
   }
 
-  return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, splitter, advisorInto, copyButtons, traceInto, types: Object.keys(kinds) };
+  return { mount, fill, md, docLink, esc, show, level, stateOf, conditionHtml, gatesHtml, splitter, advisorInto, copyButtons, copyText, plainOf, traceInto, types: Object.keys(kinds) };
 })();
 if (typeof module !== "undefined") module.exports = Blocks;
