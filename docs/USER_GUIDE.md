@@ -161,6 +161,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (PLC, I/O, Motion, tasks, TcCOM objects and C++). Below an I/O terminal or box, **Relative to terminal** copies the
   positions from the terminal on, counted from 0 among all siblings: `{0}^{0}^{2}` is the third element of the first variable
   of the first channel. The positions change with the PDO selection of the terminal.
+- **To the beginning of a message** – a long answer, question or card has an arrow in its lower right corner. It scrolls to the
+  beginning of exactly this message, whose frame lights up for a moment.
 - **Action bar under each answer** – when an answer is finished, a small bar under it offers five line icons **👍 👎 ↻ ⧉ 🗑** (a rated thumb is shown
   filled; the bar is faint until the mouse is over it). The answers of a saved conversation have it too, with the rating you gave:
   - **👍** rates the answer good; a second click takes it back. **👎** opens a picker under the answer: reasons (wrong

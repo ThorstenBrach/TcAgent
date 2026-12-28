@@ -61,7 +61,42 @@ namespace TcAgentBridge
                 row.Children.Add(thoughts);
                 if (busy) SetWorking(thoughts);
             }
+            AddToStart(row, bubble);
             return row;
+        }
+
+        const double LongBubble = 180, ToStartHeight = 20;
+
+        /// <summary>
+        /// The icon in the lower right corner of a long bubble or card: back to its beginning (#676). It belongs to the row,
+        /// not to the card, so it also works on a card that is answered (disabled).
+        /// </summary>
+        void AddToStart(Grid row, Border bubble)
+        {
+            var b = BarButton(ChatIcons.ToStart, "To the beginning of this message");
+            b.HorizontalAlignment = HorizontalAlignment.Right; b.VerticalAlignment = VerticalAlignment.Bottom;
+            b.Margin = new Thickness(0, 0, 4, 3); b.Opacity = 0.6; b.Visibility = Visibility.Collapsed;
+            b.Focusable = false;          // Enter still answers the open card
+            b.MouseEnter += (s, e) => b.Opacity = 1;
+            b.MouseLeave += (s, e) => b.Opacity = 0.6;
+            b.Click += (s, e) =>
+            {
+                if (!msgs.Children.Contains(row)) return;
+                scroller.ScrollToVerticalOffset(Math.Max(0, row.TranslatePoint(new Point(0, 0), msgs).Y - 4));
+                Flash(bubble);
+            };
+            Grid.SetColumn(b, Grid.GetColumn(bubble));
+            row.Children.Add(b);
+            // a line of its own below the text, only when the bubble is too long to see it at a glance
+            bubble.SizeChanged += (s, e) =>
+            {
+                var shown = b.Visibility == Visibility.Visible;
+                var isLong = bubble.ActualHeight - (shown ? ToStartHeight : 0) > LongBubble;
+                if (isLong == shown) return;
+                b.Visibility = isLong ? Visibility.Visible : Visibility.Collapsed;
+                var p = bubble.Padding;
+                bubble.Padding = new Thickness(p.Left, p.Top, p.Right, p.Bottom + (isLong ? ToStartHeight : -ToStartHeight));
+            };
         }
 
         // the tip of the bubble: in its colour, over a patch in the background colour of the window (it covers the frame of a

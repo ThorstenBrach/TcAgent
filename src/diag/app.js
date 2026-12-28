@@ -163,7 +163,18 @@ const FIGURE = `<div class="figure"><svg viewBox="0 0 100 100" aria-hidden="true
 const withFigure = msg => { msg.insertAdjacentHTML("beforeend", FIGURE); return msg; };
 withFigure($("msgs").firstElementChild);
 
-function bubble(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; if (cls === "bot") withFigure(d); $("msgs").appendChild(d); $("msgs").scrollTop = 1e9; return d; }
+/** The icon in the lower right corner of a long message: back to its beginning. */
+const longMessages = new ResizeObserver(all => { for (const { target:m } of all) { const b = m.querySelector(".tostart"); b.hidden = m.offsetHeight - (b.hidden ? 0 : b.offsetHeight) <= 180; } });
+function withStart(m) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "tostart"; b.hidden = true; tip(b, L.toStart);
+  b.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3h10v1.2H5zM10 6l4.6 4.6-.85.85L10.6 8.3V17H9.4V8.3l-3.15 3.15-.85-.85z"/></svg>`;
+  b.onclick = () => { m.tabIndex = -1; m.focus({ preventScroll:true }); m.scrollIntoView({ block:"start" }); m.classList.remove("flash"); void m.offsetWidth; m.classList.add("flash"); };
+  m.append(b); longMessages.observe(m);
+}
+/** Follows a growing answer only while the end is in view: who reads further up or jumped to a beginning stays there. */
+const atEnd = () => { const m = $("msgs"); return m.scrollHeight - m.scrollTop - m.clientHeight < 40; };
+
+function bubble(cls, html) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; withStart(d); if (cls === "bot") withFigure(d); $("msgs").appendChild(d); $("msgs").scrollTop = 1e9; return d; }
 
 $("ask").onsubmit = e => { e.preventDefault(); ask(); };
 // ---- earlier questions (arrow up) and saved ones ("/")
@@ -304,7 +315,7 @@ async function ask(given) {
   cards.className = "cards"; body.after(cards); box.classList.add("working");
   let answer = "", tools = [], wait = L.thinking, lastLook = 0;       // lastLook: where the text after the last look-up begins
   const since = Date.now(), seconds = () => { const s = Math.round((Date.now() - since) / 1000); return s < 60 ? s + " s" : Math.floor(s / 60) + " min " + s % 60 + " s"; };
-  const draw = () => { const open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); $("msgs").scrollTop = 1e9; };
+  const draw = () => { const follow = atEnd(), open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); if (follow) $("msgs").scrollTop = 1e9; };
   const cloud = () => { box.querySelector(".cloud b").textContent = wait || "TcAgent"; box.querySelector(".cloud span").textContent = seconds() + " · " + L.lookups + ": " + tools.length; };
   const tick = setInterval(() => { cloud(); const h = box.querySelector(".hint.wait"); if (h && wait) h.textContent = wait + " (" + seconds() + ")"; }, 1000);
   draw(); if (!given) { $("q").value = ""; remember(text); } starOn(me, text);
