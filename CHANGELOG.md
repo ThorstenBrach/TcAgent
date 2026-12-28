@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- **Several ADS writes with one confirmation:** `ads_write` takes a list of variables with `writes`. The question shows all of them with their values, and nothing is written when one of them cannot be. (TcAgent-internal#679)
 - **Web Advisor, copy an answer:** an icon next to the thumbs copies the text of an answer, with its formatting for Word or an e-mail. Copying also works inside the frame of an HMI. (TcAgent-internal#678)
 - **Web Advisor, rating of answers:** thumb up or down below each answer, with reasons and a comment after a thumb down. The Ratings tab of the Knowledge window lists them as **Web Advisor**, shows the question and the answer, and lets the agent check a bad one and propose a lesson. (TcAgent-internal#677)
 - **To the beginning of a message:** long answers, questions and cards have an icon in their lower right corner that jumps to their beginning, in the TcAgent Chat and in the Web Advisor. The page of the Web Advisor no longer pulls you to the end while an answer is being written and you read further up. (TcAgent-internal#676)

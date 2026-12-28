@@ -164,7 +164,7 @@ public static class Confirm
                 return $"Restore runtime data from {Path.GetFileName(S("file") ?? "?")}{(string.IsNullOrEmpty(target) ? " to the local PLC" : on)}, port {S("port") ?? "851"}: " +
                        "every stored value that differs is written" + (B("whileRunning") ? " - while the PLC is running" : "") + ".";
             case "ads_write":
-                return $"Write variable {S("symbol")} := {S("value")}{(string.IsNullOrEmpty(target) ? " (local PLC)" : on)}, port {S("port") ?? "851"}.";
+                return AdsWrites.Describe(AdsWrites.Parse(a), string.IsNullOrEmpty(target) ? " (local PLC)" : on, S("port") ?? "851");
             case "tc_runtime_mode":
                 return S("mode") == "config" ? $"Switch TwinCAT{on} to Config mode - running PLC programs will be stopped."
                                              : $"Restart TwinCAT{on} in Run mode with the active configuration.";

@@ -2301,7 +2301,7 @@ the safety logic on the target is not read.
 | `tc_plc_state` | Reads the PLC state via ADS (Run, Stop, Config …); `port=10000` for the runtime itself | no |
 | `ads_symbols` | Lists runtime symbols (`filter`, for example `MAIN.`) | no |
 | `ads_read` | Reads a variable (`MAIN.nCounter`, `GVL_X.y`) | no |
-| `ads_write` | Writes a variable (value as text, converted to the variable type) | yes |
+| `ads_write` | Writes a variable (value as text, converted to the variable type), or several with `writes`: one confirmation for the whole list, all checked before the first one is written | yes |
 | `tc_backup` | *Experimental, not yet tested against a running PLC.* Runtime data: `backup` (persistent variables, `RETAIN`/`PERSISTENT` of the code, `include` patterns for recipes – a JSON file per PLC), `list`, `diff` (backup against the PLC now), `restore` (only the values that differ, only existing symbols with the same type, PLC stopped unless `whileRunning`) | restore only |
 
 **Runtime data backup (experimental – not yet tested against a running PLC).** Before a PLC exchange, a new software version or for a second machine of the same kind:

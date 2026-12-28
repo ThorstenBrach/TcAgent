@@ -640,22 +640,34 @@ public sealed partial class ToolRegistry
             Schema(Req(P("symbol", "string", "Symbol path")), P("netId", "string", "AmsNetId (empty = local)"), P("port", "integer", "ADS port (default 851)")),
             a => Ads(a, (sym) => Format(sym.ReadValue())));
 
-        Add("ads_write", "Writes a variable at runtime via ADS.",
-            Schema(Req(P("symbol", "string", "Symbol path")), Req(P("value", "string", "New value (text, converted to the variable type). TIME/TOD: T#1s500ms, TOD#12:30:00, 00:00:01.5 or milliseconds; DATE/DT: D#2026-12-13, DT#2026-12-13-21:18:45")),
+        Add("ads_write", "Writes a variable at runtime via ADS, or several with writes. Several variables that belong together: ONE call with writes - " +
+                         "the user confirms the whole list once instead of each variable. All are checked first, then written one after the other in the given order " +
+                         "(not in the same PLC cycle). Separate calls only when a value depends on what the PLC did after the one before; an edge on the same variable " +
+                         "(FALSE, then TRUE) needs two calls, the PLC can miss it within one list.",
+            Schema(P("symbol", "string", "Symbol path (one variable)"), P("value", "string", "New value (text, converted to the variable type). TIME/TOD: T#1s500ms, TOD#12:30:00, 00:00:01.5 or milliseconds; DATE/DT: D#2026-12-13, DT#2026-12-13-21:18:45"),
+                   AdsWriteList(),
                    P("netId", "string", "AmsNetId (empty = local)"), P("port", "integer", "ADS port (default 851)")),
-            a => Ads(a, (sym) =>
+            a =>
             {
-                // the answer of a manual test step (PLC library TcAgent) comes from a person in the dialog, never from an agent
-                if (OilProtocol.IsProtectedSymbol(sym.InstancePath, TypeChain(sym)))
-                    throw new UnauthorizedAccessException($"NOT written: {sym.InstancePath} belongs to the manual test steps of the PLC library TcAgent - " +
-                                                          "only a person answers them, in the dialog TcAgent shows during the test run. Ask the user to answer it there.");
-                var current = sym.ReadValue();
-                var text = Str(a, "value");
-                // TIME/LTIME/TOD -> TimeSpan and DATE/DT -> DateTime need their own parser (IEC literals, ads_read format)
-                object v = AdsValue.Parse(text, current.GetType());
-                sym.WriteValue(v);
-                return $"{Format(current)} -> {Format(sym.ReadValue())}";
-            }));
+                var writes = AdsWrites.Parse(a);
+                using var c = Connect(a);
+                var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree));
+                return AdsWrites.Run(writes, (path, text) =>
+                {
+                    if (!loader.Symbols.TryGetInstance(path, out var s) || s is not IValueSymbol sym) throw new Exception("Symbol not found: " + path);
+                    // the answer of a manual test step (PLC library TcAgent) comes from a person in the dialog, never from an agent
+                    if (OilProtocol.IsProtectedSymbol(sym.InstancePath, TypeChain(sym)))
+                        throw new UnauthorizedAccessException($"NOT written: {sym.InstancePath} belongs to the manual test steps of the PLC library TcAgent - " +
+                                                              "only a person answers them, in the dialog TcAgent shows during the test run. Ask the user to answer it there.");
+                    // TIME/LTIME/TOD -> TimeSpan and DATE/DT -> DateTime need their own parser (IEC literals, ads_read format)
+                    return (Symbol: sym, Value: AdsValue.Parse(text, sym.ReadValue().GetType()));
+                }, w =>
+                {
+                    var before = w.Symbol.ReadValue();
+                    w.Symbol.WriteValue(w.Value);
+                    return $"{Format(before)} -> {Format(w.Symbol.ReadValue())}";
+                });
+            });
 
         Add("ads_symbols", "Lists runtime symbols via ADS (optionally filtered). Arrays with more than 100 elements are listed as one symbol; name an element in the filter to look inside. Shows the first 500 matches (max for more).",
             Schema(P("filter", "string", DiagnosisRole.Active ? "Words of the name or the comment, e.g. safety door; or a path, e.g. MAIN.aUnits[3]" : "Substring, e.g. MAIN. or MAIN.aUnits[3]"),
@@ -2719,6 +2731,14 @@ public sealed partial class ToolRegistry
     static (string name, JsonObject def, bool req) P(string name, string type, string desc) =>
         (name, new JsonObject { ["type"] = type, ["description"] = desc }, false);
     static (string, JsonObject, bool) Req((string n, JsonObject d, bool r) p) => (p.n, p.d, true);
+
+    // the list of ads_write (AdsWrites.cs): objects with symbol and value
+    static (string name, JsonObject def, bool req) AdsWriteList()
+    {
+        var p = P("writes", "array", $"Several variables instead of symbol + value, e.g. [{{\"symbol\":\"MAIN.bStart\",\"value\":\"TRUE\"}}] (at most {AdsWrites.Max})");
+        p.def["items"] = Schema(Req(P("symbol", "string", "Symbol path")), Req(P("value", "string", "New value, as in value")));
+        return p;
+    }
 
     static JsonObject Schema(params (string name, JsonObject def, bool req)[] props)
     {

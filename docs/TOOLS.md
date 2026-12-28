@@ -1457,13 +1457,16 @@ Reads a variable at runtime via ADS (e.g. MAIN.nCounter).
 
 ### `ads_write`
 
-Writes a variable at runtime via ADS. Refused for the handshake of the PLC library TcAgent (`TcAgentManualQueue`) and every
+Writes a variable at runtime via ADS, or several with `writes`: the user confirms the whole list once. All variables are checked
+first; if one cannot be written, none is. Then they are written one after the other in the given order (not in the same PLC cycle),
+up to the first error. An edge on the same variable (FALSE, then TRUE) needs two calls. Refused for the handshake of the PLC library TcAgent (`TcAgentManualQueue`) and every
 symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual test step.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `symbol` | string | yes | Symbol path |
-| `value` | string | yes | New value (text, converted to the variable type) |
+| `symbol` | string |  | Symbol path (one variable) |
+| `value` | string |  | New value (text, converted to the variable type) |
+| `writes` | array |  | Several variables instead of `symbol` + `value`, e.g. `[{"symbol":"MAIN.bStart","value":"TRUE"}]` (at most 50) |
 | `netId` | string |  | AmsNetId (empty = local) |
 | `port` | integer |  | ADS port (default 851) |
 
