@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Added
 
+- **Call stack and core dumps:** after a PLC exception or at a breakpoint the agent reads the call stack itself with the new tool `tc_callstack` - object, line, code and instance of every call - and no longer asks for a screenshot. It also lists the core dumps of this PC and shows the call stack of a dump without a PLC. It only reads. (TcAgent-internal#397)
 - **Waiting time for questions:** the setting **Wait for answers to questions (s)** (`TCAGENT_ASK_WAIT`, page General, default 45) says how long the agent waits for an answer. More than 50 s only counts for Claude Code in the chat, because other clients abort long calls. (TcAgent-internal#680)
 - **Several ADS writes with one confirmation:** `ads_write` takes a list of variables with `writes`. The question shows all of them with their values, and nothing is written when one of them cannot be. (TcAgent-internal#679)
 - **Web Advisor, copy an answer:** an icon next to the thumbs copies the text of an answer, with its formatting for Word or an e-mail. Copying also works inside the frame of an HMI. (TcAgent-internal#678)

@@ -43,7 +43,7 @@ public sealed partial class Policy
         ["tc_ask_user"] = ToolClass.Read, ["tc_ide"] = ToolClass.Read, ["tc_editor_context"] = ToolClass.Read, ["tc_editor_open"] = ToolClass.Read,
         ["tc_goto_definition"] = ToolClass.Read, ["tc_find_references"] = ToolClass.Read, ["tc_lib_signatures"] = ToolClass.Read,
         ["tc_export"] = ToolClass.Read, ["tc_condition"] = ToolClass.Read, ["tc_test_results"] = ToolClass.Read, ["tc_static_analysis"] = ToolClass.Read,
-        ["tc_plc_state"] = ToolClass.Read, ["ads_read"] = ToolClass.Read, ["ads_symbols"] = ToolClass.Read, ["tc_io_scan"] = ToolClass.Read,
+        ["tc_plc_state"] = ToolClass.Read, ["tc_callstack"] = ToolClass.Read, ["ads_read"] = ToolClass.Read, ["ads_symbols"] = ToolClass.Read, ["tc_io_scan"] = ToolClass.Read,
         ["tc_io_vars"] = ToolClass.Read, ["tc_mapping_export"] = ToolClass.Read, ["tc_hmi"] = ToolClass.Read, ["tc_safety"] = ToolClass.Read,
         ["tc_docs"] = ToolClass.Read, ["tc_workflow"] = ToolClass.Read, ["tc_advisor"] = ToolClass.Read, ["tc_chat_history"] = ToolClass.Read,
         ["tc_packages"] = ToolClass.Read, ["tc_licenses"] = ToolClass.Read, ["tc_archive"] = ToolClass.Read, ["tc_route_search"] = ToolClass.Read,

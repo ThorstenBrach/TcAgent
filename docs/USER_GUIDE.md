@@ -2301,6 +2301,7 @@ the safety logic on the target is not read.
 | `tc_plc_online` | PLC online commands via the PLC project: `login` (download/online change), `start`, `stop`, `logout` – run in sequence; the answer includes the PLC state | yes |
 | `tc_runtime_mode` | `config` (stops the PLC) or `run` | yes |
 | `tc_plc_state` | Reads the PLC state via ADS (Run, Stop, Config …); `port=10000` for the runtime itself | no |
+| `tc_callstack` | Call stack after an exception or at a breakpoint, like **PLC > Window > Call Stack**: object, line, code and instance. The IDE must be logged in; a reset, download or restart deletes the call stack. `action=dumps` lists the core dumps of this PC, `load` opens one in the IDE without a PLC (IDE logged out, project of the dump open, matching file in `_CompileInfo`), `close` ends the view | no |
 | `ads_symbols` | Lists runtime symbols (`filter`, for example `MAIN.`) | no |
 | `ads_read` | Reads a variable (`MAIN.nCounter`, `GVL_X.y`) | no |
 | `ads_write` | Writes a variable (value as text, converted to the variable type), or several with `writes`: one confirmation for the whole list, all checked before the first one is written | yes |
@@ -3216,7 +3217,7 @@ the Codex CLI. ChatGPT in the browser cannot reach TcAgent, because TcAgent deli
 
 ## Tool index
 
-All 101 tools and the section of this guide that covers them. Parameters: [TOOLS.md](TOOLS.md).
+All 102 tools and the section of this guide that covers them. Parameters: [TOOLS.md](TOOLS.md).
 
 | Tool | Section |
 |---|---|
@@ -3241,7 +3242,7 @@ All 101 tools and the section of this guide that covers them. Parameters: [TOOLS
 | `tc_scope_new`, `tc_scope` | [Scope](#scope) |
 | `tc_hmi`, `tc_hmi_page`, `tc_hmi_control`, `tc_hmi_symbol` | [HMI](#hmi) |
 | `tc_safety` | [TwinSAFE (read only)](#twinsafe-read-only) |
-| `tc_activate`, `tc_plc_online`, `tc_runtime_mode`, `tc_plc_state`, `ads_symbols`, `ads_read`, `ads_write`, `tc_backup` | [Runtime: activate, online, ADS](#runtime-activate-online-ads) |
+| `tc_activate`, `tc_plc_online`, `tc_runtime_mode`, `tc_plc_state`, `tc_callstack`, `ads_symbols`, `ads_read`, `ads_write`, `tc_backup` | [Runtime: activate, online, ADS](#runtime-activate-online-ads) |
 | `tc_new_solution`, `tc_plc_project_add`, `tc_export`, `tc_import`, `tc_library`, `tc_library_save`, `tc_sbom`, `tc_library_lock`, `tc_twincat_version`, `tc_platform`, `tc_variant`, `tc_archive`, `tc_static_analysis`, `tc_packages`, `tc_packages_change` | [Projects, files, libraries and packages](#projects-files-libraries-and-packages) |
 | `tc_route_search`, `tc_route_add`, `tc_tccom` | [Network: routes and TcCOM](#network-routes-and-tccom) |
 | `tc_docs`, `tc_docs_add`, `tc_lessons` | [Knowledge: documentation and lessons learned](#knowledge-documentation-and-lessons-learned) |

@@ -362,6 +362,11 @@ treat them like project rules for that library.
 - `tc_activate` activates the configuration and restarts TwinCAT (running tests are aborted!).
 - `tc_plc_online` with login / stop / start / logout - commands run in sequence; the response includes the
   PLC state via ADS (Run/Stop). After `tc_activate`, first `login`, then `start`. `tc_plc_state` reads the state alone.
+- **PLC exception** (page fault, division by zero, array bounds ...): call `tc_callstack` yourself, do not ask for a screenshot of the
+  call stack - and BEFORE a reset, download or restart, which delete it. It needs the IDE logged in to the stopped PLC; if it is not,
+  ask the user to log in without a download. The first entry is where it happened; the cause (null reference, wrong index) is often in a
+  caller. `action=dumps` lists the core dumps TwinCAT wrote on this PC, `action=load` shows the call stack of one without a PLC
+  (IDE logged out, project of the dump open), `action=close` ends that view.
 - `ads_symbols` (with `filter`), `ads_read`, `ads_write` - symbol paths like `MAIN.Counter` or `GVL.Speed`.
   Several variables that belong together: one `ads_write` with `writes` (a list of symbol and value) - the user confirms the list once.
 - `tc_backup` (experimental, not yet tested against a running PLC - tell the user) - runtime data (persistent, retain, recipes via `include`): `backup`, `list`, `diff`; `restore` only when the

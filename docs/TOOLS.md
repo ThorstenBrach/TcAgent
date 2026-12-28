@@ -1445,6 +1445,17 @@ Reads the PLC runtime state via ADS (Run, Stop, Config ...).
 | `netId` | string |  | AmsNetId (empty = local) |
 | `port` | integer |  | ADS port (default 851) |
 
+### `tc_callstack`
+
+Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps and shows the call stack of one without a PLC. Needs the VS extension TcAgentBridge.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `action` | string |  | `read` (default), `dumps` (list the core dumps, newest first), `load` (open one in the IDE, which must be logged out) or `close` (end the dump view) |
+| `file` | string |  | load: path of the .core file (default: the newest dump of this PC) |
+| `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the runtime of this PC) |
+| `max` | integer |  | dumps: most dumps to list (default 10) |
+
 ### `ads_read`
 
 Reads a variable at runtime via ADS (e.g. MAIN.nCounter).

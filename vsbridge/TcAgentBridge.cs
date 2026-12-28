@@ -255,6 +255,9 @@ namespace TcAgentBridge
                         case "xref":
                             try { return Xref(Str(req, "name"), int.TryParse(Str(req, "max"), out var xm) ? xm : 300); }
                             finally { Interlocked.Exchange(ref xrefBusy, 0); }
+                        case "callstack": return CallStack();                             // CallStack.cs
+                        case "coredump_load": return CoreDumpLoad(Str(req, "path"));
+                        case "coredump_close": return CoreDumpClose();
                         case "lm_call": return LmCall(Str(req, "target"), Str(req, "method"), req.TryGetValue("args", out var ar) ? ar as ArrayList ?? new ArrayList((ar as object[]) ?? new object[0]) : new ArrayList());
                         case "lm_export": return LmExport(Str(req, "library"), int.TryParse(Str(req, "max"), out var mx) ? mx : 100000);
                         default: throw new Exception("Unknown command: " + cmd);
