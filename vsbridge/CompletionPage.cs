@@ -38,8 +38,8 @@ namespace TcAgentBridge
             {
                 var v = CompletionSettings.Current.Clone();
                 var build = ++builds;
-                var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
-                void Heading(string text) => body.Children.Add(new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 4) });
+                var body = new StackPanel { Margin = new Thickness(0, 0, 6, 0) };
+                void Heading(string text) => body.Children.Add(TaStyle.Section(new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 4) }));
                 TextBlock Hint(string text) => new TextBlock { Text = text, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
                 FrameworkElement Labeled(string label, FrameworkElement editor)
                 {
@@ -370,6 +370,7 @@ namespace TcAgentBridge
                 current = Current;
                 locked = () => !enabled.IsEnabled;
                 saved = Current();
+                TaStyle.Cards(body);
                 page.View.Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             }
 

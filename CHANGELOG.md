@@ -39,6 +39,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 - **Web Advisor, templates:** arrow up brings back earlier questions; the star on a question saves it as a template, and "/" in the input box offers the templates. (TcAgent-internal#650)
 - **Web Advisor, orders for the engineer:** when something has to be changed, the chat shows the order as a card; **Hand over to engineering** puts it into the tab **Advisor** of the Knowledge window, with a tile and a filter of its own. The agent itself still writes nothing. (TcAgent-internal#656)
 
+### Changed
+
+- **One look for the settings and dialogs:** the settings window, its pages Sounds, Voice input and Inline completion, the formatter settings, the keyboard shortcuts, the condition window and the dialogs have rounded buttons and fields, slim scroll bars, more space and settings grouped in cards. The colors come from the theme of the IDE, light and dark; with high contrast the look of Windows stays. The tool windows and the chat follow. (TcAgent-internal#686)
+
 ### Security
 
 - **Web Advisor:** the operator chat starts without any built-in tool of Claude Code (before, only the known ones were denied) and reads only the target of the settings. Requests from other web pages get no data and no longer cost PLC load, open live views are limited, and an order for the engineer is shown in full, without invisible characters and with its origin. (TcAgent-internal#658)

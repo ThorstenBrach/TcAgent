@@ -350,6 +350,10 @@ namespace TcAgentBridge
             };
             var owner = System.Windows.Application.Current?.MainWindow;
             if (owner != null) win.Owner = owner; else win.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen;
+            if (System.Windows.Application.Current != null) Microsoft.VisualStudio.PlatformUI.ThemedDialogStyleLoader.SetUseDefaultThemedDialogStyles(win, true);
+            win.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelBrushKey);
+            win.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelTextBrushKey);
+            TaStyle.Apply(win);
             var panel = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(16) };
             panel.Children.Add(new System.Windows.Controls.TextBox
             {

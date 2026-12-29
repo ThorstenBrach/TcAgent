@@ -208,6 +208,7 @@ namespace TcAgentBridge
             if (Application.Current != null) ThemedDialogStyleLoader.SetUseDefaultThemedDialogStyles(w, true);
             w.SetResourceReference(BackgroundProperty, ThemedDialogColors.WindowPanelBrushKey);
             w.SetResourceReference(ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            TaStyle.Apply(w);
             return w;
         }
 

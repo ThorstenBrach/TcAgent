@@ -112,12 +112,12 @@ namespace TcAgentBridge
                 var lang = ChatSounds.LanguageFor(langSetting);    // the voice language - and the language of the texts
                 string T(string key, params object[] args) => UiText.Get(key, lang, args);
                 title?.Invoke(T("sounds.title"));
-                var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
+                var body = new StackPanel { Margin = embedded ? new Thickness(0, 0, 6, 0) : new Thickness(14, 10, 14, 6) };
 
                 TextBlock Heading(string text, double top = 14)
                 {
                     var t = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, top, 0, 4) };
-                    body.Children.Add(t);
+                    body.Children.Add(TaStyle.Section(t));
                     return t;
                 }
                 TextBlock Hint(string text) => new TextBlock { Text = text, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
@@ -320,7 +320,7 @@ namespace TcAgentBridge
                     Background = CardBorder, CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock { Text = T("sounds.quips.soon"), Foreground = Brushes.White, FontSize = 11 }
                 });
-                body.Children.Add(quipHead);
+                body.Children.Add(TaStyle.Section(quipHead));
                 body.Children.Add(new CheckBox { Content = T("sounds.quips.check"), IsEnabled = false, IsChecked = false, ToolTip = T("sounds.quips.check.tip") });
                 var quips = ChatSounds.InstalledQuips(lang);
                 if (quips.Count == 0) body.Children.Add(Hint(T("sounds.quips.none")));
@@ -340,7 +340,8 @@ namespace TcAgentBridge
                     }
                     body.Children.Add(list);
                 }
-                body.Children.Add(info);
+                if (!embedded) body.Children.Add(info);        // embedded: next to the buttons below
+                TaStyle.Cards(body);
 
                 capture = () =>
                 {
@@ -422,7 +423,6 @@ namespace TcAgentBridge
                 if (embedded)
                 {
                     // the settings window has Save and Discard; the messages of the page (a value not valid) stay in sight here
-                    body.Children.Remove(info);
                     info.VerticalAlignment = VerticalAlignment.Center; info.Margin = new Thickness(10, 0, 0, 0);
                     bar.Children.Add(info);
                 }

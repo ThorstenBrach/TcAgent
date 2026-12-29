@@ -135,11 +135,11 @@ namespace TcAgentBridge
             {
                 var v = Voice.Clone();
                 var build = ++builds;
-                var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
+                var body = new StackPanel { Margin = embedded ? new Thickness(0, 0, 6, 0) : new Thickness(14, 10, 14, 6) };
                 TextBlock Heading(string text)
                 {
                     var t = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 4) };
-                    body.Children.Add(t);
+                    body.Children.Add(TaStyle.Section(t));
                     return t;
                 }
                 TextBlock Hint(string text) => new TextBlock { Text = text, Opacity = 0.7, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
@@ -509,6 +509,7 @@ namespace TcAgentBridge
                 var testResult = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 6, 0, 0) };
                 testResult.SetResourceReference(ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
                 body.Children.Add(testRow); body.Children.Add(testResult);
+                TaStyle.Cards(body);
                 var testing = false;
                 testButton.Click += async (s, e) =>
                 {

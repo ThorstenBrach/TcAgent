@@ -27,4 +27,29 @@ public class BridgeBuildTests
         Assert.Contains("ChatHistory.cs", project);
         Assert.Equal(project, Shared(Bridge(script)));
     }
+
+    // the look of the windows is read at run time (TaStyle.cs): a build without the file, or a color that TaStyle.cs does not
+    // set, would show only in the IDE
+    [Theory]
+    [InlineData("TcAgentBridge.csproj")]
+    [InlineData("install-xaeshell.ps1")]
+    [InlineData("build.ps1")]
+    public void EveryBuildEmbedsTheLookOfTheWindows(string build)
+    {
+        Assert.Contains("TcAgent.style.xaml", Bridge(build));
+        Assert.Contains("TcAgentStyle.xaml", Bridge(build));
+        Assert.Contains("GetManifestResourceStream(\"TcAgent.style.xaml\")", Bridge("TaStyle.cs"));
+    }
+
+    [Fact]
+    public void TheLookUsesOnlyKnownColorsAndSizes()
+    {
+        var text = Bridge("TcAgentStyle.xaml");
+        var keys = System.Xml.Linq.XDocument.Parse(text).Root!.Elements()
+            .Select(e => e.Attributes().FirstOrDefault(a => a.Name.LocalName == "Key")?.Value).Where(k => k != null).ToHashSet();
+        var colors = Regex.Matches(Bridge("TaStyle.cs"), @"\[""(\w+)""\] = ").Select(m => "Ta." + m.Groups[1].Value).ToHashSet();
+        Assert.Contains("Ta.Accent", colors);
+        Assert.All(Regex.Matches(text, @"\{DynamicResource (Ta\.\w+)\}").Select(m => m.Groups[1].Value), k => Assert.Contains(k, colors));
+        Assert.All(Regex.Matches(text, @"\{StaticResource (Ta\.\w+)\}").Select(m => m.Groups[1].Value), k => Assert.Contains(k, keys));
+    }
 }

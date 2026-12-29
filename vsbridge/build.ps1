@@ -66,7 +66,7 @@ $gw.Generate(); $gw.Close()
 $menuRes += "/resource:$gRes,TcAgentBridge.g.resources"
 for ($i = 1; $i -le 25; $i++) {
     $args_ = @('/nologo', '/target:library', '/optimize+', '/langversion:latest', '/nowarn:1701,1702,CS1998', "/out:$out\TcAgentBridge.dll") + $menuRes +
-             @("/resource:$here\..\docs\img\logo.png,TcAgent.logo.png") +     # the logo of About (ChatUpdates.cs)
+             @("/resource:$here\..\docs\img\logo.png,TcAgent.logo.png", "/resource:$here\TcAgentStyle.xaml,TcAgent.style.xaml") +     # the logo of About (ChatUpdates.cs)
              ($refs | ForEach-Object { "/r:$_" }) + (Get-ChildItem "$here\*.cs" | ForEach-Object { $_.FullName }) +
          "$here\..\src\ChatHistory.cs" + "$here\..\src\DiagLang.cs" + "$here\..\src\OilProtocol.cs" + "$here\..\src\KnowledgeLanguage.cs" + "$here\..\src\RegisteredVersion.cs" + "$here\..\src\TcUnitEvents.cs" + "$here\..\src\ModuleSearch.cs" + "$here\..\src\KnowledgeIconCatalog.cs" + "$here\..\src\TreePaths.cs" + "$here\..\src\CompletionContext.cs" + "$here\..\src\UsageStats.cs" + "$here\..\src\PlcEdits.cs" + "$here\..\src\InjectedMessages.cs"     # shared with the TcAgent server (also linked in TcAgentBridge.csproj)
     $output = & $csc @args_ 2>&1 | Out-String

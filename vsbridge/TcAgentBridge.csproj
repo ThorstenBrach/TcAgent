@@ -43,6 +43,8 @@
     <!-- menu commands (View > Other Windows): compiled by the VS SDK into the resource Menus.ctmenu, registered in the pkgdef -->
     <VSCTCompile Include="TcAgentBridge.vsct"><ResourceName>Menus.ctmenu</ResourceName></VSCTCompile>
     <EmbeddedResource Include="..\docs\img\logo.png" LogicalName="TcAgent.logo.png" />
+    <!-- the look of the windows (TaStyle.cs), as text -->
+    <EmbeddedResource Include="TcAgentStyle.xaml" LogicalName="TcAgent.style.xaml" />
     <EmbeddedResource Include="VSPackage.resx"><MergeWithCTO>true</MergeWithCTO><ManifestResourceName>VSPackage</ManifestResourceName></EmbeddedResource>
     <!-- copied into this folder by build-vsix.ps1 (linked files lose their target name in the VSIX) -->
     <Content Include="LICENSE.txt" IncludeInVSIX="true" />

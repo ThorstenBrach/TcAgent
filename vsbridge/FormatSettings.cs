@@ -302,13 +302,14 @@ namespace TcAgentBridge
             if (Application.Current != null) ThemedDialogStyleLoader.SetUseDefaultThemedDialogStyles(w, true);
             w.SetResourceReference(Control.BackgroundProperty, ThemedDialogColors.WindowPanelBrushKey);
             w.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            TaStyle.Apply(w);
 
             // ---- frame: heading, search/profile/level, body, buttons, status line
             var head = new TextBlock { Margin = new Thickness(12, 10, 12, 6), TextWrapping = TextWrapping.Wrap };
             head.Inlines.Add(new Run(T("Formatter settings", "Formatierer-Einstellungen")) { FontWeight = FontWeights.SemiBold, FontSize = 14 });
             head.Inlines.Add(new Run(T(" – every rule of the ST formatter; a change shows at once in the preview", " – jede Regel des ST-Formatierers; eine Änderung zeigt sich sofort in der Vorschau")) { Foreground = Brushes.Gray });
             var search = new TextBox { Width = 300, Padding = new Thickness(3, 2, 3, 2), ToolTip = T("Search rules by name, key or description (Ctrl+F)", "Regeln nach Name, Schlüssel oder Beschreibung suchen (Strg+F)") };
-            var hint = new TextBlock { Text = T("Search rules (Ctrl+F)", "Regeln suchen (Strg+F)"), Opacity = 0.55, IsHitTestVisible = false, Margin = new Thickness(6, 3, 0, 0) };
+            var hint = new TextBlock { Text = T("Search rules (Ctrl+F)", "Regeln suchen (Strg+F)"), Opacity = 0.55, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             var clear = new Button { Content = "✕", Width = 22, Padding = new Thickness(0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, Visibility = Visibility.Collapsed, ToolTip = T("Clear the search", "Suche leeren") };
             var searchBox = new Grid { Width = 300 };
             searchBox.Children.Add(search); searchBox.Children.Add(hint);
@@ -334,15 +335,12 @@ namespace TcAgentBridge
             var statusInner = new DockPanel { Margin = new Thickness(12, 3, 12, 3) };
             DockPanel.SetDock(statusRight, Dock.Right); statusInner.Children.Add(statusRight); statusInner.Children.Add(statusLeft);
             DockPanel.SetDock(progress, Dock.Top); status.Children.Add(progress); status.Children.Add(statusInner);
-            status.SetResourceReference(Panel.BackgroundProperty, EnvironmentColors.StatusBarDefaultBrushKey);
-            statusLeft.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.StatusBarDefaultTextBrushKey);
-            statusRight.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.StatusBarDefaultTextBrushKey);
+            statusLeft.Opacity = statusRight.Opacity = 0.75;
 
             var wish = new Button { Content = T("Wish a rule or feature …", "Regel oder Funktion wünschen …"), Padding = new Thickness(10, 3, 10, 3), ToolTip = T("Opens a new issue on GitHub with the example of the preview - you check it there and send it yourself", "Öffnet ein neues Issue auf GitHub mit dem Beispiel der Vorschau - du prüfst es dort und schickst es selbst ab") };
             var undo = new Button { Content = T("Undo changes", "Änderungen verwerfen"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(6, 0, 0, 0), ToolTip = T("Back to the rules as they apply now", "Zurück zu den Regeln, wie sie jetzt gelten") };
             var save = new Button { Content = T("Save", "Speichern"), Padding = new Thickness(18, 3, 18, 3), Margin = new Thickness(6, 0, 0, 0), IsEnabled = false, ToolTip = T("Writes the changed rules into formatting.json of the chosen level", "Schreibt die geänderten Regeln in die formatting.json der gewählten Ebene") };
-            save.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.SystemHighlightBrushKey);
-            save.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.SystemHighlightTextBrushKey);
+            Primary(save);
             var close = new Button { Content = T("Close", "Schließen"), Padding = new Thickness(14, 3, 14, 3), Margin = new Thickness(6, 0, 0, 0), IsCancel = true };
             close.Click += (s, e) => w.Close();
             var bar = new DockPanel { Margin = new Thickness(12, 8, 12, 8), LastChildFill = false };

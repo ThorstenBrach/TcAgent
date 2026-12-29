@@ -10,6 +10,7 @@ Reference implementations with the helpers for most of the rules:
 |---|---|
 | Tabs, ⋯ menu, action lists (toolbar = context menu), enabled by selection, info bar, background calls, dialogs, empty states, state column | `vsbridge/KnowledgeWindow.cs` (`Act`/`A`/`DropDown`/`Main`, `Bar`, `MenuOf`, `UpdateGates`, `Cli`, `Info`, `Error`, `Dialog`, `Ask`, `Pick`, `Confirm`, `SearchBox`, `WithEmpty`, `Output`, `Columns` with `!` = state and `?` = check box) |
 | Labelled toolbar, filter chips, progress line, master-detail like a report, check boxes in a tree | `vsbridge/TcUnitWindow.cs` |
+| The look: buttons, fields, lists, scroll bars, cards, colors | `vsbridge/TcAgentStyle.xaml`, `vsbridge/TaStyle.cs` |
 | Narrow window, cards (goal / consequence / gate), state dot, running work as compact lines | `vsbridge/ChatView.cs`, `vsbridge/ChatCards.cs` |
 
 ## 1. New windows: mockup first
@@ -78,6 +79,20 @@ Buttons can be reached with Tab.
 - Columns that are empty for every line are hidden (width 0) and give their room to the others.
 - **Only colors of the VS theme** (`EnvironmentColors`, `ThemedDialogColors`) or translucent tints that work on light
   and dark; test both themes.
+
+### The look (`TaStyle`)
+
+- A window gets the look with `TaStyle.Apply(w)` right after the themed dialog styles of the IDE; the dialog helpers
+  (`SetWindow`, `Dialog`) do it already. Plain controls then look right without further code: **no local colors, borders,
+  heights or templates** on buttons, fields, lists and check boxes.
+- The main action is `Primary(button)` or the default button of the dialog (`IsDefault`), one per window. In a dialog for a
+  risky step the default button is Cancel, so Cancel is the filled one.
+- Groups of settings are **cards**: mark each heading with `TaStyle.Section(...)` and call `TaStyle.Cards(body)` once
+  after the page is built.
+- Colors by name (`SetResourceReference(..., "Ta.Line")`): `Ta.Text`, `Ta.Muted`, `Ta.Line`, `Ta.Side`, `Ta.Select`,
+  `Ta.Accent`, `Ta.Link` ... - derived from the theme in `TaStyle.Palette`. Sizes stand once at the top of `TcAgentStyle.xaml`.
+- With **high contrast** the look is off and Windows decides: a window must be usable without it.
+- Not yet on the look: the tool windows (Knowledge, TcUnit Tests, Changes) and the chat.
 
 ## 6. Feedback and long actions
 

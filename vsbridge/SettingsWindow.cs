@@ -64,18 +64,24 @@ namespace TcAgentBridge
             if (Application.Current != null) ThemedDialogStyleLoader.SetUseDefaultThemedDialogStyles(w, true);
             w.SetResourceReference(Control.BackgroundProperty, ThemedDialogColors.WindowPanelBrushKey);
             w.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            TaStyle.Apply(w);
             return w;
         }
 
         static Button SetButton(string text, string tip, bool primary = false)
         {
             var b = new Button { Content = text, Padding = new Thickness(primary ? 16 : 10, 3, primary ? 16 : 10, 3), Margin = new Thickness(0, 0, 6, 0), ToolTip = tip };
-            if (primary)
-            {
-                b.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.SystemHighlightBrushKey);
-                b.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.SystemHighlightTextBrushKey);
-            }
+            if (primary) Primary(b);
             return b;
+        }
+
+        /// <summary>The main action of a window: filled in the accent color (with high contrast in the highlight color of Windows).</summary>
+        static void Primary(Button b)
+        {
+            TaStyle.Use(b, "Ta.Primary");
+            if (!SystemParameters.HighContrast) return;
+            b.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.SystemHighlightBrushKey);
+            b.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.SystemHighlightTextBrushKey);
         }
 
         // the split between the list and the details of a settings page (SplitWithDetail): star heights, shared by all pages
@@ -110,10 +116,10 @@ namespace TcAgentBridge
             catch { }
         }
 
-        static Border SetFrame(UIElement child, Thickness margin)
+        static Border SetFrame(UIElement child, Thickness margin, Thickness? padding = null)
         {
-            var b = new Border { Child = child, BorderThickness = new Thickness(1), Margin = margin, Padding = new Thickness(8, 6, 8, 6) };
-            b.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            var b = new Border { Child = child, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Margin = margin, Padding = padding ?? new Thickness(14, 10, 14, 10) };
+            b.SetResourceReference(Border.BorderBrushProperty, SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBorderBrushKey : "Ta.Line");
             return b;
         }
 
@@ -137,26 +143,22 @@ namespace TcAgentBridge
             fmtGerman = UiGerman();
             var exe = TcUnitControl.TcAgentExe();
             if (exe == null) { FormatMessage(T("TcAgent settings: TcAgent.exe was not found - set it up in the TcAgent Chat first.", "TcAgent-Einstellungen: TcAgent.exe wurde nicht gefunden - richte TcAgent zuerst im TcAgent Chat ein."), true); return; }
-            var w = SetWindow(T("TcAgent settings", "TcAgent-Einstellungen"), 1120, 700, null);
+            var w = SetWindow(T("TcAgent settings", "TcAgent-Einstellungen"), 1160, 780, null);
             w.MinWidth = 760; w.MinHeight = 480;
 
             // ---- left: search and pages
-            var search = new TextBox { Margin = new Thickness(10, 10, 10, 8), Padding = new Thickness(3, 2, 3, 2), ToolTip = T("Search settings by name, variable or description (Ctrl+F)", "Einstellungen nach Name, Variable oder Beschreibung suchen (Strg+F)") };
-            var hint = new TextBlock { Text = T("Search settings (Ctrl+F)", "Einstellungen suchen (Strg+F)"), Opacity = 0.55, IsHitTestVisible = false, Margin = new Thickness(16, 13, 0, 0) };
-            var pages = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
-            var pageStyle = new Style(typeof(ListBoxItem));
-            pageStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
-            pageStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(2)));
-            TcUnitControl.ThemedSelection(pageStyle, false);
-            pages.ItemContainerStyle = pageStyle;
+            var search = new TextBox { Margin = new Thickness(10), Padding = new Thickness(3, 2, 3, 2), ToolTip = T("Search settings by name, variable or description (Ctrl+F)", "Einstellungen nach Name, Variable oder Beschreibung suchen (Strg+F)") };
+            var hint = new TextBlock { Text = T("Search settings (Ctrl+F)", "Einstellungen suchen (Strg+F)"), Opacity = 0.65, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0) };
+            var pages = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(10, 0, 10, 10) };
             var left = new DockPanel { Width = 220 };
             var sg = new Grid(); sg.Children.Add(search); sg.Children.Add(hint);
             DockPanel.SetDock(sg, Dock.Top); left.Children.Add(sg); left.Children.Add(pages);
-            left.SetResourceReference(Panel.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
-            var sep = new Border { Width = 1 }; sep.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            left.SetResourceReference(Panel.BackgroundProperty, SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBackgroundBrushKey : "Ta.Side");
+            var lineKey = SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBorderBrushKey : "Ta.Line";
+            var sep = new Border { Width = 1 }; sep.SetResourceReference(Border.BackgroundProperty, lineKey);
 
             // ---- right: the page
-            var content = new ContentControl { Margin = new Thickness(14, 10, 14, 6) };
+            var content = new ContentControl { Margin = new Thickness(22, 14, 16, 8), Focusable = false };
 
             // ---- bottom: buttons and status line
             var note = new TextBlock { Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap,
@@ -173,7 +175,7 @@ namespace TcAgentBridge
             foreach (var x in new UIElement[] { close, save, undo }) { DockPanel.SetDock(x, Dock.Right); bar.Children.Add(x); }
             bar.Children.Add(note);
             var barLine = new Border { BorderThickness = new Thickness(0, 1, 0, 0), Child = bar };
-            barLine.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            barLine.SetResourceReference(Border.BorderBrushProperty, lineKey);
             var statusLeft = new TextBlock { Text = T("Reading the settings …", "Lese die Einstellungen …"), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             var statusRight = new TextBlock { Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center };
             var progress = new ProgressBar { Height = 2, IsIndeterminate = true, BorderThickness = new Thickness(0) };
@@ -181,9 +183,7 @@ namespace TcAgentBridge
             var si = new DockPanel { Margin = new Thickness(12, 3, 12, 3) };
             DockPanel.SetDock(statusRight, Dock.Right); si.Children.Add(statusRight); si.Children.Add(statusLeft);
             DockPanel.SetDock(progress, Dock.Top); status.Children.Add(progress); status.Children.Add(si);
-            status.SetResourceReference(Panel.BackgroundProperty, EnvironmentColors.StatusBarDefaultBrushKey);
-            statusLeft.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.StatusBarDefaultTextBrushKey);
-            statusRight.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.StatusBarDefaultTextBrushKey);
+            statusLeft.Opacity = statusRight.Opacity = 0.75;
 
             var main = new DockPanel();
             DockPanel.SetDock(left, Dock.Left); main.Children.Add(left);
@@ -273,7 +273,7 @@ namespace TcAgentBridge
                     return box;
                 }
                 var tb = new TextBox { Text = r.Value ?? "", MinWidth = 260, Padding = new Thickness(3, 2, 3, 2) };
-                var ph = new TextBlock { Text = string.IsNullOrEmpty(SStr(d, "default")) ? T("not set", "nicht gesetzt") : SStr(d, "default"), Opacity = 0.5, IsHitTestVisible = false, Margin = new Thickness(6, 3, 0, 0) };
+                var ph = new TextBlock { Text = string.IsNullOrEmpty(SStr(d, "default")) ? T("not set", "nicht gesetzt") : SStr(d, "default"), Opacity = 0.6, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
                 ph.Visibility = tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 var err = new TextBlock { Foreground = SetRed, FontSize = 11, Visibility = Visibility.Collapsed };
                 tb.TextChanged += (s, e) =>
@@ -291,6 +291,7 @@ namespace TcAgentBridge
                 var line = new DockPanel();
                 if (type == "path" || type == "paths")
                 {
+                    tb.MinWidth = 0;                       // shares the line with the buttons
                     var browse = new Button { Content = T("Browse …", "Durchsuchen …"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0) };
                     browse.Click += (s, e) =>
                     {
@@ -527,7 +528,7 @@ namespace TcAgentBridge
                 box.HorizontalAlignment = HorizontalAlignment.Stretch; box.MinWidth = 0;
                 line.Children.Add(box);
                 tb.Margin = new Thickness(0, 4, 0, 0); tb.MinWidth = 0;
-                var ph = new TextBlock { Text = "http://proxy.example.com:8080", Opacity = 0.5, IsHitTestVisible = false, Margin = new Thickness(6, 7, 0, 0) };
+                var ph = new TextBlock { Text = "http://proxy.example.com:8080", Opacity = 0.6, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 4, 0, 0) };
                 var tbGrid = new Grid(); tbGrid.Children.Add(tb); tbGrid.Children.Add(ph);
                 void Placeholder() { ph.Visibility = tb.Visibility == Visibility.Visible && tb.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; }
                 tb.TextChanged += (s, e) => Placeholder();
@@ -582,44 +583,41 @@ namespace TcAgentBridge
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 void Head(string t, int c)
                 {
-                    var b = new Border { Padding = new Thickness(6, 3, 6, 3), Child = new TextBlock { Text = t, FontWeight = FontWeights.SemiBold } };
-                    b.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+                    var b = new Border { Padding = new Thickness(10, 2, 6, 6), Margin = new Thickness(0, 0, 0, 4), BorderThickness = new Thickness(0, 0, 0, 1), Child = new TextBlock { Text = t, Opacity = 0.7 } };
+                    b.SetResourceReference(Border.BorderBrushProperty, lineKey);
                     Grid.SetColumn(b, c); g.Children.Add(b);
                 }
                 g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 Head(T("Setting", "Einstellung"), 0); Head(T("Value", "Wert"), 1); Head(T("From", "Woher"), 2);
                 Border selected = null;
-                var selBrush = new SolidColorBrush(Color.FromArgb(0x40, 0x3B, 0x6F, 0xD8));
                 foreach (var r in list)
                 {
                     g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                     var i = g.RowDefinitions.Count - 1;
-                    var back = new Border { Background = Brushes.Transparent };
+                    var back = new Border { Background = Brushes.Transparent, CornerRadius = new CornerRadius(6) };
                     Grid.SetRow(back, i); Grid.SetColumnSpan(back, 3); g.Children.Add(back);
-                    var name = new TextBlock { Text = Label(r.Def), Margin = new Thickness(6, 4, 6, 4), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, ToolTip = SStr(r.Def, "key") };
+                    var name = new TextBlock { Text = Label(r.Def), Margin = new Thickness(10, 6, 6, 6), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, ToolTip = SStr(r.Def, "key") };
                     r.Editor = Editor(r);
-                    r.Editor.Margin = new Thickness(6, 3, 6, 3);
+                    r.Editor.Margin = new Thickness(10, 4, 6, 4);
                     r.Editor.VerticalAlignment = VerticalAlignment.Center;
-                    r.State = new TextBlock { Margin = new Thickness(6, 4, 6, 4), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                    r.State = new TextBlock { Margin = new Thickness(10, 6, 6, 6), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
                     Grid.SetRow(name, i); Grid.SetRow(r.Editor, i); Grid.SetColumn(r.Editor, 1); Grid.SetRow(r.State, i); Grid.SetColumn(r.State, 2);
                     g.Children.Add(name); g.Children.Add(r.Editor); g.Children.Add(r.State);
                     ShowState(r);
-                    void Select() { if (selected != null) selected.Background = Brushes.Transparent; selected = back; back.Background = selBrush; detail.Child = Detail(r); }
+                    void Select() { if (selected != null) selected.Background = Brushes.Transparent; selected = back; if (SystemParameters.HighContrast) back.Background = new SolidColorBrush(Color.FromArgb(0x40, 0x3B, 0x6F, 0xD8)); else back.SetResourceReference(Border.BackgroundProperty, "Ta.Select"); detail.Child = Detail(r); }
                     foreach (var el in new FrameworkElement[] { name, r.State, back }) el.MouseLeftButtonDown += (s, e) => Select();
                     r.Editor.GotKeyboardFocus += (s, e) => Select();
                     r.Editor.PreviewMouseDown += (s, e) => Select();
                     if (selected == null) Select();
                 }
-                var frame = new Border { BorderThickness = new Thickness(1), Child = g };
-                frame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-                return frame;
+                return SetFrame(g, new Thickness(0), new Thickness(8));
             }
 
             UIElement Heading(string title, string text)
             {
-                var h = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
-                h.Inlines.Add(new Run(title) { FontWeight = FontWeights.SemiBold, FontSize = 14 });
-                if (!string.IsNullOrEmpty(text)) h.Inlines.Add(new Run(" – " + text) { Foreground = Brushes.Gray });
+                var h = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) };
+                h.Inlines.Add(new Run(title) { FontWeight = FontWeights.SemiBold, FontSize = 18 });
+                if (!string.IsNullOrEmpty(text)) h.Inlines.Add(new Run("   " + text) { Foreground = Brushes.Gray });
                 return h;
             }
 
@@ -725,9 +723,13 @@ namespace TcAgentBridge
                 var sp = new GridSplitter { Height = 9, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
                                             ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent, Cursor = Cursors.SizeNS,
                                             ToolTip = T("Drag to change the heights - double-click: the default split", "Ziehen ändert die Höhen - Doppelklick: die Standard-Aufteilung") };
-                var mark = new Border { Height = 1, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-                mark.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-                var scroll = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                // a short grip between the two cards
+                var mark = new Border { Height = 3, Width = 36, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+                mark.SetResourceReference(Border.BackgroundProperty, lineKey);
+                // the frame around the scroll viewer, so that it stays whole while the details scroll
+                detail.BorderThickness = detail.Padding = new Thickness(0);
+                var scroll = SetFrame(new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, detail.Margin, new Thickness(14, 10, 6, 10));
+                detail.Margin = new Thickness(0, 0, 8, 0);
                 Grid.SetRow(list, 0); Grid.SetRow(mark, 1); Grid.SetRow(sp, 1); Grid.SetRow(scroll, 2);
                 g.Children.Add(list); g.Children.Add(mark); g.Children.Add(sp); g.Children.Add(scroll);
                 sp.DragCompleted += (o, e) => { settingsSplit = (top.ActualHeight, bottom.ActualHeight); SaveSettingsSplit(); };
@@ -759,7 +761,7 @@ namespace TcAgentBridge
                     info.Inlines.Add(new Run($" ({SStr(um, "netId")}) – " + T("it has its own AMS Net ID and is not released yet.  ", "sie hat eine eigene AMS Net ID und ist noch nicht freigegeben.  ")));
                     var u = um;
                     info.Inlines.Add(Link(T("Release …", "Freigeben …"), () => EditTarget(SStr(u, "netId"), SStr(u, "name"), true, "1h")));
-                    var bar = new Border { Child = info, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, 0, 8), BorderThickness = new Thickness(1),
+                    var bar = new Border { Child = info, CornerRadius = new CornerRadius(6), Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 0, 10), BorderThickness = new Thickness(1),
                                            Background = new SolidColorBrush(Color.FromArgb(0x30, 0x3B, 0x8F, 0xE8)), BorderBrush = new SolidColorBrush(Color.FromArgb(0x80, 0x3B, 0x8F, 0xE8)) };
                     DockPanel.SetDock(bar, Dock.Top); panel.Children.Add(bar);
                 }
@@ -797,19 +799,19 @@ namespace TcAgentBridge
 
                 // the list
                 var lv = new ListView { BorderThickness = new Thickness(1), MinHeight = 120 };
-                lv.SetResourceReference(Control.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-                lv.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+                lv.SetResourceReference(Control.BorderBrushProperty, lineKey);
+                if (SystemParameters.HighContrast) lv.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey); else { lv.Background = Brushes.Transparent; lv.BorderThickness = new Thickness(0); }
                 var rowStyle = new Style(typeof(ListViewItem));
                 rowStyle.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
                 TcUnitControl.ThemedSelection(rowStyle, true);
-                lv.ItemContainerStyle = rowStyle;
+                lv.ItemContainerStyle = w.TryFindResource("Ta.Row") as Style ?? rowStyle;
                 KnowledgeControl.WithHeaderRow(lv);                    // the themed dialog styles leave the column headers out (#601)
                 var gv = new GridView();
                 var header = new Style(typeof(GridViewColumnHeader));
                 header.Setters.Add(new Setter(Control.TemplateProperty, TcUnitControl.HeaderTemplate()));
                 header.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowBackgroundBrushKey)));
                 header.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
-                gv.ColumnHeaderContainerStyle = header;
+                gv.ColumnHeaderContainerStyle = w.TryFindResource("Ta.ColumnHead") as Style ?? header;
                 GridViewColumn Col(string h, double wd, Func<Dictionary<string, object>, string> text, Func<Dictionary<string, object>, Brush> color = null, bool mono = false)
                 {
                     var f = new FrameworkElementFactory(typeof(TextBlock));
@@ -860,7 +862,7 @@ namespace TcAgentBridge
                     wrap.Children.Add(sl);
                     DockPanel.SetDock(wrap, Dock.Bottom); upper.Children.Add(wrap);
                 }
-                upper.Children.Add(lv);
+                upper.Children.Add(SetFrame(lv, new Thickness(0), new Thickness(8)));
                 panel.Children.Add(SplitWithDetail(upper, detail));
 
                 void Update()
@@ -1119,7 +1121,7 @@ namespace TcAgentBridge
                 foreach (var p in SList(schema, "pages"))
                 {
                     var id = SStr(p, "id");
-                    var dp = new DockPanel { Margin = new Thickness(6, 3, 6, 3) };
+                    var dp = new DockPanel();
                     if (id == "targets" && umOpen > 0)
                     {
                         var badge = new Border { CornerRadius = new CornerRadius(8), Background = SetOrange, Padding = new Thickness(6, 0, 6, 0), ToolTip = T("A user mode runtime on this PC is not released", "Eine Usermode-Runtime auf diesem PC ist nicht freigegeben"),
@@ -1130,9 +1132,9 @@ namespace TcAgentBridge
                     pages.Items.Add(new ListBoxItem { Content = dp, Tag = id, HorizontalContentAlignment = HorizontalAlignment.Stretch });
                 }
                 foreach (var id in new[] { "sounds", "voice", "completion" })
-                    pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = ChatPageTitle(id), Margin = new Thickness(6, 3, 6, 3) }, Tag = id, ToolTip = PageText(id) });
+                    pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = ChatPageTitle(id), Margin = new Thickness(0) }, Tag = id, ToolTip = PageText(id) });
                 // the formatter keeps its own window (many rules with a live preview)
-                pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Formatter ›", "Formatierer ›"), Margin = new Thickness(6, 3, 6, 3) }, Tag = "formatter", ToolTip = T("Opens the formatter settings", "Öffnet die Formatierer-Einstellungen") });
+                pages.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("Formatter ›", "Formatierer ›"), Margin = new Thickness(0) }, Tag = "formatter", ToolTip = T("Opens the formatter settings", "Öffnet die Formatierer-Einstellungen") });
                 current = keep;
                 pages.SelectedItem = pages.Items.OfType<ListBoxItem>().FirstOrDefault(i => (string)i.Tag == current) ?? pages.Items[0];
                 var outside = rows.Count(r => SStr(r.Def, "from") == "outside");

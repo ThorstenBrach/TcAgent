@@ -188,6 +188,7 @@ namespace TcAgentBridge
                 b.FontWeight = FontWeights.SemiBold;
                 PrimaryLook(b);
                 b.IsEnabledChanged += (s, e) => PrimaryLook(b);
+                b.Loaded += (s, e) => PrimaryLook(b);
             }
             if (no) b.ToolTip = "Esc";
             return b;
@@ -201,6 +202,8 @@ namespace TcAgentBridge
             {
                 b.ClearValue(Control.TemplateProperty); b.ClearValue(UIElement.OpacityProperty);
                 b.Background = CardBorder; b.Foreground = Brushes.White; b.BorderBrush = CardBorder;
+                if (b.TryFindResource("Ta.Accent") == null) return;      // else the accent of a window with the look (TaStyle.cs)
+                b.SetResourceReference(Control.BackgroundProperty, "Ta.Accent"); b.SetResourceReference(Control.BorderBrushProperty, "Ta.Accent");
                 return;
             }
             b.Template = DisabledPrimary;
@@ -221,6 +224,7 @@ namespace TcAgentBridge
             border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
             border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
             border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
+            border.SetResourceReference(Border.CornerRadiusProperty, "Ta.Radius");      // round in a window with the look (TaStyle.cs), else square
             var content = new FrameworkElementFactory(typeof(ContentPresenter));
             content.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Center);
             content.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);

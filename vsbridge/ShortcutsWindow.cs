@@ -215,7 +215,7 @@ namespace TcAgentBridge
             w.Closed += (s, e) => shortcutsWindow = null;
 
             var search = new TextBox { Padding = new Thickness(3, 2, 3, 2), ToolTip = T("Search function or key (Ctrl+F, Esc clears)", "Funktion oder Taste suchen (Strg+F, Esc leert)") };
-            var hint = new TextBlock { Text = T("Search function or key (Ctrl+F)", "Funktion oder Taste suchen (Strg+F)"), Opacity = 0.55, IsHitTestVisible = false, Margin = new Thickness(6, 3, 0, 0) };
+            var hint = new TextBlock { Text = T("Search function or key (Ctrl+F)", "Funktion oder Taste suchen (Strg+F)"), Opacity = 0.55, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             var sg = new Grid { Margin = new Thickness(12, 10, 12, 6) }; sg.Children.Add(search); sg.Children.Add(hint);
             search.TextChanged += (s, e) => hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
 

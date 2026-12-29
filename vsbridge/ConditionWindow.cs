@@ -108,6 +108,7 @@ namespace TcAgentBridge
             if (Application.Current != null) ThemedDialogStyleLoader.SetUseDefaultThemedDialogStyles(w, true);
             w.SetResourceReference(Control.BackgroundProperty, ThemedDialogColors.WindowPanelBrushKey);
             w.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
+            TaStyle.Apply(w);
             var green = new SolidColorBrush(Color.FromRgb(0x2E, 0x9D, 0x4A)); green.Freeze();
             var orange = new SolidColorBrush(Color.FromRgb(0xC2, 0x6A, 0x00)); orange.Freeze();
             var red = new SolidColorBrush(Color.FromRgb(0xC6, 0x28, 0x28)); red.Freeze();
@@ -136,14 +137,11 @@ namespace TcAgentBridge
             var statusInner = new DockPanel { Margin = new Thickness(12, 3, 12, 3) };
             DockPanel.SetDock(statusRight, Dock.Right); statusInner.Children.Add(statusRight); statusInner.Children.Add(statusLeft);
             DockPanel.SetDock(progress, Dock.Top); status.Children.Add(progress); status.Children.Add(statusInner);
-            status.SetResourceReference(Panel.BackgroundProperty, EnvironmentColors.StatusBarDefaultBrushKey);
-            statusLeft.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.StatusBarDefaultTextBrushKey);
-            statusRight.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.StatusBarDefaultTextBrushKey);
+            statusLeft.Opacity = statusRight.Opacity = 0.75;
 
             // ---- buttons
             var apply = new Button { Content = T("Apply", "Übernehmen"), Padding = new Thickness(18, 3, 18, 3), IsEnabled = false, ToolTip = T("Replaces the condition in the editor with the rewrite - Ctrl+Z takes it back", "Ersetzt die Bedingung im Editor durch die Umformung - Strg+Z nimmt es zurück") };
-            apply.SetResourceReference(Control.BackgroundProperty, EnvironmentColors.SystemHighlightBrushKey);
-            apply.SetResourceReference(Control.ForegroundProperty, EnvironmentColors.SystemHighlightTextBrushKey);
+            Primary(apply);
             var close = new Button { Content = T("Close", "Schließen"), Padding = new Thickness(14, 3, 14, 3), Margin = new Thickness(6, 0, 0, 0), IsCancel = true };
             close.Click += (s, e) => w.Close();
             var barHint = new TextBlock { Text = T("Apply replaces the condition in the editor with the rewrite (one step, Ctrl+Z takes it back).", "Übernehmen ersetzt die Bedingung im Editor durch die Umformung (ein Schritt, Strg+Z nimmt es zurück)."), Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
