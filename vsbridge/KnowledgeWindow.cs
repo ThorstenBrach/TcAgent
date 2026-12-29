@@ -212,6 +212,7 @@ namespace TcAgentBridge
         readonly TextBox backupDetail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.NoWrap, BorderThickness = new Thickness(0), Padding = new Thickness(6),
                                                       HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                                                       FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = Brushes.Transparent };
+        readonly PreviewBox backupPreview = new PreviewBox();      // the contents (#683); backupDetail shows the output of the actions
         const string BackupLabel = "Backup now …", RestoreLabel = "Restore …";
         List<Dictionary<string, object>> backupLevels = new List<Dictionary<string, object>>();
         EnvDTE.DocumentEvents docEvents;   // kept: the events object must live as long as the window
@@ -1251,7 +1252,8 @@ namespace TcAgentBridge
             {
                 if (backupList.SelectedItem is Line l)
                 {
-                    backupDetail.Text = $"{UserPath(S(l.D, "zip"))}\n\nContents ({S(l.D, "files")}):\n" + string.Join("\n", ((l.D["paths"] as IEnumerable) ?? new object[0]).Cast<object>());
+                    backupPreview.Show(PreviewText.Contents(UserPath(S(l.D, "zip")), ((l.D["paths"] as IEnumerable) ?? new object[0]).Cast<object>().Select(p => p?.ToString())));
+                    ShowBackupOutput(null);
                     backupHead.Content = DetailHead(l.Icon, $"{l.C1} · {l.C2}", $"{l.C5} · {l.C4} file(s) · TcAgent {l.C6}", l.C3);
                     backupHead.Visibility = Visibility.Visible;
                 }
@@ -1262,7 +1264,9 @@ namespace TcAgentBridge
             var list = WithEmpty(backupList, "No backup yet - they are made automatically before every change, or now with \"" + BackupLabel + "\".");
             LoadBackups();
             // head and contents in one row below the splitter (see FeedbackPage)
-            var detail = Rows((backupHead, AutoH, 0), (backupDetail, Star(1), 50));
+            var area = new Grid();
+            area.Children.Add(backupPreview); area.Children.Add(backupDetail);
+            var detail = Rows((backupHead, AutoH, 0), (area, Star(1), 50));
             return backupsPage = FoldDetail(Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups"),
                                             detail, "Select a backup to see its contents; a double-click compares it with the current state.", () => backupList.SelectedItem == null, backupList);
         }
@@ -2907,7 +2911,7 @@ namespace TcAgentBridge
             var copy = target.Length > 0 && !Path.GetFullPath(target).TrimEnd('\\').Equals(defaultFolder, StringComparison.OrdinalIgnoreCase) ? target : null;
             var (rok, output) = await Cli($"knowledgebase backup --level {Quote(string.Join(",", chosen))} --message {Quote(reason.Text.Trim().Length > 0 ? reason.Text.Trim() : "by hand")}" +
                                           (copy != null ? " --out " + Quote(copy) : ""), "Backing up");
-            backupDetail.Text = output.Trim();
+            ShowBackupOutput(output.Trim());
             LoadBackups();
             if (!rok) { Report(false, output, "Backup"); return; }
             var where = copy ?? defaultFolder;
@@ -2928,12 +2932,20 @@ namespace TcAgentBridge
             LoadBackups();
         }
 
+        // the output of an action (difference, restored files) in the code font; null = the contents of the selected backup
+        void ShowBackupOutput(string output)
+        {
+            backupDetail.Text = output ?? "";
+            backupDetail.Visibility = output != null ? Visibility.Visible : Visibility.Collapsed;
+            backupPreview.Visibility = output != null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
         async void DiffBackup(string item)
         {
             if (!(backupList.SelectedItem is Line l)) { Hint("Select a backup first."); return; }
             var args = $"knowledgebase diff --level {Quote(S(l.D, "level"))} --from {Quote(S(l.D, "zip"))}" + (item != null ? " --item " + Quote(item) : "");
             var (ok, output) = await Cli(args, "Comparing with the current state");
-            backupDetail.Text = output.Trim();
+            ShowBackupOutput(output.Trim());
             if (!ok) Report(false, output, "Compare");
             else status.Text = output.Trim().Split('\n').FirstOrDefault(x => x.Contains("would change")) ?? "Compared - see below.";
         }
@@ -3011,12 +3023,12 @@ namespace TcAgentBridge
             var item = pick == Whole ? null : pick;
             var common = (level != null ? $"--level {Quote(level)} " : "") + $"--from {Quote(zip)}" + (item != null ? " --item " + Quote(item) : "");
             var (dok, diff) = await Cli("knowledgebase diff " + common, "Comparing");
-            backupDetail.Text = diff.Trim();
+            ShowBackupOutput(diff.Trim());
             if (!dok) { Report(false, diff, "Restore"); return; }
             if (diff.Contains(": 0 file(s) would change")) { Info("Nothing to restore - the current state is the same as the backup."); return; }
             if (!Confirm("Restore", $"Restore {item ?? "the whole level"}? The current state is backed up first.", diff, "Restore", true)) return;
             var (ok, output) = await Cli("knowledgebase restore " + common, "Restoring");
-            backupDetail.Text = output.Trim();
+            ShowBackupOutput(output.Trim());
             Report(ok, output, "Restore");
             if (ok) Info("Restored: " + output.Trim().Split('\n')[0]);
             Load(); LoadBackups();

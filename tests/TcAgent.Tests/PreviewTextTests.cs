@@ -56,6 +56,16 @@ public class PreviewTextTests
         Assert.Empty(PreviewText.Parse(null));
     }
 
+    [Fact]
+    public void The_contents_of_a_backup_are_grouped_by_folder()
+    {
+        var p = PreviewText.Contents(@"%X%\a.zip", new[] { "coding-rules.md", "coding-rules/st.md", "skills/motion/SKILL.md", "skills/motion/references/a.md", "skills/io/SKILL.md" });
+        Assert.Equal(new[] { "Top level (1)", "coding-rules.md", "Coding rules (1)", "st.md", "Skills (3)", "**motion** – SKILL.md, references/a.md", "**io** – SKILL.md" },
+                     p.Skip(1).Select(x => x.Text));
+        Assert.Equal(@"%X%\a.zip", p[0].Facts[0].Value);
+        Assert.Single(PreviewText.Contents("a.zip", null));
+    }
+
     [Theory]
     [InlineData(@"C:\x\SKILL.md", true)]
     [InlineData("rules.MD", true)]

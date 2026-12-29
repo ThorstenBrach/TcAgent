@@ -114,6 +114,32 @@ namespace TcAgentBridge
             return parts;
         }
 
+        /// <summary>The contents of a backup: its file, then a heading per folder with the number of files. A skill, workflow or
+        /// platform (a folder of its own) is one item with its files; files on the top level come first.</summary>
+        public static List<PreviewPart> Contents(string zip, IEnumerable<string> paths)
+        {
+            var parts = new List<PreviewPart> { new PreviewPart { Kind = PreviewKind.Facts, Facts = new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("File", zip) } } };
+            void Item(string text) => parts.Add(new PreviewPart { Kind = PreviewKind.Item, Mark = "•", Text = text });
+            var files = (paths ?? new string[0]).Select(p => (p ?? "").Replace('\\', '/').Split(new[] { '/' }, 2)).Where(p => p[0].Length > 0).ToList();
+            foreach (var group in files.GroupBy(p => p.Length > 1 ? p[0] : "", StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                parts.Add(new PreviewPart { Kind = PreviewKind.Heading, Level = 3, Text = $"{(group.Key.Length == 0 ? "Top level" : Title(group.Key))} ({group.Count()})" });
+                if (group.Key.Length == 0) { foreach (var f in group) Item(f[0]); continue; }
+                var inner = group.Select(p => p[1].Split(new[] { '/' }, 2)).ToList();
+                foreach (var f in inner.Where(p => p.Length == 1)) Item(f[0]);
+                foreach (var folder in inner.Where(p => p.Length > 1).GroupBy(p => p[0], StringComparer.OrdinalIgnoreCase))
+                    Item($"**{folder.Key}** – {string.Join(", ", folder.Select(p => p[1]))}");
+            }
+            return parts;
+        }
+
+        // "coding-rules" as "Coding rules"
+        static string Title(string folder)
+        {
+            var t = folder.Replace('-', ' ');
+            return char.ToUpperInvariant(t[0]) + t.Substring(1);
+        }
+
         /// <summary>The text as a code block whatever it contains (a diff with ``` in it).</summary>
         public static string CodeBlock(string text, string language = "")
         {
