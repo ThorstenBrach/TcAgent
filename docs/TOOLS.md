@@ -1449,14 +1449,14 @@ Reads the PLC runtime state via ADS (Run, Stop, Config ...).
 
 ### `tc_callstack`
 
-Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps and shows the call stack of one without a PLC. When the code has changed since the dump, or the IDE is logged in, the call stack is read from the file and the compile info saved with it, line and code from the project saved with it - without instances and values. Needs the VS extension TcAgentBridge.
+Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps, those of a remote target over ADS, and shows the call stack of one without a PLC. When the code has changed since the dump, or the IDE is logged in, the call stack is read from the file and the compile info saved with it, line and code from the project saved with it - without instances and values. Needs the VS extension TcAgentBridge.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `action` | string |  | `read` (default), `dumps` (list the core dumps, newest first), `load` (call stack of one: opened in the IDE when it is logged out and the code matches, else read from the file) or `close` (end the dump view) |
-| `file` | string |  | load: path of the .core file (default: the newest dump of this PC) |
-| `plcProjectPath` | string |  | load: PLC project the dump belongs to (default: found by the dump itself) |
-| `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the runtime of this PC) |
+| `file` | string |  | load: path of the .core file, or the folder of a dump on the target as `dumps` lists it (default: the newest dump of the PLC project on the target) |
+| `plcProjectPath` | string |  | load: PLC project the dump belongs to (default: found by the dump itself; without `file`: the active one) |
+| `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the target of the project and the runtime of this PC) |
 | `max` | integer |  | dumps: most dumps to list (default 10) |
 
 ### `tc_watch`

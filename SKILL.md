@@ -365,7 +365,7 @@ treat them like project rules for that library.
 - **PLC exception** (page fault, division by zero, array bounds ...): call `tc_callstack` yourself, do not ask for a screenshot of the
   call stack - and BEFORE a reset, download or restart, which delete it. It needs the IDE logged in to the stopped PLC; if it is not,
   ask the user to log in without a download. The first entry is where it happened; the cause (null reference, wrong index) is often in a
-  caller. `action=dumps` lists the core dumps TwinCAT wrote on this PC, `action=load` shows the call stack of one without a PLC
+  caller. `action=dumps` lists the core dumps of the target (also a remote one) and of this PC, `action=load` shows the call stack of one without a PLC
   (solution of the dump open; code changed since or IDE logged in: read from the file, without instances, line and code of the version that ran), `action=close` ends that view.
 - **Watch lists** (Watch 1 to 4 of the IDE): `tc_watch` with `action=add` puts variables where the user can follow them online - useful
   after a change or while searching a fault, instead of a list of names in the chat. `list` shows what the user watches, with values.

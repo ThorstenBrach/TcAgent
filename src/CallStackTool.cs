@@ -14,16 +14,16 @@ public sealed partial class ToolRegistry
         Add("tc_callstack", "Call stack of the PLC like the window PLC > Window > Call Stack: POU, line, code and instance of every call. Use it after a PLC exception " +
                             "(page fault, division by zero, array bounds ...) or at a breakpoint instead of asking for a screenshot, BEFORE a reset, download or restart - they delete it. " +
                             "Changes nothing in the PLC. The IDE must be logged in to the PLC. action=dumps lists the core dumps TwinCAT wrote at exceptions (newest first), " +
-                            "action=load shows the call stack of one without a PLC, also when the code has changed since: then it is read from the file, without instances. action=close ends the dump view of the IDE.",
+                            "those of a remote target are read from it over ADS. action=load shows the call stack of one without a PLC, also when the code has changed since: then it is read from the file, without instances. action=close ends the dump view of the IDE.",
             Schema(P("action", "string", "read (default), dumps, load or close"),
-                   P("file", "string", "load: path of the .core file (default: the newest dump of this PC)"),
-                   P("plcProjectPath", "string", "load: PLC project the dump belongs to (default: found by the dump itself)"),
-                   P("folder", "string", "dumps, load: folder to search, e.g. a copy of Boot\\Plc\\CoreDump of another PC (default: the runtime of this PC)"),
+                   P("file", "string", "load: path of the .core file, or the folder of a dump on the target as dumps lists it (default: the newest dump of the PLC project on the target)"),
+                   P("plcProjectPath", "string", "load: PLC project the dump belongs to (default: found by the dump itself; without file: the active one)"),
+                   P("folder", "string", "dumps, load: folder to search, e.g. a copy of Boot\\Plc\\CoreDump of another PC (default: the target of the project and the runtime of this PC)"),
                    P("max", "integer", "dumps: most dumps to list (default 10)")),
             a => (Str(a, "action") ?? "read").Trim().ToLowerInvariant() switch
             {
                 "read" => ReadCallStack(),
-                "dumps" => ListCoreDumps(Str(a, "folder"), Math.Clamp(Int(a, "max", 10), 1, 200)),
+                "dumps" => ListDumps(Str(a, "folder"), Math.Clamp(Int(a, "max", 10), 1, 200)),
                 "load" => LoadCoreDump(Str(a, "file"), Str(a, "folder"), Str(a, "plcProjectPath")),
                 "close" => CloseCoreDump(),
                 _ => throw new Exception("action must be read, dumps, load or close")
@@ -61,7 +61,7 @@ public sealed partial class ToolRegistry
         catch (Exception e) { o.Append($"(runtime messages not readable: {e.Message})\n"); }
         if (!CallStacks.HasStack(answer))
             o.Append("After an exception the IDE has to be logged in to the PLC that stopped. Ask the user to log in WITHOUT a download (a download, reset or restart deletes the call stack), " +
-                     "or look for a core dump with action=dumps.\n");
+                     "or look for a core dump with action=dumps, also of a remote target.\n");
         return o.ToString();
     }
 
@@ -77,6 +77,82 @@ public sealed partial class ToolRegistry
         return dumps.Count > 0 ? CallStacks.DumpList(dumps, max)
              : "No core dumps found" + (string.IsNullOrWhiteSpace(folder)
                  ? " on this PC. A PLC on another target keeps them there, in Boot\\Plc\\CoreDump of its TwinCAT folder: have the folder copied and pass it as folder." : " below " + folder);
+    }
+
+    /// <summary>AmsNetId of the target when it is another device, else null.</summary>
+    string RemoteTarget()
+    {
+        string net = null;
+        try { net = tc.Sta.Run(() => (string)((dynamic)tc.RequireSysMan()).GetTargetNetId()); } catch { }
+        return IsLocalTarget(net) ? null : net;
+    }
+
+    /// <summary>action=dumps: the dumps of a remote target first, then those of this PC.</summary>
+    string ListDumps(string folder, int max)
+    {
+        var net = string.IsNullOrWhiteSpace(folder) ? RemoteTarget() : null;
+        if (net == null) return ListCoreDumps(folder, max);
+        var local = FindCoreDumps(null);
+        return TargetText(net, max) + "\n" + (local.Count == 0 ? "This PC: no core dumps.\n" : "This PC, not the target of the project: " + CallStacks.DumpList(local, max));
+    }
+
+    static string TargetText(string net, int max)
+    {
+        try
+        {
+            using var files = new AdsTargetFiles(net);
+            var dumps = TargetDumps.List(files, max, out int total);
+            return TargetDumps.Text(net, dumps, total);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return $"Target {net}: {NotReadable(e)}\n"; }
+    }
+
+    static string NotReadable(Exception e) =>
+        $"its core dumps could not be read over ADS ({e.Message}). They are on the target in Boot\\Plc\\CoreDump of its TwinCAT folder: have the folder copied and pass it as folder.";
+
+    /// <summary>The dump for action=load, as a local .core file. Without file: the newest of the named or active PLC project - on the target of
+    /// the project when that is another device, else on this PC. Never one of another project without saying so (TcAgent-internal#704).</summary>
+    string DumpFile(string file, string folder, string plc, List<DumpProject> projects, ref string note)
+    {
+        var net = string.IsNullOrWhiteSpace(folder) ? RemoteTarget() : null;
+        if (!string.IsNullOrWhiteSpace(file))
+        {
+            if (File.Exists(file) || net == null) return file;
+            using var files = new AdsTargetFiles(net);
+            return CopyDump(files, net, TargetDumps.At(files, file.Trim())
+                                        ?? throw new Exception($"{file}: not found, neither on this PC nor as a core dump on the target {net}"), ref note);
+        }
+        var name = string.IsNullOrWhiteSpace(plc) ? CallStackBridge("plc_active")["active"]?.ToString() : plc.Split('^') is { Length: > 1 } parts ? parts[1] : plc.Trim();
+        var project = projects.FirstOrDefault(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                      ?? throw new Exception(name == null ? "No active PLC project - name one with plcProjectPath or a dump with file." : $"PLC project '{name}' is not in the open solution. It has: {string.Join(", ", projects.Select(p => $"{p.Name} (port {p.Port})"))}");
+        var which = $"{(string.IsNullOrWhiteSpace(plc) ? "active " : "")}PLC project {project.Name} (port {project.Port})";
+        const string other = "Pass a dump with file, or its PLC project with plcProjectPath.\n";
+        if (net != null)
+        {
+            var here = "This PC, not the target of the project: " + ListCoreDumps(null, 5);
+            try
+            {
+                using var files = new AdsTargetFiles(net);
+                var dumps = TargetDumps.List(files, 10, out _, project.Port);
+                if (CallStacks.NewestOf(dumps.Where(d => d.Core != null), project, d => (d.Port, d.Project, d.Written)) is { } hit) return CopyDump(files, net, hit, ref note);
+            }
+            catch (Exception e) when (e is not OperationCanceledException) { throw new Exception($"Target {net}: {NotReadable(e)}\n{here}"); }
+            throw new Exception($"No core dump of the {which} on the target {net}. {other}{TargetText(net, 5)}{here}");
+        }
+        return CallStacks.NewestOf(FindCoreDumps(folder), project, d => (d.Port, d.Project, d.Written))?.File
+               ?? throw new Exception($"No core dump of the {which}. {other}{ListCoreDumps(folder, 5)}");
+    }
+
+    static string CopyDump(ITargetFiles files, string net, TargetDump dump, ref string note)
+    {
+        // the temp folder: the IDE opens the copy too
+        var root = Path.Combine(Path.GetTempPath(), "tcagent-dumps");
+        if (Directory.Exists(root))
+            foreach (var old in Directory.GetDirectories(root).SelectMany(Directory.GetDirectories).Where(d => Directory.GetCreationTimeUtc(d) < DateTime.UtcNow.AddDays(-7)))
+                try { Directory.Delete(old, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var file = TargetDumps.Copy(files, dump, Path.Combine(root, net));
+        note = $"Read from the target {net}: {dump.Folder}\n";
+        return file;
     }
 
     string CloseCoreDump()
@@ -113,14 +189,14 @@ public sealed partial class ToolRegistry
 
     string LoadCoreDump(string file, string folder, string plc)
     {
-        if (string.IsNullOrWhiteSpace(file))
-            file = FindCoreDumps(folder).FirstOrDefault()?.File ?? throw new Exception(ListCoreDumps(folder, 1));
-        if (!File.Exists(file) || !file.EndsWith(".core", StringComparison.OrdinalIgnoreCase)) throw new Exception("not a core dump file (.core): " + file);
-        var dump = CallStacks.Find(Path.GetDirectoryName(Path.GetFullPath(file))!).First(d => string.Equals(Path.GetFileName(d.File), Path.GetFileName(file), StringComparison.OrdinalIgnoreCase));
         var sln = tc.Sta.Run(() => (string)tc.RequireDte().Solution.FullName);
         if (string.IsNullOrEmpty(sln)) throw new Exception("No solution is open in the IDE.");
-        var state = CallStacks.State(file);
         var projects = TcUnitDiscovery.Discover(sln).Projects.Select(p => new DumpProject(p.Name, p.AmsPort, Path.GetDirectoryName(p.PlcProj))).ToList();
+        string note = "";
+        file = DumpFile(file, folder, plc, projects, ref note);
+        if (!File.Exists(file) || !file.EndsWith(".core", StringComparison.OrdinalIgnoreCase)) throw new Exception("not a core dump file (.core): " + file);
+        var dump = CallStacks.Find(Path.GetDirectoryName(Path.GetFullPath(file))!).First(d => string.Equals(Path.GetFileName(d.File), Path.GetFileName(file), StringComparison.OrdinalIgnoreCase));
+        var state = CallStacks.State(file);
         var project = CallStacks.ProjectOf(dump, state, projects, plc);
         var answer = CallStackBridge("coredump_load", new JsonObject
         {
@@ -130,10 +206,10 @@ public sealed partial class ToolRegistry
         {
             var reason = answer["reason"]?.ToString();
             string why = null;
-            if (reason != null && CoreDumpFromFile(dump, state, project, reason, out why) is { } text) return text;
-            return CallStacks.NotLoaded(dump, state, project, reason) + (why == null ? "" : why + "\n");
+            if (reason != null && CoreDumpFromFile(dump, state, project, reason, out why) is { } text) return note + text;
+            return note + CallStacks.NotLoaded(dump, state, project, reason) + (why == null ? "" : why + "\n");
         }
-        return $"Core dump {file}, written {dump.Written:yyyy-MM-dd HH:mm:ss}, PLC project {project.Name}\n{StackText(answer)}" +
+        return note + $"Core dump {file}, written {dump.Written:yyyy-MM-dd HH:mm:ss}, PLC project {project.Name}\n{StackText(answer)}" +
                "The IDE shows the values of the dump now, not a running PLC. When done: action=close.\n" +
                "Compare the code with the version that ran: lines can have moved since then.\n";
     }

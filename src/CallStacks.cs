@@ -230,6 +230,11 @@ public static class CallStacks
         return o.ToString();
     }
 
+    /// <summary>The dump that load takes without a file: the newest of this PLC project, by port and by the project saved with it. null: none.</summary>
+    public static T NewestOf<T>(IEnumerable<T> dumps, DumpProject project, Func<T, (int Port, string Project, DateTime Written)> of) where T : class =>
+        dumps.Where(d => of(d).Port == project.Port && (string.IsNullOrEmpty(of(d).Project) || of(d).Project.Split(", ").Contains(project.Name, StringComparer.OrdinalIgnoreCase)))
+             .OrderByDescending(d => of(d).Written).FirstOrDefault();
+
     static readonly Regex PortName = new(@"^Port_(\d+)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The core dumps below a folder, newest first. Unreadable folders are left out.</summary>
@@ -290,10 +295,11 @@ public static class CallStacks
             var entries = (app["entries"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
             bool dump = Is(app, "coreDump"), exception = Is(app, "exception"), online = Is(app, "loggedIn");
             o.Append($"{S(app, "name") ?? "PLC"}: ")
-             .Append(dump ? "core dump loaded" : !online ? "not logged in" : exception ? "EXCEPTION" : S(app, "state") ?? "online")
+             .Append(dump ? "core dump loaded" : !online ? entries.Count > 0 ? "not logged in any more" : "not logged in" : exception ? "EXCEPTION" : S(app, "state") ?? "online")
              .Append(online || dump ? $" (state {S(app, "state")}, {S(app, "operatingState")})" : "").Append('\n');
             if (S(app, "error") is { } error) o.Append($"  call stack not readable: {error}\n");
             else if (entries.Count == 0) o.Append(dump ? "  The dump has no call stack.\n" : online ? "  No call stack: the PLC is not stopped by an exception or a breakpoint.\n" : "");
+            else if (!online && !dump) o.Append("  Last call stack the IDE read before the logout (the PLC can have been reset or restarted since), innermost call first:\n");
             else o.Append("  Call stack, innermost call first:\n");
             for (int i = 0; i < entries.Count; i++) o.Append(Entry(i, entries[i], resolve));
             if (Is(app, "truncated")) o.Append("  ... more calls left out\n");
