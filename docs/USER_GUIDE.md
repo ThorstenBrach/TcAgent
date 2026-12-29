@@ -148,6 +148,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   **Del** deletes the conversation after a question. The button in the head collapses the bar to a narrow strip with **Conversations**, **New chat**
   and **Search**; drag the edge of the open bar to change its width (double-click: its own width again). Both are kept (`"sidebar"`, `"sidebarWidth"` in `chat-backends.json`). A chat
   narrower than 560 pixels always shows the strip: there the bar opens over the chat and closes after a choice, with Esc or a click beside it.
+
+  <img src="img/chat/conversation-menu.png" width="224" alt="The menu of a saved conversation: Rename, Read, Token details, Usage and cost, Compact conversation, Open folder, Delete">
+
 - **The TcAgent figure** – every answer of the agent comes from the small figure on the left. While the agent works,
   small thought bubbles rise from its hat (an animation that stops when the answer is done). Rest the mouse on the
   figure:
@@ -440,6 +443,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   <img src="img/chat/ring-tooltip.png" width="300" alt="The tooltip of the ring: context fill, tokens of the last question and of the conversation, cost">
 
+  <img src="img/chat/ring-menu.png" width="207" alt="Right-click on the ring: Compact conversation, Details, Usage and cost">
+
   <img src="img/chat/tokens.png" width="520" alt="The tokens of a conversation: Compact conversation, per question, a chart and the tools with the largest results">
 - **Usage and cost** – **⋯ > Usage and cost …** (also right-click the ring, or the button in the token details). Tab **Cost and tokens** shows the tokens
   and the cost of all answers of the TcAgent Chat, not only of this conversation: for a period (today, last 7 / 30 / 90 days,
@@ -713,9 +718,11 @@ and [docs/KNOWLEDGE_LAYERS.md](KNOWLEDGE_LAYERS.md). Every list sorts by a click
 
 <p><img src="img/knowledge-in-ide.png" width="1000" alt="The Knowledge window and the TcAgent Chat in the IDE"></p>
 
+<p><img src="img/knowledge/window-menu.png" width="207" alt="The ⋯ menu of the Knowledge window: Levels, settings, Backup now, Restore, Refresh, Copy diagnostics, Reset TcAgent"></p>
+
 *How the window works:* the tabs are on top – a badge on a tab counts what needs your attention there; on the right
-the platform of the project (a click opens the Platforms tab), **⟳** (F5) and **⋯** with **Levels …**, **Backup now …**,
-**Restore …**, **Refresh** and **Copy diagnostics**. All tabs use the same words in the same order: New … / Add
+the platform of the project (a click opens the Platforms tab), **⟳** (F5) and **⋯** with **Levels …**, **Formatter settings …**,
+**TcAgent settings …**, **Backup now …**, **Restore …**, **Refresh**, **Copy diagnostics** and **Reset TcAgent …**. All tabs use the same words in the same order: New … / Add
 existing … / Open / Open folder / Edit … / Rename … / Move to level … / Switch off ▾ · Switch on / Delete … (Del) /
 Copy path, groups separated by lines; the main action of a tab comes first and is highlighted, rarer ones are in a
 drop-down (▾). The toolbar and the context menu of a list show the same entries, and a button is only active when it
