@@ -422,6 +422,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   click on a question marks its bar (and a click on a bar its question). **Normal | Heatmap** above the bars switches their colors:
   the height is always the tokens of the question, the heatmap adds its cost from amber to dark red (the tokens, where the backend
   reports no cost). A few questions far larger than the others are drawn cut off, with their number above. The window opens with Normal.
+  Drag the **splitter above or below the chart** to change the heights; the bars grow with the chart. The heights are remembered, a double-click brings the default back.
   **Right-click the ring > Compact conversation** (or the button in the details) lets the agent summarise the conversation and
   go on with the summary, which frees the context window; the tooltip recommends it from 80 %. It works with Claude Code and with ACP
   agents that offer a compact command; Codex and Gemini have no session of their own (use **New chat**), and it waits while an answer runs.
@@ -438,7 +439,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and the cost of all answers of the TcAgent Chat, not only of this conversation: for a period (today, last 7 / 30 / 90 days,
   this or last month, this year, all, or from … to …), for one project or all, for one model or all, grouped by day, week, month,
   project, **model + reasoning effort**, backend, **question** (one question is one changeset in TcAgent Changes), conversation or
-  workflow. The chart has the same switch **Normal | Heatmap** as the token details; here the color is the cost per answer. Tiles above the chart: cost, answers, cost per answer (average and median), tokens read and written, the cache hit
+  workflow. The chart has the same switch **Normal | Heatmap** as the token details; here the color is the cost per answer, and the same splitters above and below it, with one position for all tabs. Tiles above the chart: cost, answers, cost per answer (average and median), tokens read and written, the cache hit
   rate (the share of input from the prompt cache, cheaper; it drops after a model change or a long pause), the 👍 rate of the rated
   answers and the cost of this month with the same pace to its end. A double-click on a question shows it with its answer while
   its conversation is still saved. **Export CSV** saves the rows of the table (e.g. per project, for an invoice) or every answer.

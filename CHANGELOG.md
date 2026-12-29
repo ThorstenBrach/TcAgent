@@ -53,6 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Changed
 
 - **Token and usage charts:** the bars in the token details of the chat and in **Usage and cost** are higher and blue, with an axis, labels and a slim scroll bar. A switch **Normal | Heatmap** colors them by the cost of an answer. A few very large values are drawn cut off and no longer press all others flat; a click on a bar marks its row in **Usage and cost**, too. (TcAgent-internal#684)
+- **Splitters around the charts:** in the token details of the chat and in **Usage and cost** the areas above and below the chart can be resized with the mouse; the bars use the height, the table fills the window. The heights are remembered, a double-click on a splitter brings the default back. (TcAgent-internal#690)
 - **Knowledge window, readable previews:** the tabs Files (skills, workflows, rules and all other Markdown files), Advisor and Feedback show formatted text in the font of the chat instead of raw Markdown in a code font. Backups lists the contents by folder, a skill or workflow with its files in one line. Feedback has a switch **Preview | Edit**; what is copied and shared stays the same. Code, diffs and the output of actions keep the code font. (TcAgent-internal#683)
 - The web Advisor started by the IDE uses the proxy of the settings. (TcAgent-internal#671)
 - `ads_symbols` shows the first 500 matches and says how many there are (`max` for more); in a large project one call returned 16 MB. (TcAgent-internal#647)

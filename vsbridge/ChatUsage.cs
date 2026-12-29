@@ -41,8 +41,8 @@ namespace TcAgentBridge
         /// <summary>The statistics; <paramref name="of"/>: only this conversation at first, over its whole time, per question.</summary>
         void ShowUsage(ChatHistory.Overview of)
         {
-            var w = Dialog("Usage and cost", 980, 700);
-            var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
+            var w = Dialog("Usage and cost", 980, 800);
+            var body = new DockPanel { Margin = new Thickness(14, 10, 14, 6) };
 
             // ---- filter bar
             ComboBox Combo(double width) => new ComboBox { MinWidth = width, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -69,38 +69,42 @@ namespace TcAgentBridge
                 bar.Children.Add(Label("Conversation")); bar.Children.Add(conversation);
             }
             string Conv() => (conversation.SelectedItem as UsagePick)?.Value;
-            body.Children.Add(bar);
+            DockPanel.SetDock(bar, Dock.Top); body.Children.Add(bar);
             var tabs = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0, 1, 0, 0) };
             body.Children.Add(tabs);
-            StackPanel Page(string header, out TabItem item)
+            // a tab: filters and tiles, chart, the table with its notes - a splitter above and below the chart (#690)
+            (StackPanel Upper, DockPanel Lower) Page(string header, BarChart bars, double minLower, out TabItem item)
             {
-                var sp = new StackPanel { Margin = new Thickness(2, 8, 2, 0) };
-                item = new TabItem { Header = header, Content = sp, Padding = new Thickness(10, 3, 10, 3) };
+                var up = new StackPanel(); var low = new DockPanel();
+                item = new TabItem { Header = header, Content = new ChartRows("usage", up, bars, low, false, 40, minLower) { Margin = new Thickness(2, 8, 2, 0) },
+                                     Padding = new Thickness(10, 3, 10, 3) };
                 tabs.Items.Add(item);
-                return sp;
+                return (up, low);
             }
+            BarChart Chart() => new BarChart { Margin = new Thickness(0, 2, 0, 2) };
+            void AddTo(DockPanel p, Dock side, UIElement e) { DockPanel.SetDock(e, side); p.Children.Add(e); }
 
             // ---- tab: cost and tokens
-            var costPage = Page("Cost and tokens", out var costTab);
+            var chart = Chart();
+            var (costPage, costLower) = Page("Cost and tokens", chart, 150, out var costTab);
             var costBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             costBar.Children.Add(Label("Model")); costBar.Children.Add(model);
             costBar.Children.Add(Label("Group by")); costBar.Children.Add(by);
             costPage.Children.Add(costBar);
             var kpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
             costPage.Children.Add(kpis);
-            var chart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
-            costPage.Children.Add(chart);
-            var tableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
-            costPage.Children.Add(tableHead);
+            var tableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 3) };
+            AddTo(costLower, Dock.Top, tableHead);
             var tableHost = new ContentControl();
-            costPage.Children.Add(tableHost);
-            costPage.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+            AddTo(costLower, Dock.Bottom, new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                                        Text = "Cost as the backend reports it. Claude Code reports the API price of the tokens: with a Pro/Max subscription that is the value " +
                                               "of the usage, not what was paid. Backends without a cost show only tokens. A question is one changeset in TcAgent Changes. " +
                                               "Only this PC, nothing leaves it. Double-click a question to read it." });
+            costLower.Children.Add(tableHost);          // the table fills the rest
 
             // ---- tab: web searches of tc_docs (period and project from above, search service and grouping of its own)
-            var searchPage = Page("Web searches", out var searchTab);
+            var sChart = Chart();
+            var (searchPage, searchLower) = Page("Web searches", sChart, 230, out var searchTab);
             var service = Combo(170); var sBy = Combo(150);
             foreach (var g in UsageStats.SearchGroupings) sBy.Items.Add(new UsagePick { Value = g[0], Name = g[1] });
             sBy.SelectedIndex = 0;               // per day
@@ -110,26 +114,25 @@ namespace TcAgentBridge
             searchPage.Children.Add(searchBar);
             var sKpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
             searchPage.Children.Add(sKpis);
-            var sChart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
-            searchPage.Children.Add(sChart);
             chart.HeatmapChanged += on => sChart.Heatmap = on;      // one switch for both tabs
             sChart.HeatmapChanged += on => chart.Heatmap = on;
-            var sTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
-            searchPage.Children.Add(sTableHead);
+            var sTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 3) };
+            AddTo(searchLower, Dock.Top, sTableHead);
             var sTableHost = new ContentControl();
-            searchPage.Children.Add(sTableHost);
             var searchHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3), Text = "FREE SEARCHES THIS MONTH" };
-            searchPage.Children.Add(searchHead);
             var searchHost = new ContentControl();
-            searchPage.Children.Add(searchHost);
-            searchPage.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+            AddTo(searchLower, Dock.Bottom, new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                                         Text = "Requests of tc_docs to the web search service set up in Settings > Web search. Counted are only the searches TcAgent made " +
                                                "on this PC - other uses of the same API key (other PCs, other tools) are not in it, and neither are the searches an AI client makes itself. " +
                                                "Answers from the cache are no requests and are not counted." });
+            AddTo(searchLower, Dock.Bottom, searchHost);
+            AddTo(searchLower, Dock.Bottom, searchHead);
+            searchLower.Children.Add(sTableHost);
 
             // ---- tab: tool calls (#687) - only what was measured: calls, failures, time to the result, result size. The backends report
             // tokens and cost per answer, not per tool call, so there is no cost per tool here.
-            var toolPage = Page("Tools", out var toolTab);
+            var tChart = Chart();
+            var (toolPage, toolLower) = Page("Tools", tChart, 170, out var toolTab);
             var toolModel = Combo(170); var toolPick = Combo(170); var tBy = Combo(150);
             foreach (var g in UsageStats.ToolGroupings) tBy.Items.Add(new UsagePick { Value = g[0], Name = g[1] });
             tBy.SelectedIndex = 0;               // per tool
@@ -140,19 +143,17 @@ namespace TcAgentBridge
             toolPage.Children.Add(toolBar);
             var tKpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
             toolPage.Children.Add(tKpis);
-            var tChart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
-            toolPage.Children.Add(tChart);
             chart.HeatmapChanged += on => tChart.Heatmap = on;
             tChart.HeatmapChanged += on => { chart.Heatmap = on; sChart.Heatmap = on; };
-            var tTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
-            toolPage.Children.Add(tTableHead);
+            var tTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 2, 0, 3) };
+            AddTo(toolLower, Dock.Top, tTableHead);
             var tTableHost = new ContentControl();
-            toolPage.Children.Add(tTableHost);
-            toolPage.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+            AddTo(toolLower, Dock.Bottom, new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
                                       Text = "Every tool call of the TcAgent Chat - TcAgent's tools and those of the client (Bash, Read ...). All measured, nothing estimated: " +
                                              "the backends report tokens and cost per answer, not per tool call, so there is no cost per tool. Time: from the call to its " +
                                              "result as the chat sees it, a confirmation you give is in it; known for answers from this version on. Result: its size in " +
                                              "characters (about 4 per token). Double-click a tool to see the questions that used it." });
+            toolLower.Children.Add(tTableHost);
 
             // ---- data: read in the background (the import of saved conversations runs once)
             List<UsageStats.Usage> all = null;
@@ -277,7 +278,7 @@ namespace TcAgentBridge
                     rows.Add(new TokenTableRow("Total", total.Calls.ToString("N0", CultureInfo.CurrentCulture), total.Failed.ToString("N0", CultureInfo.CurrentCulture),
                                                total.Answers.Count.ToString("N0", CultureInfo.CurrentCulture), Ms(total.MedianMs), Ms(total.MaxMs),
                                                Ch(total.MedianChars), Ch(total.MaxChars), Ch(total.TotalChars > 0 ? total.TotalChars : (long?)null), "") { Bold = true });
-                var table = Table(rows, 330, ((tBy.SelectedItem as UsagePick)?.Name ?? "", 200, false), ("Calls", 60, true), ("Failed", 55, true), ("Answers", 60, true),
+                var table = Table(rows, double.PositiveInfinity, ((tBy.SelectedItem as UsagePick)?.Name ?? "", 200, false), ("Calls", 60, true), ("Failed", 55, true), ("Answers", 60, true),
                                   ("Time median", 80, true), ("Time max", 70, true), ("Result median", 90, true), ("Result max", 75, true), ("Result total", 80, true),
                                   ("Last", 120, false));
                 table.MouseDoubleClick += (s, e) =>
@@ -381,7 +382,7 @@ namespace TcAgentBridge
                                                          r.Last.ToString("g", CultureInfo.CurrentCulture))).ToList();
                     sRowsT.Add(new TokenTableRow("Total", inRange.Count.ToString(CultureInfo.CurrentCulture), failed.ToString(CultureInfo.CurrentCulture), "100 %",
                                                  withResults.Count > 0 ? withResults.Average(x => x.Results.Value).ToString("0.#", CultureInfo.CurrentCulture) : "–", "") { Bold = true });
-                    sTableHost.Content = Table(sRowsT, 300, ((sBy.SelectedItem as UsagePick)?.Name ?? "", 220, false), ("Searches", 70, true), ("Failed", 60, true),
+                    sTableHost.Content = Table(sRowsT, double.PositiveInfinity, ((sBy.SelectedItem as UsagePick)?.Name ?? "", 220, false), ("Searches", 70, true), ("Failed", 60, true),
                                                ("Share", 60, true), ("Results / search", 100, true), ("Last", 130, false));
                 }
 
@@ -476,7 +477,7 @@ namespace TcAgentBridge
                                            total.CostPerAnswer != null ? UsageStats.Money(total.CostPerAnswer.Value) : "–", UsageStats.Tok(total.In + total.CacheRead + total.CacheWrite),
                                            UsageStats.Tok(total.Out), UsageStats.Pct(total.CacheHit), total.Up + total.Down > 0 ? $"{total.Up} / {total.Down}" : "–",
                                            shownBy == "question" ? "" : TimeOf(total.Seconds), "") { Bold = true });
-                var table = Table(rows, 330, ((by.SelectedItem as UsagePick)?.Name ?? "", shownBy == "question" ? 260 : 200, false), ("Project", perProject ? 120 : 0, false),
+                var table = Table(rows, double.PositiveInfinity, ((by.SelectedItem as UsagePick)?.Name ?? "", shownBy == "question" ? 260 : 200, false), ("Project", perProject ? 120 : 0, false),
                                   ("Answers", 60, true), ("Cost", 68, true), ("Per answer", 74, true), ("Read", 62, true), ("Written", 62, true),
                                   ("Cache hit", 66, true), ("👍 / 👎", 58, true), (shownBy == "question" ? "Model" : "Agent time", shownBy == "question" ? 130 : 80, shownBy != "question"),
                                   ("Last", perProject ? 120 : 0, false));
@@ -551,7 +552,7 @@ namespace TcAgentBridge
             bottom.Children.Add(status);
             var root = new DockPanel();
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
-            root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            root.Children.Add(body);
             w.Content = root;
 
             w.Loaded += async (s, e) =>

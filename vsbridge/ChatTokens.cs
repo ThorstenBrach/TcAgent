@@ -608,7 +608,7 @@ namespace TcAgentBridge
                 turns = tokenTurns.Select(t => { var c = new TokenTurn { Number = t.Number, Question = t.Question, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost }; c.Tools.AddRange(t.Tools); return c; }).ToList();
                 used = contextUsed; size = contextSize;
             }
-            var w = Dialog(saved != null ? "Tokens - " + Short(of.Title, 60) : "Tokens of this conversation", 640, 690);
+            var w = Dialog(saved != null ? "Tokens - " + Short(of.Title, 60) : "Tokens of this conversation", 640, 780);
             var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
             TextBlock Line(string text, double size2 = 0, bool bold = false, double opacity = 1)
             {
@@ -616,6 +616,8 @@ namespace TcAgentBridge
                 if (size2 > 0) t.FontSize = size2; if (bold) t.FontWeight = FontWeights.SemiBold;
                 body.Children.Add(t); return t;
             }
+            // questions, chart and tools: a splitter above and below the chart (#690); without a chart all below each other
+            DockPanel upper = null; BarChart chart = null; double wish = 0;
             void Head(string text) { var h = Line(text, 11, false, 0.7); h.Margin = new Thickness(0, 12, 0, 3); }
 
             Line("Backend: " + (saved != null ? ShortName(of.Backend) ?? "not known" : ShortName(Current?.Name)), 0, true);
@@ -650,16 +652,18 @@ namespace TcAgentBridge
                 rows.Add(new TokenTableRow("", "Total", K(Sum(turns.Select(t => t.In))), K(Sum(turns.Select(t => t.Out))), K(Sum(turns.Select(t => t.CacheRead))),
                                       K(Sum(turns.Select(t => t.CacheWrite))),
                                       costs.Count > 0 ? "$" + costs.Sum(t => t.Cost.Value).ToString("#,##0.00", CultureInfo.InvariantCulture) : "–") { Bold = true });
-                var table = Table(rows, 300, ("#", 28, false), ("Question", 190, false), ("In", 50, true), ("Out", 50, true),
+                var table = Table(rows, double.PositiveInfinity, ("#", 28, false), ("Question", 190, false), ("In", 50, true), ("Out", 50, true),
                                   ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true));
-                body.Children.Add(table);
-
                 // the tokens per question as bars; the heatmap colors them by cost (by tokens where the backend reports none) (#684)
                 long All(TokenTurn t) => (t.In ?? 0) + (t.Out ?? 0) + (t.CacheRead ?? 0) + (t.CacheWrite ?? 0);
-                if (turns.Any(t => All(t) > 0))
+                if (!turns.Any(t => All(t) > 0)) { table.MaxHeight = 300; body.Children.Add(table); }
+                else
                 {
+                    upper = new DockPanel { Margin = body.Margin };
+                    body.Margin = new Thickness(0); DockPanel.SetDock(body, Dock.Top);
+                    upper.Children.Add(body); upper.Children.Add(table);        // the table fills the rest
                     var byCost = costs.Any(t => t.Cost > 0);
-                    var chart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
+                    chart = new BarChart { Margin = new Thickness(14, 2, 14, 2) };
                     // a click on a bar selects its question in the table
                     chart.BarClicked += i => { table.SelectedIndex = i; table.ScrollIntoView(rows[i]); };
                     Func<double, string> tokens = v => UsageStats.Tok((long)Math.Round(v));
@@ -673,7 +677,8 @@ namespace TcAgentBridge
                                tokens, 1, byCost ? UsageStats.Money : tokens, byCost ? 0.01 : 1,
                                "Height: all tokens of the question. Click a row or a bar to mark the question.",
                                byCost ? "Height: tokens, color: cost. Click a row or a bar to mark the question." : "Height and color: tokens. Click a row or a bar to mark the question.");
-                    body.Children.Add(chart);
+                    wish = 130 + 22 * (rows.Count + 1);                          // the lines above the table, its rows
+                    body = new StackPanel { Margin = new Thickness(14, 0, 14, 6) };
                     // the selected question: its bar stays, the others fade; the table scrolled: the bars follow
                     table.SelectionChanged += (s2, e2) => chart.Select(table.SelectedIndex);
                     table.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s2, e2) =>
@@ -711,7 +716,8 @@ namespace TcAgentBridge
             bottom.Children.Add(new TextBlock { Text = "Only what the backend reports; tool results as characters received.", Opacity = 0.6, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             var root = new DockPanel();
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
-            root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            root.Children.Add(chart != null ? new ChartRows("tokens", upper, chart, body, true, 200, 110, wish)
+                                            : (UIElement)new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             w.Content = root;
             w.ShowDialog();
         }

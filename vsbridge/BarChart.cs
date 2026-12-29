@@ -1,7 +1,7 @@
 // A bar chart with an axis, a slim scroll bar and a switch Normal | Heatmap (TcAgent-internal#684): the tokens per question
 // (ChatTokens.cs) and the two charts of Usage and cost (ChatUsage.cs). Normal: all bars in one blue. Heatmap: the height stays,
 // the color shows a second number (the cost of an answer). A window always opens with Normal.
-// The scale and the colors are in BarScale.cs.
+// The bars use the height the chart gets (ChartRows.cs). The scale and the colors are in BarScale.cs.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -18,7 +18,7 @@ using Microsoft.VisualStudio.PlatformUI;
 
 namespace TcAgentBridge
 {
-    internal sealed class BarChart : StackPanel
+    internal sealed class BarChart : DockPanel
     {
         public sealed class Bar
         {
@@ -28,7 +28,8 @@ namespace TcAgentBridge
         }
 
         public const double Pitch = 18;                            // a bar and its gap
-        const double BarW = 15, Head = 16, Plot = 118, Foot = 17, Cut = 8, AxisW = 46;
+        const double BarW = 15, Head = 24, Foot = 17, Cut = 8, AxisW = 46;     // Head: room for a cut bar and its number
+        double plot = 118;                                         // the height of the bars, from the height of the chart
 
         static readonly Brush Normal = Frozen(Color.FromRgb(0x1E, 0x88, 0xE5)), Unknown = Frozen(Color.FromRgb(0x9E, 0x9E, 0x9E));
         static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
@@ -39,14 +40,16 @@ namespace TcAgentBridge
         readonly RadioButton heat = new RadioButton { Content = "Heatmap", ToolTip = "The color of a bar shows how expensive it is" };
         readonly StackPanel legend = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 14, 0) };
         readonly Grid area = new Grid();
-        readonly Canvas axis = new Canvas { Height = Head + Plot + Foot, ClipToBounds = true };
-        readonly Canvas canvas = new Canvas { Height = Head + Plot + Foot, HorizontalAlignment = HorizontalAlignment.Left };
+        readonly Canvas axis = new Canvas { ClipToBounds = true };
+        readonly Canvas canvas = new Canvas { HorizontalAlignment = HorizontalAlignment.Left };
         readonly ScrollViewer scroll;
         readonly ScrollBar slider = new ScrollBar { Orientation = Orientation.Horizontal, Height = 8, MinHeight = 0, Margin = new Thickness(AxisW, 2, 0, 0), Visibility = Visibility.Collapsed };
         readonly List<Canvas> bars = new List<Canvas>();
         List<Bar> data = new List<Bar>();
         string heatNote, normalNote;
-        double heatTop;
+        double heatTop, top;
+        Func<double, string> format;
+        int selected = -1;
         bool heatmap, setting;
 
         /// <summary>Switched between Normal (false) and Heatmap (true) by the user.</summary>
@@ -59,18 +62,17 @@ namespace TcAgentBridge
         {
             var modes = new StackPanel { Orientation = Orientation.Horizontal };
             modes.Children.Add(normal); modes.Children.Add(heat);
-            var top = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
-            DockPanel.SetDock(modes, Dock.Right); top.Children.Add(modes); top.Children.Add(title);
-            Children.Add(top);
+            var headRow = new DockPanel { Margin = new Thickness(0, 0, 0, 2) };
+            SetDock(modes, Dock.Right); headRow.Children.Add(modes); headRow.Children.Add(title);
+            SetDock(headRow, Dock.Top); Children.Add(headRow);
 
             // the grid lines lie behind the bars and do not scroll
             scroll = new ScrollViewer { Content = canvas, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
                                         Margin = new Thickness(AxisW, 0, 0, 0), Focusable = false };
             area.Children.Add(axis); area.Children.Add(scroll);
-            Children.Add(area);
+            area.SizeChanged += (s, e) => { if (e.HeightChanged) Draw(); };
             slider.Template = SliderTemplate;
             slider.SetResourceReference(Control.ForegroundProperty, ThemedDialogColors.WindowPanelTextBrushKey);
-            Children.Add(slider);
 
             var ramp = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
             foreach (var x in new[] { 0, 0.5, 1 }) ramp.GradientStops.Add(new GradientStop(HeatColor(x), x));
@@ -79,8 +81,10 @@ namespace TcAgentBridge
             legend.Children.Add(new Rectangle { Width = 80, Height = 8, RadiusX = 2, RadiusY = 2, Fill = ramp, VerticalAlignment = VerticalAlignment.Center });
             legend.Children.Add(high);
             var bottom = new DockPanel { Margin = new Thickness(0, 5, 0, 0) };
-            DockPanel.SetDock(legend, Dock.Left); bottom.Children.Add(legend); bottom.Children.Add(note);
-            Children.Add(bottom);
+            SetDock(legend, Dock.Left); bottom.Children.Add(legend); bottom.Children.Add(note);
+            SetDock(bottom, Dock.Bottom); Children.Add(bottom);
+            SetDock(slider, Dock.Bottom); Children.Add(slider);
+            Children.Add(area);                                    // the rest: the bars
 
             normal.Checked += (s, e) => Choose(false);
             heat.Checked += (s, e) => Choose(true);
@@ -110,17 +114,26 @@ namespace TcAgentBridge
         {
             data = values; this.normalNote = normalNote; this.heatNote = heatNote;
             title.Text = head;
-            axis.Children.Clear(); canvas.Children.Clear(); bars.Clear();
-            var top = BarScale.Top(values.Select(b => b.Value), step);
-            area.Visibility = top > 0 ? Visibility.Visible : Visibility.Collapsed;
-            if (top <= 0) values = data = new List<Bar>();
-            heatTop = BarScale.Top(values.Select(b => b.Heat ?? 0), heatStep);
+            this.format = format; selected = -1;
+            top = BarScale.Top(values.Select(b => b.Value), step);
+            if (top <= 0) data = new List<Bar>();
+            heatTop = BarScale.Top(data.Select(b => b.Heat ?? 0), heatStep);
             low.Text = heatFormat(0);
-            high.Text = heatFormat(heatTop) + (values.Any(b => b.Heat > heatTop) ? " and more" : "");
+            high.Text = heatFormat(heatTop) + (data.Any(b => b.Heat > heatTop) ? " and more" : "");
+            Draw();
+        }
+
+        // the axis and the bars in the height there is now
+        void Draw()
+        {
+            axis.Children.Clear(); canvas.Children.Clear(); bars.Clear();
+            if (area.ActualHeight > 0) plot = Math.Max(20, area.ActualHeight - Head - Foot);
+            canvas.Height = Head + plot + Foot;
+            if (top <= 0) { canvas.Width = 0; ShowMode(); return; }
 
             foreach (var share in new[] { 0, 0.5, 1 })
             {
-                var y = Head + Plot * (1 - share);
+                var y = Head + plot * (1 - share);
                 var line = new Rectangle { Height = 1, Opacity = share == 0 ? 0.35 : 0.13, Width = 4000, SnapsToDevicePixels = true };
                 line.SetResourceReference(Shape.FillProperty, ThemedDialogColors.WindowPanelTextBrushKey);
                 Canvas.SetLeft(line, AxisW); Canvas.SetTop(line, y); axis.Children.Add(line);
@@ -129,29 +142,29 @@ namespace TcAgentBridge
             }
 
             var lastCut = -9;
-            for (int i = 0; i < values.Count; i++)
+            for (int i = 0; i < data.Count; i++)
             {
-                var b = values[i]; var index = i;
+                var b = data[i]; var index = i;
                 // the whole column reacts to the mouse, also above a low bar
-                var col = new Canvas { Width = Pitch, Height = Head + Plot, Background = Brushes.Transparent, ToolTip = b.Tip, Cursor = BarClicked != null ? Cursors.Hand : null };
+                var col = new Canvas { Width = Pitch, Height = Head + plot, Background = Brushes.Transparent, ToolTip = b.Tip, Cursor = BarClicked != null ? Cursors.Hand : null };
                 var cut = b.Value > top * (1 + 1e-9);
-                var h = cut ? Plot + Cut : b.Value > 0 ? Math.Max(2, Plot * b.Value / top) : 0;
+                var h = cut ? plot + Cut : b.Value > 0 ? Math.Max(2, plot * b.Value / top) : 0;
                 if (h > 0) col.Children.Add(new Path { Data = Outline(h, cut) });
                 if (cut && i - lastCut > 2)                        // no room for the numbers of neighbours - they have the tooltip
                 {
                     var t = Small(0.8); t.Text = format(b.Value); t.TextWrapping = TextWrapping.NoWrap;
-                    Center(t, BarW / 2, i * Pitch); Canvas.SetTop(t, -7); col.Children.Add(t); lastCut = i;
+                    Center(t, BarW / 2, i * Pitch); Canvas.SetTop(t, 0); col.Children.Add(t); lastCut = i;
                 }
                 col.MouseLeftButtonUp += (s, e) => BarClicked?.Invoke(index);
                 Canvas.SetLeft(col, i * Pitch); canvas.Children.Add(col); bars.Add(col);
                 if (b.Label != null)
                 {
                     var l = Small(0.65); l.Text = b.Label; l.TextWrapping = TextWrapping.NoWrap; l.IsHitTestVisible = false;
-                    Center(l, i * Pitch + BarW / 2, 0); Canvas.SetTop(l, Head + Plot + 2); canvas.Children.Add(l);
+                    Center(l, i * Pitch + BarW / 2, 0); Canvas.SetTop(l, Head + plot + 2); canvas.Children.Add(l);
                 }
             }
-            canvas.Width = values.Count * Pitch + 24;               // the last label may be wider than its bar
-            ShowMode();
+            canvas.Width = data.Count * Pitch + 24;                // the last label may be wider than its bar
+            ShowMode(); Fade();
         }
 
         // centred on x, but not left of the chart; offset: where the parent of the text starts in the chart
@@ -162,9 +175,9 @@ namespace TcAgentBridge
         }
 
         // a bar with rounded upper corners; cut: with a slanted gap below its end
-        static Geometry Outline(double h, bool cut)
+        Geometry Outline(double h, bool cut)
         {
-            double y = Head + Plot - h, bottom = Head + Plot;
+            double y = Head + plot - h, bottom = Head + plot;
             var r = Math.Min(3, h);
             var g = new StreamGeometry();
             using (var c = g.Open())
@@ -190,12 +203,18 @@ namespace TcAgentBridge
         /// <summary>One bar stays, the others fade (an index outside: all stay).</summary>
         public void Select(int index)
         {
-            var one = index >= 0 && index < bars.Count;
-            for (int i = 0; i < bars.Count; i++) bars[i].Opacity = !one || i == index ? 1 : 0.3;
-            if (!one) return;
+            selected = index;
+            if (!Fade()) return;
             double left = index * Pitch, right = left + Pitch;
             if (left < scroll.HorizontalOffset) scroll.ScrollToHorizontalOffset(left);
             else if (right > scroll.HorizontalOffset + scroll.ViewportWidth) scroll.ScrollToHorizontalOffset(right - scroll.ViewportWidth);
+        }
+
+        bool Fade()
+        {
+            var one = selected >= 0 && selected < bars.Count;
+            for (int i = 0; i < bars.Count; i++) bars[i].Opacity = !one || i == selected ? 1 : 0.3;
+            return one;
         }
 
         /// <summary>The bar at the left edge (a table next to the chart was scrolled).</summary>
