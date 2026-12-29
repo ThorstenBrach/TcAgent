@@ -1460,6 +1460,8 @@ Call stack of the PLC like the window PLC > Window > Call Stack: object, line, c
 | `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the target of the project and the runtime of this PC) |
 | `max` | integer |  | dumps: most dumps to list (default 10) |
 
+Reading the core dumps of a remote target over ADS is not confirmed on a real controller yet.
+
 ### `tc_watch`
 
 The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read the entries with their current values, add or remove variables, replace a list or bring its window to the front. Changes only the view of the user, never the PLC. Variables are checked before they are added; when one does not exist, nothing is changed. The values are the ones the IDE shows; what it does not show is read over ADS. A property has a value only in the IDE: the window is open (`show`) and the IDE logged in. If the IDE has none, the answer contains its reason. Needs the VS extension TcAgentBridge.

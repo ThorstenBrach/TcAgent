@@ -326,14 +326,35 @@ should change views, start the server with `--no-page-edit`; `embed=1` only hide
 
 ## Languages
 
-The globe in the header switches the language of the page, of the answers in the chat and of the views; with more than two
-languages it opens a list. The settings, page **Web Advisor**, say which ones there are: **+ Add a language** adds any of about
-45, a tick switches one on or off, and **Language of the page** is the one it starts with. German and English come with TcAgent.
+The globe in the header switches the language of the page, of the answers in the chat and of the views. With two languages it changes to the other
+one, with more it opens a list. The browser keeps the choice, so each operator can have another one.
 
-- **The page:** the first time somebody switches to an added language, the chat's AI translates the texts of the page, once.
-  Meanwhile they are English. They are kept in `%LOCALAPPDATA%\TcAgent\web-advisor\languages\<code>.json` for all projects,
-  English on the left and the translation on the right. Have a native speaker look over it and correct the file; a new version of
-  TcAgent only adds what is new.
+<p><img src="img/web-advisor/languages.png" width="640" alt="The globe in the header opens the list of the languages: English, Deutsch, Čeština, Français, Polski, Español"></p>
+
+German and English come with TcAgent. **To add a language:**
+
+1. **Tools > TcAgent settings ... > Web Advisor**, row **Languages to choose from**: pick one of about 45 in **+ Add a language ...** and save.
+2. Open the page and choose it with the globe. The first time, the chat's AI translates the texts of the page, once; until then they are English.
+   This needs the chat (Claude Code, signed in) and uses tokens. Do it yourself before the operator does.
+3. Have a native speaker look over it and correct the file, see below.
+4. **Language of the page** says which one the page starts with, for everybody who has not chosen one.
+
+| You want to | Do |
+|---|---|
+| switch a language off for a while | take its tick away in **Languages to choose from**; one always stays on |
+| remove it | **✕** behind it; the translated texts are kept for the next time |
+| take the choice away from the operator | leave only one tick: the globe is gone |
+| have a fixed language in an HMI page | `&lang=pl` in the address, see [In an HMI page](#in-an-hmi-page) |
+| use one that is not in the list | set the variable `TCAGENT_WEB_LANGUAGES` [on the command line](USER_GUIDE.md#the-tcagent-settings-window), e.g. to `de,en,ga`; the list then shows the code as its name |
+
+- **The file:** `%LOCALAPPDATA%\TcAgent\web-advisor\languages\<code>.json`, for all projects of this PC, English on the left and the translation on the right.
+  Correct the right side and load the page again; copy the file to take a language to another PC. A new version of TcAgent only adds what is new, your
+  corrections stay. A file that cannot be read any more is never written over: the page says so and stays English.
+
+  ```json
+  { "lang": "en", "texts": { "pl": { "Views": "Widoki", "Knowledge": "Wiedza" } } }
+  ```
+
 - **Your views:** a new view gets its texts in all languages that are switched on. A view from before, or after a language was
   added, has the button **Translate**: one question to the AI for all missing languages. Your corrections stay
   (`texts` in the [view format](#view-format)).

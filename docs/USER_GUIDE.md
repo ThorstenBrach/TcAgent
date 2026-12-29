@@ -26,7 +26,7 @@ least one AI client is signed in.
 
 ## Contents
 
-- [Getting started](#getting-started)
+- [Getting started](#getting-started): [the VS extension](#what-the-vs-extension-tcagentbridge-adds), [Usage and cost](#usage-and-cost)
 - [Voice input (dictation)](#voice-input-dictation)
 - [Inline completion (AI suggestions in the ST editor)](#inline-completion-ai-suggestions-in-the-st-editor)
 - [The knowledge window](#the-knowledge-window)
@@ -451,34 +451,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   <img src="img/chat/ring-menu.png" width="207" alt="Right-click on the ring: Compact conversation, Details, Usage and cost">
 
   <img src="img/chat/tokens.png" width="520" alt="The tokens of a conversation: per question, the chart as heatmap with the cost as color, and the tools with the largest results">
-- **Usage and cost** – **⋯ > Usage and cost …** (also right-click the ring, or the button in the token details). Tab **Cost and tokens** shows the tokens
-  and the cost of all answers of the TcAgent Chat, not only of this conversation: for a period (today, last 7 / 30 / 90 days,
-  this or last month, this year, all, or from … to …), for one project or all, for one model or all, grouped by day, week, month,
-  project, **model + reasoning effort**, backend, **question** (one question is one changeset in TcAgent Changes), conversation or
-  workflow. The chart has the same switch **Normal | Heatmap** as the token details; here the color is the cost per answer, and the same splitters above and below it, with one position for all tabs. Tiles above the chart: cost, answers, cost per answer (average and median), tokens read and written, the cache hit
-  rate (the share of input from the prompt cache, cheaper; it drops after a model change or a long pause), the 👍 rate of the rated
-  answers and the cost of this month with the same pace to its end. A double-click on a question shows it with its answer while
-  its conversation is still saved. **Export CSV** saves the rows of the table (e.g. per project, for an invoice) or every answer.
-  The numbers are kept on this PC in `%LOCALAPPDATA%\TcAgent\usage` (one file per month, one line per answer: project, model,
-  effort, tokens, cost, time, the first 80 characters of the question - no answers, no code) and stay when conversations are
-  removed. Conversations saved before are taken over once. The cost is what the backend reports: Claude Code reports the API price
-  of the tokens, which with a Pro/Max subscription is the value of the usage, not what was paid; backends without a cost show
-  only tokens. Tab **Web searches** counts the requests of `tc_docs` to a web search service, with the same period and project
-  filter, a filter for the search service and grouped by day, week, month, project, search service or client: tiles (searches,
-  failed, results per search, projects, this month with a forecast), a chart, a table and **Export CSV** (the rows or every
-  search), and this month's count next to the free searches of a plan where known (without guarantee: plans change) - only
-  the searches TcAgent made on this PC, not other uses of the same API key; answers from the cache are not counted. Tab **Tools** shows the tool calls of the chat (TcAgent's tools and those of the
-  client, e.g. Bash or Read) with the same period and project filter, a filter for model and tool and grouped by tool, day, week,
-  month, project or model: calls, failed calls, calls per answer, the time from a call to its result (a confirmation you give is
-  in it; not known for answers given with 0.65 or older) and the size of the results in characters, with a chart, a table and **Export CSV**
-  (the rows or every call); a double-click on a tool lists the questions that used it. Only measured values: the backends
-  report tokens and cost per answer, not per tool call, so there is no cost per tool. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
-
-  <img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by question">
-
-  <img src="img/chat/usage-searches.png" width="700" alt="Usage and cost, tab Web searches: filters, tiles, chart, searches per day and the searches of this month">
-
-  <img src="img/chat/usage-tools.png" width="700" alt="Usage and cost, tab Tools: calls, failed calls and result sizes per tool">
+- **Usage and cost** – **⋯ > Usage and cost …** (also right-click the ring, or the button in the token details): tokens, cost, web searches and
+  tool calls of all conversations, with filters, a heatmap and CSV export. Everything about it: [Usage and cost](#usage-and-cost).
 
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
@@ -550,6 +524,85 @@ of the same version too - the shell takes the new `TcAgent.exe` from it.
 The chat window shows the TcAgent version in the ⋯ menu. If the top bar says *"TcAgent server x ≠ extension y"* in orange, the chat
 still starts the old server: click **⋯ > Set up clients**, then **New chat**. The backend you chose last (Claude, Copilot,
 Gemini, Codex) is selected again the next time.
+
+### Usage and cost
+
+**⋯ > Usage and cost …** shows what the TcAgent Chat has used, over all conversations. **⋯ > Usage and cost …** of a saved conversation opens
+the same window for that one only. Three tabs:
+
+| Tab | Shows |
+|---|---|
+| **Cost and tokens** | Tokens and cost of the answers, as the backend reports them |
+| **Web searches** | Requests of `tc_docs` to a [web search service](#web-search-service) |
+| **Tools** | Tool calls: TcAgent's tools and those of the client (Bash, Read ...) |
+
+<img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by question">
+
+**Filters.** They work together: the tiles, the chart, the table and the export show what passes all of them. The upper row applies to all tabs, the row
+below the tabs only to the tab you are on.
+
+| Filter | Where | Choices |
+|---|---|---|
+| **Period** | all tabs | Today, last 7 / 30 / 90 days, this month, last month, this year, all, or **From … to …** with two dates (both days count) |
+| **Project** | all tabs | All projects or one |
+| **Conversation** | all tabs | Only there when you opened the window from a conversation: this one, or **All conversations** |
+| **Model** | Cost and tokens, Tools | All models or one, each with its reasoning effort |
+| **Search service** | Web searches | All services or one |
+| **Tool** | Tools | All tools or one |
+| **Group by** | each tab its own | What a row and a bar stand for, see below |
+
+| Tab | Group by |
+|---|---|
+| **Cost and tokens** | Day, week, month, project, model + reasoning, backend, question / changeset, conversation, workflow |
+| **Web searches** | Day, week, month, project, search service, client |
+| **Tools** | Tool, day, week, month, project, model + reasoning |
+
+- From the menu the window opens with **this month** and **all projects**; from a conversation with **all** of its time, grouped by **question**.
+- **The tab Web searches is missing?** Then a single conversation is chosen: a search is stored with its project, not with its conversation, so it cannot
+  be counted for one. Choose **Conversation > All conversations** and the tab is back. Another project does the same.
+- The tile **This month** always counts the calendar month, whatever period is chosen, with the same pace to its end.
+
+**Normal | Heatmap** above the chart changes only the color of the bars, never their height. In **Normal** all bars are blue. In the **Heatmap** the color
+is a second number, from amber (low) over orange to dark red (high); the scale is below the chart, and a grey bar has no such number.
+
+| Chart | Height of a bar | Color in the heatmap | Shows you |
+|---|---|---|---|
+| Token details of a conversation | tokens of the question | its cost | which questions were expensive, not only long |
+| **Cost and tokens** | cost of the row | cost per answer | a high amber bar: many cheap answers; a low red one: a few expensive ones |
+| **Web searches** | searches | searches, too | the busiest rows |
+| **Tools** | calls | failed calls | which tools fail often |
+
+<img src="img/chat/usage-heatmap.png" width="700" alt="The heatmap: above the cost per question with the cost per answer as color, below the calls per tool with the failed calls as color">
+
+- A backend that reports no cost: height and color are tokens instead (per answer in **Cost and tokens**).
+- The switch applies to all three tabs. The window opens with **Normal**.
+- A few bars far larger than the others are drawn cut off, with their number above; the scale then ends with *and more*. By day, week and month every row
+  has a bar, otherwise the 30 largest.
+- The mouse on a bar shows its numbers. In **Cost and tokens** and in the token details a click on a bar marks its row, and the other way round.
+- The splitters above and below the chart change its height, the same for all tabs; a double-click brings the default back.
+
+**Cost and tokens.** The tiles: cost, answers, cost per answer (average and median), tokens read and written, the cache hit rate (the share of input from
+the prompt cache, cheaper; it drops after a model change or a long pause), the 👍 rate of the rated answers and the cost of this month. One question is
+one changeset in TcAgent Changes; a double-click on it shows it with its answer while its conversation is still saved. The cost is what the backend
+reports: Claude Code reports the API price of the tokens, which with a Pro/Max subscription is the value of the usage, not what was paid.
+
+**Web searches.** Searches, failed ones, results per search, projects and this month with a forecast, and this month's count next to the free searches of a
+plan where known (without guarantee: plans change). Only the searches TcAgent made on this PC, not other uses of the same API key; answers from the
+cache are not counted.
+
+<img src="img/chat/usage-searches.png" width="700" alt="Usage and cost, tab Web searches: filters, tiles, chart, searches per day and the searches of this month">
+
+**Tools.** Calls, failed calls, calls per answer, the time from a call to its result (a confirmation you give is in it; not known for answers given with
+0.65 or older) and the size of the results in characters. A double-click on a tool lists the questions that used it. Only measured values: the
+backends report tokens and cost per answer, not per tool call, so there is no cost per tool.
+
+<img src="img/chat/usage-tools.png" width="700" alt="Usage and cost, tab Tools: calls, failed calls and result sizes per tool">
+
+**Export CSV** saves the tab you are on, with its filters: the rows of the table (e.g. per project, for an invoice) or every answer, search or tool
+call. Cost and tokens are also there on the command line: `TcAgent.exe stats usage --period month --by project` (`--format csv`, `--model`, `--since`, `--until`).
+
+**Where the numbers are:** only on this PC, in `%LOCALAPPDATA%\TcAgent\usage`, one file per month with one line per answer (project, model, effort, tokens, cost,
+time, the first 80 characters of the question - no answers, no code). They stay when conversations are removed.
 
 ### How the agent works
 
@@ -2362,7 +2415,7 @@ the safety logic on the target is not read.
 | `tc_plc_online` | PLC online commands via the PLC project: `login` (download/online change), `start`, `stop`, `logout` – run in sequence; the answer includes the PLC state | yes |
 | `tc_runtime_mode` | `config` (stops the PLC) or `run` | yes |
 | `tc_plc_state` | Reads the PLC state via ADS (Run, Stop, Config …); `port=10000` for the runtime itself | no |
-| `tc_callstack` | Call stack after an exception or at a breakpoint, like **PLC > Window > Call Stack**: object, line, code and instance. The IDE must be logged in; a reset, download or restart deletes the call stack. `action=dumps` lists the core dumps of the target - also of a remote one, over ADS - and of this PC, `load` shows the call stack of one without a PLC (solution of the dump open). Without a file it takes the newest dump of the active PLC project - or of the one named by its port, e.g. "the newest dump of port 852" - from the target and says so when there is none; a named dump finds its PLC project itself. It is opened in the IDE when the IDE is logged out and the code is the version that ran; else the call stack is read from the file, without instances and values; line and code come from the project saved with the dump (`CurrentConfig\*.tpzip`), so also when the open project has changed or has no source, `close` ends the view | no |
+| `tc_callstack` | Call stack after an exception or at a breakpoint, like **PLC > Window > Call Stack**: object, line, code and instance. The IDE must be logged in; a reset, download or restart deletes the call stack. `action=dumps` lists the core dumps of the target - also of a remote one, over ADS (not confirmed on a real controller yet) - and of this PC, `load` shows the call stack of one without a PLC (solution of the dump open). Without a file it takes the newest dump of the active PLC project - or of the one named by its port, e.g. "the newest dump of port 852" - from the target and says so when there is none; a named dump finds its PLC project itself. It is opened in the IDE when the IDE is logged out and the code is the version that ran; else the call stack is read from the file, without instances and values; line and code come from the project saved with the dump (`CurrentConfig\*.tpzip`), so also when the open project has changed or has no source, `close` ends the view | no |
 | `tc_watch` | Watch lists **Watch 1** to **Watch 4** of the IDE: `list` (entries with values), `add`, `remove`, `set`, `show`. Example: *"Put the variables of the axis start into the watch list."* Without a number the agent uses Watch 4, so your own lists stay as they are. It never writes or forces a value | no |
 | `ads_symbols` | Lists runtime symbols (`filter`, for example `MAIN.`) | no |
 | `ads_read` | Reads a variable (`MAIN.nCounter`, `GVL_X.y`) | no |
