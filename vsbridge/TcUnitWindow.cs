@@ -141,12 +141,12 @@ namespace TcAgentBridge
                               fFailed = Filter("✖", Red, "Failed", "Only the failed tests"), fSkipped = Filter("⊘", Gray, "Off", "Only the tests switched off for the last run");
         readonly ComboBox projectBox = new ComboBox { MinWidth = 110, Margin = new Thickness(6, 0, 0, 0), Visibility = Visibility.Collapsed, ToolTip = "PLC project", VerticalAlignment = VerticalAlignment.Center };
         readonly TextBox search = new TextBox { BorderThickness = new Thickness(0), VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(4, 2, 4, 2), Background = Brushes.Transparent };
-        readonly TextBlock selection = new TextBlock { Margin = new Thickness(6, 2, 6, 2), VerticalAlignment = VerticalAlignment.Center };
-        readonly ProgressBar progress = new ProgressBar { Height = 4, Margin = new Thickness(6, 2, 6, 0), Minimum = 0, Maximum = 1, BorderThickness = new Thickness(0) };
-        readonly TextBlock progressText = new TextBlock { Margin = new Thickness(6, 2, 6, 2), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, FontFamily = Symbols };
+        readonly TextBlock selection = new TextBlock { Margin = new Thickness(6, 2, 10, 4), VerticalAlignment = VerticalAlignment.Center };
+        readonly ProgressBar progress = new ProgressBar { Height = 4, Margin = new Thickness(10, 0, 10, 0), Minimum = 0, Maximum = 1, BorderThickness = new Thickness(0) };
+        readonly TextBlock progressText = new TextBlock { Margin = new Thickness(10, 2, 6, 4), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, FontFamily = Symbols };
         readonly ListView list = new ListView { BorderThickness = new Thickness(0) };
-        readonly StackPanel detailBox = new StackPanel { Margin = new Thickness(10, 6, 10, 8) };
-        readonly TextBlock status = new TextBlock { Margin = new Thickness(6, 2, 6, 4), Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
+        readonly StackPanel detailBox = new StackPanel { Margin = new Thickness(14, 10, 10, 10) };
+        readonly TextBlock status = new TextBlock { Margin = new Thickness(10, 2, 6, 6), Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
 
         // flat look of the VS tool bars in the light and the dark theme: translucent hover / pressed backgrounds
         static readonly Brush Hover = Frozen(Color.FromArgb(0x30, 0x80, 0x80, 0x80)), Pressed = Frozen(Color.FromArgb(0x50, 0x1E, 0x88, 0xE5)),
@@ -301,6 +301,15 @@ namespace TcAgentBridge
             return b;
         }
 
+        // the look instead of the flat template
+        static void Soft(Control c, string style)
+        {
+            foreach (var p in new[] { TemplateProperty, PaddingProperty, BackgroundProperty, BorderBrushProperty }) c.ClearValue(p);
+            TaStyle.Use(c, style);
+        }
+
+        static Border Card(UIElement child) => TaStyle.Line(new Border { Child = child, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4) });
+
         static void Count(ToggleButton b, int n) => ((TextBlock)b.Tag).Text = n.ToString();
 
         internal static Border Separator()
@@ -317,7 +326,14 @@ namespace TcAgentBridge
             SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             // tool bar: Run all, Run selected, Run failed, Stop | Report, ⋯ (PLC project when there are several)
-            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(4, 4, 4, 2) };
+            TaStyle.Part(this);          // the look of all windows of TcAgent (TaStyle.cs, #686)
+            var soft = !SystemParameters.HighContrast;
+            if (soft)
+            {
+                foreach (var b in new Button[] { runAll, runSel, runFailed, cancel, report, more }) Soft(b, "Ta.Flat");
+                foreach (var b in new[] { fAll, fPassed, fFailed, fSkipped }) Soft(b, "Ta.Chip");
+            }
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 6, 8, 4) };
             foreach (var e in new UIElement[] { runAll, runSel, runFailed, cancel, Separator(), report, more, projectBox }) bar.Children.Add(e);
             cancel.IsEnabled = false;
             var moreMenu = new ContextMenu { PlacementTarget = more, Placement = PlacementMode.Bottom };
@@ -339,7 +355,7 @@ namespace TcAgentBridge
             more.Click += (s, e) => moreMenu.IsOpen = true;
 
             // the counters as filters, the search on the right
-            var filters = new DockPanel { Margin = new Thickness(4, 0, 4, 2) };
+            var filters = new DockPanel { Margin = new Thickness(6, 0, 8, 6) };
             var chips = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (var f in new[] { fAll, fPassed, fFailed, fSkipped }) chips.Children.Add(f);
             var sb = SearchBox();
@@ -354,7 +370,7 @@ namespace TcAgentBridge
             res.SetBinding(TextBlock.TextProperty, new Binding(nameof(Row.Result)));
             res.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Row.ResultBrush)) { TargetNullValue = Gray });
             res.SetValue(TextBlock.FontFamilyProperty, Symbols);   // ✔ and ✖ as symbols, not as colored emoji
-            grid.Columns.Add(new GridViewColumn { Header = "Result", Width = 240, CellTemplate = new DataTemplate { VisualTree = res } });
+            grid.Columns.Add(new GridViewColumn { Header = "Result", Width = 220, CellTemplate = new DataTemplate { VisualTree = res } });
             grid.Columns.Add(new GridViewColumn { Header = "Time", Width = 80, DisplayMemberBinding = new Binding(nameof(Row.Duration)) });
             var header = new Style(typeof(GridViewColumnHeader));
             header.Setters.Add(new Setter(Control.TemplateProperty, HeaderTemplate()));
@@ -369,27 +385,37 @@ namespace TcAgentBridge
             item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Row.Tip))));
             item.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(0)));
             ThemedSelection(item, true);
+            if (soft && TryFindResource("Ta.Row") is Style row && TryFindResource("Ta.ColumnHead") is Style head)
+            {
+                item = new Style(typeof(ListViewItem), row);
+                item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Row.Tip))));
+                grid.ColumnHeaderContainerStyle = head;
+            }
             list.ItemContainerStyle = item;
             list.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             list.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             // the details of the selected line, laid out like the HTML report
-            var detailsView = new ScrollViewer { Content = detailBox, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var detailsView = Card(new ScrollViewer { Content = detailBox, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var listView = Card(list);
             var split = new Grid();
             split.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
             split.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             split.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.4, GridUnitType.Star), MinHeight = 80 });
-            var splitter = new GridSplitter { Height = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows };
-            splitter.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            Grid.SetRow(list, 0); Grid.SetRow(splitter, 1); Grid.SetRow(detailsView, 2);
-            split.Children.Add(list); split.Children.Add(splitter); split.Children.Add(detailsView);
+            var splitter = new GridSplitter { Height = 9, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
+            // a short grip between the two cards, like in the settings
+            var grip = new Border { Height = 3, Width = 36, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+            grip.SetResourceReference(Border.BackgroundProperty, soft ? (object)"Ta.Line" : EnvironmentColors.ToolWindowBorderBrushKey);
+            Grid.SetRow(listView, 0); Grid.SetRow(grip, 1); Grid.SetRow(splitter, 1); Grid.SetRow(detailsView, 2);
+            split.Children.Add(listView); split.Children.Add(grip); split.Children.Add(splitter); split.Children.Add(detailsView);
+            split.Margin = new Thickness(8, 0, 8, 4);
 
             // progress: the bar, "Running · 4 of 18 · <test>" or the result of the run with the target left, the ticked tests right
             var progressRow = new DockPanel();
             DockPanel.SetDock(selection, Dock.Right);
             progressRow.Children.Add(selection); progressRow.Children.Add(progressText);
             // status line: the last message left, what the symbols mean right
-            var legend = new TextBlock { Margin = new Thickness(12, 2, 6, 4), FontSize = 11 };
+            var legend = new TextBlock { Margin = new Thickness(12, 2, 8, 6), FontSize = 11 };
             foreach (var (g, b, w) in new[] { ("✔", Green, "passed"), ("✖", Red, "failed"), ("◐", Blue, "running"), ("○", Gray, "not run"), ("⊘", Gray, "switched off") })
             {
                 legend.Inlines.Add(new System.Windows.Documents.Run(g + " ") { Foreground = b, FontFamily = Symbols });
@@ -398,9 +424,6 @@ namespace TcAgentBridge
                 legend.Inlines.Add(word);
             }
             var bottom = new DockPanel();
-            var line = new Border { Height = 1 };
-            line.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            DockPanel.SetDock(line, Dock.Top); bottom.Children.Add(line);
             DockPanel.SetDock(legend, Dock.Right); bottom.Children.Add(legend);
             bottom.Children.Add(status);
             // the module Tests switched off (modules.json): the window stays, a hint says that the agent does not see the test tools
@@ -503,11 +526,10 @@ namespace TcAgentBridge
             g.Children.Add(hint); g.Children.Add(search);
             Grid.SetColumn(clear, 1); Grid.SetColumn(glass, 2);
             g.Children.Add(clear); g.Children.Add(glass);
-            var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(2), Child = g, MinWidth = 180, MaxWidth = 340, Height = 24,
+            var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Child = g, MinWidth = 180, MaxWidth = 340, Height = 28,
                                      Margin = new Thickness(8, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-            frame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            frame.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
-            return frame;
+            frame.SetResourceReference(Border.BackgroundProperty, SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBackgroundBrushKey : "Ta.Field");
+            return TaStyle.Line(frame, "Ta.FieldLine");
         }
 
         /// <summary>First column: indentation, expander, checkbox, status symbol, name.</summary>
@@ -625,7 +647,7 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------------ the module Tests (modules.json, docs/PLUGINS.md)
         readonly Border moduleHint = new Border { Background = Frozen(Color.FromArgb(0x30, 0xE8, 0xB0, 0x1A)), BorderBrush = Frozen(Color.FromArgb(0x80, 0xE8, 0xB0, 0x1A)),
-                                                  BorderThickness = new Thickness(1), Padding = new Thickness(8, 3, 2, 3), Margin = new Thickness(6, 2, 6, 2), Visibility = Visibility.Collapsed };
+                                                  BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4, 4, 4), Margin = new Thickness(8, 2, 8, 6), Visibility = Visibility.Collapsed };
 
         /// <summary>True if the module Tests is switched off for this solution (TcAgent.exe modules --json). Call in the background.</summary>
         static bool TestsModuleOff(string exe, string sln)
@@ -1129,7 +1151,7 @@ namespace TcAgentBridge
                         w.TextAlignment = right ? TextAlignment.Right : TextAlignment.Left;
                         if (r == 0) w.Opacity = 0.8;
                         var cell = new Border { BorderThickness = new Thickness(c == 0 ? 1 : 0, r == 0 ? 1 : 0, 1, 1), Padding = new Thickness(8, 1, 8, 1), Child = w };
-                        cell.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+                        TaStyle.Line(cell);
                         Grid.SetRow(cell, r); Grid.SetColumn(cell, c);
                         g.Children.Add(cell);
                     }
@@ -1228,7 +1250,7 @@ namespace TcAgentBridge
                 if (!string.IsNullOrEmpty(t.Message))
                 {
                     var (exp, act, msg) = Failure(t.Message);
-                    var box = new Border { Background = FailBack, BorderBrush = Red, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 8, 0, 0) };
+                    var box = new Border { Background = FailBack, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 10, 6), Margin = new Thickness(0, 8, 0, 0) };
                     var f = Facts(("Expected", exp), ("Actual", act), ("Message", msg));
                     f.Margin = new Thickness(0);
                     foreach (var tb in f.Children.OfType<TextBlock>().Where(x => Grid.GetColumn(x) == 1)) tb.FontFamily = new FontFamily("Consolas");

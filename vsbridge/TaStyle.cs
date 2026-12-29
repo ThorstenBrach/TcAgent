@@ -80,6 +80,13 @@ namespace TcAgentBridge
             return element;
         }
 
+        /// <summary>A border in a color of the look; with high contrast the border color of the IDE.</summary>
+        internal static Border Line(Border b, string color = "Ta.Line")
+        {
+            b.SetResourceReference(Border.BorderBrushProperty, SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBorderBrushKey : color);
+            return b;
+        }
+
         // ------------------------------------------------------------------ cards
         static readonly DependencyProperty SectionProperty = DependencyProperty.RegisterAttached("Section", typeof(bool), typeof(TaStyle), new PropertyMetadata(false));
 

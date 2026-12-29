@@ -35,6 +35,20 @@
   </Style>
   <Style x:Key="Ta.Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Ta.Accent}"/><Setter Property="BorderBrush" Value="{DynamicResource Ta.Accent}"/><Setter Property="Foreground" Value="{DynamicResource Ta.AccentText}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
 
+  <!-- buttons of a tool bar (no frame) and filters that stay pressed: by name -->
+  <Style x:Key="Ta.Flat" TargetType="Button"><Setter Property="Foreground" Value="{DynamicResource Ta.Text}"/><Setter Property="MinHeight" Value="{StaticResource Ta.Height}"/><Setter Property="Padding" Value="10,0"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ta.Focus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="b" Background="Transparent" CornerRadius="{StaticResource Ta.Radius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Ta.Hover}"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Ta.Press}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <Style x:Key="Ta.Chip" TargetType="ToggleButton"><Setter Property="Foreground" Value="{DynamicResource Ta.Text}"/><Setter Property="MinHeight" Value="{StaticResource Ta.Height}"/><Setter Property="Padding" Value="10,0"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ta.Focus}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="b" Background="Transparent" CornerRadius="{StaticResource Ta.Radius}" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Ta.Hover}"/></Trigger><Trigger Property="IsChecked" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource Ta.Select}"/></Trigger>
+        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+
   <!-- links in a text -->
   <Style TargetType="Hyperlink"><Setter Property="Foreground" Value="{DynamicResource Ta.Link}"/><Setter Property="TextDecorations" Value="{x:Null}"/>
     <Style.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="TextDecorations" Value="Underline"/></Trigger>

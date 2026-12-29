@@ -42,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Changed
 
-- **One look for the settings and dialogs:** the settings window, its pages Sounds, Voice input and Inline completion, the formatter settings, the keyboard shortcuts, the condition window, the dialogs and the notices above the chat (updates, sources, test builds) have rounded buttons and fields, slim scroll bars, more space and settings grouped in cards. The fields of a settings page are all equally wide. The colors come from the theme of the IDE, light and dark; with high contrast the look of Windows stays. The tool windows and the chat follow. (TcAgent-internal#686)
+- **One look for the settings and dialogs:** the settings window, its pages Sounds, Voice input and Inline completion, the formatter settings, the keyboard shortcuts, the condition window, the dialogs, the window **TcUnit Tests** and the notices above the chat (updates, sources, test builds) have rounded buttons and fields, slim scroll bars, more space and settings grouped in cards. The fields of a settings page are all equally wide. The colors come from the theme of the IDE, light and dark; with high contrast the look of Windows stays. The other tool windows and the chat follow. (TcAgent-internal#686)
 
 ### Security
 
