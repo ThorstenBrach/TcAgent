@@ -142,7 +142,7 @@ namespace TcAgentBridge
                 var rbCaret = new RadioButton { Content = T("At the cursor - longer blocks in a box right of the code when code is below", "Am Cursor - längere Blöcke in einem Kasten rechts neben dem Code, wenn darunter Code steht"), GroupName = "clayout", IsChecked = v.Layout != "column", Margin = new Thickness(0, 2, 0, 2) };
                 var rbColumn = new RadioButton { Content = T("Always in a column right of the code, like a second table column", "Immer in einer Spalte rechts neben dem Code, wie eine zweite Tabellenspalte"), GroupName = "clayout", IsChecked = v.Layout == "column", Margin = new Thickness(0, 2, 0, 2) };
                 body.Children.Add(rbCaret); body.Children.Add(rbColumn);
-                var lengthBox = new ComboBox { Width = 320, HorizontalAlignment = HorizontalAlignment.Left };
+                var lengthBox = new ComboBox();
                 foreach (var (tag, en, de) in new[] { ("block", "Whole blocks (up to 6 lines) on an empty line", "Ganze Blöcke (bis 6 Zeilen) auf einer leeren Zeile"),
                                                        ("line", "Only to the end of the line", "Nur bis zum Zeilenende") })
                 {

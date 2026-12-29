@@ -160,23 +160,27 @@ namespace TcAgentBridge
             w.ShowDialog();
         }
 
-        // a line above the conversation: a colored edge, the text, one button, ✕ (for this session)
+        // a card above the conversation: a colored mark, the text, one button, ✕ (for this session); look: TaStyle.cs (#686)
         Border Strip(Brush edge, Run[] text, string button, bool primary, Action act, Action close)
         {
             var line = new DockPanel();
-            var x = new Button { Content = "✕", Width = 20, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ToolTip = "Close" };
+            var x = new Button { Content = "✕", Width = 26, MinHeight = 26, Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0), BorderThickness = new Thickness(0), Background = Brushes.Transparent, ToolTip = "Close" };
             x.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             x.Click += (s, e) => close();
             var b = CardButton(button, primary);
-            b.Margin = new Thickness(8, 0, 0, 0);
+            b.Margin = new Thickness(10, 0, 0, 0); b.MinHeight = 26; b.VerticalAlignment = x.VerticalAlignment = VerticalAlignment.Center;
             b.Click += (s, e) => act();
+            var mark = new Border { Width = 4, CornerRadius = new CornerRadius(2), Background = edge, Margin = new Thickness(0, 3, 10, 3) };
+            DockPanel.SetDock(mark, Dock.Left); line.Children.Add(mark);
             DockPanel.SetDock(x, Dock.Right); line.Children.Add(x);
             DockPanel.SetDock(b, Dock.Right); line.Children.Add(b);
             var t = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             t.Inlines.AddRange(text);
             line.Children.Add(t);
-            return new Border { Child = line, Background = AgentBubble, BorderBrush = edge, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(6, 3, 4, 3), Margin = new Thickness(6, 2, 6, 0) };
+            var card = new Border { Child = line, Background = AgentBubble, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 6, 5), Margin = new Thickness(8, 4, 8, 2) };
+            card.SetResourceReference(Border.BorderBrushProperty, SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBorderBrushKey : "Ta.Line");
+            return card;
         }
 
         // asked by the user, so the answer is a dialog in any case - never only the small status line

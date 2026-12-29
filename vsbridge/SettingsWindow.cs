@@ -258,7 +258,7 @@ namespace TcAgentBridge
                 var type = SStr(d, "type");
                 if (type == "choice" || type == "onoff")
                 {
-                    var box = new ComboBox { MinWidth = 200, HorizontalAlignment = HorizontalAlignment.Left };
+                    var box = new ComboBox();                 // fills the value column like every field (#686)
                     var vals = d["values"] is ArrayList al ? al.Cast<object>().Select(x => x?.ToString() ?? "").ToList() : new List<string>();
                     foreach (var v in vals) box.Items.Add(new Choice(ValueWord(d, v), v));
                     var cur = string.IsNullOrEmpty(r.Value) ? SStr(d, "default") ?? "" : r.Value;
@@ -356,7 +356,7 @@ namespace TcAgentBridge
                 var all = TcAgent.DiagLang.Entries(string.IsNullOrWhiteSpace(r.Value) ? standard : r.Value, out _);
                 var sp = new StackPanel();
                 var list = new StackPanel();
-                var add = new ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 6, 0, 0) };
+                var add = new ComboBox { Margin = new Thickness(0, 6, 0, 0) };
                 sp.Children.Add(list); sp.Children.Add(add);
                 bool filling = false;
                 void Take()
@@ -371,7 +371,7 @@ namespace TcAgentBridge
                     list.Children.Clear();
                     foreach (var l in all.ToList())
                     {
-                        var line = new DockPanel { MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Left, LastChildFill = true, MinWidth = 260 };
+                        var line = new DockPanel { LastChildFill = true };
                         var cb = new CheckBox { Content = LangName(l.Code), IsChecked = l.On, Margin = new Thickness(0, 3, 0, 3), VerticalAlignment = VerticalAlignment.Center,
                                                 IsEnabled = !l.On || all.Count(x => x.On) > 1,        // one always stays
                                                 ToolTip = T("Can be chosen on the page", "Auf der Seite wählbar") };
@@ -406,7 +406,7 @@ namespace TcAgentBridge
 
             FrameworkElement StartLanguageEditor(SettingRow r)
             {
-                var box = new ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left };
+                var box = new ComboBox();
                 bool filling = false;
                 void Fill()
                 {
@@ -443,10 +443,10 @@ namespace TcAgentBridge
                 };
                 var v = (r.Value ?? "").Trim();
                 var place = v.Length == 0 ? "" : v.Equals("project", StringComparison.OrdinalIgnoreCase) ? "project" : "folder";
-                var box = new ComboBox { MinWidth = 260, HorizontalAlignment = HorizontalAlignment.Left };
+                var box = new ComboBox();
                 foreach (var p in places) box.Items.Add(p);
                 box.SelectedItem = places.First(p => p.Value == place);
-                var tb = new TextBox { Text = place == "folder" ? v : "", MinWidth = 260, Padding = new Thickness(3, 2, 3, 2) };
+                var tb = new TextBox { Text = place == "folder" ? v : "", Padding = new Thickness(3, 2, 3, 2) };
                 var browse = new Button { Content = T("Browse …", "Durchsuchen …"), Padding = new Thickness(8, 1, 8, 1), Margin = new Thickness(6, 0, 0, 0) };
                 var err = new TextBlock { Foreground = SetRed, FontSize = 11, Visibility = Visibility.Collapsed };
                 var line = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
@@ -487,7 +487,7 @@ namespace TcAgentBridge
                 var v = (r.Value ?? "").Trim();
                 var mode = v.Length == 0 ? "" : v.Equals("system", StringComparison.OrdinalIgnoreCase) ? "system"
                          : v.Equals("none", StringComparison.OrdinalIgnoreCase) || v.Equals("direct", StringComparison.OrdinalIgnoreCase) ? "none" : "address";
-                var box = new ComboBox { MinWidth = 230, HorizontalAlignment = HorizontalAlignment.Left };
+                var box = new ComboBox();
                 foreach (var m in modes) box.Items.Add(m);
                 box.SelectedItem = modes.First(m => m.Value == mode);
                 var tb = new TextBox { Text = mode == "address" ? v : "", MinWidth = 220, Padding = new Thickness(3, 2, 3, 2), Margin = new Thickness(6, 0, 0, 0),
@@ -525,7 +525,6 @@ namespace TcAgentBridge
                 // the value column is narrow: choice and Test in one line, the address box in a line of its own below
                 var line = new DockPanel();
                 DockPanel.SetDock(test, Dock.Right); line.Children.Add(test);
-                box.HorizontalAlignment = HorizontalAlignment.Stretch; box.MinWidth = 0;
                 line.Children.Add(box);
                 tb.Margin = new Thickness(0, 4, 0, 0); tb.MinWidth = 0;
                 var ph = new TextBlock { Text = "http://proxy.example.com:8080", Opacity = 0.6, IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 4, 0, 0) };
@@ -575,11 +574,11 @@ namespace TcAgentBridge
             }
 
             // ---- a page of settings from the schema
-            UIElement SettingsList(IEnumerable<SettingRow> list, Border detail)
+            UIElement SettingsList(IEnumerable<SettingRow> list, Border detail, bool scroll = false)
             {
                 var g = new Grid();
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 180 });
-                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star), MaxWidth = 520 });      // the fields fill it, all of the same width
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 void Head(string t, int c)
                 {
@@ -610,7 +609,10 @@ namespace TcAgentBridge
                     r.Editor.PreviewMouseDown += (s, e) => Select();
                     if (selected == null) Select();
                 }
-                return SetFrame(g, new Thickness(0), new Thickness(8));
+                if (!scroll) return SetFrame(g, new Thickness(0), new Thickness(8));
+                // the frame around the scroll viewer, so that it stays whole while the list scrolls
+                g.Margin = new Thickness(0, 0, 4, 0);
+                return SetFrame(new ScrollViewer { Content = g, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, new Thickness(0), new Thickness(8, 8, 4, 8));
             }
 
             UIElement Heading(string title, string text)
@@ -652,7 +654,7 @@ namespace TcAgentBridge
                     var head = Heading(fmtGerman ? $"Suche: {hits.Count} Treffer" : $"Search: {hits.Count} found", null);
                     DockPanel.SetDock(head, Dock.Top); panel.Children.Add(head);
                     if (hits.Count == 0) panel.Children.Add(new TextBlock { Text = T("No setting matches - try another word or clear the search (✕ Esc).", "Keine Einstellung passt - versuche ein anderes Wort oder leere die Suche (Esc)."), Opacity = 0.7, TextWrapping = TextWrapping.Wrap });
-                    else panel.Children.Add(SplitWithDetail(new ScrollViewer { Content = SettingsList(hits, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, detail));
+                    else panel.Children.Add(SplitWithDetail(SettingsList(hits, detail, true), detail));
                     content.Content = panel;
                     return;
                 }
@@ -705,7 +707,7 @@ namespace TcAgentBridge
                     content.Content = panel;
                     return;
                 }
-                panel.Children.Add(SplitWithDetail(new ScrollViewer { Content = SettingsList(mine, detail), VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, detail));
+                panel.Children.Add(SplitWithDetail(SettingsList(mine, detail, true), detail));
                 content.Content = panel;
             }
 

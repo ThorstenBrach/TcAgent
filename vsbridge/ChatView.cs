@@ -59,7 +59,7 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------------ layout
         // the info bar below the top bar: one line (e.g. the result of "Set up clients"), the details only on request
-        readonly Border infoBar = new Border { BorderThickness = new Thickness(1), Padding = new Thickness(8, 3, 4, 3), Margin = new Thickness(6, 2, 6, 2), Visibility = Visibility.Collapsed,
+        readonly Border infoBar = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 6, 6), Margin = new Thickness(8, 4, 8, 2), Visibility = Visibility.Collapsed,
                                                Background = Freeze(new SolidColorBrush(Color.FromArgb(0x30, 0xE8, 0xB0, 0x1A))), BorderBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x80, 0xE8, 0xB0, 0x1A))) };
         readonly TextBlock infoText = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBox infoDetails = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
@@ -111,6 +111,7 @@ namespace TcAgentBridge
             ibText.Children.Add(infoText); ibText.Children.Add(infoDetails);
             ib.Children.Add(ibText);
             infoBar.Child = ib;
+            TaStyle.Part(infoBar); TaStyle.Part(notices);      // the notices have the look of the dialogs (#686)
 
             msgs.BeforeMeasure = LimitUserBubble;
             msgs.Log = t => BridgePackage.Instance?.LogLine(t);

@@ -236,7 +236,7 @@ namespace TcAgentBridge
             {
                 var b = new Border { Child = v, BorderThickness = new Thickness(now ? 2 : 1), Margin = m };
                 if (now) b.BorderBrush = new SolidColorBrush(Color.FromRgb(0x3B, 0x6F, 0xD8));
-                else b.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+                else b.SetResourceReference(Border.BorderBrushProperty, SystemParameters.HighContrast ? (object)EnvironmentColors.ToolWindowBorderBrushKey : "Ta.Line");
                 return b;
             }
             TextBlock Title((string Title, FrameworkElement View, bool Now) x, Thickness m) =>
@@ -563,14 +563,10 @@ namespace TcAgentBridge
                 exampleTab.Content = page;
             };
             var listScroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-            var listBorder = new Border { Child = listScroll, BorderThickness = new Thickness(1) };
-            listBorder.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            var detailBorder = new Border
-            {
-                Child = new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
-                BorderThickness = new Thickness(1), Margin = new Thickness(0, 8, 0, 0), Height = 170
-            };
-            detailBorder.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            var listBorder = SetFrame(listScroll, new Thickness(0), new Thickness(8, 6, 4, 6));
+            var detailBorder = SetFrame(new ScrollViewer { Content = detail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled },
+                                        new Thickness(0, 8, 0, 0), new Thickness(4, 4, 4, 4));
+            detailBorder.Height = 178;
             detail.Children.Add(new TextBlock { Text = T("Select a rule to see what it does, its values and where it comes from.", "Wähle eine Regel, um zu sehen, was sie tut, welche Werte sie hat und woher sie kommt."), Opacity = 0.65, TextWrapping = TextWrapping.Wrap });
             var left = new DockPanel();
             DockPanel.SetDock(detailBorder, Dock.Bottom); left.Children.Add(detailBorder); left.Children.Add(listBorder);

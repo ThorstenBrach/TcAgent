@@ -45,7 +45,7 @@ namespace TcAgentBridge
             var buttons = new StackPanel { Orientation = Orientation.Horizontal };
             var bar = new Border
             {
-                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 2, 4, 2), Margin = new Thickness(6, 2, 6, 2),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 3, 6, 3), Margin = new Thickness(6, 2, 6, 2),
                 Visibility = Visibility.Collapsed, Background = new SolidColorBrush(Color.FromArgb(40, 60, 180, 75)),
             };
             bar.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);

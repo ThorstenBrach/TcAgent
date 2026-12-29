@@ -2,6 +2,7 @@
 // the theme of the IDE. Used by the settings window and the dialogs; the tool windows follow.
 //
 //   TaStyle.Apply(w)            after the window was created (and after the themed dialog styles of the IDE)
+//   TaStyle.Part(panel)         the same for a part of a tool window that does not have the look yet (notices of the chat)
 //   TaStyle.Use(el, "Ta.Card")  a style by name; without the look (high contrast) the element keeps the look of the IDE
 //   TaStyle.Cards(body)         groups the children of a settings page into cards, one per TaStyle.Section
 //
@@ -53,6 +54,24 @@ namespace TcAgentBridge
             ThemeChangedEventHandler changed = e => { try { Colors(w.Resources); } catch { } };
             VSColorTheme.ThemeChanged += changed;
             w.Closed += (s, e) => VSColorTheme.ThemeChanged -= changed;
+        }
+
+        /// <summary>Gives one part of a tool window the look; the rest of the window stays as it is.</summary>
+        internal static T Part<T>(T part) where T : FrameworkElement
+        {
+            if (SystemParameters.HighContrast) return part;
+            try
+            {
+                var all = Styles;
+                Colors(part.Resources);
+                foreach (var key in all.Keys.Cast<object>().ToList()) part.Resources[key] = all[key];
+            }
+            catch (Exception ex) { BridgePackage.Instance?.LogLine("Window style: " + ex.Message); return part; }
+            // only while it is shown, so that the event of the IDE does not keep a closed window; Loaded can come twice in a row
+            ThemeChangedEventHandler changed = e => { try { Colors(part.Resources); } catch { } };
+            part.Loaded += (s, e) => { VSColorTheme.ThemeChanged -= changed; VSColorTheme.ThemeChanged += changed; changed(null); };
+            part.Unloaded += (s, e) => VSColorTheme.ThemeChanged -= changed;
+            return part;
         }
 
         internal static T Use<T>(T element, string style) where T : FrameworkElement

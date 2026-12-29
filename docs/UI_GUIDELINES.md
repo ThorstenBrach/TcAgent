@@ -87,6 +87,9 @@ Buttons can be reached with Tab.
   heights or templates** on buttons, fields, lists and check boxes.
 - The main action is `Primary(button)` or the default button of the dialog (`IsDefault`), one per window. In a dialog for a
   risky step the default button is Cancel, so Cancel is the filled one.
+- A part of a tool window that does not have the look yet gets it with `TaStyle.Part(panel)` (the notices of the chat).
+- Fields of one page have **one width**: they fill their column, no `Width` or `MinWidth` of their own; a button beside
+  a field shares its line.
 - Groups of settings are **cards**: mark each heading with `TaStyle.Section(...)` and call `TaStyle.Cards(body)` once
   after the page is built.
 - Colors by name (`SetResourceReference(..., "Ta.Line")`): `Ta.Text`, `Ta.Muted`, `Ta.Line`, `Ta.Side`, `Ta.Select`,
