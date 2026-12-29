@@ -465,6 +465,8 @@ project and a phone that is connected as described above.
 (TcAgent) ...**. The page opens with all linked signals and all terminals with linked signals below that node selected; then only **Stickers as PDF** is
 missing. After an extension of the machine **Only without a code yet** leaves the new ones.
 
+<p><img src="img/web-advisor/io-context-menu.png" width="337" alt="The context menu of the EtherCAT master in the project tree with the entry QR codes for the I/Os (TcAgent)"></p>
+
 **Single ones:** tab **Views** > **QR codes for I/Os**. The list shows the terminals of the saved project with the linked PLC variables. Tick
 signals or whole terminals, correct the text, choose the format and the first free label, press **Stickers as PDF** and print
 it at 100 %.
