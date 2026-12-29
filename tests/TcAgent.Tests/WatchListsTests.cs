@@ -89,4 +89,12 @@ public sealed class WatchListsTests
     [InlineData("MAIN.tDelay.ET", null)]
     [InlineData("MAIN.fbLib.nBase", null)]
     public void A_variable_is_checked_in_the_declarations(string path, bool? expected) => Assert.Equal(expected, SymbolResolve.Declared(Project(), path));
+
+    [Theory]
+    [InlineData("MAIN.fb.First", null)]
+    [InlineData("MAIN.fb.Frist", "MAIN.fb.Frist")]
+    [InlineData("MAIN.fb.Frist.x", "MAIN.fb.Frist")]
+    [InlineData("Other.fb.First", null)]
+    public void The_running_PLC_finds_a_typo_below_a_library_type(string path, string missing) =>
+        Assert.Equal(missing, WatchLists.Missing(path, new[] { "MAIN", "MAIN.fb", "MAIN.fb.First" }.Contains));
 }

@@ -72,6 +72,15 @@ public sealed partial class ToolRegistry
                 return plc == null ? "(not in a PLC project of this solution)" : ads.Value(plc.Port, path, WatchLists.At(WatchLists.Strings(l["notes"]), i));
             })));
         foreach (var n in ads.Notes) o.Append(n).Append('\n');
+        // while a dialog is open the IDE may not hand out its windows, so "closed" would mislead
+        if ((read["lists"] as JsonArray)!.OfType<JsonObject>().Any(l => !IsTrue(l["open"])))
+        {
+            List<IdeDialogs.Dialog> dialogs = new();
+            try { dialogs = IdeDialogs.Find(tc.AttachedPid); } catch { }
+            if (dialogs.Count > 0)
+                return "The IDE shows a dialog: " + string.Join(", ", dialogs.Select(d => $"'{d.Title}'")) +
+                       ". While it is open, a watch window can look closed here although it is open. Ask the user to close the dialog, then read again.\n" + o;
+        }
         return o.ToString();
     }
 
@@ -140,7 +149,7 @@ public sealed partial class ToolRegistry
                 continue;
             }
             var state = where.Select(p => (p.Plc, Found: SymbolResolve.Declared(Index(p.Dir), path))).ToList();
-            state = state.Select(s => s.Found == true ? s : (s.Plc, ads.Exists(s.Plc.Port, path) ? true : s.Found)).ToList();
+            state = state.Select(s => s.Found == true ? s : (s.Plc, ads.Exists(s.Plc.Port, path) ? true : s.Found == null && ads.NoMember(s.Plc.Port, path, p => SymbolResolve.Declared(Index(where.First(w => w.Plc == s.Plc).Dir), p) == true) ? false : s.Found)).ToList();
             var hits = state.Where(s => s.Found == true).ToList();
             if (hits.Count == 0) hits = state.Where(s => s.Found == null).ToList();
             if (hits.Count == 0) { wrong.Add(name); continue; }
@@ -150,7 +159,7 @@ public sealed partial class ToolRegistry
         }
         if (wrong.Count > 0)
             throw new Exception($"Not found: {string.Join(", ", wrong)}. Nothing changed. Use the path from the program or the GVL (MAIN.fbMotor.bRun, GVL.bStart); " +
-                                "a variable of a function block needs its instance, not the type name. ads_symbols and tc_plc_search help to find it.");
+                                "a variable of a function block needs its instance, not the type name. " + WatchLists.Checked(net));
         return entries;
     }
 
@@ -187,6 +196,11 @@ public sealed partial class ToolRegistry
         }
 
         public bool Exists(int port, string path) => Symbol(port, path) != null;
+
+        /// <summary>The PLC says that a member does not exist: the symbol above it is there and has no such name. False when the running
+        /// program cannot tell, e.g. it is not reachable or older than the declaration.</summary>
+        public bool NoMember(int port, string path, Func<string, bool> declared) =>
+            WatchLists.Missing(path, p => Exists(port, p)) is { } missing && !declared(missing);
 
         /// <summary>The value as text, the type of a structure or function block, null when the PLC does not answer.</summary>
         public string Value(int port, string path, string note)

@@ -47,6 +47,9 @@ namespace TcAgentBridge
         /// <summary>One entry of an open list: its value as the window shows it, or why there is none (the words of the IDE).</summary>
         sealed class WatchCell { public string Name, Value, Note, Trace; public object Node, Watch; }
 
+        /// <summary>The content of the value column of a row; the same members exist in the PLC environments of 4024 and 4026.</summary>
+        static object CellValue(object node) => Call(node, "GetValue", Convert.ToInt32(Get(node, "COLUMN_VALUE")));
+
         static object WatchModel(object view)
         {
             for (var t = view.GetType(); t != null; t = t.BaseType)
@@ -69,12 +72,14 @@ namespace TcAgentBridge
                 cells.Add(c);
                 try
                 {
-                    var data = Call(node, "GetValueValue", false);
+                    // without the value of the window the own monitoring below still answers
+                    object data = null;
+                    try { data = CellValue(node); } catch (Exception ex) { c.Trace = Inner(ex) + " "; }
                     var kind = data?.GetType().Name;
                     var text = Get(data, "Text") as string;
                     if (kind == "ErrorValueData") c.Note = text;
                     else if ((kind == "RawValueData" || kind == "VectorValueData") && !string.IsNullOrEmpty(text)) c.Value = text;
-                    c.Trace = $"{kind} '{text}' monitored={SafeGet(node, "MonitoringEnabled")}";
+                    c.Trace += $"{kind} '{text}' monitored={SafeGet(node, "MonitoringEnabled")}";
                     // an error of the window itself (not logged in, monitoring disabled) is the answer, waiting (state 1) is not
                     if (c.Value != null || c.Note != null && Get(node, "MonitoringEnabled") is true && !WatchState(SafeGet(node, "OnlineVarRef"), 1)) continue;
                     var varRef = Get(node, "VarRef");

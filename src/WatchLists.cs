@@ -93,6 +93,21 @@ public static class WatchLists
     public static string Shown(IReadOnlyList<string> ide, int index, Func<string> ads) =>
         At(ide, index) is { Length: > 0 } v ? Cut(v) : ads();
 
+    /// <summary>The first part of the path that does not exist below one that does: MAIN.fb.Typo for MAIN.fb.Typo.x. null when
+    /// the whole path exists, or not even its first part.</summary>
+    public static string Missing(string path, Func<string, bool> exists)
+    {
+        if (exists(path)) return null;
+        for (var p = path; p.LastIndexOf('.') is > 0 and var dot; p = p[..dot])
+            if (exists(p[..dot])) return p;
+        return null;
+    }
+
+    /// <summary>Where the names were checked. ads_symbols without netId reads this PC, which can run another program.</summary>
+    public static string Checked(string net) =>
+        $"Checked: the declarations of the project and the PLC on its target {(string.IsNullOrEmpty(net) ? "(local)" : net)}. To search with ads_symbols give this netId - " +
+        "without it, it lists the PLC of this PC, which can run another program. A property without {attribute 'monitoring'} is refused too: the IDE has no value of it.";
+
     /// <summary>A long value (an array, a text) shortened.</summary>
     public static string Cut(string s) => s.Length > 200 ? s[..200] + " ..." : s;
 
