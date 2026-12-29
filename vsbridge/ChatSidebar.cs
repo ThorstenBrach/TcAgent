@@ -221,9 +221,19 @@ namespace TcAgentBridge
 
             var item = new Style(typeof(ListBoxItem));
             item.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-            item.Setters.Add(new Setter(PaddingProperty, new Thickness(8, 4, 2, 5)));
+            item.Setters.Add(new Setter(PaddingProperty, new Thickness(10, 4, 2, 5)));
             item.Setters.Add(new Setter(ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
-            TcUnitControl.ThemedSelection(item, false);
+            // the open conversation as in the other lists of TcAgent: rounded, with the bar in the accent color at its left (TaStyle.cs, #686)
+            if (TaStyle.Named(typeof(ListBoxItem)) is Style look)
+            {
+                item.BasedOn = look;
+                TaStyle.Tint(sidebarList);
+                // the look makes the whole entry bold; here only its name is (MarkActive)
+                var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+                selected.Setters.Add(new Setter(FontWeightProperty, FontWeights.Normal));
+                item.Triggers.Add(selected);
+            }
+            else TcUnitControl.ThemedSelection(item, false);
             sidebarList.ItemContainerStyle = item;
             sidebarList.Margin = new Thickness(4, 0, 0, 0);
             ScrollViewer.SetHorizontalScrollBarVisibility(sidebarList, ScrollBarVisibility.Disabled);
@@ -335,24 +345,27 @@ namespace TcAgentBridge
             var name = new TextBlock { Text = o.Title, TextTrimming = TextTrimming.CharacterEllipsis };
             var names = new StackPanel();
             names.Children.Add(name);
-            var sum = new TextBlock { Text = UsageStats.Summary(o.Sum), FontSize = 11, Opacity = 0.7, Margin = new Thickness(8, 0, 0, 0) };
-            var line = new DockPanel();
-            DockPanel.SetDock(sum, Dock.Right);
-            line.Children.Add(sum);
+            // time and ring always whole; the sum takes the rest: in a narrow bar without the word "tokens"
+            var wide = UsageStats.Summary(o.Sum); var small = wide.Replace(" tokens", "");
+            var sum = new TextBlock { Text = wide, FontSize = 11, Opacity = 0.7, Margin = new Thickness(8, 0, 0, 0), HorizontalAlignment = HorizontalAlignment.Right, TextTrimming = TextTrimming.CharacterEllipsis };
+            var line = new Grid { Margin = new Thickness(0, 0, 6, 0) };
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new ColumnDefinition());
+            line.SizeChanged += (s, e) => { if (e.WidthChanged) sum.Text = e.NewSize.Width < 205 ? small : wide; };
+            Grid.SetColumn(sum, 2); line.Children.Add(sum);
             var time = new TextBlock { Text = when, FontSize = 11, Opacity = 0.7 };
-            DockPanel.SetDock(time, Dock.Left); line.Children.Add(time);
+            line.Children.Add(time);
             var ring = new FillRing { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 0, 0) };
+            Grid.SetColumn(ring, 1);
             ring.Show(o.Fill);
             line.Children.Add(ring);
-            var text = new StackPanel();
-            text.Children.Add(names); text.Children.Add(line);
             var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Actions for this conversation" };
             more.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) });
             System.Windows.Automation.AutomationProperties.SetName(more, "Actions for this conversation");
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
-            Grid.SetColumn(more, 1);
-            row.Children.Add(text); row.Children.Add(more);
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            Grid.SetColumn(more, 1); Grid.SetRowSpan(more, 2); Grid.SetRow(line, 1); Grid.SetColumnSpan(line, 2);
+            row.Children.Add(names); row.Children.Add(line); row.Children.Add(more);
 
             var item = new ListBoxItem { Content = row, Tag = o };
             sidebarRings[o.File] = ring;
@@ -438,7 +451,7 @@ namespace TcAgentBridge
             $"Input {UsageStats.Tok(r.In)} · cache read {UsageStats.Tok(r.CacheRead)} · cache write {UsageStats.Tok(r.CacheWrite)} · output {UsageStats.Tok(r.Out)}";
 
         // the panel with the name (and the field to change it) of an entry, see SidebarItem
-        static StackPanel NamePlace(ListBoxItem i) => (StackPanel)((StackPanel)((Grid)i.Content).Children[0]).Children[0];
+        static StackPanel NamePlace(ListBoxItem i) => (StackPanel)((Grid)i.Content).Children[0];
         static TextBlock NameOf(ListBoxItem i) => (TextBlock)NamePlace(i).Children[0];
 
         /// <summary>The entry the keys act on: the focused one, which need not be the marked one.</summary>

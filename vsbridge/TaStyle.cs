@@ -74,14 +74,26 @@ namespace TcAgentBridge
             return part;
         }
 
+        /// <summary>Only the colors of the look for one part of a tool window, for controls that use a style of the look by name or by
+        /// TaStyle.Named; everything else in the part keeps its look.</summary>
+        internal static T Tint<T>(T part) where T : FrameworkElement
+        {
+            if (SystemParameters.HighContrast) return part;
+            ThemeChangedEventHandler changed = e => { try { Colors(part.Resources); } catch { } };
+            changed(null);
+            part.Loaded += (s, e) => { VSColorTheme.ThemeChanged -= changed; VSColorTheme.ThemeChanged += changed; changed(null); };
+            part.Unloaded += (s, e) => VSColorTheme.ThemeChanged -= changed;
+            return part;
+        }
+
         static void Part(ResourceDictionary r)
         {
             Colors(r);
             r[EnvironmentColors.ToolWindowBorderBrushKey] = r["Ta.Line"];      // the lines and frames of the window as quiet as those of the look
         }
 
-        /// <summary>A style by name for places without a resource reference (the header of a GridView, BasedOn); null without the look.</summary>
-        internal static Style Named(string style)
+        /// <summary>A style by name, or by type for the one of all controls of a kind, for places without a resource reference (the header of a GridView, BasedOn); null without the look.</summary>
+        internal static Style Named(object style)
         {
             if (SystemParameters.HighContrast) return null;
             try { return Styles[style] as Style; } catch { return null; }
