@@ -132,13 +132,13 @@ namespace TcAgentBridge
                               tFeedback = Tab("Feedback"), tRatings = Tab("Ratings"), tBackups = Tab("Backups"), tHistory = Tab("Workflow runs"), tModules = Tab("Modules"), tAdvisor = Tab("Advisor"), tStorage = Tab("Storage");
         ToggleButton[] AllTabs => new[] { tOverview, tEffective, tSources, tPlatforms, tModules, tDocs, tAdvisor, tFeedback, tRatings, tBackups, tHistory, tStorage };
         readonly ContentControl page = new ContentControl();
-        readonly TextBlock status = new TextBlock { Margin = new Thickness(6, 2, 6, 4), Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
-        readonly TextBlock summary = new TextBlock { Margin = new Thickness(12, 2, 6, 4), Opacity = 0.8 };
+        readonly TextBlock status = new TextBlock { Margin = new Thickness(10, 2, 6, 6), Opacity = 0.8, TextTrimming = TextTrimming.CharacterEllipsis };
+        readonly TextBlock summary = new TextBlock { Margin = new Thickness(12, 2, 10, 6), Opacity = 0.8 };
         readonly TextBlock platform = new TextBlock { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
         readonly ProgressBar progress = new ProgressBar { Height = 2, IsIndeterminate = true, BorderThickness = new Thickness(0), Foreground = Blue, Background = Brushes.Transparent,
                                                           Visibility = Visibility.Collapsed, ToolTip = "TcAgent.exe is working" };
-        readonly Border infoBar = new Border { Background = InfoBack, BorderBrush = InfoBorder, BorderThickness = new Thickness(1), Padding = new Thickness(8, 3, 2, 3),
-                                               Margin = new Thickness(6, 4, 6, 2), Visibility = Visibility.Collapsed };
+        readonly Border infoBar = new Border { Background = InfoBack, BorderBrush = InfoBorder, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 4, 4, 4),
+                                               Margin = new Thickness(8, 6, 8, 2), Visibility = Visibility.Collapsed };
         readonly TextBlock infoText = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         readonly TextBlock infoLink = new TextBlock { Margin = new Thickness(12, 0, 8, 0), Foreground = Blue, TextDecorations = TextDecorations.Underline, Cursor = Cursors.Hand,
                                                       VerticalAlignment = VerticalAlignment.Center };
@@ -170,7 +170,7 @@ namespace TcAgentBridge
         readonly TextBlock detailSub = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.75 };
         readonly ContentControl detailTile = new ContentControl { Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top, Focusable = false };
         readonly Grid detailKv = new Grid();
-        readonly TextBox detail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Padding = new Thickness(4), MaxHeight = 320,
+        readonly TextBox detail = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, BorderThickness = new Thickness(0), Padding = new Thickness(8, 4, 8, 4), MaxHeight = 320,
                                                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = new FontFamily("Consolas"), FontSize = 12, Background = Brushes.Transparent };
         // the file as formatted text (#683); in the same expander as detail, which shows code and the output of the actions
         readonly PreviewBox detailPreview = new PreviewBox { MaxHeight = 320 };
@@ -252,8 +252,8 @@ namespace TcAgentBridge
                                      VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(label); sp.Children.Add(badge);
-            return new ToggleButton { Content = sp, Padding = new Thickness(10, 6, 10, 4), Margin = new Thickness(0, 0, 2, 0), Template = TabTemplate, Tag = badge,
-                                      Background = Brushes.Transparent, BorderBrush = Brushes.Transparent };
+            return TaStyle.Soft(new ToggleButton { Content = sp, Padding = new Thickness(10, 6, 10, 4), Margin = new Thickness(0, 0, 2, 0), Template = TabTemplate, Tag = badge,
+                                                   Background = Brushes.Transparent, BorderBrush = Brushes.Transparent }, "Ta.Tab");
         }
 
         const string RefDocsTip = "Manuals, datasheets and library docs the agent searches (tc_docs)";
@@ -272,7 +272,7 @@ namespace TcAgentBridge
                                  Template = TcUnitControl.FlatButton, Background = Brushes.Transparent, BorderBrush = Brushes.Transparent };
             ((TextBlock)b.Content).SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             ToolTipService.SetShowOnDisabled(b, true);
-            return b;
+            return TaStyle.Soft(b, "Ta.Flat");
         }
 
         static ListView NewList()
@@ -283,7 +283,7 @@ namespace TcAgentBridge
             var item = new Style(typeof(ListViewItem));
             item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
             item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Line.Tip))));
-            TcUnitControl.ThemedSelection(item, true);
+            TcUnitControl.SoftRows(item);
             // an inactive item (internal#475): light grey; hidden while "Show inactive" is off
             var grey = new DataTrigger { Binding = new Binding(nameof(Line.Inactive)), Value = true };
             grey.Setters.Add(new Setter(OpacityProperty, 0.45));
@@ -307,7 +307,8 @@ namespace TcAgentBridge
             header.Setters.Add(new Setter(Control.TemplateProperty, TcUnitControl.HeaderTemplate()));
             header.Setters.Add(new Setter(Control.BackgroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowBackgroundBrushKey)));
             header.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
-            g.ColumnHeaderContainerStyle = header;
+            g.ColumnHeaderContainerStyle = TaStyle.Named("Ta.ColumnHead") ?? header;
+            TaStyle.PlainCorner(l);
             foreach (var col in cols)
             {
                 var c = new GridViewColumn { Header = col.Header, Width = col.Width };
@@ -421,8 +422,12 @@ namespace TcAgentBridge
                     var tb = (TextBlock)b.Content;
                     b.Content = null;
                     tb.Foreground = Brushes.White;
-                    b.Content = new Border { Background = Blue, CornerRadius = new CornerRadius(2), Padding = new Thickness(8, 2, 8, 2), Child = tb };
-                    b.Padding = new Thickness(0);
+                    if (!SystemParameters.HighContrast) { b.Content = tb; b.Margin = new Thickness(2, 0, 6, 0); TaStyle.Soft(b, "Ta.Primary"); }
+                    else
+                    {
+                        b.Content = new Border { Background = Blue, CornerRadius = new CornerRadius(2), Padding = new Thickness(8, 2, 8, 2), Child = tb };
+                        b.Padding = new Thickness(0);
+                    }
                 }
                 if (a.Enabled != null) gates.Add((b, a.Enabled));
                 p.Children.Add(b);
@@ -534,7 +539,7 @@ namespace TcAgentBridge
             Update();
             l.Loaded += (s, e) => Update();
             ((System.Collections.Specialized.INotifyCollectionChanged)l.Items).CollectionChanged += (s, e) => Update();
-            g.Children.Add(l); g.Children.Add(t);
+            g.Children.Add(TaStyle.Card(l, new Thickness(8, 0, 8, 2))); g.Children.Add(t);
             return g;
         }
 
@@ -559,7 +564,8 @@ namespace TcAgentBridge
         {
             var s = new GridSplitter { Height = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows };
             s.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            return s;
+            if (!SystemParameters.HighContrast) s.ClearValue(HeightProperty);
+            return TaStyle.Use(s, "Ta.SplitRows");
         }
 
         // ------------------------------------------------------------------ split positions (internal#499)
@@ -714,17 +720,20 @@ namespace TcAgentBridge
         public KnowledgeControl()
         {
             Instance = this;
+            TaStyle.Part(this);          // the look of all windows of TcAgent (TaStyle.cs, #686)
             SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             foreach (var t in new[] { platform, status, summary, facts, infoText, platformInfo, docsInfo, feedbackInfo, detailTitle, detailSub })
                 t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             // the top bar: the tabs left; the platform, refresh and ⋯ (levels, backup, restore, diagnostics) right
-            var top = new DockPanel { Margin = new Thickness(4, 2, 4, 0) };
+            var top = new DockPanel { Margin = new Thickness(6, 4, 8, 0) };
             var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             var refresh = TcUnitControl.Tool("⟳", null, "Refresh - read the knowledge and the run logs again (F5)");
+            TaStyle.Soft(refresh, "Ta.Flat");
             refresh.Click += (s, e) => RefreshAll();
             var more = TcUnitControl.Tool("⋯", null, "Levels, backup, restore, diagnostics");
+            TaStyle.Soft(more, "Ta.Flat");
             var moreMenu = MenuOf(A("Levels …", "Company, team and platform folders or repositories (settings.json)", EditLevels),
                                   A("Formatter settings …", "The rules of the ST formatter (formatting.json of the levels) with a preview",
                                     () => { try { BridgePackage.Instance?.ShowFormatSettings(); } catch (Exception ex) { Error(ex.Message); } }),
@@ -763,9 +772,6 @@ namespace TcAgentBridge
             infoBar.Child = ib;
             // the status line: the last message left, what the tab shows right
             var bottom = new DockPanel();
-            var bottomLine = new Border { Height = 1 };
-            bottomLine.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            DockPanel.SetDock(bottomLine, Dock.Top); bottom.Children.Add(bottomLine);
             DockPanel.SetDock(summary, Dock.Right); bottom.Children.Add(summary);
             bottom.Children.Add(status);
             var root = new DockPanel();
@@ -972,7 +978,7 @@ namespace TcAgentBridge
             // before the first run one line instead of the tiles and the table (internal#516)
             sp.Children.Add(noRuns);
             runsPanel.Children.Add(Heading("Workflows (double-click: the runs over time)"));
-            runsPanel.Children.Add(workflows);
+            runsPanel.Children.Add(TaStyle.Card(workflows, new Thickness(8, 0, 8, 4)));
             sp.Children.Add(runsPanel);
             sp.Children.Add(Heading("Improvement proposals (ask the agent: \"apply proposal <id>\")"));
             sp.Children.Add(proposals);
@@ -1044,7 +1050,7 @@ namespace TcAgentBridge
             headText.Children.Add(detailTitle); headText.Children.Add(detailSub);
             head.Children.Add(headText);
             dp.Children.Add(head); dp.Children.Add(detailKv); dp.Children.Add(exp);
-            var detailView = new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var detailView = TaStyle.Card(new ScrollViewer { Content = dp, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, new Thickness(8, 0, 8, 4));
             var list = WithEmpty(entries, "Nothing matches the filter - clear the search or choose All kinds / All levels / All platforms.");
             effectivePage = FoldDetail(Remember(Rows((tools, AutoH, 0), (filters, AutoH, 0), (gitPanel, AutoH, 0), (list, Star(3), 80), (Splitter(), AutoH, 0), (detailView, Star(1.4), 70)), "files"),
                                        detailView, "Select a file to see where it comes from, why it applies and what it says.", () => entries.SelectedItem == null, entries);
@@ -1123,14 +1129,14 @@ namespace TcAgentBridge
             sourceList.SelectionChanged += (s, e) => { if (sourceList.SelectedItem != null) installedList.SelectedItem = null; ShowSource(); };
             installedList.SelectionChanged += (s, e) => { if (installedList.SelectedItem != null) sourceList.SelectedItem = null; ShowSource(); };
             var search = new DockPanel { Margin = new Thickness(8, 2, 8, 2) };
-            search.Children.Add(TabSearch(sourceQuery, "Search sources and installed items (Ctrl+F)", 360, FilterSources));
+            search.Children.Add(TabSearch(sourceQuery, "Search sources and installed items (Ctrl+F)", 360, FilterSources)); ((FrameworkElement)search.Children[0]).HorizontalAlignment = HorizontalAlignment.Left;
             ShowSource();
             // the sources and the installed items with a splitter between them (internal#499); toolbars inside their star rows
             var sourcesArea = Rows((tools1, AutoH, 0), (srcList, Star(1), 60));
             var installedArea = Rows((head2, AutoH, 0), (tools2, AutoH, 0), (instList, Star(1), 60));
             // the selected item (head) and the output share one star row below a second splitter (internal#567): a splitter
             // next to an Auto row sets that row to a fixed height when dragged (see FeedbackPage); the output fills the row
-            var itemArea = Rows((sourceHead, AutoH, 0), (Output(sourceDetail), Star(1), 30));
+            var itemArea = TaStyle.Card(Rows((sourceHead, AutoH, 0), (Output(sourceDetail), Star(1), 30)), new Thickness(8, 0, 8, 4));
             var page = Remember(Rows((sourcesHeading, AutoH, 0), (search, AutoH, 0), (sourcesArea, Star(1), 95), (Splitter(), AutoH, 0),
                                      (installedArea, Star(2), 125), (Splitter(), AutoH, 0), (itemArea, Star(1), 80)), "sources");
             // the output of an action stays in view without a selection too
@@ -1216,7 +1222,7 @@ namespace TcAgentBridge
             legend.Inlines.Add(new System.Windows.Documents.Run("┅ moving average (5)  ") { Foreground = Gray });
             legend.Inlines.Add(new System.Windows.Documents.Run("│ adopted improvement") { Foreground = Green });
             tools.Children.Add(legend);
-            var frame = new Border { BorderThickness = new Thickness(1), Margin = new Thickness(6), Child = chart };
+            var frame = new Border { BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Margin = new Thickness(8, 6, 8, 2), Child = chart };
             frame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             var h = Heading("");
             Heading(h, "Adopted improvements", "failed checks + corrections per run, before and over the next 10 runs");
@@ -1266,7 +1272,7 @@ namespace TcAgentBridge
             // head and contents in one row below the splitter (see FeedbackPage)
             var area = new Grid();
             area.Children.Add(backupPreview); area.Children.Add(backupDetail);
-            var detail = Rows((backupHead, AutoH, 0), (area, Star(1), 50));
+            var detail = TaStyle.Card(Rows((backupHead, AutoH, 0), (area, Star(1), 50)), new Thickness(8, 0, 8, 4));
             return backupsPage = FoldDetail(Remember(Rows((hb, AutoH, 0), (bt, AutoH, 0), (list, Star(2), 90), (Splitter(), AutoH, 0), (detail, Star(1), 50)), "backups"),
                                             detail, "Select a backup to see its contents; a double-click compares it with the current state.", () => backupList.SelectedItem == null, backupList);
         }
@@ -1519,7 +1525,7 @@ namespace TcAgentBridge
             var (text, brush) = note != null ? (note, Gray) : Change(now, prev, higherIsBetter);
             sp.Children.Add(new TextBlock { Text = text.Length > 0 ? text : " ", FontSize = 11, Foreground = brush ?? Gray });
             if (note == null && spark != null && spark.Count > 1) sp.Children.Add(Sparkline(spark.Skip(Math.Max(0, spark.Count - 30)).ToList(), 140, 26));
-            var b = new Border { Child = sp, Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), Background = TileBack, ToolTip = tip };
+            var b = new Border { Child = sp, Margin = new Thickness(0, 0, 8, 8), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Background = TileBack, ToolTip = tip };
             b.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             return b;
         }
@@ -3076,7 +3082,7 @@ namespace TcAgentBridge
             var h = Heading("");
             Heading(h, "All platforms", "a platform brings its own rules, skills and lessons - it applies when its libraries or terms are found in the project");
             var list = WithEmpty(platformList, "No platform defined - \"New …\" creates one (a name, the libraries and terms that detect it).");
-            var detailView = new ScrollViewer { Content = platformDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var detailView = TaStyle.Card(new ScrollViewer { Content = platformDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, new Thickness(8, 0, 8, 4));
             ShowPlatform();
             // this project (its platforms and libraries) above, all platforms below, the selected one at the bottom - a splitter
             // between each (internal#499); a long list of libraries scrolls in its own area
@@ -3343,6 +3349,7 @@ namespace TcAgentBridge
             var hits = WithEmpty(docsHits, "Type words above and press Enter - the hits are listed here and open with a double-click.");
             var filterRow = new DockPanel { Margin = new Thickness(8, 0, 8, 2) };
             filterRow.Children.Add(TabSearch(docsFilter, "Filter the sources (Ctrl+F)", 320, () => { FilterList(docsList, docsFilter.Text, LineTexts); ShowDoc(); }));
+            ((FrameworkElement)filterRow.Children[0]).HorizontalAlignment = HorizontalAlignment.Left;
             ShowDoc();
             // the sources with the head of the selected one above, the search and its hits below - a splitter between (internal#499)
             var sourcesArea = Rows((list, Star(1), 70), (docsHead, AutoH, 0));
@@ -3678,7 +3685,7 @@ namespace TcAgentBridge
             var item = new Style(typeof(ListViewItem));
             item.Setters.Add(new Setter(Control.ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
             item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Line.Tip))));
-            TcUnitControl.ThemedSelection(item, true);
+            TcUnitControl.SoftRows(item);
             feedbackList.ItemContainerStyle = item;
             feedbackStatus.SelectionChanged += (s, e) => FillFeedback();
             feedbackList.SelectionChanged += (s, e) => PrepareIssue();
@@ -3712,6 +3719,7 @@ namespace TcAgentBridge
             foreach (var m in new[] { feedbackShow, feedbackEdit })
             {
                 m.Template = TabTemplate; m.Padding = new Thickness(8, 2, 8, 1);
+                TaStyle.Soft(m, "Ta.Tab");
                 m.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
                 m.Checked += (s, e) => ShowFeedbackText();
                 modes.Children.Add(m);
@@ -3726,7 +3734,7 @@ namespace TcAgentBridge
             ShowFeedbackHead();
             // the head and the text share one row below the splitter: a splitter next to an Auto row sets that row to a fixed
             // height when dragged (0 = the tile never shows again, internal#496)
-            var detail = Rows((feedbackHead, AutoH, 0), (textBar, AutoH, 0), (feedbackInfo, AutoH, 0), (textArea, Star(1), 80));
+            var detail = TaStyle.Card(Rows((feedbackHead, AutoH, 0), (textBar, AutoH, 0), (feedbackInfo, AutoH, 0), (textArea, Star(1), 80)), new Thickness(8, 0, 8, 4));
             return feedbackPage = FoldDetail(Remember(Rows((show, AutoH, 0), (tools, AutoH, 0), (list, Star(2), 70), (Splitter(), AutoH, 0), (detail, Star(3), 120)), "feedback"),
                                              detail, "Select one or more reports to get the anonymized text for an issue.", () => feedbackList.SelectedItem == null, feedbackList);
         }

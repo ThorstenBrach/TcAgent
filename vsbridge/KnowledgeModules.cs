@@ -78,7 +78,7 @@ namespace TcAgentBridge
             var h = Heading("");
             Heading(h, "Modules", "the tools the AI agent sees - a change applies when the AI client starts TcAgent again; the command line keeps every tool");
             var search = new DockPanel { Margin = new Thickness(8, 2, 8, 4) };
-            search.Children.Add(SearchBox(moduleQuery, "Search modules and plugins (Ctrl+F)", 360));
+            search.Children.Add(SearchBox(moduleQuery, "Search modules and plugins (Ctrl+F)", 360)); ((FrameworkElement)search.Children[0]).HorizontalAlignment = HorizontalAlignment.Left;
             moduleQuery.TextChanged += (s, e) => FilterModules();
             moduleQuery.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape && moduleQuery.Text.Length > 0) { moduleQuery.Clear(); e.Handled = true; } };
             var scope = new WrapPanel { Margin = new Thickness(8, 0, 8, 4) };
@@ -107,7 +107,7 @@ namespace TcAgentBridge
             var plugins = WithEmpty(pluginList, pluginsEmptyText);
             modulesEmpty = modules.Children.OfType<TextBlock>().FirstOrDefault();
             pluginsEmpty = plugins.Children.OfType<TextBlock>().FirstOrDefault();
-            var detail = new ScrollViewer { Content = moduleDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var detail = TaStyle.Card(new ScrollViewer { Content = moduleDetail, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, new Thickness(8, 0, 8, 4));
             LoadModules();
             // the modules, the plugins and the details with a splitter between each (internal#499); the plugin heading sits in
             // the star row of the plugins, never as an Auto row right after a splitter

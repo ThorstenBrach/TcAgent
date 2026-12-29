@@ -90,7 +90,9 @@ Buttons can be reached with Tab.
 - A part of a tool window that does not have the look yet gets it with `TaStyle.Part(panel)` (the notices of the chat);
   a whole tool window calls `TaStyle.Part(this)`.
 - Tool bar buttons are `Ta.Flat`, filters that stay pressed are `Ta.Chip`, lists with columns `Ta.Row` and `Ta.ColumnHead`
-  (`TaStyle.Use`); lists and details are cards with a short grip between them, see `TcUnitWindow.cs`.
+  (`TaStyle.Use`), the tabs of a tool window `Ta.Tab`. Lists and details are cards (`TaStyle.Card`) with a short grip
+  between them (`Ta.SplitRows`, `Ta.SplitColumns`), see `TcUnitWindow.cs` and `KnowledgeWindow.cs`.
+- `TaStyle.Soft(control, "Ta.Flat")` sets a named style once the look is there; with high contrast the control keeps its own.
 - Fields of one page have **one width**: they fill their column, no `Width` or `MinWidth` of their own; a button beside
   a field shares its line.
 - Groups of settings are **cards**: mark each heading with `TaStyle.Section(...)` and call `TaStyle.Cards(body)` once

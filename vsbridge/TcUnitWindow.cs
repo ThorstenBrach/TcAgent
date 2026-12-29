@@ -254,6 +254,12 @@ namespace TcAgentBridge
             item.Triggers.Add(hover);
         }
 
+        /// <summary>The rows of a list with columns in the look (TaStyle.cs), without it like ThemedSelection.</summary>
+        internal static void SoftRows(Style item)
+        {
+            if (TaStyle.Named("Ta.Row") is Style row) item.BasedOn = row; else ThemedSelection(item, true);
+        }
+
         internal static ControlTemplate HeaderTemplate()
         {
             var grid = new FrameworkElementFactory(typeof(Grid));
@@ -325,15 +331,6 @@ namespace TcAgentBridge
             return b;
         }
 
-        // the look instead of the flat template
-        static void Soft(Control c, string style)
-        {
-            foreach (var p in new[] { TemplateProperty, PaddingProperty, BackgroundProperty, BorderBrushProperty }) c.ClearValue(p);
-            TaStyle.Use(c, style);
-        }
-
-        static Border Card(UIElement child) => TaStyle.Line(new Border { Child = child, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4) });
-
         static void Count(ToggleButton b, int n) => ((TextBlock)b.Tag).Text = n.ToString();
 
         internal static Border Separator()
@@ -354,8 +351,8 @@ namespace TcAgentBridge
             var soft = !SystemParameters.HighContrast;
             if (soft)
             {
-                foreach (var b in new Button[] { runAll, runSel, runFailed, cancel, report, more }) Soft(b, "Ta.Flat");
-                foreach (var b in new[] { fAll, fPassed, fFailed, fSkipped }) Soft(b, "Ta.Chip");
+                foreach (var b in new Button[] { runAll, runSel, runFailed, cancel, report, more }) TaStyle.Soft(b, "Ta.Flat");
+                foreach (var b in new[] { fAll, fPassed, fFailed, fSkipped }) TaStyle.Soft(b, "Ta.Chip");
             }
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 6, 8, 4) };
             foreach (var e in new UIElement[] { runAll, runSel, runFailed, cancel, Separator(), report, more, projectBox }) bar.Children.Add(e);
@@ -410,24 +407,23 @@ namespace TcAgentBridge
                 item = new Style(typeof(ListViewItem), row);
                 item.Setters.Add(new Setter(ToolTipProperty, new Binding(nameof(Row.Tip))));
                 grid.ColumnHeaderContainerStyle = head;
+                TaStyle.PlainCorner(list);
             }
             list.ItemContainerStyle = item;
             list.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             list.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
             // the details of the selected line, laid out like the HTML report
-            var detailsView = Card(new ScrollViewer { Content = detailBox, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-            var listView = Card(list);
+            var detailsView = TaStyle.Card(new ScrollViewer { Content = detailBox, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            var listView = TaStyle.Card(list);
             var split = new Grid();
             split.RowDefinitions.Add(new RowDefinition { Height = new GridLength(3, GridUnitType.Star) });
             split.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             split.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.4, GridUnitType.Star), MinHeight = 80 });
             var splitter = new GridSplitter { Height = 9, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeDirection = GridResizeDirection.Rows, Background = Brushes.Transparent };
-            // a short grip between the two cards, like in the settings
-            var grip = new Border { Height = 3, Width = 36, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
-            grip.SetResourceReference(Border.BackgroundProperty, soft ? (object)"Ta.Line" : EnvironmentColors.ToolWindowBorderBrushKey);
-            Grid.SetRow(listView, 0); Grid.SetRow(grip, 1); Grid.SetRow(splitter, 1); Grid.SetRow(detailsView, 2);
-            split.Children.Add(listView); split.Children.Add(grip); split.Children.Add(splitter); split.Children.Add(detailsView);
+            TaStyle.Use(splitter, "Ta.SplitRows");       // a short grip between the two cards
+            Grid.SetRow(listView, 0); Grid.SetRow(splitter, 1); Grid.SetRow(detailsView, 2);
+            split.Children.Add(listView); split.Children.Add(splitter); split.Children.Add(detailsView);
             split.Margin = new Thickness(8, 0, 8, 4);
 
             // progress: the bar, "Running · 4 of 18 · <test>" or the result of the run with the target left, the ticked tests right

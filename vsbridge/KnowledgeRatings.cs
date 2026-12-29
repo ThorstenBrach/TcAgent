@@ -214,7 +214,7 @@ namespace TcAgentBridge
                 var few = new DataTrigger { Binding = new Binding(nameof(Line.Few)), Value = true };
                 few.Setters.Add(new Setter(OpacityProperty, 0.5));
                 item.Triggers.Add(few);
-                TcUnitControl.ThemedSelection(item, true);
+                TcUnitControl.SoftRows(item);
                 l.ItemContainerStyle = item;
             }
             bool One() => ratingList.SelectedItems.Count == 1;

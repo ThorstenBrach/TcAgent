@@ -81,7 +81,7 @@ namespace TcAgentBridge
             var list = WithEmpty(adviceList, "No advice - start an Advisor run in the chat with /advise, or in the pipeline with TcAgent.exe advise; operators hand over orders from the web Advisor.");
             Heading(adviceHeading, "Advisor", "advice with an order - the Advisor reads and advises, it changes nothing");
             LoadAdvice();
-            var detail = Rows((adviceHead, AutoH, 0), (adviceText, Star(1), 80));      // head and text in one row below the splitter (see FeedbackPage)
+            var detail = TaStyle.Card(Rows((adviceHead, AutoH, 0), (adviceText, Star(1), 80)), new Thickness(8, 0, 8, 4));      // head and text in one row below the splitter (see FeedbackPage)
             return advisorPage = FoldDetail(Remember(Rows((adviceHeading, AutoH, 0), (show, AutoH, 0), (Bar(acts), AutoH, 0), (list, Star(2), 80), (Splitter(), AutoH, 0),
                                                           (detail, Star(2), 80)), "advisor"),
                                             detail, "Select an advice to see its evidence and the order for the agent.", () => adviceList.SelectedItem == null, adviceList);

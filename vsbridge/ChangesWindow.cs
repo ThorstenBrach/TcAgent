@@ -132,7 +132,7 @@ namespace TcAgentBridge
         readonly Dictionary<string, int> csOrd = new Dictionary<string, int>();     // every group, oldest first (tree order, cascade)
         readonly HashSet<string> csEarlier = new HashSet<string>();                 // changesets of earlier chats (their number repeats): grey badge
         bool building;
-        readonly TextBlock status = new TextBlock { Margin = new Thickness(8, 4, 8, 4), TextWrapping = TextWrapping.Wrap };
+        readonly TextBlock status = new TextBlock { Margin = new Thickness(12, 4, 8, 6), TextWrapping = TextWrapping.Wrap };
         readonly TextBlock counter = new TextBlock { FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
         readonly CheckBox history = new CheckBox { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
         readonly Chip acceptAll, rejectAll;
@@ -147,10 +147,11 @@ namespace TcAgentBridge
 
         public ChangesControl()
         {
+            TaStyle.Part(this);          // the look of all windows of TcAgent (TaStyle.cs, #686)
             SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
 
-            var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 4, 0, 4) };
+            var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(4, 6, 6, 6) };
             bar.Children.Add(counter);
             acceptAll = Btn("✓ " + T("Accept all", "Alle übernehmen"), T("Accept every open change: the code stays, marked as reviewed", "Alle offenen Änderungen übernehmen: der Code bleibt, als geprüft markiert"),
                             () => Decide(null, null, null, keep: true));
@@ -173,7 +174,7 @@ namespace TcAgentBridge
             sideButton = Icon("\uE89A", "◫", T("Side by side", "Nebeneinander") + "\n" + T("Old code left, new code right, like a merge tool", "Alter Code links, neuer Code rechts, wie beim Mergen"), () => SetView(true));
             DockPanel.SetDock(listButton, Dock.Right); DockPanel.SetDock(sideButton, Dock.Right);
             // one segmented switch: side by side | below each other
-            sideButton.CornerRadius = new CornerRadius(3, 0, 0, 3); listButton.CornerRadius = new CornerRadius(0, 3, 3, 0);
+            sideButton.CornerRadius = new CornerRadius(6, 0, 0, 6); listButton.CornerRadius = new CornerRadius(0, 6, 6, 0);
             sideButton.Margin = new Thickness(3, 1, 0, 1); listButton.Margin = new Thickness(0, 1, 10, 1);
             bar.Children.Add(listButton); bar.Children.Add(sideButton);
             UpdateViewButtons();
@@ -202,6 +203,8 @@ namespace TcAgentBridge
             split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 200 });
             var splitter = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Stretch, ResizeBehavior = GridResizeBehavior.PreviousAndNext };
             splitter.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            if (!SystemParameters.HighContrast) splitter.ClearValue(WidthProperty);
+            TaStyle.Use(splitter, "Ta.SplitColumns");
             // left: the tabs "Struktur" (the tree) and "Aktionen" (the decisions in order)
             actionsScroll = new ScrollViewer { Content = actionsList, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Visibility = Visibility.Collapsed };
             actionsScroll.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
@@ -218,12 +221,12 @@ namespace TcAgentBridge
             DockPanel.SetDock(tabLine, Dock.Top); left.Children.Add(tabLine);
             var leftBody = new Grid(); leftBody.Children.Add(tree); leftBody.Children.Add(actionsScroll); leftBody.Children.Add(gitScroll);
             left.Children.Add(leftBody);
-            Grid.SetColumn(left, 0); Grid.SetColumn(splitter, 1); Grid.SetColumn(scroll, 2);
-            split.Children.Add(left); split.Children.Add(splitter); split.Children.Add(scroll);
+            var leftCard = TaStyle.Card(left); var codeCard = TaStyle.Card(scroll);
+            split.Margin = new Thickness(8, 0, 8, 0);
+            Grid.SetColumn(leftCard, 0); Grid.SetColumn(splitter, 1); Grid.SetColumn(codeCard, 2);
+            split.Children.Add(leftCard); split.Children.Add(splitter); split.Children.Add(codeCard);
             var root = new DockPanel();
             DockPanel.SetDock(bar, Dock.Top); root.Children.Add(bar);
-            var sep = new Border { Height = 1 }; sep.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBorderBrushKey);
-            DockPanel.SetDock(sep, Dock.Top); root.Children.Add(sep);
             DockPanel.SetDock(status, Dock.Bottom); root.Children.Add(status);
             root.Children.Add(split);
             Content = root;
@@ -1653,7 +1656,7 @@ namespace TcAgentBridge
         }
 
         static Chip Mini(string text, string tip, ChipKind kind, Action click) =>
-            new Chip(text, tip, kind, click) { Width = 17, Height = 17, MinHeight = 0, Margin = new Thickness(1, 0, 1, 0), Padding = new Thickness(0), CornerRadius = new CornerRadius(2) }.Smaller();
+            new Chip(text, tip, kind, click) { Width = 17, Height = 17, MinHeight = 0, Margin = new Thickness(1, 0, 1, 0), Padding = new Thickness(0), CornerRadius = new CornerRadius(4) }.Smaller();
 
         static Border NumberCell(Grid g, int row, int col, int? no, Brush back, bool done)
         {
@@ -2041,7 +2044,7 @@ namespace TcAgentBridge
                     if (text.Length > 1) label.Inlines.Add(new System.Windows.Documents.Run(text.Substring(1)));
                 }
                 Child = label; ToolTip = tip;
-                CornerRadius = new CornerRadius(3); BorderThickness = new Thickness(1); Padding = new Thickness(10, 2, 10, 2); MinHeight = 22;
+                CornerRadius = new CornerRadius(6); BorderThickness = new Thickness(1); Padding = new Thickness(10, 2, 10, 2); MinHeight = 24;
                 Cursor = System.Windows.Input.Cursors.Hand;
                 MouseEnter += (s, e) => { over = true; Paint(); };
                 MouseLeave += (s, e) => { over = false; Paint(); };

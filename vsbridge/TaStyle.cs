@@ -63,16 +63,59 @@ namespace TcAgentBridge
             try
             {
                 var all = Styles;
-                Colors(part.Resources);
+                Part(part.Resources);
                 foreach (var key in all.Keys.Cast<object>().ToList()) part.Resources[key] = all[key];
             }
             catch (Exception ex) { BridgePackage.Instance?.LogLine("Window style: " + ex.Message); return part; }
             // only while it is shown, so that the event of the IDE does not keep a closed window; Loaded can come twice in a row
-            ThemeChangedEventHandler changed = e => { try { Colors(part.Resources); } catch { } };
+            ThemeChangedEventHandler changed = e => { try { Part(part.Resources); } catch { } };
             part.Loaded += (s, e) => { VSColorTheme.ThemeChanged -= changed; VSColorTheme.ThemeChanged += changed; changed(null); };
             part.Unloaded += (s, e) => VSColorTheme.ThemeChanged -= changed;
             return part;
         }
+
+        static void Part(ResourceDictionary r)
+        {
+            Colors(r);
+            r[EnvironmentColors.ToolWindowBorderBrushKey] = r["Ta.Line"];      // the lines and frames of the window as quiet as those of the look
+        }
+
+        /// <summary>A style by name for places without a resource reference (the header of a GridView, BasedOn); null without the look.</summary>
+        internal static Style Named(string style)
+        {
+            if (SystemParameters.HighContrast) return null;
+            try { return Styles[style] as Style; } catch { return null; }
+        }
+
+        /// <summary>The corner between the two scroll bars of a list with columns: WPF paints it in the gray of Windows with white
+        /// lines, bright in a dark theme. No color key reaches it, so the element itself is hidden once the template is there.</summary>
+        internal static void PlainCorner(FrameworkElement list)
+        {
+            if (SystemParameters.HighContrast) return;
+            void Hide(DependencyObject o)
+            {
+                for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(o); i++)
+                {
+                    var c = System.Windows.Media.VisualTreeHelper.GetChild(o, i);
+                    if (c is ScrollContentPresenter || c is System.Windows.Controls.Primitives.ScrollBar) continue;
+                    if (c is DockPanel d && d.Children.Count > 0 && d.Children.OfType<System.Windows.Shapes.Rectangle>().Count() == d.Children.Count) d.Opacity = 0;
+                    else Hide(c);
+                }
+            }
+            list.Loaded += (s, e) => Hide(list);
+        }
+
+        /// <summary>A named style instead of the local template and colors of a control (tool bar buttons, tabs).</summary>
+        internal static T Soft<T>(T c, string style) where T : Control
+        {
+            if (SystemParameters.HighContrast) return c;
+            foreach (var p in new[] { Control.TemplateProperty, Control.PaddingProperty, Control.BackgroundProperty, Control.BorderBrushProperty }) c.ClearValue(p);
+            return Use(c, style);
+        }
+
+        /// <summary>A rounded frame around a list or the details of a tool window.</summary>
+        internal static Border Card(UIElement child, Thickness margin = default) =>
+            Line(new Border { Child = child, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(4), Margin = margin });
 
         internal static T Use<T>(T element, string style) where T : FrameworkElement
         {
