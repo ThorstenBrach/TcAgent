@@ -149,6 +149,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and **Search**; drag the edge of the open bar to change its width (double-click: its own width again). Both are kept (`"sidebar"`, `"sidebarWidth"` in `chat-backends.json`). A chat
   narrower than 560 pixels always shows the strip: there the bar opens over the chat and closes after a choice, with Esc or a click beside it.
 
+  <img src="img/chat/conversations.png" width="400" alt="The saved conversations beside the chat: grouped by Today and Last 7 days, each with its name, time, context fill, tokens and cost">
+
   <img src="img/chat/conversation-menu.png" width="224" alt="The menu of a saved conversation: Rename, Read, Token details, Usage and cost, Compact conversation, Open folder, Delete">
 
 - **The TcAgent figure** – every answer of the agent comes from the small figure on the left. While the agent works,
@@ -199,7 +201,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   - **🗑 Delete** removes the question and its answer from the conversation and from its saved history, after a
     question. The agent's own session still knows them.
 
-  <img src="img/chat/answer.png" width="470" alt="A conversation: the question on the right, the answer with a breadcrumb path on the left, under it the action bar, the last answer rated good">
+  <img src="img/chat/answer.png" width="470" alt="A conversation: its name in the head, the question on the right, the answer on the left with its tool calls, clickable paths and object names">
 
 - **Elapsed time** – while the agent works, a strip under the conversation, on the left (the side of the agent), shows **⏱ 1:23**, the
   time since the question was sent, live, also while a card waits for you; afterwards it keeps the time of the last
@@ -411,6 +413,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   where you can change it (✎), remove it (✕) or hold the list (**Pause**); it goes out after the answer, one message at a time.
   After **Stop** nothing is sent by itself: messages not read yet go back into the list until you press **Send** there. A
   message never answers an open question or confirmation card.
+
+  <img src="img/chat/message-while-working.png" width="470" alt="A second message while the agent works, marked as read by Claude">
+
 - **Documents in the chat** – paste (Ctrl+V), drop or attach (**Attach …**) manuals, data sheets, screenshots and long texts. Text files
   and Word documents go into the prompt; PDFs and images are read by the agent from the attachments folder.
 - **GitHub Copilot over ACP** – the Copilot backend runs as a persistent session over the open Agent Client Protocol
@@ -445,7 +450,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   <img src="img/chat/ring-menu.png" width="207" alt="Right-click on the ring: Compact conversation, Details, Usage and cost">
 
-  <img src="img/chat/tokens.png" width="520" alt="The tokens of a conversation: Compact conversation, per question, a chart and the tools with the largest results">
+  <img src="img/chat/tokens.png" width="520" alt="The tokens of a conversation: per question, the chart as heatmap with the cost as color, and the tools with the largest results">
 - **Usage and cost** – **⋯ > Usage and cost …** (also right-click the ring, or the button in the token details). Tab **Cost and tokens** shows the tokens
   and the cost of all answers of the TcAgent Chat, not only of this conversation: for a period (today, last 7 / 30 / 90 days,
   this or last month, this year, all, or from … to …), for one project or all, for one model or all, grouped by day, week, month,
@@ -469,9 +474,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
   (the rows or every call); a double-click on a tool lists the questions that used it. Only measured values: the backends
   report tokens and cost per answer, not per tool call, so there is no cost per tool. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
 
-  <img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by project">
+  <img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by question">
 
   <img src="img/chat/usage-searches.png" width="700" alt="Usage and cost, tab Web searches: filters, tiles, chart, searches per day and the free searches of this month">
+
+  <img src="img/chat/usage-tools.png" width="700" alt="Usage and cost, tab Tools: calls, failed calls and result sizes per tool">
 
 - **Local model** – the backend **Local model** (offered by itself once [OpenCode](OFFLINE.md) is installed) runs a model
   on your own PC or another PC in the network (Ollama, LM Studio or another OpenAI-compatible server) without a cloud
