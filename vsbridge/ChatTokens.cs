@@ -716,7 +716,7 @@ namespace TcAgentBridge
             bottom.Children.Add(new TextBlock { Text = "Only what the backend reports; tool results as characters received.", Opacity = 0.6, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             var root = new DockPanel();
             DockPanel.SetDock(bottom, Dock.Bottom); root.Children.Add(bottom);
-            root.Children.Add(chart != null ? new ChartRows("tokens", upper, chart, body, true, 200, 110, wish)
+            root.Children.Add(chart != null ? new ChartRows("tokens", upper, chart, body, true, 170, 70, wish)
                                             : (UIElement)new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             w.Content = root;
             w.ShowDialog();

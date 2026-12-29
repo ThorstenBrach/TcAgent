@@ -2,7 +2,7 @@
 // (ChatTokens.cs: questions, chart, tools) and the tabs of Usage and cost (ChatUsage.cs: tiles, chart, table).
 // One area fills the window, the chart and the other one have a height of their own. The heights are remembered per window in
 // %LOCALAPPDATA%\TcAgent\bridge\chart-windows.json; a double-click on a splitter brings the default back. A window too low
-// for all three scrolls.
+// for all three least heights scrolls.
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -14,6 +14,7 @@ using System.Linq;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
@@ -51,7 +52,7 @@ namespace TcAgentBridge
 
             foreach (var r in new[] { top, new RowDefinition { Height = new GridLength(Split) }, chart, new RowDefinition { Height = new GridLength(Split) }, bottom }) grid.RowDefinitions.Add(r);
             void Put(UIElement e, int row) { Grid.SetRow(e, row); grid.Children.Add(e); }
-            Put(topFills ? upper : scroll, 0); Put(Splitter(), 1); Put(bars, 2); Put(Splitter(), 3); Put(topFills ? scroll : lower, 4);
+            Put(topFills ? upper : scroll, 0); Put(Splitter(top, chart), 1); Put(bars, 2); Put(Splitter(chart, bottom), 3); Put(topFills ? scroll : lower, 4);
             Content = grid;
 
             Apply();
@@ -60,11 +61,13 @@ namespace TcAgentBridge
             grid.LayoutUpdated += (s, e) => Fit();
         }
 
-        GridSplitter Splitter()
+        // moves the border between its two neighbours, the third area stays. Not a GridSplitter: between two rows with a height of their
+        // own it changes only the upper one, and the area that fills the window pays for it.
+        Thumb Splitter(RowDefinition above, RowDefinition below)
         {
-            var s = new GridSplitter { Height = Split, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center, ResizeDirection = GridResizeDirection.Rows,
-                                       ResizeBehavior = GridResizeBehavior.PreviousAndNext, Background = Brushes.Transparent, Cursor = Cursors.SizeNS, Focusable = false,
-                                       ToolTip = "Drag to change the heights - double-click: the default heights" };
+            var s = new Thumb { Height = Split, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
+                                Background = Brushes.Transparent, Cursor = Cursors.SizeNS, Focusable = false,
+                                ToolTip = "Drag to change the heights - double-click: the default heights" };
             // the grip is drawn here, not by the style: it is also there with the look of the IDE (high contrast)
             var line = new FrameworkElementFactory(typeof(Border));
             line.SetValue(HeightProperty, 1.0); line.SetValue(OpacityProperty, 0.15); line.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
@@ -76,9 +79,21 @@ namespace TcAgentBridge
             var root = new FrameworkElementFactory(typeof(Grid));
             root.SetValue(Panel.BackgroundProperty, Brushes.Transparent);
             root.AppendChild(line); root.AppendChild(grip);
-            s.Template = new ControlTemplate(typeof(GridSplitter)) { VisualTree = root };
-            s.DragStarted += (o, e) => dragging = true;
-            s.DragCompleted += (o, e) => { grid.UpdateLayout(); dragging = false; Remember(new[] { Math.Round(chart.ActualHeight), Math.Round(other.ActualHeight) }); };
+            s.Template = new ControlTemplate(typeof(Thumb)) { VisualTree = root };
+            var moved = false;
+            s.DragStarted += (o, e) => { dragging = true; moved = false; };
+            s.DragDelta += (o, e) =>
+            {
+                double a = above.ActualHeight, b = below.ActualHeight;
+                var by = Math.Max(Math.Min(0, above.MinHeight - a), Math.Min(Math.Max(0, b - below.MinHeight), e.VerticalChange));
+                if (by == 0) return;
+                moved = true;
+                // the area that fills the window follows by itself
+                if (!above.Height.IsStar) above.Height = new GridLength(a + by);
+                if (!below.Height.IsStar) below.Height = new GridLength(b - by);
+                grid.UpdateLayout();                               // the next change counts from here
+            };
+            s.DragCompleted += (o, e) => { grid.UpdateLayout(); dragging = false; if (moved) Remember(new[] { Math.Round(chart.ActualHeight), Math.Round(other.ActualHeight) }); };
             s.MouseDoubleClick += (o, e) => { Remember(null); e.Handled = true; };
             return s;
         }
@@ -86,25 +101,38 @@ namespace TcAgentBridge
         // ------------------------------------------------------------------ heights
         void Apply()
         {
-            var h = Heights(key);
-            chart.Height = new GridLength(h != null ? Math.Max(MinChart, h[0]) : ChartHeight);
-            other.Height = h != null ? new GridLength(Math.Max(other.MinHeight, h[1])) : topFills ? new GridLength(150) : GridLength.Auto;
+            if (Heights(key) == null && !topFills) other.Height = GridLength.Auto;
             Fit();
         }
 
-        // the areas fill the window; in a low window they keep their least heights and the whole scrolls
+        // The areas fill the window. A window too low for the remembered heights: first the area with its own height gives way, then the
+        // chart, each down to its least height; then the whole scrolls. The remembered heights stay, a larger window shows them again.
         void Fit()
         {
             if (ActualHeight <= 0) return;
-            if (topFills && Heights(key) == null && !dragging)
-            {
-                var rest = ActualHeight - chart.ActualHeight - 2 * Split - Math.Max(top.MinHeight, fillWish);
-                var wish = Math.Max(150, Math.Min(rest, otherContent.DesiredSize.Height));
-                if (Math.Abs(wish - other.Height.Value) > 1) other.Height = new GridLength(wish);
-            }
             var fill = topFills ? top : bottom;
-            var height = Math.Max(ActualHeight, fill.MinHeight + chart.ActualHeight + other.ActualHeight + 2 * Split);
+            if (!dragging)
+            {
+                var h = Heights(key);
+                var bars = h != null ? Math.Max(MinChart, h[0]) : ChartHeight;
+                var room = ActualHeight - 2 * Split - fill.MinHeight;
+                var own = h != null ? Math.Max(other.MinHeight, h[1])
+                        : topFills ? Math.Max(150, Math.Min(ActualHeight - 2 * Split - bars - Math.Max(top.MinHeight, fillWish), otherContent.DesiredSize.Height))
+                        : other.ActualHeight;                      // as high as its content
+                if (h != null || topFills)
+                {
+                    own = Math.Max(other.MinHeight, Math.Min(own, room - bars));
+                    Set(other, own);
+                }
+                Set(chart, Math.Max(MinChart, Math.Min(bars, room - own)));
+            }
+            var height = Math.Max(ActualHeight, fill.MinHeight + chart.Height.Value + (other.Height.IsAuto ? other.ActualHeight : other.Height.Value) + 2 * Split);
             if (double.IsNaN(grid.Height) || Math.Abs(height - grid.Height) > 0.5) grid.Height = height;
+        }
+
+        static void Set(RowDefinition row, double height)
+        {
+            if (!row.Height.IsAbsolute || Math.Abs(row.Height.Value - height) > 0.5) row.Height = new GridLength(height);
         }
 
         // ------------------------------------------------------------------ remembered: { "<key>": [ chart, other ] }
