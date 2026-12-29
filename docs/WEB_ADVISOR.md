@@ -423,6 +423,8 @@ The window behind the TcAgent picture says why there is no button.
 > For trying it in your own network. For a plant in production some things are still missing, among them a certificate of your company
 > and a confirmation at the PC.
 
+<p><img src="img/web-advisor/phone.png" width="640" alt="The Web Advisor on a phone: the answer to a question, and a step chain with the step that waits"></p>
+
 With the setting **Connect a phone** (`TCAGENT_WEB_PHONE`, page Web Advisor, default off) the About window of the page - a click on the
 TcAgent picture - has the button **Connect a phone**. It opens an encrypted access from the network and shows a QR code:
 
@@ -452,6 +454,8 @@ a year, a new one is needed, so give the PC a fixed address. To start again, del
 A sticker on a sensor, a valve or a terminal opens on a phone what the PLC sees there. It needs the setting **Connect a phone**, an open
 project and a phone that is connected as described above.
 
+<p><img src="img/web-advisor/scan.png" width="640" alt="On the phone: the sticker of a sensor in the camera, and the page it opens with the state now, the YT graph, the recording and the terminal on the bus"></p>
+
 **The names** are the reference designations of the electrical drawing, when the I/O tree has them: `+BP1-110S2:4` as the name of a channel,
 `+S1-611K4 (EL1018)` as the name of a terminal. Else it is the comment of the variable, else its name. You can write another text.
 
@@ -465,10 +469,14 @@ missing. After an extension of the machine **Only without a code yet** leaves th
 signals or whole terminals, correct the text, choose the format and the first free label, press **Stickers as PDF** and print
 it at 100 %.
 
+![The list of the I/Os: three signals selected for stickers](img/web-advisor/io-list.png)
+
 **The format:** there are A4 sheets, labels of DYMO, NIIMBOT and Brother printers and a flag that is folded around a cable. **Own format ...**
 starts with the chosen one: size of the sheet (for a label printer: of one label) and of the labels, margins, place and size of the code, how
 often each label is printed, up to five lines of text with designation, comment, variable, terminal and channel, with a picture of the result.
 The formats are kept for all projects of this PC in `%LOCALAPPDATA%\TcAgent\web-advisor\sticker-formats.json`; copy the file to pass them on.
+
+<p><img src="img/web-advisor/stickers.png" width="640" alt="Stickers with QR code, reference designation, comment and variable"></p>
 
 **Other programs:** **Files for other programs** makes a ZIP file with
 
@@ -520,6 +528,8 @@ registered in the tab **Reference** of the Knowledge window - the wiring diagram
 - **In the tab Knowledge**: the list of the documents, and a search without AI with the best pages of all of them. Its address is `/docs`.
 - **A click** opens the document over the page, a PDF on the page of the hit (the viewer is the one of the browser); **Close** ends it.
   A Word document is downloaded.
+
+![The tab Knowledge: explanations, manuals and wiring diagrams by category](img/web-advisor/knowledge.png)
 
 What to know:
 
