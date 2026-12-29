@@ -87,13 +87,14 @@ namespace TcAgentBridge
 
         FrameworkElement BuildView()
         {
-            // top bar: backend (short name and a status dot) | (version only if something is wrong) speaker, ⋯; New chat is in the bar with the conversations (ChatSidebar.cs)
-            var top = new DockPanel { Margin = new Thickness(6, 6, 6, 2) };
+            // top bar (ChatHeader.cs): the name of the conversation | (version only if something is wrong) client, speaker, ⋯; New chat is in the bar with the conversations (ChatSidebar.cs)
+            var top = new DockPanel { Margin = new Thickness(6, 5, 6, 4) };
             var menuGlyph = new Grid { Width = 24 };
             menuGlyph.Children.Add(new TextBlock { Text = "⋯", HorizontalAlignment = HorizontalAlignment.Center });
             menuGlyph.Children.Add(updateDot);
-            var menuButton = new Button { Content = menuGlyph, Width = 28, Padding = new Thickness(0, 0, 0, 2), Margin = new Thickness(6, 0, 0, 0), FontSize = 14,
+            var menuButton = new Button { Content = menuGlyph, Width = 28, Padding = new Thickness(0, 0, 0, 2), Margin = new Thickness(2, 0, 0, 0), FontSize = 14,
                                           ToolTip = "Chat options, the TcAgent windows, set up clients and help" };
+            HeadButton(menuButton);
             menuButton.Click += (s, e) => ShowMenu(menuButton);
             DockPanel.SetDock(menuButton, Dock.Right);
             top.Children.Add(menuButton);
@@ -101,9 +102,7 @@ namespace TcAgentBridge
             DockPanel.SetDock(versionLabel, Dock.Right);
             top.Children.Add(versionLabel);
             UpdateVersionLabel();
-            backendBox.HorizontalAlignment = HorizontalAlignment.Left;
-            backendBox.MinWidth = 150;
-            top.Children.Add(backendBox);
+            var head = ChatHead(top);
 
             // info bar: text, links (Details, ✕); the details below, left-aligned
             var ib = new DockPanel();
@@ -157,10 +156,9 @@ namespace TcAgentBridge
             bottom.Children.Add(frame);
 
             var root = new DockPanel();
-            DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
+            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
             // the conversation and the input with a splitter between them (ChatLayout.cs)
-            DockPanel.SetDock(chatTitle, Dock.Top);         // the name of the conversation (ChatSidebar.cs)
-            root.Children.Add(top); root.Children.Add(chatTitle); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
+            root.Children.Add(head); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
 
             input.BorderThickness = new Thickness(0);
             input.Padding = new Thickness(4);

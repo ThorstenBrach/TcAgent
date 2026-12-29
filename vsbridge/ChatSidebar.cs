@@ -43,7 +43,6 @@ namespace TcAgentBridge
         readonly ListBox sidebarList = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
         readonly TextBlock sidebarHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(12, 10, 12, 0), Visibility = Visibility.Collapsed };
         readonly TextBlock sidebarCount = new TextBlock { FontSize = 11, Opacity = 0.7 }, sidebarSum = new TextBlock { FontSize = 11, Opacity = 0.7 };
-        readonly TextBlock chatTitle = new TextBlock { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 1, 12, 3), Visibility = Visibility.Collapsed };
 
         readonly ChatHistory.OverviewCache overviews = new ChatHistory.OverviewCache();
         List<ChatHistory.Overview> conversations = new List<ChatHistory.Overview>();
@@ -61,7 +60,7 @@ namespace TcAgentBridge
         /// <summary>The chat with the bar on its left.</summary>
         FrameworkElement WithSidebar(FrameworkElement chat)
         {
-            chatTitle.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            emptyState.IsVisibleChanged += (s, e) => MarkActive();       // a new chat, or the first question of one
             sidebarGrid = new Grid();
             sidebarColumn = new ColumnDefinition { Width = GridLength.Auto };
             sidebarGrid.ColumnDefinitions.Add(sidebarColumn);
@@ -443,7 +442,7 @@ namespace TcAgentBridge
         /// <summary>The entry the keys act on: the focused one, which need not be the marked one.</summary>
         ChatHistory.Overview KeyEntry() => ((Keyboard.FocusedElement as ListBoxItem ?? sidebarList.SelectedItem as ListBoxItem)?.Tag) as ChatHistory.Overview;
 
-        /// <summary>The conversation in the chat: marked in the list, its name above the chat.</summary>
+        /// <summary>The conversation in the chat: marked in the list, its name in the head of the chat (ChatHeader.cs).</summary>
         void MarkActive()
         {
             if (sidebarGrid == null) return;
@@ -457,9 +456,7 @@ namespace TcAgentBridge
                 if (on) active = i;
             }
             sidebarList.SelectedItem = active;
-            var title = conversations.FirstOrDefault(o => SameFile(o.File, file))?.Title;
-            chatTitle.Text = title ?? ""; chatTitle.ToolTip = title;
-            chatTitle.Visibility = title != null ? Visibility.Visible : Visibility.Collapsed;
+            ShowTitle(conversations.FirstOrDefault(o => SameFile(o.File, file))?.Title);
         }
 
         // ------------------------------------------------------------------ actions, also of Earlier conversations (ChatRecord.cs)

@@ -18,7 +18,7 @@ namespace TcAgentBridge
 {
     public sealed partial class ChatControl
     {
-        readonly Button soundButton = new Button { Width = 28, Padding = new Thickness(0, 1, 0, 1), Margin = new Thickness(6, 0, 0, 0) };
+        readonly Button soundButton = new Button { Width = 28, Padding = new Thickness(0, 1, 0, 1), Margin = new Thickness(4, 0, 0, 0) };
 
         // IdeName (ChatInstall.cs): Visual Studio or the XAE Shell - in the tooltips
         // Segoe MDL2 Assets: Mute, Volume1 (one wave), Volume3 (three waves)
@@ -45,6 +45,7 @@ namespace TcAgentBridge
         /// <summary>The speaker icon left of the "..." button; called once by BuildView.</summary>
         void AddSoundButton(DockPanel top)
         {
+            HeadButton(soundButton);
             soundButton.Click += (s, e) => SetSoundMode(SoundPack.Next(ChatSounds.Mode));
             // right click: the dialog with every setting and the previews
             var context = new ContextMenu();
@@ -67,7 +68,7 @@ namespace TcAgentBridge
         void UpdateSoundButton()
         {
             var m = ChatSounds.Mode;
-            soundButton.Content = SoundIcon(m, 13);
+            soundButton.Content = SoundIcon(m, 14);
             soundButton.ToolTip = ST("sounds.button.tip", SoundModeText(m), ChatSounds.CharacterLabel);
             AutomationProperties.SetName(soundButton, "Sounds: " + SoundPack.ModeName(m));
         }
