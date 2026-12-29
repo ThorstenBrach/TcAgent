@@ -138,7 +138,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   the time of its last use, a small ring with the fill of its context window (orange from 70 %, red from 90 %), and the tokens and cost of the whole conversation, as far as the backend reports them; the last line adds up the list.
   A click goes on with a conversation (not while the agent works), **New chat** starts a new one, and the search looks in names and questions. **Double-click**, **F2** or
   **⋯ > Rename** changes the name in its place (Enter keeps it, Esc does not, an empty name shows the first question again); **⋯ > Compact conversation** compacts the one in the chat,
-  like a right-click on the ring (see *Tokens and context*; greyed with the reason where it is not possible); **⋯ > Delete …** or
+  like a right-click on the ring (see *Tokens and context*; greyed with the reason where it is not possible); **⋯ > Read** shows one as plain text, **⋯ > Open folder** its file in the Explorer; **⋯ > Delete …** or
   **Del** deletes the conversation after a question. The button in the head collapses the bar to a narrow strip with **Conversations**, **New chat**
   and **Search**; drag the edge of the open bar to change its width (double-click: its own width again). Both are kept (`"sidebar"`, `"sidebarWidth"` in `chat-backends.json`). A chat
   narrower than 560 pixels always shows the strip: there the bar opens over the chat and closes after a choice, with Esc or a click beside it.

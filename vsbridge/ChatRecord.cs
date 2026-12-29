@@ -308,8 +308,8 @@ namespace TcAgentBridge
                 }, focused => { editing = null; if (focused) item.Focus(); });
             }
             var read = CardButton("Read");
-            read.ToolTip = "The whole conversation as text: questions, answers, tool calls, answers to questions, the plan";
-            read.Click += (s, e) => { if (Sel() is ChatHistory.Conversation c) TextDialog("Conversation " + System.IO.Path.GetFileNameWithoutExtension(c.File), ChatHistory.Format(c, full: true)); };
+            read.ToolTip = ReadTip;
+            read.Click += (s, e) => { if (Sel() is ChatHistory.Conversation c) ReadConversation(c.File); };
             var go = CardButton("Continue", true);
             go.ToolTip = "Shows it here; the next question continues it - with the agent's own session if it is still there, otherwise with a summary";
             go.Click += (s, e) =>
@@ -338,18 +338,8 @@ namespace TcAgentBridge
             MenuEntry("Continue", "", () => Press(go)); MenuEntry("Read", "", () => Press(read)); MenuEntry("Rename", "F2", () => list.Dispatcher.BeginInvoke(new Action(Rename), System.Windows.Threading.DispatcherPriority.ContextIdle)); MenuEntry("Delete …", "Del", () => Press(del));
             list.ContextMenu = menu;
             var folder = CardButton("Open folder");
-            folder.ToolTip = "Opens the folder with the saved conversations of this solution in the Explorer, the selected one marked";
-            folder.Click += (s, e) =>
-            {
-                try
-                {
-                    var args = ChatHistory.ExplorerArgs(ChatHistory.FolderFor(dir), Sel()?.File);
-                    if (args != null)
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = false });
-                    else status.Text = "The folder of the saved conversations does not exist.";
-                }
-                catch (Exception ex) { status.Text = "Could not open the folder: " + ex.Message; }
-            };
+            folder.ToolTip = FolderTip;
+            folder.Click += (s, e) => OpenConversationFolder(Sel()?.File);
             list.MouseDoubleClick += (s, e) => { if (editing == null) Press(read); };
             var close = CardButton("Close");
             close.IsCancel = true;

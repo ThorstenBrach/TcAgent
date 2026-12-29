@@ -332,9 +332,9 @@ namespace TcAgentBridge
             line.Children.Add(ring);
             var text = new StackPanel();
             text.Children.Add(names); text.Children.Add(line);
-            var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Rename, compact or delete" };
+            var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Actions for this conversation" };
             more.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) });
-            System.Windows.Automation.AutomationProperties.SetName(more, "Rename, compact or delete");
+            System.Windows.Automation.AutomationProperties.SetName(more, "Actions for this conversation");
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
             Grid.SetColumn(more, 1);
@@ -350,6 +350,7 @@ namespace TcAgentBridge
             var menu = new ContextMenu();
             MenuItem Entry(string header, string key, Action act) { var m = new MenuItem { Header = header, InputGestureText = key }; m.Click += (s, e) => Dispatcher.BeginInvoke(act, DispatcherPriority.ContextIdle); menu.Items.Add(m); return m; }     // after the menu has given the focus back
             Entry("Rename", "F2", () => RenameInSidebar(o));
+            Entry("Read", "", () => ReadConversation(o.File)).ToolTip = ReadTip;
             // compacting works on the running session of the agent, so only for the conversation in the chat (#599)
             var compact = Entry("Compact conversation", "", CompactConversation);
             ToolTipService.SetShowOnDisabled(compact, true);
@@ -359,6 +360,7 @@ namespace TcAgentBridge
                 compact.IsEnabled = why == null;
                 compact.ToolTip = why ?? "The agent summarises the conversation and goes on with the summary: frees the context window.";
             };
+            Entry("Open folder", "", () => OpenConversationFolder(o.File)).ToolTip = FolderTip;
             menu.Items.Add(new Separator());
             Entry("Delete …", "Del", () => DeleteConversation(o.File, o.Started, o.Title));
             item.ContextMenu = menu;
@@ -501,6 +503,24 @@ namespace TcAgentBridge
             label.Visibility = Visibility.Collapsed;
             place.Children.Add(box);
             return box;
+        }
+
+        const string ReadTip = "The whole conversation as text: questions, answers, tool calls, answers to questions, the plan";
+        const string FolderTip = "Opens the folder with the saved conversations of this solution in the Explorer, the selected one marked";
+
+        /// <summary>A saved conversation as plain text in a window.</summary>
+        static void ReadConversation(string file) => TextDialog("Conversation " + Path.GetFileNameWithoutExtension(file), ChatHistory.Format(ChatHistory.Load(file), full: true));
+
+        /// <summary>The folder of the saved conversations in the Explorer, the file marked (null: only the folder).</summary>
+        void OpenConversationFolder(string file)
+        {
+            try
+            {
+                var args = ChatHistory.ExplorerArgs(file != null ? Path.GetDirectoryName(file) : ChatHistory.FolderFor(SolutionDir()), file);
+                if (args != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = false });
+                else status.Text = "The folder of the saved conversations does not exist.";
+            }
+            catch (Exception ex) { status.Text = "Could not open the folder: " + ex.Message; }
         }
 
         /// <summary>Shows a saved conversation; the next question continues it. False while the agent works.</summary>
