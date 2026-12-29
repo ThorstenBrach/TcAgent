@@ -2369,6 +2369,8 @@ the safety logic on the target is not read.
 | `ads_write` | Writes a variable (value as text, converted to the variable type), or several with `writes`: one confirmation for the whole list, all checked before the first one is written | yes |
 | `tc_backup` | *Experimental, not yet tested against a running PLC.* Runtime data: `backup` (persistent variables, `RETAIN`/`PERSISTENT` of the code, `include` patterns for recipes – a JSON file per PLC), `list`, `diff` (backup against the PLC now), `restore` (only the values that differ, only existing symbols with the same type, PLC stopped unless `whileRunning`) | restore only |
 
+<p><img src="img/guide/watch-list.png" width="1000" alt="Watch 4 filled by the agent, next to the TcAgent Chat with the question and the answer"></p>
+
 **Runtime data backup (experimental – not yet tested against a running PLC).** Before a PLC exchange, a new software version or for a second machine of the same kind:
 `tc_backup action=backup` (or `TcAgent.exe backup --target a,b,c` for several PLCs) stores the persistent and retain
 values and everything you name with `include` – or once for the project in `.tcagent\backup.json`. `diff` shows what
