@@ -46,6 +46,63 @@ public sealed class ChatHistoryTests : IDisposable
     }
 
     [Fact]
+    public void A_conversation_can_be_renamed_and_keeps_its_end()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "tc_version", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "answer", new() { ["text"] = "0.65" }, T0);
+        Assert.Equal("tc_version", ChatHistory.Load(f).Title);
+
+        Assert.True(ChatHistory.Rename(f, "  Axis \r\n homing   bug "));
+        var c = ChatHistory.Load(f);
+        Assert.Equal("Axis homing bug", c.Name);
+        Assert.Equal("Axis homing bug", c.Title);
+        Assert.Equal("tc_version", c.FirstQuestion);
+        Assert.Equal(T0, c.Last);                    // renaming does not make an old conversation a current one
+        Assert.False(c.Unfinished);
+        Assert.Contains("Axis homing bug", ChatHistory.ListText(Sln));
+        Assert.Contains("Axis homing bug", ChatHistory.Format(c));
+        Assert.Contains("Name: Axis homing bug", ChatHistory.Search(Sln, "homing"));
+
+        Assert.True(ChatHistory.Rename(f, "Second"));
+        ChatHistory.Append(f, "question", new() { ["text"] = "More?", ["turn"] = "t2" }, T0);
+        ChatHistory.Append(f, "deleted", new() { ["turn"] = "t1" }, T0);
+        Assert.Equal("Second", ChatHistory.Load(f).Name);       // not lost with a deleted question
+
+        Assert.True(ChatHistory.Rename(f, " "));
+        Assert.Null(ChatHistory.Load(f).Name);
+        Assert.Equal("More?", ChatHistory.Load(f).Title);
+        Assert.False(ChatHistory.Rename(f + "x", "Gone"));
+        Assert.False(File.Exists(f + "x"));
+        Assert.Equal(ChatHistory.NameLength, ChatHistory.CleanName(new string('a', 200)).Length);
+    }
+
+    [Fact]
+    public void The_sum_of_a_conversation_has_all_tokens_and_the_cost()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "?" }, T0);
+        Assert.Equal("", UsageStats.Summary(UsageStats.OfConversation(ChatHistory.Load(f))));
+        ChatHistory.Append(f, "tokens", new() { ["in"] = 1000, ["out"] = 2000, ["cacheRead"] = 1200000, ["cacheWrite"] = 50000, ["cost"] = 1.25 }, T0);
+        ChatHistory.Append(f, "tokens", new() { ["out"] = 500, ["cost"] = 0.5 }, T0);       // a /compact has no question
+        Assert.Equal("1.3M tokens · $1.75", UsageStats.Summary(UsageStats.OfConversation(ChatHistory.Load(f))));
+    }
+
+    [Fact]
+    public void Costs_are_corrected_only_once()
+    {
+        var f = ChatHistory.NewFile(Sln, T0);
+        ChatHistory.Append(f, "session", new() { ["id"] = "s1" }, T0);
+        ChatHistory.Append(f, "question", new() { ["text"] = "?" }, T0);
+        ChatHistory.Append(f, "tokens", new() { ["cost"] = 1.0 }, T0);
+        ChatHistory.Append(f, "tokens", new() { ["cost"] = 3.0 }, T0.AddHours(1));
+        var c = ChatHistory.Load(f);
+        Assert.Equal(1, ChatHistory.RepairCosts(c, null));
+        Assert.Equal(0, ChatHistory.RepairCosts(c, null));      // Earlier conversations > Continue corrects the same one again
+        Assert.Equal(3.0, UsageStats.OfConversation(c).Cost, 6);
+    }
+
+    [Fact]
     public void A_conversation_knows_the_skills_the_agent_loaded()
     {
         var f = ChatHistory.NewFile(Sln, T0);

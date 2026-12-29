@@ -10,6 +10,7 @@
 //   plan {items[{text, status}]}   card {question, answer}   stopped {}   session {id}
 //   knowledge {loaded} = the skills and lessons a question loaded, "skills/<name>=<fingerprint>;lessons/<id>=" (internal#603)
 //   added {text} = a message sent while the agent still worked, at the time it read it (internal#681)
+//   title {text} = the name the user gave the conversation (the last one counts, empty: none again, internal#570)
 //   question {turn} = the id of the question; deleted {turn} = the user deleted that question and its answer in the chat
 //   (#579): Load leaves out everything from that question up to the next one
 // Only names and first lines of tool results are kept, no attachment contents.
@@ -102,6 +103,21 @@ namespace TcAgent
             catch { return false; }
         }
 
+        public const int NameLength = 80;
+
+        /// <summary>A name in one line, at most NameLength characters; null when nothing is left.</summary>
+        public static string CleanName(string name)
+        {
+            var s = Regex.Replace(name ?? "", @"\s+", " ").Trim();
+            if (s.Length > NameLength) s = s.Substring(0, char.IsHighSurrogate(s[NameLength - 1]) ? NameLength - 1 : NameLength).TrimEnd();
+            return s.Length == 0 ? null : s;
+        }
+
+        /// <summary>Gives a saved conversation a name; an empty one takes it away again (the first question is shown).
+        /// False when the file is gone or cannot be written.</summary>
+        public static bool Rename(string file, string name) =>
+            !string.IsNullOrEmpty(file) && File.Exists(file) && Append(file, "title", new Dictionary<string, object> { ["text"] = CleanName(name) ?? "" });
+
         /// <summary>Removes conversations older than <paramref name="days"/> and all but the newest <paramref name="max"/> of
         /// the project; the conversation in use stays. Returns the number removed.</summary>
         public static int Prune(string solutionDir, int days = KeepDays, int max = KeepPerProject, string keep = null, DateTime? now = null)
@@ -155,7 +171,11 @@ namespace TcAgent
             public DateTime Last => Entries.Count > 0 ? Entries[Entries.Count - 1].Time : DateTime.MinValue;
             public string Backend => Entries.LastOrDefault(e => e.Type == "start")?.S("backend");
             public List<Entry> Questions => Entries.Where(e => e.Type == "question").ToList();
-            public string Title => Short(Questions.FirstOrDefault()?.S("text"), 80) ?? "(no question)";
+            /// <summary>The name the user gave it, null: none (Rename).</summary>
+            public string Name;
+            /// <summary>What a list shows: the name, otherwise the first question.</summary>
+            public string Title => Name ?? FirstQuestion;
+            public string FirstQuestion => Short(Questions.FirstOrDefault()?.S("text"), 80) ?? "(no question)";
             public string SessionId => Entries.LastOrDefault(e => e.Type == "session")?.S("id");
 
             /// <summary>The skills and lessons the agent has loaded in this conversation, with the fingerprint of the text (null: not known).</summary>
@@ -291,6 +311,12 @@ namespace TcAgent
                 if (e.Type != "tokens" || e.Data == null) continue;
                 if (!double.TryParse(e.S("cost"), NumberStyles.Float, CultureInfo.InvariantCulture, out var cost)) { last = e.Time; continue; }
                 var own = cost;
+                if (e.Data.ContainsKey("costWas"))      // corrected before (the same conversation in memory): only count on
+                {
+                    sum = double.TryParse(e.S(SessionCost.Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var known) ? known : sum + cost;
+                    last = e.Time;
+                    continue;
+                }
                 if (double.TryParse(e.S(SessionCost.Key), NumberStyles.Float, CultureInfo.InvariantCulture, out var total))
                 {
                     if (totals?.Before(session, e.Time) is double before && total >= before - 1e-9 && cost > total - before + 0.0005) own = total - before;
@@ -364,6 +390,9 @@ namespace TcAgent
                 DateTime.TryParse(d.TryGetValue("t", out var t) ? Convert.ToString(t) : "", CultureInfo.InvariantCulture, DateTimeStyles.None, out e.Time);
                 c.Entries.Add(e);
             }
+            // the name is no event of the conversation: it must not change its end (Last), nor go with a deleted question
+            c.Name = CleanName(c.Entries.LastOrDefault(e => e.Type == "title")?.S("text"));
+            c.Entries.RemoveAll(e => e.Type == "title");
             RemoveDeleted(c.Entries);
             return c;
         }
@@ -441,7 +470,7 @@ namespace TcAgent
         {
             if (c == null || c.Entries.Count == 0) return "Conversation not found or empty.";
             var sb = new StringBuilder();
-            sb.Append($"Conversation {Path.GetFileNameWithoutExtension(c.File)}, {c.Started:yyyy-MM-dd HH:mm} to {c.Last:yyyy-MM-dd HH:mm}")
+            sb.Append($"Conversation {Path.GetFileNameWithoutExtension(c.File)}{(c.Name != null ? " \"" + c.Name + "\"" : "")}, {c.Started:yyyy-MM-dd HH:mm} to {c.Last:yyyy-MM-dd HH:mm}")
               .Append(c.Backend != null ? ", " + c.Backend : "").Append("\n\n");
             var tools = new List<string>();
             void FlushTools() { if (tools.Count > 0) { sb.Append("  (tools: ").Append(string.Join(", ", tools)).Append(")\n"); tools.Clear(); } }
@@ -481,6 +510,8 @@ namespace TcAgent
             foreach (var f in Files(solutionDir))
             {
                 var c = Load(f);
+                if (c.Name != null && words.All(c.Name.ToLowerInvariant().Contains)) hits.Add($"{Path.GetFileNameWithoutExtension(f)}  {c.Started:yyyy-MM-dd HH:mm}  Name: {c.Name}");
+                if (hits.Count >= max) break;
                 foreach (var e in c.Entries.Where(x => x.Type == "question" || x.Type == "added" || x.Type == "answer"))
                 {
                     var text = e.S("text") ?? "";

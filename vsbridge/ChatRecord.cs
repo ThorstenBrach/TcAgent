@@ -5,7 +5,7 @@
 // handover still names the old one. "New chat" starts a new conversation; the old one stays saved.
 // chat-backends.json: "saveHistory": false switches it off. Stage 2: the id of the agent's own session and the answers to
 // question cards are written too; a conversation that goes on continues that session (Claude Code --resume, ACP session/load)
-// instead of the summary when it is still there; ⋯ > Earlier conversations reads, continues or deletes a saved one.
+// instead of the summary when it is still there; ⋯ > Earlier conversations reads, continues, renames or deletes a saved one.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -233,7 +233,7 @@ namespace TcAgentBridge
             handover = c;
             TokensRestore(c);           // the token statistics of that conversation (ChatTokens.cs)
             var open = c.Plan().Count(i => i.Open);
-            SystemLine($"{what}: {c.Started:dd.MM. HH:mm}, {c.Questions.Count} question{(c.Questions.Count == 1 ? "" : "s")}" +
+            SystemLine($"{what}: {(c.Name != null ? c.Name + ", " : "")}{c.Started:dd.MM. HH:mm}, {c.Questions.Count} question{(c.Questions.Count == 1 ? "" : "s")}" +
                        (pairs.Count > shown.Count ? $" (the last {shown.Count} shown)" : "") +
                        (open > 0 ? $", {open} open task{(open == 1 ? "" : "s")}" : "") + (c.Unfinished ? ", stopped" : "") +
                        (goesOn ? " - the next question continues it. New chat starts fresh." : " - the agent gets a summary with the next question. New chat starts without it."));
@@ -241,26 +241,90 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ earlier conversations (⋯ menu)
-        /// <summary>The saved conversations of this solution: read one, continue one (its agent session too, if it can), delete one.</summary>
+        /// <summary>The saved conversations of this solution: read one, continue one (its agent session too, if it can), rename or delete one.</summary>
         void ShowEarlierConversations()
         {
             var dir = SolutionDir();
             var files = ChatHistory.Files(dir);
             if (files.Count == 0) { status.Text = saveHistory ? "No saved conversations for this solution yet." : "The chat history is switched off (chat-backends.json: saveHistory)."; return; }
-            var convs = files.Select(ChatHistory.Load).Where(x => x.Questions.Count > 0).ToList();
+            var all = files.Select(ChatHistory.Load).ToList();
+            // the sum of each conversation; a session continued from another conversation counts only its own share (#620)
+            var totals = new ChatHistory.SessionTotals();
+            foreach (var c in all) totals.Add(c);
+            foreach (var c in all) ChatHistory.RepairCosts(c, totals);
+            var convs = all.Where(x => x.Questions.Count > 0).ToList();
             var w = Dialog("Earlier conversations", 720, 480);
+            w.MinWidth = 560;       // all buttons in one row
             var list = new ListBox { Margin = new Thickness(12, 10, 12, 6), BorderThickness = new Thickness(0) };
             list.SetResourceReference(BackgroundProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelBrushKey);
             list.SetResourceReference(ForegroundProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelTextBrushKey);
+            ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);     // long names wrap
             string Line(ChatHistory.Conversation c)
             {
                 var open = c.Plan().Count(i => i.Open);
                 return $"{c.Started:dd.MM.yyyy HH:mm}   {c.Questions.Count} question{(c.Questions.Count == 1 ? "" : "s")}" + (open > 0 ? $", {open} open task{(open == 1 ? "" : "s")}" : "") +
-                       (c.Unfinished ? ", stopped" : "") + (c.Backend != null ? "   " + c.Backend : "") + "\n" + c.Title;
+                       (c.Unfinished ? ", stopped" : "") + (c.Backend != null ? "   " + c.Backend : "");
             }
-            void Fill() { list.ItemsSource = null; list.ItemsSource = convs.Select(c => new ListBoxItem { Content = new TextBlock { Text = Line(c), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 4) }, Tag = c }).ToList(); if (list.Items.Count > 0) list.SelectedIndex = 0; }
+            // line 1: when, questions, backend and at the right end tokens and cost; line 2: the name, or the first question
+            void Title(TextBlock t, ChatHistory.Conversation c)
+            {
+                t.Text = c.Title;
+                t.FontWeight = c.Name != null ? FontWeights.SemiBold : FontWeights.Normal;
+                t.ToolTip = c.Name != null ? "First question: " + c.FirstQuestion : null;
+            }
+            ListBoxItem Entry(ChatHistory.Conversation c)
+            {
+                var head = new DockPanel();
+                var sum = UsageStats.OfConversation(c);
+                var cost = new TextBlock { Text = UsageStats.Summary(sum), Margin = new Thickness(12, 0, 4, 0) };
+                if (cost.Text.Length > 0)
+                    cost.ToolTip = $"The whole conversation, as the backend reports it\nInput {UsageStats.Tok(sum.In)} · cache read {UsageStats.Tok(sum.CacheRead)} · cache write {UsageStats.Tok(sum.CacheWrite)} · output {UsageStats.Tok(sum.Out)}";
+                DockPanel.SetDock(cost, Dock.Right); head.Children.Add(cost);
+                head.Children.Add(new TextBlock { Text = Line(c), TextTrimming = TextTrimming.CharacterEllipsis });
+                var name = new TextBlock { TextWrapping = TextWrapping.Wrap };
+                Title(name, c);
+                var p = new StackPanel { Margin = new Thickness(0, 2, 0, 4) };
+                p.Children.Add(head); p.Children.Add(name);
+                return new ListBoxItem { Content = p, Tag = c, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            }
+            void Fill() { list.ItemsSource = null; list.ItemsSource = convs.Select(Entry).ToList(); if (list.Items.Count > 0) list.SelectedIndex = 0; }
             Fill();
             ChatHistory.Conversation Sel() => (list.SelectedItem as ListBoxItem)?.Tag as ChatHistory.Conversation;
+            // rename in the list, like a file in the Explorer: Enter or a click elsewhere keeps the name, Esc does not; empty = the first question again
+            TextBox editing = null;
+            void Rename()
+            {
+                if (editing != null || !(list.SelectedItem is ListBoxItem item) || !(item.Tag is ChatHistory.Conversation c) || !(item.Content is StackPanel p)) return;
+                var name = (TextBlock)p.Children[1];
+                var box = editing = new TextBox { Text = c.Title, MaxLength = ChatHistory.NameLength, Padding = new Thickness(2, 1, 2, 1), ToolTip = "Enter keeps the name, Esc does not. Empty: the first question is shown again." };
+                System.Windows.Automation.AutomationProperties.SetName(box, "Name of the conversation");
+                void Done(bool keep)
+                {
+                    if (editing != box) return;
+                    editing = null;
+                    var back = box.IsKeyboardFocusWithin;
+                    var text = ChatHistory.CleanName(box.Text);
+                    if (keep && text != c.Name && !(c.Name == null && text == ChatHistory.CleanName(c.Title)))
+                    {
+                        if (ChatHistory.Rename(c.File, text)) c.Name = text;
+                        else MessageBox.Show(w, "The name could not be saved:\n" + c.File, "TcAgent Chat", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                    Title(name, c);
+                    p.Children.Remove(box); name.Visibility = Visibility.Visible;
+                    if (back) item.Focus();
+                }
+                box.PreviewKeyDown += (s, e) =>
+                {
+                    if (e.Key != System.Windows.Input.Key.Enter && e.Key != System.Windows.Input.Key.Escape) return;
+                    e.Handled = true;       // Esc must not close the window
+                    Done(e.Key == System.Windows.Input.Key.Enter);
+                };
+                box.LostKeyboardFocus += (s, e) => { if (!(e.NewFocus is ContextMenu || e.NewFocus is MenuItem)) Done(true); };     // its own menu (Paste) goes on editing
+                name.Visibility = Visibility.Collapsed;
+                p.Children.Add(box);
+                list.ScrollIntoView(item);
+                box.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
+            }
             var read = CardButton("Read");
             read.ToolTip = "The whole conversation as text: questions, answers, tool calls, answers to questions, the plan";
             read.Click += (s, e) => { if (Sel() is ChatHistory.Conversation c) TextDialog("Conversation " + System.IO.Path.GetFileNameWithoutExtension(c.File), ChatHistory.Format(c, full: true)); };
@@ -286,6 +350,20 @@ namespace TcAgentBridge
                 lock (writesLock) { if (string.Equals(convFile, c.File, StringComparison.OrdinalIgnoreCase)) { writes.Wait(2000); convFile = null; } }
                 try { System.IO.File.Delete(c.File); convs.Remove(c); Fill(); } catch (Exception ex) { status.Text = "Could not delete: " + ex.Message; }
             };
+            var rename = CardButton("Rename");
+            rename.ToolTip = "Gives the selected conversation a name of your own (F2)";
+            rename.Click += (s, e) => Rename();
+            void Press(Button b) => b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            list.KeyDown += (s, e) =>
+            {
+                if (editing != null) return;
+                if (e.Key == System.Windows.Input.Key.F2) { e.Handled = true; Rename(); }
+                else if (e.Key == System.Windows.Input.Key.Delete) { e.Handled = true; Press(del); }
+            };
+            var menu = new ContextMenu();      // Rename after the menu has closed: closing it gives the focus back to the list, which would end the editing
+            void MenuEntry(string text, string key, Action act) { var m = new MenuItem { Header = text, InputGestureText = key }; m.Click += (s, e) => act(); menu.Items.Add(m); }
+            MenuEntry("Continue", "", () => Press(go)); MenuEntry("Read", "", () => Press(read)); MenuEntry("Rename", "F2", () => list.Dispatcher.BeginInvoke(new Action(Rename), System.Windows.Threading.DispatcherPriority.ContextIdle)); MenuEntry("Delete …", "Del", () => Press(del));
+            list.ContextMenu = menu;
             var folder = CardButton("Open folder");
             folder.ToolTip = "Opens the folder with the saved conversations of this solution in the Explorer, the selected one marked";
             folder.Click += (s, e) =>
@@ -299,12 +377,12 @@ namespace TcAgentBridge
                 }
                 catch (Exception ex) { status.Text = "Could not open the folder: " + ex.Message; }
             };
-            list.MouseDoubleClick += (s, e) => read.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            list.MouseDoubleClick += (s, e) => { if (editing == null) Press(read); };
             var close = CardButton("Close");
             close.IsCancel = true;
             close.Click += (s, e) => w.Close();
             var bar = new DockPanel { Margin = new Thickness(12, 4, 12, 10), LastChildFill = false };
-            foreach (var x in new[] { go, read, del, folder }) { DockPanel.SetDock(x, Dock.Left); x.Margin = new Thickness(0, 0, 6, 0); bar.Children.Add(x); }
+            foreach (var x in new[] { go, read, rename, del, folder }) { DockPanel.SetDock(x, Dock.Left); x.Margin = new Thickness(0, 0, 6, 0); bar.Children.Add(x); }
             DockPanel.SetDock(close, Dock.Right); bar.Children.Add(close);
             var hint = new TextBlock { Text = $"{convs.Count} saved conversation{(convs.Count == 1 ? "" : "s")} of this solution, newest first - kept {ChatHistory.KeepDays} days, at most {ChatHistory.KeepPerProject}.", Opacity = 0.7, Margin = new Thickness(12, 0, 12, 2), TextWrapping = TextWrapping.Wrap };
             var root = new DockPanel();

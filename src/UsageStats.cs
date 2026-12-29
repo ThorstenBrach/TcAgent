@@ -312,6 +312,20 @@ namespace TcAgent
             return list;
         }
 
+        /// <summary>Tokens and cost of a whole conversation: every "tokens" line, a /compact too (internal#570). Correct the
+        /// costs with ChatHistory.RepairCosts before.</summary>
+        public static Row OfConversation(ChatHistory.Conversation c)
+        {
+            var r = new Row { Label = c.Title };
+            foreach (var e in c.Entries.Where(x => x.Type == "tokens" && x.Data != null))
+                r.Add(new Usage { Time = e.Time, In = Long(e.Data, "in"), Out = Long(e.Data, "out"), CacheRead = Long(e.Data, "cacheRead"), CacheWrite = Long(e.Data, "cacheWrite"), Cost = Dbl(e.Data, "cost") });
+            return r;
+        }
+
+        /// <summary>"1.2M tokens · $4.31" for a list; only what the backend reported, empty when it reported nothing.</summary>
+        public static string Summary(Row r) =>
+            string.Join(" · ", new[] { r.Tokens > 0 ? Tok(r.Tokens) + " tokens" : null, r.WithCost > 0 ? Money(r.Cost) : null }.Where(x => x != null));
+
         // ------------------------------------------------------------------ ratings
         /// <summary>The newest rating per answer (turn id) from the lines of the feedback store: "up" or "down" ("clear" removes it).</summary>
         public static Dictionary<string, string> Ratings(IEnumerable<string> feedbackLines)
