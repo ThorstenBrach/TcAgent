@@ -83,6 +83,29 @@ namespace TcAgentBridge
             public Row Row;
         }
 
+        /// <summary>One result as a pill: the symbol in its color, the words in the text color, a light fill (#686).</summary>
+        sealed class Pill
+        {
+            public string Glyph { get; set; }
+            public string Text { get; set; }
+            public Brush Fore { get; set; }
+            public Brush Back { get; set; }
+        }
+
+        /// <summary>"✖ 1 failed · ✔ 2 passed" as two pills; "◐ running · 7 ms" stays one, because a pill starts with a symbol.</summary>
+        static List<Pill> Pills(string text)
+        {
+            var list = new List<Pill>();
+            foreach (var part in (text ?? "").Split(new[] { " · " }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var fore = part.Length > 1 && part[1] == ' ' ? part[0] == '✔' ? Green : part[0] == '✖' ? Red : part[0] == '◐' ? Blue : "○⊘✋".IndexOf(part[0]) >= 0 ? Gray : null : null;
+                if (fore != null) list.Add(new Pill { Glyph = part.Substring(0, 1), Text = part.Substring(2), Fore = fore, Back = fore == Green ? PassBack : fore == Red ? FailBack : fore == Blue ? RunBack : OffBack });
+                else if (list.Count > 0) list[list.Count - 1].Text += " · " + part;
+                else list.Add(new Pill { Glyph = "", Text = part, Fore = Gray, Back = Brushes.Transparent });
+            }
+            return list;
+        }
+
         /// <summary>One line of the list (project, suite or test) - the columns bind to it.</summary>
         sealed class Row : INotifyPropertyChanged
         {
@@ -90,7 +113,7 @@ namespace TcAgentBridge
             public event PropertyChangedEventHandler PropertyChanged;
             internal Action<Row, bool?> OnTick;
             string name, glyph, duration, description, result, tip, expander;
-            Brush glyphBrush, resultBrush;
+            Brush glyphBrush;
             bool? ticked = false;
             public double Indent { get; set; }   // set again by Rebuild (switched-off suites sit one level deeper)
             public bool CanTick { get; set; }
@@ -102,8 +125,8 @@ namespace TcAgentBridge
             public Brush GlyphBrush { get => glyphBrush; set { glyphBrush = value; Raise(nameof(GlyphBrush)); } }
             public string Duration { get => duration; set => Set(ref duration, value, nameof(Duration)); }
             public string Description { get => description; set => Set(ref description, value, nameof(Description)); }
-            public string Result { get => result; set => Set(ref result, value, nameof(Result)); }
-            public Brush ResultBrush { get => resultBrush; set { resultBrush = value; Raise(nameof(ResultBrush)); } }
+            public string Result { get => result; set { if (result == value) return; Set(ref result, value, nameof(Result)); Raise(nameof(Results)); } }
+            public List<Pill> Results => Pills(result);
             public string Tip { get => tip; set => Set(ref tip, value, nameof(Tip)); }
             public string Expander { get => expander; set => Set(ref expander, value, nameof(Expander)); }
             // set by the user (checkbox) -> OnTick; set by the window (SetTicked) -> only shown
@@ -125,7 +148,8 @@ namespace TcAgentBridge
         // ------------------------------------------------------------------ view
         static readonly Brush Green = Frozen(Color.FromRgb(0x2E, 0xA0, 0x43)), Red = Frozen(Color.FromRgb(0xD1, 0x34, 0x38)),
                               Blue = Frozen(Color.FromRgb(0x1E, 0x88, 0xE5)), Gray = Frozen(Color.FromArgb(0xB0, 0x80, 0x80, 0x80)),
-                              FailBack = Frozen(Color.FromArgb(0x22, 0xD1, 0x34, 0x38));
+                              FailBack = Frozen(Color.FromArgb(0x22, 0xD1, 0x34, 0x38)), PassBack = Frozen(Color.FromArgb(0x26, 0x2E, 0xA0, 0x43)),
+                              RunBack = Frozen(Color.FromArgb(0x26, 0x1E, 0x88, 0xE5)), OffBack = Frozen(Color.FromArgb(0x1C, 0x80, 0x80, 0x80));
         internal static Brush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
         internal static readonly FontFamily Symbols = new FontFamily("Segoe UI Symbol");
 
@@ -365,12 +389,8 @@ namespace TcAgentBridge
             // the list: Test, Description, Result (symbol and word), Time - widths resizable at the header
             var grid = new GridView { AllowsColumnReorder = false };
             grid.Columns.Add(new GridViewColumn { Header = "Test", Width = 340, CellTemplate = TestCell() });
-            grid.Columns.Add(new GridViewColumn { Header = "Description", Width = 280, DisplayMemberBinding = new Binding(nameof(Row.Description)) });
-            var res = new FrameworkElementFactory(typeof(TextBlock));
-            res.SetBinding(TextBlock.TextProperty, new Binding(nameof(Row.Result)));
-            res.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Row.ResultBrush)) { TargetNullValue = Gray });
-            res.SetValue(TextBlock.FontFamilyProperty, Symbols);   // ✔ and ✖ as symbols, not as colored emoji
-            grid.Columns.Add(new GridViewColumn { Header = "Result", Width = 220, CellTemplate = new DataTemplate { VisualTree = res } });
+            grid.Columns.Add(new GridViewColumn { Header = "Description", Width = 260, DisplayMemberBinding = new Binding(nameof(Row.Description)) });
+            grid.Columns.Add(new GridViewColumn { Header = "Result", Width = 240, CellTemplate = ResultCell() });
             grid.Columns.Add(new GridViewColumn { Header = "Time", Width = 80, DisplayMemberBinding = new Binding(nameof(Row.Duration)) });
             var header = new Style(typeof(GridViewColumnHeader));
             header.Setters.Add(new Setter(Control.TemplateProperty, HeaderTemplate()));
@@ -572,6 +592,41 @@ namespace TcAgentBridge
             foreach (var c in new[] { indent, exp, cb, glyph, name }) sp.AppendChild(c);
             return new DataTemplate { VisualTree = sp };
         }
+
+        /// <summary>The column Result: one pill for a test, one per kind for a suite.</summary>
+        static DataTemplate ResultCell()
+        {
+            var one = new FrameworkElementFactory(typeof(Border));
+            one.SetBinding(Border.BackgroundProperty, new Binding(nameof(Pill.Back)));
+            one.SetValue(Border.CornerRadiusProperty, new CornerRadius(9));
+            one.SetValue(Border.PaddingProperty, new Thickness(8, 1, 9, 1));
+            one.SetValue(MarginProperty, new Thickness(0, 0, 5, 0));
+            var sp = new FrameworkElementFactory(typeof(StackPanel));
+            sp.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            var glyph = new FrameworkElementFactory(typeof(TextBlock));
+            glyph.SetBinding(TextBlock.TextProperty, new Binding(nameof(Pill.Glyph)));
+            glyph.SetBinding(TextBlock.ForegroundProperty, new Binding(nameof(Pill.Fore)));
+            glyph.SetValue(TextBlock.FontFamilyProperty, Symbols);   // ✔ and ✖ as symbols, not as colored emoji
+            glyph.SetValue(MarginProperty, new Thickness(0, 0, 5, 0));
+            glyph.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            var text = new FrameworkElementFactory(typeof(TextBlock));
+            text.SetBinding(TextBlock.TextProperty, new Binding(nameof(Pill.Text)));
+            text.SetValue(VerticalAlignmentProperty, VerticalAlignment.Center);
+            sp.AppendChild(glyph); sp.AppendChild(text); one.AppendChild(sp);
+            var row = new FrameworkElementFactory(typeof(StackPanel));
+            row.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
+            var all = new FrameworkElementFactory(typeof(ItemsControl));
+            all.SetBinding(ItemsControl.ItemsSourceProperty, new Binding(nameof(Row.Results)));
+            all.SetValue(ItemsControl.ItemTemplateProperty, new DataTemplate { VisualTree = one });
+            all.SetValue(ItemsControl.ItemsPanelProperty, new ItemsPanelTemplate(row));
+            all.SetValue(FocusableProperty, false);
+            return new DataTemplate { VisualTree = all };
+        }
+
+        /// <summary>The same pills behind the name in the details.</summary>
+        static System.Windows.Documents.Inline PillsInline(string text) =>
+            new System.Windows.Documents.InlineUIContainer(new ContentControl { Content = new Row { Result = text }, ContentTemplate = ResultCell(), Focusable = false, FontSize = 12, FontWeight = FontWeights.Normal, Margin = new Thickness(12, 0, 0, 0) })
+            { BaselineAlignment = BaselineAlignment.Center };
 
         // ------------------------------------------------------------------ TcAgent.exe
         internal static string TcAgentExe()
@@ -984,7 +1039,7 @@ namespace TcAgentBridge
             foreach (var (s, tests) in shown.Except(off)) Add(s, tests, 14);
             if (off.Count > 0)
             {
-                offRow ??= new Row { TickVisibility = Visibility.Hidden, Glyph = "⊘", GlyphBrush = Gray, ResultBrush = Gray };
+                offRow ??= new Row { TickVisibility = Visibility.Hidden, Glyph = "⊘", GlyphBrush = Gray };
                 offRow.Indent = 14;
                 offRow.Name = $"switched off ({off.Count})";
                 offRow.Result = $"⊘ {off.Sum(x => x.Suite.Tests.Count)} tests switched off";
@@ -1005,23 +1060,22 @@ namespace TcAgentBridge
             t.Row.Glyph = g; t.Row.GlyphBrush = b;
             t.Row.Duration = t.Duration is double d && t.Status is "passed" or "failed" ? Seconds(d) : "";
             t.Row.Description = t.Description ?? "";
-            t.Row.ResultBrush = b;
             t.Row.Result = t.Status == "running"
                 ? "◐ running · " + (t.RunInfo ?? Seconds((DateTime.Now - t.RunningSince).TotalSeconds))   // a test over many cycles goes on
                 : g + " " + Text(t.Status);
         }
 
         // the result of several tests in words: "✖ 1 failed · ✔ 3 passed · ⊘ 2 off"
-        static (string Text, Brush Brush) Sum(List<TestNode> tests)
+        static string Sum(List<TestNode> tests)
         {
-            if (tests.Any(t => t.Status == "running")) return ("◐ running", Blue);
+            if (tests.Any(t => t.Status == "running")) return "◐ running";
             int p = tests.Count(t => t.Status == "passed"), f = tests.Count(t => t.Status == "failed"), o = tests.Count(t => t.Status == "skipped"), n = tests.Count(t => t.Status == "notrun");
             var parts = new List<string>();
             if (f > 0) parts.Add($"✖ {f} failed");
             if (p > 0) parts.Add($"✔ {p} passed");
             if (n > 0) parts.Add($"○ {n} not run");
             if (o > 0) parts.Add($"⊘ {o} off");
-            return (parts.Count == 0 ? "–" : string.Join(" · ", parts), f > 0 ? Red : p > 0 && n == 0 ? Green : Gray);
+            return parts.Count == 0 ? "–" : string.Join(" · ", parts);
         }
 
         void UpdateSuite(SuiteNode sn)
@@ -1035,7 +1089,7 @@ namespace TcAgentBridge
             sn.Row.Name = $"{sn.Path} ({sn.Tests.Count})";
             sn.Row.Duration = Time(sn.Tests);
             sn.Row.Description = sn.Description ?? sn.Type;
-            (sn.Row.Result, sn.Row.ResultBrush) = Sum(sn.Tests);
+            sn.Row.Result = Sum(sn.Tests);
         }
 
         void UpdateProject()
@@ -1049,7 +1103,7 @@ namespace TcAgentBridge
             projectRow.Name = $"{project} ({all.Count})";
             projectRow.Duration = Time(all);
             projectRow.Description = runMode == "sequence" ? "runs suites in sequence" : runMode == "parallel" ? "runs suites in parallel" : "";
-            (projectRow.Result, projectRow.ResultBrush) = Sum(all);
+            projectRow.Result = Sum(all);
         }
 
         // the time of several tests: the finished ones plus the one running now (so far)
@@ -1241,8 +1295,7 @@ namespace TcAgentBridge
             {
                 var (g, b) = Look(t.Status);
                 var head = Words(t.Name, 14, true);
-                head.Inlines.Add(new System.Windows.Documents.Run("   " + (r.Result ?? g + " " + Text(t.Status)) + (t.Duration is double d && t.Status is "passed" or "failed" ? " · " + Seconds(d) : ""))
-                                     { FontSize = 12, FontWeight = FontWeights.Normal, Foreground = b, FontFamily = Symbols });
+                head.Inlines.Add(PillsInline((r.Result ?? g + " " + Text(t.Status)) + (t.Duration is double d && t.Status is "passed" or "failed" ? " · " + Seconds(d) : "")));
                 detailBox.Children.Add(head);
                 if (t.Description != null) detailBox.Children.Add(Words(t.Description));
                 var doc = t.Details ?? (r.Suite?.Details != null && t.File == null ? r.Suite.Details : null);
@@ -1282,9 +1335,9 @@ namespace TcAgentBridge
             }
             else if (r?.Suite is SuiteNode s)
             {
-                var (text, brush) = Sum(s.Tests);
+                var text = Sum(s.Tests);
                 var head = Words(s.Path, 14, true);
-                head.Inlines.Add(new System.Windows.Documents.Run("   " + text) { FontSize = 12, FontWeight = FontWeights.Normal, Foreground = brush, FontFamily = Symbols });
+                head.Inlines.Add(PillsInline(text));
                 detailBox.Children.Add(head);
                 if (s.Description != null) detailBox.Children.Add(Words(s.Description));
                 if (s.Details != null) detailBox.Children.Add(Doc(s.Details));
@@ -1298,9 +1351,9 @@ namespace TcAgentBridge
             else if (r != null && r == projectRow)
             {
                 var all = suites.SelectMany(x => x.Tests).ToList();
-                var (text, brush) = Sum(all);
+                var text = Sum(all);
                 var head = Words(project, 14, true);
-                head.Inlines.Add(new System.Windows.Documents.Run("   " + text) { FontSize = 12, FontWeight = FontWeights.Normal, Foreground = brush, FontFamily = Symbols });
+                head.Inlines.Add(PillsInline(text));
                 detailBox.Children.Add(head);
                 detailBox.Children.Add(Facts(("PLC project", treePath), ("Suites", $"{suites.Count} instance(s), {all.Count} test(s)"), ("Run mode", runMode == "sequence" ? "runs suites in sequence (TcUnit.RUN_IN_SEQUENCE)" : runMode == "parallel" ? "runs suites in parallel (TcUnit.RUN)" : "–"),
                                              ("Target", TargetText())));
@@ -1331,7 +1384,7 @@ namespace TcAgentBridge
                 var (g, b) = Look(st);
                 var d = Get(e, "d") is decimal dd ? (double)dd : Get(e, "d") is int di ? di : (double?)null;
                 var text = g + " " + (d is double x && st is "passed" or "failed" ? Seconds(x) : Text(st));
-                tb.Inlines.Add(new System.Windows.Documents.InlineUIContainer(new TextBlock { Text = text, Foreground = b, FontFamily = Symbols, Margin = new Thickness(0, 0, 14, 0), ToolTip = (S(e, "t") ?? "").Replace('T', ' ') }));
+                tb.Inlines.Add(new System.Windows.Documents.InlineUIContainer(new ContentControl { Content = new Row { Result = text }, ContentTemplate = ResultCell(), Focusable = false, Margin = new Thickness(0, 1, 2, 1), ToolTip = (S(e, "t") ?? "").Replace('T', ' ') }));
             }
             return tb;
         }
