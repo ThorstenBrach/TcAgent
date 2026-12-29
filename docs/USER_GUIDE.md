@@ -476,7 +476,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
 
   <img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by question">
 
-  <img src="img/chat/usage-searches.png" width="700" alt="Usage and cost, tab Web searches: filters, tiles, chart, searches per day and the free searches of this month">
+  <img src="img/chat/usage-searches.png" width="700" alt="Usage and cost, tab Web searches: filters, tiles, chart, searches per day and the searches of this month">
 
   <img src="img/chat/usage-tools.png" width="700" alt="Usage and cost, tab Tools: calls, failed calls and result sizes per tool">
 
