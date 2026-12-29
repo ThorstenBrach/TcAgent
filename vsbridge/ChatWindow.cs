@@ -708,12 +708,16 @@ namespace TcAgentBridge
                 // follow-up question of the agent (tool AskUserQuestion): options to click or a free answer
                 if ((req.TryGetValue("tool_name", out var tq) ? tq as string : null) == "AskUserQuestion" && input != null)
                 {
-                    var answers = AskQuestions(input);      // card in the chat (ChatCards.cs), waits for the answer
+                    // card in the chat (ChatCards.cs), waits for the answer or until the time of the setting is over (#685)
+                    bool expired = false;
+                    var answers = AskQuestions(input, CardClock.ForAgent(TcSetting("TCAGENT_ASK_WAIT"), 0, DateTime.UtcNow), () => expired = true);
                     var ra = new Dictionary<string, object>();
                     if (answers == null)
                     {
                         ra["behavior"] = "deny";
-                        ra["message"] = "The user closed the question without answering. Do not ask the same again; continue without it or ask in your answer.";
+                        ra["message"] = expired
+                            ? "The question EXPIRED: the user did not answer in time and has decided nothing. Do not guess the answer and do not ask the same again at once; continue without it if you can, otherwise end your turn and say what you need."
+                            : "The user closed the question without answering. Do not ask the same again; continue without it or ask in your answer.";
                     }
                     else
                     {
@@ -726,10 +730,12 @@ namespace TcAgentBridge
                 }
                 var choice = AskPermission(tool, what, why, input, SuggestionText(suggestions));   // card in the chat (ChatCards.cs)
                 var r = new Dictionary<string, object>();
-                if (choice == "deny")
+                if (choice == "deny" || choice == "expired")
                 {
                     r["behavior"] = "deny";
-                    r["message"] = "The user denied this in the TcAgent Chat. Do not retry it; ask the user how to continue.";
+                    r["message"] = choice == "expired"
+                        ? "The permission request EXPIRED: the user did not answer in time and has not denied it. Do not retry it at once and do not work around it; continue without it if you can, otherwise end your turn and say what you need the permission for."
+                        : "The user denied this in the TcAgent Chat. Do not retry it; ask the user how to continue.";
                 }
                 else
                 {

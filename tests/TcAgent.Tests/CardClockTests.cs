@@ -42,6 +42,22 @@ public class CardClockTests
         Assert.True(c.Expired(T.AddSeconds(1500)));
     }
 
+    [Theory]   // permission cards and the agent's own questions: 0 = never, no maximum
+    [InlineData(null, 900)]
+    [InlineData("abc", 900)]
+    [InlineData("-5", 900)]
+    [InlineData("90", 90)]
+    [InlineData("7200", 7200)]
+    public void The_agents_own_cards_follow_the_setting(string setting, int left) =>
+        Assert.Equal(left, CardClock.ForAgent(setting, 900, T).Left(T));
+
+    [Fact]
+    public void The_agents_own_cards_never_expire_with_zero()
+    {
+        Assert.False(CardClock.ForAgent("0", 900, T).Runs);
+        Assert.False(CardClock.ForAgent(null, 0, T).Runs);
+    }
+
     [Theory]
     [InlineData(7, "0:07")]
     [InlineData(754, "12:34")]

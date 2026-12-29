@@ -24,6 +24,12 @@ namespace TcAgentBridge
             Restart(now);
         }
 
+        /// <summary>The clock of a card the agent CLI asks for itself (permission, its own question). Its request has no time limit, so
+        /// there is no maximum and 0 really means never.</summary>
+        /// <param name="setting">TCAGENT_CONFIRM_WAIT or TCAGENT_ASK_WAIT; not set or not a number = the default.</param>
+        public static CardClock ForAgent(string setting, int defaultSeconds, DateTime now) =>
+            new CardClock(int.TryParse(setting, out var s) && s >= 0 ? s : defaultSeconds, 0, now);
+
         /// <summary>False: the card never expires.</summary>
         public bool Runs => valid > 0;
 

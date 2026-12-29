@@ -260,8 +260,19 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ permission card
-        // Returns once, session or deny.
-        string AskPermission(string tool, string what, string why, Dictionary<string, object> input, string sessionRule, string agent = "Claude") =>
+        // Returns once, session, deny or expired (the time of the setting "Confirmations valid for" was over, #685).
+        string AskPermission(string tool, string what, string why, Dictionary<string, object> input, string sessionRule, string agent = "Claude")
+        {
+            bool expired = false;
+            var asked = DateTime.UtcNow;
+            var clock = CardClock.ForAgent(TcSetting("TCAGENT_CONFIRM_WAIT"), 900, asked);
+            var choice = AskPermissionCard(tool, what, why, input, sessionRule, agent, clock, () => expired = true);
+            if (expired) choice = "expired";
+            BridgePackage.Instance?.LogLine($"Permission {tool}: {choice} after {(int)(DateTime.UtcNow - asked).TotalSeconds} s");
+            return choice;
+        }
+
+        string AskPermissionCard(string tool, string what, string why, Dictionary<string, object> input, string sessionRule, string agent, CardClock clock, Action expired) =>
             WaitForCard<string>((done, body) =>
             {
                 Facts(body, ("Goal", $"{ShortName(agent)} wants to use {tool}" + (what != null ? ":" : ".")),
@@ -289,7 +300,7 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("\U0001F512 Permission", body);
-            }, "deny", "confirmation", "Permission: " + tool);
+            }, "deny", "confirmation", "Permission: " + tool, clock, () => { expired(); return "Expired - not allowed"; });
 
         // ------------------------------------------------------------------ gate card
         /// <summary>TcAgent asks before a runtime action (TCAGENT_CONFIRM): the card in the chat instead of a Yes/No box. Call from a

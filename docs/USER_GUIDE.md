@@ -453,7 +453,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   the solution folder, a card in the chat says **Goal** (what the agent wants), **Consequence** (reads only, changes a file,
   changes the project, acts on the PLC …) and **Gate** (why it asks) and offers **Allow once** (focused – Enter),
   **Allow for this session** (e.g. reading in that folder until the chat session ends) or **Deny** (Esc). An open card counts
-  as Deny when you start a new chat or stop the answer, and says so.
+  as Deny when you start a new chat or stop the answer, and says so. The countdown in its lower right corner shows how long it
+  is valid (Settings > Gates, **Confirmations valid for**, default 15 minutes, 0 = never expires and no countdown); a click
+  starts it again. An expired request is not allowed, and Claude Code is told that nobody answered, not that you denied it.
 - **Follow-up questions** (every backend) – when the agent needs a decision, it asks with `tc_ask_user`: a card in the chat
   shows the question with options to click and a field for a free answer; **Answer** is active once every question has an
   answer, **Skip** (Esc) lets the agent go on without it. You can take your time: your answer counts
@@ -2996,7 +2998,7 @@ client.
 | `TCAGENT_FEEDBACK` | TcAgent folder | Feedback store: a `.jsonl` file or a (shared) folder/UNC path |
 | `TCAGENT_JOB_WAIT` | `45` | Seconds `tc_refactor apply/result` waits for your decisions before returning progress |
 | `TCAGENT_ASK_WAIT` | `0` | Seconds a question card is valid (countdown on the card, a click starts it again); 0 = never expires, no countdown |
-| `TCAGENT_CONFIRM_WAIT` | `900` | Seconds a confirmation card is valid; expired = not executed. At most 1500 in total, also with 0 |
+| `TCAGENT_CONFIRM_WAIT` | `900` | Seconds a confirmation card is valid; expired = not executed. At most 1500 in total, also with 0. Also for the permission cards of the agent (expired = not allowed), there without a maximum and 0 = never expires |
 | `TCAGENT_PATHS` | `readable` | How the TcAgent Chat shows TwinCAT tree paths: `readable` (`PLC › Machine › POUs › ConveyorFB`, breadcrumbs on cards) or `raw` (`TIPC^…`); tools and Copy keep the raw path |
 | `TCAGENT_ACTIVATE_GATE` | on | `0` lets `tc_activate` go on without the clean build it otherwise needs first |
 | `TCAGENT_SPEC_GATE` | on | `0` turns off the question before new code (FB, program, function, method) without a specification |
