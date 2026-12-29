@@ -60,6 +60,8 @@ The same page of the settings has the port, the languages, the chat, whether vie
 with a coloured dot whether the web Advisor runs, or why it does not (for example a port that is in use), with **Open in the browser** and **Restart**. With two projects open in two IDEs only the first one
 gets the port.
 
+<p><img src="img/settings/web-advisor.png" width="820" alt="TcAgent settings, page Web Advisor: it runs on localhost:8851, with the links Open in the browser and Restart"></p>
+
 ### From the command line
 
 ```

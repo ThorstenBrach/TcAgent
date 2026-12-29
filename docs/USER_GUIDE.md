@@ -121,6 +121,9 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and the result laid out: labels and values, tree paths and files as links, code in color (copying gives the text as it was). A call that writes code
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
   When only single passages change and the object has changes that are not saved yet, it compares just these passages.
+
+  <img src="img/chat/tool-details.png" width="460" alt="Details of two tool calls: the tree path as links and the colored comparison of a write, the code of a read in color">
+
   Drag the splitter above the input to make the input taller or lower (the height is kept; a double-click gives the
   input its own height back); in a narrow window the row under the input wraps onto a second line.
 
@@ -515,6 +518,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   again, at most 25 minutes in total), the action is not executed. The card is scrolled into view when it appears. With the chat window closed or no
   chat answer running, the dialog stays (default No, the same warning for a remote target). Refactoring proposals come as a
   dialog with Apply / Apply all / Reject.
+
+  <img src="img/chat/card-countdown.png" width="460" alt="Gate card before an ADS write: variable and value, target, consequence and gate, Execute and Don't execute, the countdown in the lower right corner">
 
 The chat window opens when Visual Studio starts (unless `"showOnStartup": false` is set in `chat-backends.json`) and shows
 "starting" until the agent is ready: the agent starts in the background once the IDE has loaded, or at once with your first
@@ -1292,7 +1297,7 @@ condition window with three tabs:
   the clipboard with tabs, for Excel or a test plan.
 - **Sub-conditions** - each one with its value now and where its variables come from.
 
-<p><img src="img/guide/condition-window.png" width="744" alt="Condition window, tab Rewrite"><br><sub>NOT inward with the comparisons turned: before and after, proven over all 1024 combinations, Apply writes it into the editor.</sub></p>
+<p><img src="img/guide/condition-window.png" width="744" alt="Condition window, tab Rewrite"><br><sub>NOT inward with the comparisons turned: before and after, proven over all 128 combinations, Apply writes it into the editor.</sub></p>
 <p><img src="img/guide/condition-window-table.png" width="744" alt="Condition window, tab Truth table"><br><sub>When it is TRUE: one row per group, the combination of now marked.</sub></p>
 ### Inline-Scope: the history of a variable
 
@@ -3079,6 +3084,7 @@ link to the Formatter settings, which keep a window of their own. Search with Ct
 <p><img src="img/settings/code-style.png" width="820" alt="Page Code style: naming style of new names, with or without prefixes"></p>
 <p><img src="img/settings/knowledge.png" width="820" alt="Page Knowledge and levels: company, team and platform folders, additional rules and sources"></p>
 <p><img src="img/settings/local-model.png" width="820" alt="Page Local model: server address, model and key variable of the chat backend Local model"></p>
+<p><img src="img/settings/web-advisor.png" width="820" alt="Page Web Advisor: the state on top, allowed, port, languages, chat and documents"></p>
 <p><img src="img/settings/proxy.png" width="820" alt="Page Proxy: proxy for the AI clients the chat starts (choice list with Test) and the no-proxy list"></p>
 <p><img src="img/settings/advanced.png" width="820" alt="Page Advanced: plugins, skill copies, pinned solution, IDE assemblies, formatter debug folder"></p>
 
