@@ -328,4 +328,66 @@ public sealed class UsageStatsTests : IDisposable
         cost.Restore(fresh, totals.Before);
         Assert.Equal(0, cost.Total);
     }
+
+    [Fact]
+    public void Tool_calls_are_recorded_grouped_and_taken_over_from_saved_chats()
+    {
+        // live: one answer with its calls
+        var live = new UsageStats.Usage { Time = T0, Turn = "t1", Solution = "Plant", SolutionKey = "Plant-00000000", Model = "Opus", Effort = "high", Title = "Write FB",
+                                          Calls = new() { new() { Name = "tc_plc_read", Ms = 300, Chars = 6000 }, new() { Name = "tc_plc_read", Ms = 500, Chars = 2000 },
+                                                          new() { Name = "tc_build", Ok = false, Ms = 9000, Chars = 900 } } };
+        Assert.True(UsageStats.AppendTools(live));
+        Assert.False(UsageStats.AppendTools(new UsageStats.Usage { Time = T0, Turn = "t0", Calls = new() }));   // no calls: no record
+        Assert.False(File.Exists(UsageStats.FileFor(T0)));                                                    // not a cost record
+
+        // a saved conversation of a backend without tokens: calls and sizes are taken over, older lines without ms/chars get the size from "tokens"
+        var sln = Path.Combine(dir, "work", "Plant");
+        Directory.CreateDirectory(sln);
+        File.WriteAllText(Path.Combine(sln, "Plant.sln"), "");
+        var f = ChatHistory.NewFile(sln, T0.AddDays(-1));
+        ChatHistory.Append(f, "start", new() { ["backend"] = "Codex CLI" }, T0.AddDays(-1));
+        ChatHistory.Append(f, "question", new() { ["text"] = "Read MAIN", ["turn"] = "c1" }, T0.AddDays(-1));
+        ChatHistory.Append(f, "tool", new() { ["name"] = "tc_plc_read", ["ok"] = true, ["result"] = "# MAIN" }, T0.AddDays(-1));
+        ChatHistory.Append(f, "tool", new() { ["name"] = "tc_check", ["ok"] = false, ["result"] = "Error", ["ms"] = 700, ["chars"] = 50 }, T0.AddDays(-1));
+        ChatHistory.Append(f, "answer", new() { ["text"] = "ok", ["model"] = "gpt" }, T0.AddDays(-1));
+        ChatHistory.Append(f, "tokens", new() { ["n"] = 1, ["tools"] = new List<object> { new Dictionary<string, object> { ["name"] = "tc_plc_read", ["chars"] = 1234 },
+                                                                                         new Dictionary<string, object> { ["name"] = "tc_check", ["chars"] = 50 } } }, T0.AddDays(-1));
+        ChatHistory.Append(f, "question", new() { ["text"] = "Thanks", ["turn"] = "c2" }, T0.AddDays(-1));
+        ChatHistory.Append(f, "answer", new() { ["text"] = "ok" }, T0.AddDays(-1));
+        // the live answer is in the chat too: it is not taken over twice
+        ChatHistory.Append(f, "question", new() { ["text"] = "Write FB", ["turn"] = "t1" }, T0);
+        ChatHistory.Append(f, "tool", new() { ["name"] = "tc_plc_read", ["ok"] = true }, T0);
+        UsageStats.ImportChats();
+        UsageStats.ImportChats();                                                                              // once
+
+        var all = UsageStats.ReadTools();
+        Assert.Equal(2, all.Count);                                // c1 and t1; c2 had no tool call
+        var c1 = all.Single(u => u.Turn == "c1");
+        Assert.Equal("imported", c1.Source);
+        Assert.Equal(1234, c1.Calls[0].Chars);
+        Assert.Null(c1.Calls[0].Ms);
+        Assert.False(c1.Calls[1].Ok);
+        Assert.Equal(700, c1.Calls[1].Ms);
+        Assert.Equal(3, all.Single(u => u.Turn == "t1").Calls.Count);          // the live record, not the import
+
+        var tools = UsageStats.GroupTools(all, "tool");
+        Assert.Equal("tc_plc_read", tools[0].Label);               // most calls first
+        Assert.Equal(3, tools[0].Calls);
+        Assert.Equal(2, tools[0].Answers.Count);
+        Assert.Equal(400, tools[0].MedianMs);                      // only the calls with a time
+        Assert.Equal(9234, tools[0].TotalChars);
+        var one = Assert.Single(UsageStats.GroupTools(all, "all"));
+        Assert.Equal(5, one.Calls);
+        Assert.Equal(2, one.Failed);
+        Assert.Equal(2, UsageStats.GroupTools(all, "day").Count);
+        Assert.Equal(3, Assert.Single(UsageStats.GroupTools(all, "tool", "tc_plc_read")).Calls);
+        Assert.Single(UsageStats.Filter(all, null, null, null, "Opus · high"));
+
+        var csv = UsageStats.ToolRowsCsv(tools, "tool");
+        Assert.StartsWith("tool,calls,failed,answers,median_ms,max_ms,median_chars,max_chars,total_chars,last\n", csv);
+        Assert.Contains("tc_build,1,1,1,9000,9000,900,900,900,", csv);
+        var calls = UsageStats.ToolCallsCsv(all, "tc_check").Split('\n');
+        Assert.Equal(3, calls.Length);                             // head, one call, empty end
+        Assert.EndsWith(",tc_check,false,700,50", calls[1]);
+    }
 }

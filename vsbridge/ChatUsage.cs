@@ -112,9 +112,37 @@ namespace TcAgentBridge
                                                "on this PC - other uses of the same API key (other PCs, other tools) are not in it, and neither are the searches an AI client makes itself. " +
                                                "Answers from the cache are no requests and are not counted." });
 
+            // ---- tab: tool calls (#687) - only what was measured: calls, failures, time to the result, result size. The backends report
+            // tokens and cost per answer, not per tool call, so there is no cost per tool here.
+            var toolPage = Page("Tools", out var toolTab);
+            var toolModel = Combo(170); var toolPick = Combo(170); var tBy = Combo(150);
+            foreach (var g in UsageStats.ToolGroupings) tBy.Items.Add(new UsagePick { Value = g[0], Name = g[1] });
+            tBy.SelectedIndex = 0;               // per tool
+            var toolBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            toolBar.Children.Add(Label("Model")); toolBar.Children.Add(toolModel);
+            toolBar.Children.Add(Label("Tool")); toolBar.Children.Add(toolPick);
+            toolBar.Children.Add(Label("Group by")); toolBar.Children.Add(tBy);
+            toolPage.Children.Add(toolBar);
+            var tKpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
+            toolPage.Children.Add(tKpis);
+            var tChart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
+            toolPage.Children.Add(tChart);
+            chart.HeatmapChanged += on => tChart.Heatmap = on;
+            tChart.HeatmapChanged += on => { chart.Heatmap = on; sChart.Heatmap = on; };
+            var tTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
+            toolPage.Children.Add(tTableHead);
+            var tTableHost = new ContentControl();
+            toolPage.Children.Add(tTableHost);
+            toolPage.Children.Add(new TextBlock { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0),
+                                      Text = "Every tool call of the TcAgent Chat - TcAgent's tools and those of the client (Bash, Read ...). All measured, nothing estimated: " +
+                                             "the backends report tokens and cost per answer, not per tool call, so there is no cost per tool. Time: from the call to its " +
+                                             "result as the chat sees it, a confirmation you give is in it; known for answers from this version on. Result: its size in " +
+                                             "characters (about 4 per token). Double-click a tool to see the questions that used it." });
+
             // ---- data: read in the background (the import of saved conversations runs once)
             List<UsageStats.Usage> all = null;
             List<UsageStats.Search> searches = null;
+            List<UsageStats.Usage> toolAnswers = null;
             Dictionary<string, int> searchFree = null; Dictionary<string, string> searchNames = null;
             string Name(string provider) => searchNames != null && searchNames.TryGetValue(provider, out var sn) ? sn : provider;
             List<UsageStats.Row> shownRows = null;
@@ -134,12 +162,128 @@ namespace TcAgentBridge
                 foreach (var n in searches.Select(x => x.Solution).Where(x => !string.IsNullOrEmpty(x)).Distinct(StringComparer.OrdinalIgnoreCase)
                                           .Where(n => !project.Items.OfType<UsagePick>().Any(p => string.Equals(p.Name, n, StringComparison.OrdinalIgnoreCase))).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     project.Items.Add(new UsagePick { Value = "search:" + n, Name = n });     // only web searches, no answers
+                foreach (var g in (toolAnswers ?? new List<UsageStats.Usage>()).Where(u => !string.IsNullOrEmpty(u.SolutionKey)).GroupBy(u => u.SolutionKey)
+                                  .Where(g => !project.Items.OfType<UsagePick>().Any(p => p.Value == g.Key)).OrderBy(g => g.First().Solution, StringComparer.OrdinalIgnoreCase))
+                    project.Items.Add(new UsagePick { Value = g.Key, Name = g.Last().Solution ?? "(no solution)" });     // only tool calls (a backend without tokens)
                 model.Items.Clear(); model.Items.Add(new UsagePick { Value = "", Name = "All models" });
                 foreach (var m in all.Select(u => u.ModelEffort).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     model.Items.Add(new UsagePick { Value = m, Name = m });
                 project.SelectedItem = project.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepProject ?? "")) ?? project.Items[0];
                 model.SelectedItem = model.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepModel ?? "")) ?? model.Items[0];
                 filling = false;
+            }
+
+            List<UsageStats.Usage> shownToolAnswers = null;
+            List<UsageStats.ToolRow> shownToolRows = null;
+            string shownToolBy = "tool";
+
+            void FillTools()
+            {
+                filling = true;
+                var keepModel = (toolModel.SelectedItem as UsagePick)?.Value; var keepTool = (toolPick.SelectedItem as UsagePick)?.Value;
+                toolModel.Items.Clear(); toolModel.Items.Add(new UsagePick { Value = "", Name = "All models" });
+                foreach (var m in toolAnswers.Select(u => u.ModelEffort).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    toolModel.Items.Add(new UsagePick { Value = m, Name = m });
+                toolPick.Items.Clear(); toolPick.Items.Add(new UsagePick { Value = "", Name = "All tools" });
+                foreach (var n in toolAnswers.SelectMany(u => u.Calls).Select(c => c.Name).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    toolPick.Items.Add(new UsagePick { Value = n, Name = n });
+                toolModel.SelectedItem = toolModel.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepModel ?? "")) ?? toolModel.Items[0];
+                toolPick.SelectedItem = toolPick.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepTool ?? "")) ?? toolPick.Items[0];
+                filling = false;
+            }
+
+            void RefreshTools(DateTime? f, DateTime? t)
+            {
+                var pv = (project.SelectedItem as UsagePick)?.Value;
+                var toolName = (toolPick.SelectedItem as UsagePick)?.Value;
+                var inRange = UsageStats.Filter(toolAnswers, f, t, pv, (toolModel.SelectedItem as UsagePick)?.Value)
+                                        .Where(u => string.IsNullOrEmpty(toolName) || u.Calls.Any(c => c.Name == toolName)).ToList();
+                shownToolAnswers = inRange;
+                shownToolBy = (tBy.SelectedItem as UsagePick)?.Value ?? "tool";
+                shownToolRows = UsageStats.GroupTools(inRange, shownToolBy, toolName);
+                var total = UsageStats.GroupTools(inRange, "all", toolName).FirstOrDefault();          // one row with everything
+                var calls = total?.Calls ?? 0;
+                toolTab.Header = calls > 0 ? $"Tools ({calls.ToString(CultureInfo.CurrentCulture)})" : "Tools";
+                var byName = ((tBy.SelectedItem as UsagePick)?.Name ?? "").ToUpperInvariant();
+                string N(long? v) => v?.ToString("N0", CultureInfo.CurrentCulture) ?? "–";
+                string Ms(long? v) => v == null ? "–" : v.Value >= 10000 ? (v.Value / 1000.0).ToString("0", CultureInfo.CurrentCulture) + " s"
+                                                    : v.Value >= 1000 ? (v.Value / 1000.0).ToString("0.0", CultureInfo.CurrentCulture) + " s" : v.Value.ToString(CultureInfo.CurrentCulture) + " ms";
+                string Ch(long? v) => v == null ? "–" : UsageStats.Tok(v.Value);
+
+                // tiles
+                tKpis.Children.Clear();
+                void TTile(string head, string value, string sub = null, string tip = null)
+                {
+                    var sp = new StackPanel { Margin = new Thickness(0, 0, 22, 4), ToolTip = tip };
+                    sp.Children.Add(new TextBlock { Text = head, FontSize = 11, Opacity = 0.65 });
+                    sp.Children.Add(new TextBlock { Text = value, FontSize = 18, FontWeight = FontWeights.SemiBold });
+                    if (sub != null) sp.Children.Add(new TextBlock { Text = sub, FontSize = 11, Opacity = 0.65 });
+                    tKpis.Children.Add(sp);
+                }
+                TTile("Tool calls", calls.ToString("N0", CultureInfo.CurrentCulture), inRange.Count > 0 ? $"in {inRange.Count.ToString("N0", CultureInfo.CurrentCulture)} answers" : null,
+                      "Tool calls in this range (answers without any tool call are not counted here)");
+                TTile("Failed", (total?.Failed ?? 0).ToString("N0", CultureInfo.CurrentCulture), total?.FailedShare is double fs && total.Failed > 0 ? UsageStats.Pct(fs) + " of the calls" : null,
+                      "Calls that ended with an error");
+                TTile("Per answer", inRange.Count > 0 ? ((double)calls / inRange.Count).ToString("0.#", CultureInfo.CurrentCulture) : "–",
+                      inRange.Count > 0 ? "max " + inRange.Max(u => u.Calls.Count(c => string.IsNullOrEmpty(toolName) || c.Name == toolName)).ToString(CultureInfo.CurrentCulture) : null,
+                      "Tool calls per answer that used tools");
+                if (string.IsNullOrEmpty(toolName))
+                    TTile("Tools used", inRange.SelectMany(u => u.Calls).Select(c => c.Name).Distinct().Count().ToString(CultureInfo.CurrentCulture));
+                TTile("Time to result", Ms(total?.MedianMs), total?.MaxMs != null ? "median · max " + Ms(total.MaxMs) : null,
+                      "From the call to its result as the chat sees it (a confirmation you give is in it) - known for answers from this version on");
+                TTile("Result size", Ch(total?.TotalChars > 0 ? total.TotalChars : (long?)null), total?.MedianChars != null ? "characters · median " + Ch(total.MedianChars) : null,
+                      "The characters the tools returned to the agent (about 4 per token)");
+
+                // chart: calls per row (time: in order; others: the 30 largest)
+                var toolTime = UsageStats.IsTime(shownToolBy);
+                Func<double, string> count = v => v.ToString("0", CultureInfo.CurrentCulture);
+                tChart.Show("TOOL CALLS PER " + byName + (toolTime || shownToolRows.Count <= 30 ? "" : " - THE 30 MOST CALLED"),
+                            (toolTime ? shownToolRows : shownToolRows.Take(30)).Select((r, i) => new BarChart.Bar
+                            {
+                                Value = r.Calls, Heat = r.Failed, Label = toolTime && i % 5 == 0 ? r.Key : null,
+                                Tip = $"{r.Label}\n{r.Calls} calls" + (r.Failed > 0 ? $", {r.Failed} failed" : "") + (r.MedianMs != null ? $"\nmedian time {Ms(r.MedianMs)}" : "")
+                                    + (r.TotalChars > 0 ? $"\nresult {Ch(r.TotalChars)} characters" : ""),
+                            }).ToList(),
+                            count, 1, count, 1, "Height: calls.", "Height: calls, color: failed calls.");
+
+                // table
+                tTableHead.Text = byName + $" - {shownToolRows.Count} rows";
+                if (shownToolRows.Count == 0)
+                {
+                    tTableHost.Content = new TextBlock { Text = toolAnswers.Count == 0 ? "No tool calls recorded yet - they come with the next answers of the TcAgent Chat."
+                                                                                       : "No tool calls in this range.", Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+                    return;
+                }
+                var rows = shownToolRows.Select(r => new TokenTableRow(r.Label, r.Calls.ToString("N0", CultureInfo.CurrentCulture), r.Failed.ToString("N0", CultureInfo.CurrentCulture),
+                                                    r.Answers.Count.ToString("N0", CultureInfo.CurrentCulture), Ms(r.MedianMs), Ms(r.MaxMs),
+                                                    Ch(r.MedianChars), Ch(r.MaxChars), Ch(r.TotalChars > 0 ? r.TotalChars : (long?)null),
+                                                    r.Last.ToString("g", CultureInfo.CurrentCulture))).ToList();
+                if (total != null)
+                    rows.Add(new TokenTableRow("Total", total.Calls.ToString("N0", CultureInfo.CurrentCulture), total.Failed.ToString("N0", CultureInfo.CurrentCulture),
+                                               total.Answers.Count.ToString("N0", CultureInfo.CurrentCulture), Ms(total.MedianMs), Ms(total.MaxMs),
+                                               Ch(total.MedianChars), Ch(total.MaxChars), Ch(total.TotalChars > 0 ? total.TotalChars : (long?)null), "") { Bold = true });
+                var table = Table(rows, 330, ((tBy.SelectedItem as UsagePick)?.Name ?? "", 200, false), ("Calls", 60, true), ("Failed", 55, true), ("Answers", 60, true),
+                                  ("Time median", 80, true), ("Time max", 70, true), ("Result median", 90, true), ("Result max", 75, true), ("Result total", 80, true),
+                                  ("Last", 120, false));
+                table.MouseDoubleClick += (s, e) =>
+                {
+                    var i = table.SelectedIndex;
+                    if (i < 0 || i >= shownToolRows.Count) return;
+                    var r = shownToolRows[i];
+                    var name = shownToolBy == "tool" ? r.Key : toolName;
+                    var sb = new System.Text.StringBuilder();
+                    foreach (var u in r.Items.OrderByDescending(x => x.Time).Take(300))
+                    {
+                        var mine = u.Calls.Where(c => string.IsNullOrEmpty(name) || c.Name == name).ToList();
+                        sb.Append(u.Time.ToString("g", CultureInfo.CurrentCulture)).Append("  ").Append(u.Solution ?? "").Append("  ").Append(u.Title ?? "(question)")
+                          .Append("  -  ").Append(mine.Count).Append(mine.Count == 1 ? " call" : " calls");
+                        if (mine.Any(c => !c.Ok)) sb.Append(", ").Append(mine.Count(c => !c.Ok)).Append(" failed");
+                        sb.Append('\n');
+                    }
+                    if (r.Items.Count > 300) sb.Append("… and ").Append(r.Items.Count - 300).Append(" more\n");
+                    TextDialog("Questions - " + r.Label, sb.ToString());
+                };
+                tTableHost.Content = table;
             }
 
             List<UsageStats.SearchGroupRow> shownSearchRows = null; List<UsageStats.Search> shownSearches = null;
@@ -278,6 +422,7 @@ namespace TcAgentBridge
                      "Cost of this calendar month so far (project filter applies, model filter not) and the same pace to the end of the month");
 
                 RefreshSearches(f, t);
+                RefreshTools(f, t);
 
                 // chart: cost per row (time: in order; others: the 30 largest)
                 var time = UsageStats.IsTime(shownBy);
@@ -338,6 +483,9 @@ namespace TcAgentBridge
             by.SelectionChanged += (s, e) => Refresh();
             service.SelectionChanged += (s, e) => Refresh();
             sBy.SelectionChanged += (s, e) => Refresh();
+            toolModel.SelectionChanged += (s, e) => Refresh();
+            toolPick.SelectionChanged += (s, e) => Refresh();
+            tBy.SelectionChanged += (s, e) => Refresh();
             from.SelectedDateChanged += (s, e) => Refresh();
             to.SelectedDateChanged += (s, e) => Refresh();
 
@@ -357,7 +505,14 @@ namespace TcAgentBridge
                     catch (Exception ex) { status.Text = "Not saved: " + ex.Message; }
                 }
                 void Item(string header, Action click) { var mi = new MenuItem { Header = header }; mi.Click += (s2, e2) => click(); menu.Items.Add(mi); }
-                if (tabs.SelectedItem == searchTab)
+                if (tabs.SelectedItem == toolTab)
+                {
+                    if (shownToolRows == null) return;
+                    var tn = (toolPick.SelectedItem as UsagePick)?.Value;
+                    Item("The rows of the table", () => Save($"tcagent-tool-calls-by-{shownToolBy}.csv", () => UsageStats.ToolRowsCsv(shownToolRows, shownToolBy)));
+                    Item("Every tool call in this range", () => Save("tcagent-tool-calls.csv", () => UsageStats.ToolCallsCsv(shownToolAnswers.OrderBy(u => u.Time), tn)));
+                }
+                else if (tabs.SelectedItem == searchTab)
                 {
                     if (shownSearchRows == null) return;
                     Item("The rows of the table", () => Save($"tcagent-web-searches-by-{shownSearchBy}.csv", () => UsageStats.SearchGroupsCsv(shownSearchRows, shownSearchBy)));
@@ -386,6 +541,7 @@ namespace TcAgentBridge
                     {
                         try { UsageStats.ImportChats(); } catch { }          // once: the conversations saved before this version
                         searches = UsageStats.ReadSearches();
+                        toolAnswers = UsageStats.ReadTools();
                         if (searches.Count > 0) (searchFree, searchNames) = SearchServices();
                         var list = UsageStats.Read();
                         try { UsageStats.JoinRatings(list, UsageStats.Ratings(UsageStats.FeedbackLines(UsageStats.FeedbackFiles()))); } catch { }
@@ -393,6 +549,7 @@ namespace TcAgentBridge
                     });
                     FillChoices();
                     FillServices();
+                    FillTools();
                     export.IsEnabled = true;
                     Refresh();
                 }

@@ -41,6 +41,7 @@ namespace TcAgentBridge
             public double? Cost;
             public string Models;                                // the models the backend names in its result (Claude Code: modelUsage), for the usage statistics (#620)
             public readonly List<KeyValuePair<string, int>> Tools = new List<KeyValuePair<string, int>>();   // tool, result characters
+            public readonly List<UsageStats.ToolCall> Calls = new List<UsageStats.ToolCall>();             // every call, measured (#687)
         }
 
         readonly object tokenLock = new object();
@@ -188,9 +189,15 @@ namespace TcAgentBridge
         }
 
         /// <summary>A tool result arrived (ChatView.cs ToolEnd): its size for the details.</summary>
-        void TokensTool(string name, string result)
+        void TokensTool(string name, string result, bool ok, long? ms)
         {
-            lock (tokenLock) CurrentTokens()?.Tools.Add(new KeyValuePair<string, int>(name ?? "tool", (result ?? "").Length));
+            lock (tokenLock)
+            {
+                var t = CurrentTokens();
+                if (t == null) return;
+                t.Tools.Add(new KeyValuePair<string, int>(name ?? "tool", (result ?? "").Length));
+                if (name != "TodoWrite") t.Calls.Add(new UsageStats.ToolCall { Name = name ?? "tool", Ok = ok, Ms = ms, Chars = (result ?? "").Length });
+            }
         }
 
         // ------------------------------------------------------------------ saved with the conversation
@@ -219,10 +226,15 @@ namespace TcAgentBridge
         void RecordUsage(string turnId, string question, bool compact, double seconds)
         {
             UsageStats.Usage u;
+            List<UsageStats.ToolCall> calls;
+            bool hasTokens;
             lock (tokenLock)
             {
                 var t = CurrentTokens();
-                if (t == null || !tokensReported || t.In == null && t.Out == null && t.CacheRead == null && t.CacheWrite == null && t.Cost == null) return;
+                if (t == null) return;
+                hasTokens = tokensReported && !(t.In == null && t.Out == null && t.CacheRead == null && t.CacheWrite == null && t.Cost == null);
+                calls = compact ? new List<UsageStats.ToolCall>() : t.Calls.ToList();
+                if (!hasTokens && calls.Count == 0) return;
                 u = new UsageStats.Usage
                 {
                     Time = DateTime.Now, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost, Models = t.Models,
@@ -243,7 +255,10 @@ namespace TcAgentBridge
             // "Default" in the picker says nothing about the model: the one the backend named in its result instead
             if ((string.IsNullOrEmpty(u.Model) || u.Model.StartsWith("Default", StringComparison.OrdinalIgnoreCase)) && !string.IsNullOrEmpty(u.Models))
                 u.Model = u.Models.Split(',')[0].Trim();
-            Task.Run(() => UsageStats.Append(u));
+            // the tool calls in their own record: also for backends without tokens (#687)
+            var tools = calls.Count > 0 ? u.Meta() : null;
+            if (tools != null) tools.Calls = calls;
+            Task.Run(() => { if (hasTokens) UsageStats.Append(u); if (tools != null) UsageStats.AppendTools(tools); });
         }
 
         /// <summary>A saved conversation is shown again: its token lines become the statistics, the last one the context fill.</summary>

@@ -450,7 +450,12 @@ work without the extension. The extension runs **inside** the IDE process and ad
   filter, a filter for the search service and grouped by day, week, month, project, search service or client: tiles (searches,
   failed, results per search, projects, this month with a forecast), a chart, a table and **Export CSV** (the rows or every
   search), and this month's count next to the free searches of a plan where known (without guarantee: plans change) - only
-  the searches TcAgent made on this PC, not other uses of the same API key; answers from the cache are not counted. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
+  the searches TcAgent made on this PC, not other uses of the same API key; answers from the cache are not counted. Tab **Tools** shows the tool calls of the chat (TcAgent's tools and those of the
+  client, e.g. Bash or Read) with the same period and project filter, a filter for model and tool and grouped by tool, day, week,
+  month, project or model: calls, failed calls, calls per answer, the time from a call to its result (a confirmation you give is
+  in it; known for answers from 0.65.101 on) and the size of the results in characters, with a chart, a table and **Export CSV**
+  (the rows or every call); a double-click on a tool lists the questions that used it. Only measured values: the backends
+  report tokens and cost per answer, not per tool call, so there is no cost per tool. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
 
   <img src="img/chat/usage-cost.png" width="700" alt="Usage and cost, tab Cost and tokens: filters, tiles, chart and the table grouped by project">
 

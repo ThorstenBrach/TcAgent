@@ -36,6 +36,7 @@ namespace TcAgent
         public static string Root => RootOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "usage");
         const string ImportMarker = "imported-chats.done";
         const string RepairMarker = "cost-repair-1.done";
+        const string ToolsMarker = "imported-tool-calls.done";
         /// <summary>Corrected costs of records already written: {id, cost, was} - applied by Read (#620).</summary>
         const string FixesFile = "cost-fixes.jsonl";
 
@@ -51,10 +52,19 @@ namespace TcAgent
             public double? Cost, Seconds;
             public int? Tools, Fails;
             public bool Stopped;
+            /// <summary>The tool calls of the answer, in order (only in the tools-yyyy-MM.jsonl records, #687); null: not known.</summary>
+            public List<ToolCall> Calls;
             /// <summary>The cost before ChatHistory.RepairCosts corrected it (not stored).</summary>
             public double? CostWas;
             /// <summary>The rating of the answer: "up", "down" or null - joined from the feedback store (JoinRatings), not stored.</summary>
             public string Rating;
+
+            /// <summary>A copy without the numbers: when, where, which question and model.</summary>
+            public Usage Meta() => new Usage
+            {
+                Time = Time, Solution = Solution, SolutionKey = SolutionKey, Conversation = Conversation, Turn = Turn, Changeset = Changeset, Title = Title,
+                Source = Source, Backend = Backend, Model = Model, Effort = Effort, Models = Models, Workflow = Workflow, Question = Question
+            };
 
             /// <summary>Tokens the model read: input + cache read + cache write.</summary>
             public long Input => (In ?? 0) + (CacheRead ?? 0) + (CacheWrite ?? 0);
@@ -83,6 +93,7 @@ namespace TcAgent
                 if (Fails != null) d["fails"] = Fails.Value;
                 if (Stopped) d["stopped"] = true;
                 L("context", Context); L("window", Window);
+                if (Calls != null) d["calls"] = Calls.Select(c => (object)c.ToDict()).ToList();
                 return d;
             }
 
@@ -100,7 +111,37 @@ namespace TcAgent
                     Stopped = d.TryGetValue("stopped", out var st) && st is bool b && b
                 };
                 if (!DateTime.TryParse(Str(d, "t"), CultureInfo.InvariantCulture, DateTimeStyles.None, out u.Time)) return null;
+                if (d.TryGetValue("calls", out var cl) && cl is IEnumerable items && !(cl is string))
+                    u.Calls = items.OfType<IDictionary<string, object>>().Select(ToolCall.FromDict).Where(c => c != null).ToList();
                 return u;
+            }
+        }
+
+        /// <summary>One tool call of an answer, as the chat saw it (#687) - measured, nothing estimated: the backends report tokens and
+        /// cost per answer, not per tool call.</summary>
+        public sealed class ToolCall
+        {
+            public string Name;
+            public bool Ok = true;
+            /// <summary>From the call to its result as the chat sees them (a confirmation the user gives is in it); null: not known.</summary>
+            public long? Ms;
+            /// <summary>The size of the result in characters; null: not known.</summary>
+            public long? Chars;
+
+            public Dictionary<string, object> ToDict()
+            {
+                var d = new Dictionary<string, object> { ["n"] = Name ?? "" };
+                if (!Ok) d["ok"] = false;
+                if (Ms != null) d["ms"] = Ms.Value;
+                if (Chars != null) d["ch"] = Chars.Value;
+                return d;
+            }
+
+            public static ToolCall FromDict(IDictionary<string, object> d)
+            {
+                var n = Str(d, "n");
+                if (string.IsNullOrEmpty(n)) return null;
+                return new ToolCall { Name = n, Ok = !(d.TryGetValue("ok", out var ok) && ok is bool b && !b), Ms = Long(d, "ms"), Chars = Long(d, "ch") };
             }
         }
 
@@ -150,12 +191,25 @@ namespace TcAgent
         /// answer twice (live and imported) only once.</summary>
         public static List<Usage> Read(DateTime? from = null, DateTime? to = null)
         {
+            var list = ReadMonths("usage", from, to);
+            // the live record wins over an imported one of the same answer; then the corrected costs
+            var result = list.GroupBy(u => u.Id).Select(g => g.FirstOrDefault(u => u.Source != "imported") ?? g.First()).OrderBy(u => u.Time).ToList();
+            var fixes = CostFixes();
+            if (fixes.Count > 0)
+                foreach (var u in result)
+                    if (fixes.TryGetValue(u.Id, out var fix)) { u.CostWas = u.Cost; u.Cost = fix; }
+            return result;
+        }
+
+        /// <summary>The records of the month files <c>&lt;prefix&gt;-yyyy-MM.jsonl</c> in a range, in file order.</summary>
+        static List<Usage> ReadMonths(string prefix, DateTime? from, DateTime? to)
+        {
             var list = new List<Usage>();
             if (!Directory.Exists(Root)) return list;
-            foreach (var f in Directory.GetFiles(Root, "usage-*.jsonl").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+            foreach (var f in Directory.GetFiles(Root, prefix + "-*.jsonl").OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             {
                 // the month of the file: skip whole months outside the range
-                var m = Regex.Match(Path.GetFileName(f), @"^usage-(\d{4})-(\d{2})\.jsonl$");
+                var m = Regex.Match(Path.GetFileName(f), "^" + Regex.Escape(prefix) + @"-(\d{4})-(\d{2})\.jsonl$");
                 if (m.Success)
                 {
                     var month = new DateTime(int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), 1);
@@ -171,13 +225,118 @@ namespace TcAgent
                     list.Add(u);
                 }
             }
-            // the live record wins over an imported one of the same answer; then the corrected costs
-            var result = list.GroupBy(u => u.Id).Select(g => g.FirstOrDefault(u => u.Source != "imported") ?? g.First()).OrderBy(u => u.Time).ToList();
-            var fixes = CostFixes();
-            if (fixes.Count > 0)
-                foreach (var u in result)
-                    if (fixes.TryGetValue(u.Id, out var fix)) { u.CostWas = u.Cost; u.Cost = fix; }
-            return result;
+            return list;
+        }
+
+        // ------------------------------------------------------------------ tool calls (#687)
+        /// <summary>One record per answer with its tool calls, any backend (also without tokens): tools-yyyy-MM.jsonl.</summary>
+        public static string ToolsFileFor(DateTime t) => Path.Combine(Root, "tools-" + t.ToString("yyyy-MM", CultureInfo.InvariantCulture) + ".jsonl");
+
+        public static bool AppendTools(Usage u)
+        {
+            if (u?.Calls == null || u.Calls.Count == 0) return false;
+            try
+            {
+                var line = ChatHistory.ToJson(u.ToDict()).Replace("\r", "").Replace("\n", "\\n") + "\n";
+                lock (writeLock)
+                {
+                    Directory.CreateDirectory(Root);
+                    File.AppendAllText(ToolsFileFor(u.Time), line, new UTF8Encoding(false));
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>The answers with their tool calls in a range, oldest first; the same answer twice (live and imported) only once.</summary>
+        public static List<Usage> ReadTools(DateTime? from = null, DateTime? to = null) =>
+            ReadMonths("tools", from, to).Where(u => u.Calls != null)
+                .GroupBy(u => u.Id).Select(g => g.FirstOrDefault(u => u.Source != "imported") ?? g.First()).OrderBy(u => u.Time).ToList();
+
+        /// <summary>The ways to group the tool calls: the key of the CLI (--by) and the label of the window.</summary>
+        public static readonly string[][] ToolGroupings =
+        {
+            new[] { "tool", "Tool" }, new[] { "day", "Day" }, new[] { "week", "Week" }, new[] { "month", "Month" }, new[] { "project", "Project" },
+            new[] { "model", "Model + reasoning" },
+        };
+
+        /// <summary>The numbers of a group of tool calls - all measured.</summary>
+        public sealed class ToolRow
+        {
+            public string Key, Label;
+            public int Calls, Failed;
+            public readonly HashSet<string> Answers = new HashSet<string>(StringComparer.Ordinal);
+            public readonly List<long> Ms = new List<long>(), Chars = new List<long>();
+            public readonly List<Usage> Items = new List<Usage>();
+            public DateTime Last = DateTime.MinValue;
+            public long? MedianMs => Median(Ms); public long? MaxMs => Ms.Count > 0 ? Ms.Max() : (long?)null;
+            public long? MedianChars => Median(Chars); public long? MaxChars => Chars.Count > 0 ? Chars.Max() : (long?)null;
+            public long TotalChars => Chars.Sum();
+            public double? FailedShare => Calls > 0 ? (double)Failed / Calls : (double?)null;
+            static long? Median(List<long> v)
+            {
+                if (v.Count == 0) return null;
+                var o = v.OrderBy(x => x).ToList();
+                return o.Count % 2 == 1 ? o[o.Count / 2] : (o[o.Count / 2 - 1] + o[o.Count / 2]) / 2;
+            }
+        }
+
+        /// <summary>The tool calls of answers grouped: per tool (most calls first), per time (oldest first), project or model
+        /// (most calls first); "all": one row. <paramref name="tool"/>: only the calls of this tool (null or empty = all).</summary>
+        public static List<ToolRow> GroupTools(IEnumerable<Usage> answers, string by, string tool = null)
+        {
+            var rows = new Dictionary<string, ToolRow>(StringComparer.Ordinal);
+            foreach (var u in answers)
+                foreach (var c in u.Calls ?? new List<ToolCall>())
+                {
+                    if (!string.IsNullOrEmpty(tool) && c.Name != tool) continue;
+                    (string Key, string Label) k;
+                    switch (by)
+                    {
+                        case "tool": k = (c.Name, c.Name); break;
+                        case "all": k = ("", "All"); break;
+                        case "project": k = (u.SolutionKey ?? u.Solution ?? "", u.Solution ?? "(no solution)"); break;
+                        case "model": k = (u.ModelEffort, u.ModelEffort); break;
+                        default: k = TimeKey(u.Time, by); break;
+                    }
+                    if (!rows.TryGetValue(k.Key, out var r)) rows[k.Key] = r = new ToolRow { Key = k.Key, Label = k.Label };
+                    r.Calls++; if (!c.Ok) r.Failed++;
+                    if (c.Ms != null) r.Ms.Add(c.Ms.Value);
+                    if (c.Chars != null) r.Chars.Add(c.Chars.Value);
+                    if (r.Answers.Add(u.Id)) r.Items.Add(u);
+                    if (u.Time > r.Last) r.Last = u.Time;
+                }
+            var all = rows.Values.ToList();
+            return IsTime(by) ? all.OrderBy(r => r.Key, StringComparer.Ordinal).ToList()
+                              : all.OrderByDescending(r => r.Calls).ThenBy(r => r.Label, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>The rows of a grouping of tool calls as CSV.</summary>
+        public static string ToolRowsCsv(List<ToolRow> rows, string by)
+        {
+            var sb = new StringBuilder(by).Append(",calls,failed,answers,median_ms,max_ms,median_chars,max_chars,total_chars,last\n");
+            foreach (var r in rows)
+                sb.Append(Csv(r.Label)).Append(',').Append(r.Calls).Append(',').Append(r.Failed).Append(',').Append(r.Answers.Count).Append(',')
+                  .Append(r.MedianMs?.ToString(CultureInfo.InvariantCulture) ?? "").Append(',').Append(r.MaxMs?.ToString(CultureInfo.InvariantCulture) ?? "").Append(',')
+                  .Append(r.MedianChars?.ToString(CultureInfo.InvariantCulture) ?? "").Append(',').Append(r.MaxChars?.ToString(CultureInfo.InvariantCulture) ?? "").Append(',')
+                  .Append(r.TotalChars).Append(',').Append(r.Calls > 0 ? r.Last.ToString("s", CultureInfo.InvariantCulture) : "").Append('\n');
+            return sb.ToString();
+        }
+
+        /// <summary>Every tool call as one CSV line.</summary>
+        public static string ToolCallsCsv(IEnumerable<Usage> answers, string tool = null)
+        {
+            var sb = new StringBuilder("time,project,conversation,question,title,backend,model,effort,tool,ok,ms,chars\n");
+            foreach (var u in answers)
+                foreach (var c in u.Calls ?? new List<ToolCall>())
+                {
+                    if (!string.IsNullOrEmpty(tool) && c.Name != tool) continue;
+                    sb.Append(u.Time.ToString("s", CultureInfo.InvariantCulture)).Append(',').Append(Csv(u.Solution)).Append(',').Append(Csv(u.Conversation)).Append(',')
+                      .Append(u.Question).Append(',').Append(Csv(u.Title)).Append(',').Append(Csv(u.Backend)).Append(',').Append(Csv(u.Model)).Append(',').Append(Csv(u.Effort)).Append(',')
+                      .Append(Csv(c.Name)).Append(',').Append(c.Ok ? "true" : "false").Append(',').Append(c.Ms?.ToString(CultureInfo.InvariantCulture) ?? "").Append(',')
+                      .Append(c.Chars?.ToString(CultureInfo.InvariantCulture) ?? "").Append('\n');
+                }
+            return sb.ToString();
         }
 
         static Dictionary<string, double> CostFixes()
@@ -224,7 +383,8 @@ namespace TcAgent
             var root = chatsRoot ?? ChatHistory.Root;
             var marker = Path.Combine(Root, ImportMarker); var repairMarker = Path.Combine(Root, RepairMarker);
             var import = force || !File.Exists(marker); var repair = force || !File.Exists(repairMarker);
-            if (!import && !repair) return 0;
+            var toolsMarker = Path.Combine(Root, ToolsMarker); var importTools = force || !File.Exists(toolsMarker);
+            if (!import && !repair && !importTools) return 0;
 
             // every saved conversation, with the costs corrected where a continued agent session was counted twice (#620)
             var chats = new List<(ChatHistory.Conversation Conv, string Name, string Key)>();
@@ -260,6 +420,15 @@ namespace TcAgent
                 }
                 try { Directory.CreateDirectory(Root); File.WriteAllText(marker, DateTime.Now.ToString("s", CultureInfo.InvariantCulture)); } catch { }
             }
+            if (importTools)
+            {
+                // the tool calls of the saved conversations (#687): calls, failures, result sizes - the time only comes with new answers
+                var known = new HashSet<string>(ReadTools().Select(u => u.Id), StringComparer.Ordinal);
+                foreach (var c in chats)
+                    foreach (var u in ToolsFromConversation(c.Conv, c.Name, c.Key))
+                        if (known.Add(u.Id)) AppendTools(u);
+                try { Directory.CreateDirectory(Root); File.WriteAllText(toolsMarker, DateTime.Now.ToString("s", CultureInfo.InvariantCulture)); } catch { }
+            }
             if (repair)
             {
                 // records written before the correction (live or imported): their corrected cost goes into the fixes file
@@ -277,6 +446,49 @@ namespace TcAgent
                 catch { }
             }
             return n;
+        }
+
+        /// <summary>The answers of one saved conversation with their tool calls ("tool" lines: name, ok, ms and chars when saved;
+        /// older lines without chars take the size from the question's "tokens" line, tools [{name, chars}], in order).</summary>
+        public static List<Usage> ToolsFromConversation(ChatHistory.Conversation c, string solution, string solutionKey)
+        {
+            var list = new List<Usage>();
+            var conv = Path.GetFileNameWithoutExtension(c.File ?? "");
+            Usage cur = null; int q = 0;
+            void Close() { if (cur != null && cur.Calls.Count > 0) list.Add(cur); cur = null; }
+            foreach (var e in c.Entries)
+            {
+                switch (e.Type)
+                {
+                    case "question":
+                        Close(); q++;
+                        cur = new Usage { Time = e.Time, Solution = solution, SolutionKey = solutionKey, Conversation = conv, Turn = e.S("turn"), Question = q,
+                                          Title = ChatHistory.Short(e.S("text"), 80), Source = "imported", Backend = c.Backend, Calls = new List<ToolCall>() };
+                        break;
+                    case "tool":
+                        if (cur == null || string.IsNullOrEmpty(e.S("name"))) break;
+                        cur.Calls.Add(new ToolCall { Name = e.S("name"), Ok = !(e.Data.TryGetValue("ok", out var ok) && ok is bool b && !b),
+                                                     Ms = Long(e.Data, "ms"), Chars = Long(e.Data, "chars") });
+                        break;
+                    case "answer":
+                        if (cur == null) break;
+                        cur.Model = e.S("model"); cur.Effort = e.S("effort"); cur.Backend = e.S("backend") ?? cur.Backend; cur.Workflow = e.S("workflow");
+                        break;
+                    case "tokens":
+                        if (cur == null || e.Data == null || !e.Data.TryGetValue("tools", out var tl) || !(tl is IEnumerable sizes) || tl is string) break;
+                        var used = new HashSet<int>();
+                        var items = sizes.OfType<IDictionary<string, object>>().ToList();
+                        foreach (var call in cur.Calls.Where(x => x.Chars == null))
+                        {
+                            var i = items.FindIndex(x => !used.Contains(items.IndexOf(x)) && Str(x, "name") == call.Name);
+                            if (i < 0) continue;
+                            used.Add(i); call.Chars = Long(items[i], "chars");
+                        }
+                        break;
+                }
+            }
+            Close();
+            return list;
         }
 
         /// <summary>The records of one saved conversation: one per question with a "tokens" line.</summary>

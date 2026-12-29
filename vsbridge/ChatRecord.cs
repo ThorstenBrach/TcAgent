@@ -149,10 +149,13 @@ namespace TcAgentBridge
             if (stoppedByUser) Record("stopped");
         }
 
-        void RecordTool(string name, bool ok, string first, string action = null)
+        void RecordTool(string name, bool ok, string first, string action = null, long? ms = null, int? chars = null)
         {
             if (name == "TodoWrite") return;        // its content is the plan
-            Record("tool", new Dictionary<string, object> { ["name"] = name, ["ok"] = ok, ["result"] = first, ["action"] = action ?? "" });
+            var d = new Dictionary<string, object> { ["name"] = name, ["ok"] = ok, ["result"] = first, ["action"] = action ?? "" };
+            if (ms != null) d["ms"] = ms.Value;                 // time to the result and its size, for the tool statistics (#687)
+            if (chars != null) d["chars"] = chars.Value;
+            Record("tool", d);
         }
 
         /// <summary>The task list of the agent: Claude Code's TodoWrite {todos:[{content, status}]}, ACP plan {entries:[{content, status}]}.</summary>
