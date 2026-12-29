@@ -39,7 +39,7 @@ namespace TcAgentBridge
         GridSplitter sidebarSplit;
         FrameworkElement sidebarRail;
         Border sidebarPanel;
-        readonly TextBox sidebarSearch = new TextBox { Padding = new Thickness(3, 3, 3, 3), ToolTip = "Search in the names and questions (Esc clears)" };
+        readonly TextBox sidebarSearch = new TextBox { Padding = new Thickness(26, 4, 4, 4), ToolTip = "Search in the names and questions (Esc clears)" };
         readonly ListBox sidebarList = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
         readonly TextBlock sidebarHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(12, 10, 12, 0), Visibility = Visibility.Collapsed };
         readonly TextBlock sidebarCount = new TextBlock { FontSize = 11, Opacity = 0.7 }, sidebarSum = new TextBlock { FontSize = 11, Opacity = 0.7 };
@@ -69,9 +69,9 @@ namespace TcAgentBridge
             sidebarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             var rail = new StackPanel { Width = 34, Margin = new Thickness(0, 6, 0, 0) };
-            rail.Children.Add(SideButton("\uE8A0", "Show the conversations", "Conversations\nThe saved conversations of this solution", ToggleSidebar));
-            rail.Children.Add(SideButton("\uE710", "New chat", "New chat\n" + NewChatTip, NewChat));
-            rail.Children.Add(SideButton("\uE721", "Search the conversations", "Search the conversations", () => { if (sidebarPanel.Visibility != Visibility.Visible) ToggleSidebar(); FocusLater(sidebarSearch); }));
+            rail.Children.Add(SideButton(ChatIcons.Panel, "Show the conversations", "Conversations\nThe saved conversations of this solution", ToggleSidebar));
+            rail.Children.Add(SideButton(ChatIcons.Compose, "New chat", "New chat\n" + NewChatTip, NewChat));
+            rail.Children.Add(SideButton(ChatIcons.Search, "Search the conversations", "Search the conversations", () => { if (sidebarPanel.Visibility != Visibility.Visible) ToggleSidebar(); FocusLater(sidebarSearch); }));
             sidebarRail = SideFrame(rail);
 
             sidebarPanel = SideFrame(BuildSidebar());
@@ -109,11 +109,9 @@ namespace TcAgentBridge
             return back;
         }
 
-        static Button SideButton(string glyph, string name, string tip, Action act)
+        static Button SideButton(string icon, string name, string tip, Action act)
         {
-            var b = new Button { Template = TcUnitControl.FlatButton };
-            Symbol(b, glyph, tip);
-            b.Margin = new Thickness(2, 0, 2, 4);
+            var b = new Button { Template = TcUnitControl.FlatButton, Content = ChatIcons.Icon(icon, 18), Padding = new Thickness(5, 4, 5, 4), Margin = new Thickness(2, 0, 2, 4), ToolTip = tip };
             b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             System.Windows.Automation.AutomationProperties.SetName(b, name);
             b.Click += (s, e) => act();
@@ -181,25 +179,42 @@ namespace TcAgentBridge
         FrameworkElement BuildSidebar()
         {
             var head = new DockPanel { Margin = new Thickness(10, 6, 2, 2) };
-            var close = SideButton("\uE89F", "Collapse the conversations", "Collapse the bar", ToggleSidebar);
+            var close = SideButton(ChatIcons.Panel, "Collapse the conversations", "Collapse the bar", ToggleSidebar);
             DockPanel.SetDock(close, Dock.Right); head.Children.Add(close);
             head.Children.Add(Themed(new TextBlock { Text = "Conversations", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }));
 
-            var fresh = new Button { Template = TcUnitControl.FlatButton, Content = GlyphText("\uE710", "New chat"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 4, 6, 4),
-                                     Margin = new Thickness(6, 0, 6, 4), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = NewChatTip };
+            var label = new StackPanel { Orientation = Orientation.Horizontal };
+            label.Children.Add(ChatIcons.Icon(ChatIcons.Compose));
+            label.Children.Add(new TextBlock { Text = "New chat", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
+            var fresh = new Button { Template = TcUnitControl.FlatButton, Content = label, Padding = new Thickness(7, 4, 7, 4), ToolTip = NewChatTip };
+            // the flat template centres its content; this button is as wide as the bar, so its text begins on the left
+            fresh.ApplyTemplate();
+            if (VisualTreeHelper.GetChildrenCount(fresh) > 0 && VisualTreeHelper.GetChild(fresh, 0) is Border inner && inner.Child is FrameworkElement text) text.HorizontalAlignment = HorizontalAlignment.Left;
+            System.Windows.Automation.AutomationProperties.SetName(fresh, "New chat");
             fresh.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             fresh.Click += (s, e) => NewChat();
+            var freshFrame = new Border { Child = fresh, CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), Margin = new Thickness(8, 2, 8, 6) };
+            freshFrame.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            freshFrame.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
 
-            // Search with its hint inside
+            // Search with the magnifier and its hint inside; the border shows the focus
+            sidebarSearch.Template = (ControlTemplate)XamlReader.Parse(
+                "<ControlTemplate TargetType='TextBox' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                "<Border Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='1' CornerRadius='5' SnapsToDevicePixels='True'>" +
+                "<ScrollViewer x:Name='PART_ContentHost' Margin='{TemplateBinding Padding}' Focusable='False' VerticalAlignment='Center'/></Border></ControlTemplate>");
+            sidebarSearch.IsKeyboardFocusedChanged += (s, e) =>
+                sidebarSearch.SetResourceReference(BorderBrushProperty, sidebarSearch.IsKeyboardFocused ? EnvironmentColors.SystemHighlightBrushKey : EnvironmentColors.ToolWindowBorderBrushKey);
             sidebarSearch.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
             sidebarSearch.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             sidebarSearch.SetResourceReference(TextBox.CaretBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
             sidebarSearch.SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
             System.Windows.Automation.AutomationProperties.SetName(sidebarSearch, "Search the conversations");
-            var hint = Themed(new TextBlock { Text = "Search", Opacity = 0.55, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
+            var hint = Themed(new TextBlock { Text = "Search", Opacity = 0.55, Margin = new Thickness(29, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
+            var lens = ChatIcons.Icon(ChatIcons.Search, 14);
+            lens.Opacity = 0.7; lens.Margin = new Thickness(9, 0, 0, 0); lens.HorizontalAlignment = HorizontalAlignment.Left; lens.IsHitTestVisible = false;
             sidebarSearch.TextChanged += (s, e) => { hint.Visibility = sidebarSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; FillSidebar(); };
             var search = new Grid { Margin = new Thickness(8, 0, 8, 4) };
-            search.Children.Add(sidebarSearch); search.Children.Add(hint);
+            search.Children.Add(sidebarSearch); search.Children.Add(hint); search.Children.Add(lens);
 
             var foot = new DockPanel { Margin = new Thickness(12, 4, 10, 6) };
             DockPanel.SetDock(sidebarSum, Dock.Right);
@@ -223,7 +238,7 @@ namespace TcAgentBridge
             };
 
             var p = new DockPanel();
-            foreach (var x in new FrameworkElement[] { head, fresh, search }) { DockPanel.SetDock(x, Dock.Top); p.Children.Add(x); }
+            foreach (var x in new FrameworkElement[] { head, freshFrame, search }) { DockPanel.SetDock(x, Dock.Top); p.Children.Add(x); }
             DockPanel.SetDock(foot, Dock.Bottom); p.Children.Add(foot);
             DockPanel.SetDock(sidebarHint, Dock.Top); p.Children.Add(Themed(sidebarHint));
             p.Children.Add(sidebarList);
