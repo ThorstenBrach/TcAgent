@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ## [Unreleased]
 
+## [0.66.0] – 2026-12-30
+
 The new **Web Advisor** is a read-only page for the person at the running machine, in the browser or inside an HMI: questions in plain language, views with live values, step chains and documents ([docs/WEB_ADVISOR.md](docs/WEB_ADVISOR.md)). The TcAgent Chat lists its conversations at the left edge and takes messages while the agent still works, the agent reads call stacks, core dumps and watch lists, and the windows of TcAgent share one look.
 
 ### Added
@@ -38,7 +40,7 @@ The new **Web Advisor** is a read-only page for the person at the running machin
 - **Conversations beside the chat:** a bar at the left edge of the TcAgent Chat lists the saved conversations of the solution with the fill of their context window, their tokens and cost. A click goes on with one; **New chat**, search, rename, read as text, token details, usage and cost of the one conversation, compact, open folder and delete are there, too. It collapses to a narrow strip, and in a narrow chat it opens over the conversation. The **New chat** button of the top bar moved there, and the head of the chat shows the name of the conversation next to the client picker. (TcAgent-internal#570)
 - **Names, tokens and cost of earlier conversations:** **⋯ > Earlier conversations** gives a conversation a name of your own (**Rename**, F2 or right-click), and each entry shows the tokens and the cost of the whole conversation. `tc_chat_history` lists and finds the names. (TcAgent-internal#570)
 - **Messages while the agent works:** you no longer have to wait for the end of an answer, in the TcAgent Chat and in the Web Advisor. With Claude Code, Enter puts the message into the running answer: it is read after the current step, the bubble says when, and the answer goes on below it. Other clients take no messages in between; there it waits above the input, can be changed or removed, and goes out after the answer. Stop sends nothing more by itself: a message that was not read yet comes back. (TcAgent-internal#681)
-- **Call stack and core dumps:** after a PLC exception or at a breakpoint the agent reads the call stack itself with the new tool `tc_callstack` - object, line, code and instance of every call - and no longer asks for a screenshot. It also lists the core dumps of this PC and of a remote target, reads them from there over ADS, and shows the call stack of a dump without a PLC, with several PLC projects in the one the dump comes from. When the code has changed since, the call stack is read from the dump file and the compile info saved with it, with line and code from the project saved next to the dump. `tc_status` names the active PLC project. It only reads. (TcAgent-internal#397, #692, #694, #695, #696, #704, #705)
+- **Call stack and core dumps:** after a PLC exception or at a breakpoint the agent reads the call stack itself with the new tool `tc_callstack` - object, line, code and instance of every call - and no longer asks for a screenshot. It also lists the core dumps of this PC and of a remote target, reads them from there over ADS, and shows the call stack of a dump without a PLC, with several PLC projects in the one the dump comes from. When the code has changed since, the call stack is read from the dump file and the compile info saved with it, with line and code from the project saved next to the dump. `tc_status` names the active PLC project. It only reads. Reading the dumps of a remote target is new and not confirmed on a real controller yet. (TcAgent-internal#397, #692, #694, #695, #696, #704, #705)
 - **Cards with a countdown:** confirmation and permission cards, and question cards with a time in the settings, show in their lower right corner how long they are valid; a click starts the time again, and so does typing or choosing on a question. An expired card says so, cannot be clicked and no longer counts as waiting. Settings: **Questions valid for (s)** (`TCAGENT_ASK_WAIT`, default 0 = never) and **Confirmations valid for (s)** (`TCAGENT_CONFIRM_WAIT`, default 900, at most 1500). An expired confirmation is not executed, an expired permission not allowed; permission cards have no maximum, there 0 = never. (TcAgent-internal#680, TcAgent-internal#685)
 - **Several ADS writes with one confirmation:** `ads_write` takes a list of variables with `writes`. The question shows all of them with their values, and nothing is written when one of them cannot be. (TcAgent-internal#679)
 - **To the beginning of a message:** long answers, questions and cards have an icon in their lower right corner that jumps to their beginning, in the TcAgent Chat and in the Web Advisor. (TcAgent-internal#676)
@@ -1898,7 +1900,8 @@ build, TcUnit results, I/O and tasks, runtime control via ADS with guardrails (a
 coding rules, documentation sources, agent feedback, the TcAgent Chat window and the inline question (Ctrl+Shift+Q),
 one-click VSIX installation with client setup for Claude, GitHub Copilot, Gemini and Codex.
 
-[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.65.0...HEAD
+[Unreleased]: https://github.com/ThorstenBrach/TcAgent/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.65.0...v0.66.0
 [0.65.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.64.0...v0.65.0
 [0.64.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/ThorstenBrach/TcAgent/compare/v0.62.0...v0.63.0
