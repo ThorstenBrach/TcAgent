@@ -33,7 +33,9 @@ namespace TcAgentBridge
             {
                 var box = new TextBox
                 {
-                    Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
+                    Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent,
+                    // code keeps its lines; a parameter with whole paragraphs (a prompt) wraps
+                    TextWrapping = text.Split('\n').Any(l => l.Length > 300) ? TextWrapping.Wrap : TextWrapping.NoWrap,
                     FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(0), Margin = new Thickness(-2, 0, 0, 0), MinHeight = 0
                 };
                 box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
@@ -72,7 +74,7 @@ namespace TcAgentBridge
                     k.Text = kv.Key; k.TextWrapping = TextWrapping.NoWrap; k.TextTrimming = TextTrimming.CharacterEllipsis; k.ToolTip = kv.Key; k.Margin = new Thickness(0, 1, 12, 1);
                     var text = ArgFull(kv.Value).Replace("\r\n", "\n").Trim('\n');
                     if (text.Length > 1500) text = text.Substring(0, 1500) + " …";
-                    var v = text.Contains("\n") ? (FrameworkElement)Code(text) : ValueText(text);
+                    var v = text.Contains("\n") ? ProposalView.Wide(Code(text)) : ValueText(text);
                     Grid.SetRow(k, r); Grid.SetRow(v, r); Grid.SetColumn(v, 1);
                     g.Children.Add(k); g.Children.Add(v);
                 }
@@ -81,14 +83,14 @@ namespace TcAgentBridge
             foreach (var lines in c.Compared)
             {
                 var list = new StackPanel();
-                foreach (var l in lines.Take(DetailLines)) list.Children.Add(ProposalView.Row(l, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey));
+                foreach (var l in lines.Take(DetailLines)) list.Children.Add(ProposalView.Row(l, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey, false));
                 if (lines.Count > DetailLines)
                 {
                     var more = CardText("", 11.5, 0.7);
                     more.Text = $"… {lines.Count - DetailLines} more lines" + (c.Before != null ? " - \"diff\" shows all of them" : ""); more.Margin = new Thickness(8, 2, 8, 2);
                     list.Children.Add(more);
                 }
-                body.Children.Add(ProposalView.Frame(list, EnvironmentColors.ToolWindowBackgroundBrushKey, new Thickness(0, body.Children.Count == 0 ? 0 : 6, body.Children.Count == 0 ? 26 : 0, 0)));
+                body.Children.Add(ProposalView.Frame(ProposalView.Wide(list), EnvironmentColors.ToolWindowBackgroundBrushKey, new Thickness(0, body.Children.Count == 0 ? 0 : 6, body.Children.Count == 0 ? 26 : 0, 0)));
             }
             if (c.Ok != null)
             {
@@ -194,10 +196,10 @@ namespace TcAgentBridge
                         {
                             var list = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
                             foreach (var l in p.Text.Split('\n'))
-                                list.Children.Add(ProposalView.Row(new ProposalText.Line { Sign = ' ', Text = l }, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey));
-                            view = list;
+                                list.Children.Add(ProposalView.Row(new ProposalText.Line { Sign = ' ', Text = l }, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey, false));
+                            view = ProposalView.Wide(list);
                         }
-                        else { var box = code(p.Text); box.Margin = new Thickness(6, 4, 6, 4); view = box; }
+                        else { var box = code(p.Text); box.TextWrapping = TextWrapping.NoWrap; box.Margin = new Thickness(6, 4, 6, 4); view = ProposalView.Wide(box); }
                         var frame = ProposalView.Frame(view, EnvironmentColors.ToolWindowBackgroundBrushKey, new Thickness(0, root.Children.Count == 0 ? 6 : 4, 4, 4));
                         var copied = p.Text;
                         if (p.St)

@@ -141,6 +141,20 @@ namespace TcAgentBridge
             return frame;
         }
 
+        /// <summary>Code with its own line breaks only: a horizontal scroll bar when a line is longer than the chat is wide.
+        /// The wheel moves the chat, with Shift the code.</summary>
+        internal static ScrollViewer Wide(UIElement code)
+        {
+            var scroll = new ScrollViewer { Content = code, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
+            scroll.PreviewMouseWheel += (s, e) =>
+            {
+                e.Handled = true;
+                if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Shift) != 0) { scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset - e.Delta / 2.0); return; }
+                (VisualTreeHelper.GetParent(scroll) as UIElement)?.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = scroll });
+            };
+            return scroll;
+        }
+
         // the last three steps of the path are enough to tell where an object is; the whole path is in the tooltip
         static string Folder(string raw)
         {
@@ -148,7 +162,7 @@ namespace TcAgentBridge
             return (steps.Count > 3 ? "… " + TcAgent.TreePaths.Separator.Trim() + " " : "") + string.Join(TcAgent.TreePaths.Separator, steps.Skip(Math.Max(0, steps.Count - 3)).Select(s => s.Text));
         }
 
-        internal static FrameworkElement Row(ProposalText.Line l, object text, object back)
+        internal static FrameworkElement Row(ProposalText.Line l, object text, object back, bool wrap = true)
         {
             var g = new Grid { Background = l.Sign == '+' ? Added : l.Sign == '-' ? Removed : null };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(l.No > 0 || l.Sign == '~' ? 34 : 4) });
@@ -166,7 +180,7 @@ namespace TcAgentBridge
             if (l.No > 0) Cell(0, l.No.ToString(), 0.5).TextAlignment = TextAlignment.Right;
             Cell(1, l.Sign == '-' ? "−" : l.Sign == '+' ? "+" : "").TextAlignment = TextAlignment.Center;
             var code = Cell(2, "");
-            code.TextWrapping = TextWrapping.Wrap; code.Margin = new Thickness(2, 0, 6, 0);
+            code.TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap; code.Margin = new Thickness(2, 0, 6, 0);
             void Paint()
             {
                 var c = (code.TryFindResource(back) as SolidColorBrush)?.Color ?? Colors.White;
