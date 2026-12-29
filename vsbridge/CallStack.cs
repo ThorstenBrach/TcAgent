@@ -3,7 +3,8 @@
 // tool tc_callstack in the TcAgent server).
 //
 // Reading never talks to the PLC in a changing way: no login, no reset, no start. Loading a dump only switches the online
-// view of the IDE to the dump file; coredump_close switches it back.
+// view of the IDE to the dump file; coredump_close switches it back. TwinCAT loads a dump into the active PLC project of the
+// IDE, so with several PLC projects the one of the dump is made active before (internal#692).
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -52,6 +53,7 @@ namespace TcAgentBridge
                 foreach (var p in projects)
                     if (!(SafeGet(p, "Library") is bool lib && lib) && SafeGet(p, "ActiveApplication") is Guid g && g != Guid.Empty && !seen.Contains(g))
                         Add(SafeCall(om, "GetApplication", g));
+            if (dumpApp != Guid.Empty && !seen.Contains(dumpApp)) Add(SafeCall(om, "GetApplication", dumpApp));
             return list;
         }
 
@@ -151,22 +153,106 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ Core dump
-        Dictionary<string, object> CoreDumpLoad(string path)
+        /// <summary>The PLC project a dump was loaded into, and the one that was active before (Empty: none).</summary>
+        static Guid dumpApp, activeBeforeDump;
+
+        /// <summary>plc: name of the PLC project the dump belongs to; codeId, dataId: the compile state in the header of the dump
+        /// (empty: unknown, then TwinCAT checks it and shows a dialog when it does not match). Not loaded: "reason" says why.</summary>
+        Dictionary<string, object> CoreDumpLoad(string path, string plc, string codeId, string dataId)
         {
             if (string.IsNullOrWhiteSpace(path) || !path.EndsWith(".core", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) throw new Exception("core dump file not found: " + path);
-            var online = OnlineApplications().FirstOrDefault(a => SafeGet(a, "IsLoggedIn") is bool l && l && !HasState(a, "core_dump_loaded"));
-            if (online != null) throw new Exception("the IDE is logged in to a PLC - a core dump can only be loaded after a logout");
-            RunCoreDumpCommand(LoadCoreDumpCommand, "Load core dump", new[] { path });
-            var r = CallStack();
-            r["loaded"] = OnlineApplications().Any(a => HasState(a, "core_dump_loaded"));
-            return r;
+            var apps = OnlineApplications();
+            if (apps.Any(a => HasState(a, "core_dump_loaded"))) throw new Exception("a core dump is already open in the IDE - close it first (action=close)");
+            if (apps.Any(a => SafeGet(a, "IsLoggedIn") is bool l && l)) throw new Exception("the IDE is logged in to a PLC - a core dump can only be loaded after a logout");
+            var primary = SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject") ?? throw new Exception("no PLC project is loaded in the IDE");
+            var before = SafeGet(primary, "ActiveApplication") is Guid b ? b : Guid.Empty;
+            var app = before;
+            if (!string.IsNullOrEmpty(plc))
+            {
+                var name = Path.GetFileNameWithoutExtension(Convert.ToString(SafeGet(primary, "Path"))) + "." + plc;
+                app = SafeCall(EnvProp("LanguageModelMgr"), "GetApplicationGuidByName", name) is Guid g ? g : Guid.Empty;
+                if (app == Guid.Empty) throw new Exception($"PLC project '{name}' not found in the IDE - is it loaded?");
+            }
+            if (Guid.TryParse(codeId, out var code) && Guid.TryParse(dataId, out var data) && DumpMismatch(primary, app, code, data) is string reason)
+                return new Dictionary<string, object> { ["loaded"] = false, ["reason"] = reason };
+            bool loaded = false;
+            try
+            {
+                ActivatePlc(primary, app);
+                RunCoreDumpCommand(LoadCoreDumpCommand, "Load core dump", new[] { path });
+                dumpApp = app;
+                loaded = OnlineApplications().Any(a => HasState(a, "core_dump_loaded"));
+                var r = CallStack();
+                r["loaded"] = loaded;
+                return r;
+            }
+            finally
+            {
+                // the dump view needs its PLC project as the active one; coredump_close switches back
+                if (loaded) activeBeforeDump = before;
+                else { dumpApp = Guid.Empty; try { ActivatePlc(primary, before); } catch { } }
+            }
+        }
+
+        /// <summary>The check TwinCAT makes while loading, done before: there a mismatch ends in a dialog. null: the dump fits, or it cannot be
+        /// told. "compiled": the PLC project is compiled in another state. "missing": no compile info of that state.</summary>
+        string DumpMismatch(object primary, Guid app, Guid code, Guid data)
+        {
+            var lm = EnvProp("LanguageModelMgr");
+            if (SafeGet(primary, "Handle") is int handle) SafeCall(EnvProp("ObjectMgr"), "FinishLoadProject", handle);
+            SafeCall(lm, "ProcessQueuedLibraryPreCompileContexts", true);
+            if (!CompiledIds(lm, app, out var c, out var d)) return null;
+            bool compiled = c != Guid.Empty || d != Guid.Empty;
+            if (compiled && (c != code || d != data)) return "compiled";
+            // TwinCAT does the same: without a downloaded state in memory it reads the one of the dump from _CompileInfo
+            if (SafeCall(lm, "GetReferenceContextIfAvailable", app) == null) SafeCall(lm, "CheckAndLoadBootInfo", app, code, data);
+            if (SafeCall(lm, "GetReferenceContextIfAvailable", app) == null) return "missing";
+            if (!compiled && CompiledIds(lm, app, out c, out d) && (c != code || d != data)) return "missing";
+            return null;
+        }
+
+        /// <summary>Compile state of a PLC project in the IDE (both Empty: not compiled). false: not readable in this TwinCAT version.</summary>
+        static bool CompiledIds(object lm, Guid app, out Guid code, out Guid data)
+        {
+            code = data = Guid.Empty;
+            var m = AllMethods(lm.GetType()).FirstOrDefault(x => x.Name == "GetCompiledIds" && x.GetParameters().Length == 3);
+            if (m == null) return false;
+            var a = new object[] { app, Guid.Empty, Guid.Empty };
+            try { m.Invoke(lm, a); } catch { return false; }
+            if (!(a[1] is Guid c && a[2] is Guid d)) return false;
+            code = c; data = d;
+            return true;
+        }
+
+        /// <summary>Makes a PLC project the active one, like a click on it in the project tree.</summary>
+        static void ActivatePlc(object primary, Guid app)
+        {
+            if (app == Guid.Empty || SafeGet(primary, "ActiveApplication") is Guid now && now == app) return;
+            var p = AllProps(primary.GetType()).FirstOrDefault(x => x.Name == "ActiveApplication" && x.CanWrite)
+                    ?? primary.GetType().GetInterfaces().Select(i => i.GetProperty("ActiveApplication")).FirstOrDefault(x => x != null && x.CanWrite)
+                    ?? throw new Exception("the active PLC project cannot be changed in this TwinCAT version - select the PLC project of the dump in the project tree and load again");
+            p.SetValue(primary, app, null);
+            if (!(SafeGet(primary, "ActiveApplication") is Guid set && set == app)) throw new Exception("the IDE did not switch to the PLC project of the dump");
         }
 
         Dictionary<string, object> CoreDumpClose()
         {
-            if (!OnlineApplications().Any(a => HasState(a, "core_dump_loaded"))) return new Dictionary<string, object> { ["closed"] = false };
-            RunCoreDumpCommand(CloseCoreDumpCommand, "Close core dump", new string[0]);
-            return new Dictionary<string, object> { ["closed"] = !OnlineApplications().Any(a => HasState(a, "core_dump_loaded")) };
+            var dump = OnlineApplications().FirstOrDefault(a => HasState(a, "core_dump_loaded"));
+            if (dump == null) { dumpApp = activeBeforeDump = Guid.Empty; return new Dictionary<string, object> { ["closed"] = false }; }
+            var primary = SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject");
+            var app = (Guid)SafeGet(dump, "ApplicationGuid");
+            // back to the project from before the dump, unless the user has selected another one in the meantime
+            var now = SafeGet(primary, "ActiveApplication") is Guid g ? g : Guid.Empty;
+            var back = now != app ? now : dumpApp == app ? activeBeforeDump : Guid.Empty;
+            try
+            {
+                ActivatePlc(primary, app);
+                RunCoreDumpCommand(CloseCoreDumpCommand, "Close core dump", new string[0]);
+                bool closed = !OnlineApplications().Any(a => HasState(a, "core_dump_loaded"));
+                if (closed) dumpApp = activeBeforeDump = Guid.Empty;
+                return new Dictionary<string, object> { ["closed"] = closed };
+            }
+            finally { try { ActivatePlc(primary, back); } catch { } }
         }
 
         void RunCoreDumpCommand(Guid id, string name, string[] args)
@@ -174,7 +260,7 @@ namespace TcAgentBridge
             var mgr = SafeGet(EnvProp("Engine"), "CommandManager") ?? throw new Exception("Command manager of the IDE not available");
             if (SafeCall(mgr, "GetCommand", id) == null) throw new Exception($"'{name}' does not exist in this TwinCAT version (needs 3.1.4024 or newer)");
             if (SafeCall(mgr, "GetCommandEnabled", id) is bool on && !on)
-                throw new Exception($"'{name}' is not available at the moment - the right PLC project has to be the active one, and the IDE logged out");
+                throw new Exception($"'{name}' is not available at the moment - no core dump may be open in this PLC project, and the IDE has to be logged out");
             Call(mgr, "ExecuteCommand", id, args);
         }
     }

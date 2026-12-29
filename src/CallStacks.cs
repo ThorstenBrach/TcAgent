@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -12,8 +13,74 @@ namespace TcAgent;
 /// <summary>One core dump file. TwinCAT writes them to Boot\Plc\CoreDump\Port_851.&lt;ms&gt;\Plc\Port_851.&lt;ms&gt;.core.</summary>
 public sealed record CoreDump(string File, int Port, DateTime Written, long Size, string Project, IReadOnlyList<string> CompileInfos);
 
+/// <summary>Compile state a dump belongs to. CompileInfo: the file in _CompileInfo of its PLC project that describes this state.</summary>
+public sealed record DumpState(Guid Code, Guid Data, string CompileInfo);
+
+/// <summary>A PLC project of the open solution: name, ADS port and folder of the .plcproj.</summary>
+public sealed record DumpProject(string Name, int Port, string Dir);
+
 public static class CallStacks
 {
+    /// <summary>Compile state from the header of a dump: version (2 bytes), flags (1), code ID (16), data ID (16). TwinCAT names the
+    /// .compileinfo file after the MD5 of both IDs. null: not readable.</summary>
+    public static DumpState State(string file)
+    {
+        var head = new byte[35];
+        try
+        {
+            using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (s.ReadAtLeast(head, head.Length, false) < head.Length) return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        var ids = head.AsSpan(3);
+        return new DumpState(new Guid(ids[..16]), new Guid(ids[16..]), new Guid(MD5.HashData(ids)) + ".compileinfo");
+    }
+
+    static bool HasCompileInfo(DumpProject p, DumpState state) =>
+        state != null && p.Dir != null && File.Exists(Path.Combine(p.Dir, "_CompileInfo", state.CompileInfo));
+
+    /// <summary>The PLC project a dump belongs to: the one named in plc, else the one that has its compile info, else by the ADS port,
+    /// else by the project name saved with the dump. Throws when none or more than one fits - TwinCAT would take the wrong one.</summary>
+    public static DumpProject ProjectOf(CoreDump dump, DumpState state, IReadOnlyList<DumpProject> projects, string plc)
+    {
+        bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        var list = string.Join(", ", projects.Select(p => $"{p.Name} (port {p.Port})"));
+        if (projects.Count == 0) throw new Exception("No PLC project in the open solution.");
+        if (!string.IsNullOrWhiteSpace(plc))
+        {
+            var parts = plc.Split('^');          // TIPC^Name^Name Project, or only the name
+            var name = (parts.Length > 1 ? parts[1] : parts[0]).Trim();
+            return projects.FirstOrDefault(p => Same(p.Name, name)) ?? throw new Exception($"PLC project '{name}' is not in the open solution. It has: {list}");
+        }
+        foreach (var fits in new Func<DumpProject, bool>[]
+                 { p => HasCompileInfo(p, state), p => p.Port == dump.Port, p => dump.Project != null && dump.Project.Split(", ").Any(n => Same(n, p.Name)) })
+        {
+            var hits = projects.Where(fits).ToList();
+            if (hits.Count > 1 && hits.Where(p => p.Port == dump.Port).ToList() is { Count: 1 } byPort) hits = byPort;
+            if (hits.Count == 1) return hits[0];
+        }
+        throw new Exception($"The dump comes from port {dump.Port}{(string.IsNullOrEmpty(dump.Project) ? "" : $", PLC project {dump.Project}")}, and it is not clear which PLC project of the open solution that is. " +
+                            $"It has: {list}. Open the solution of the dump, or name the PLC project with plcProjectPath.");
+    }
+
+    /// <summary>Why a dump was not loaded (reason: see DumpMismatch in vsbridge\CallStack.cs).</summary>
+    public static string NotLoaded(CoreDump dump, DumpState state, DumpProject project, string reason)
+    {
+        var o = new StringBuilder($"NOT loaded: {dump.File}\nPLC project: {project.Name} (port {project.Port}). ");
+        o.Append(reason switch
+        {
+            "compiled" => "Its code in the IDE is compiled in another state than the one that wrote the dump, and TwinCAT opens a dump only in exactly that state.",
+            "missing" => "TwinCAT has no compile info of the state that wrote the dump.",
+            _ => "TwinCAT did not open the dump. See tc_errors for the messages."
+        }).Append('\n');
+        if (state != null)
+            o.Append($"The dump needs {state.CompileInfo}: {(HasCompileInfo(project, state) ? "it is" : "it is not")} in {Path.Combine(project.Dir ?? "", "_CompileInfo")}")
+             .Append(dump.CompileInfos.Contains(state.CompileInfo, StringComparer.OrdinalIgnoreCase) ? ", and a copy is in the .tizip next to the dump.\n" : ".\n");
+        if (reason is "compiled" or "missing")
+            o.Append("To read the call stack, the PLC project has to be in the version that ran, e.g. from version control").Append(string.IsNullOrEmpty(dump.Project) ? ".\n" : " or from the .tpzip in the CurrentConfig folder of the dump.\n");
+        return o.ToString();
+    }
+
     static readonly Regex PortName = new(@"^Port_(\d+)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>The core dumps below a folder, newest first. Unreadable folders are left out.</summary>

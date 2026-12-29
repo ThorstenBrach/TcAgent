@@ -2333,7 +2333,7 @@ the safety logic on the target is not read.
 | `tc_plc_online` | PLC online commands via the PLC project: `login` (download/online change), `start`, `stop`, `logout` – run in sequence; the answer includes the PLC state | yes |
 | `tc_runtime_mode` | `config` (stops the PLC) or `run` | yes |
 | `tc_plc_state` | Reads the PLC state via ADS (Run, Stop, Config …); `port=10000` for the runtime itself | no |
-| `tc_callstack` | Call stack after an exception or at a breakpoint, like **PLC > Window > Call Stack**: object, line, code and instance. The IDE must be logged in; a reset, download or restart deletes the call stack. `action=dumps` lists the core dumps of this PC, `load` opens one in the IDE without a PLC (IDE logged out, project of the dump open, matching file in `_CompileInfo`), `close` ends the view | no |
+| `tc_callstack` | Call stack after an exception or at a breakpoint, like **PLC > Window > Call Stack**: object, line, code and instance. The IDE must be logged in; a reset, download or restart deletes the call stack. `action=dumps` lists the core dumps of this PC, `load` opens one in the IDE without a PLC (IDE logged out, solution of the dump open, PLC project in the version that ran; with several PLC projects the right one is found by the dump), `close` ends the view | no |
 | `tc_watch` | Watch lists **Watch 1** to **Watch 4** of the IDE: `list` (entries with values), `add`, `remove`, `set`, `show`. Example: *"Put the variables of the axis start into the watch list."* Without a number the agent uses Watch 4, so your own lists stay as they are. It never writes or forces a value | no |
 | `ads_symbols` | Lists runtime symbols (`filter`, for example `MAIN.`) | no |
 | `ads_read` | Reads a variable (`MAIN.nCounter`, `GVL_X.y`) | no |

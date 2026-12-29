@@ -17,13 +17,14 @@ public sealed partial class ToolRegistry
                             "action=load opens one in the IDE without a PLC and shows its call stack (the IDE must be logged out), action=close ends the dump view.",
             Schema(P("action", "string", "read (default), dumps, load or close"),
                    P("file", "string", "load: path of the .core file (default: the newest dump of this PC)"),
+                   P("plcProjectPath", "string", "load: PLC project the dump belongs to (default: found by the dump itself)"),
                    P("folder", "string", "dumps, load: folder to search, e.g. a copy of Boot\\Plc\\CoreDump of another PC (default: the runtime of this PC)"),
                    P("max", "integer", "dumps: most dumps to list (default 10)")),
             a => (Str(a, "action") ?? "read").Trim().ToLowerInvariant() switch
             {
                 "read" => ReadCallStack(),
                 "dumps" => ListCoreDumps(Str(a, "folder"), Math.Clamp(Int(a, "max", 10), 1, 200)),
-                "load" => LoadCoreDump(Str(a, "file"), Str(a, "folder")),
+                "load" => LoadCoreDump(Str(a, "file"), Str(a, "folder"), Str(a, "plcProjectPath")),
                 "close" => IsTrue(CallStackBridge("coredump_close")["closed"]) ? "Core dump closed." : "No core dump was open.",
                 _ => throw new Exception("action must be read, dumps, load or close")
             });
@@ -75,17 +76,23 @@ public sealed partial class ToolRegistry
                  ? " on this PC. A PLC on another target keeps them there, in Boot\\Plc\\CoreDump of its TwinCAT folder: have the folder copied and pass it as folder." : " below " + folder);
     }
 
-    string LoadCoreDump(string file, string folder)
+    string LoadCoreDump(string file, string folder, string plc)
     {
         if (string.IsNullOrWhiteSpace(file))
             file = FindCoreDumps(folder).FirstOrDefault()?.File ?? throw new Exception(ListCoreDumps(folder, 1));
         if (!File.Exists(file) || !file.EndsWith(".core", StringComparison.OrdinalIgnoreCase)) throw new Exception("not a core dump file (.core): " + file);
         var dump = CallStacks.Find(Path.GetDirectoryName(Path.GetFullPath(file))!).First(d => string.Equals(Path.GetFileName(d.File), Path.GetFileName(file), StringComparison.OrdinalIgnoreCase));
-        var info = dump.CompileInfos.Count == 0 ? "" : $" It belongs to the compile info {string.Join(" or ", dump.CompileInfos)} (saved in the .tizip next to the dump).";
-        var answer = CallStackBridge("coredump_load", new JsonObject { ["path"] = Path.GetFullPath(file) });
-        if (!IsTrue(answer["loaded"]))
-            return $"NOT loaded: {file}\nTwinCAT only opens a dump in the PLC project it comes from, with the matching file in the project's _CompileInfo folder.{info} See tc_errors for the messages.\n";
-        return $"Core dump {file}, written {dump.Written:yyyy-MM-dd HH:mm:ss}\n{StackText(answer)}" +
+        var sln = tc.Sta.Run(() => (string)tc.RequireDte().Solution.FullName);
+        if (string.IsNullOrEmpty(sln)) throw new Exception("No solution is open in the IDE.");
+        var state = CallStacks.State(file);
+        var projects = TcUnitDiscovery.Discover(sln).Projects.Select(p => new DumpProject(p.Name, p.AmsPort, Path.GetDirectoryName(p.PlcProj))).ToList();
+        var project = CallStacks.ProjectOf(dump, state, projects, plc);
+        var answer = CallStackBridge("coredump_load", new JsonObject
+        {
+            ["path"] = Path.GetFullPath(file), ["plc"] = project.Name, ["codeId"] = state?.Code.ToString(), ["dataId"] = state?.Data.ToString()
+        });
+        if (!IsTrue(answer["loaded"])) return CallStacks.NotLoaded(dump, state, project, answer["reason"]?.ToString());
+        return $"Core dump {file}, written {dump.Written:yyyy-MM-dd HH:mm:ss}, PLC project {project.Name}\n{StackText(answer)}" +
                "The IDE shows the values of the dump now, not a running PLC. When done: action=close.\n" +
                "Compare the code with the version that ran: lines can have moved since then.\n";
     }

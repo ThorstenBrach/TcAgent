@@ -1453,6 +1453,7 @@ Call stack of the PLC like the window PLC > Window > Call Stack: object, line, c
 |---|---|---|---|
 | `action` | string |  | `read` (default), `dumps` (list the core dumps, newest first), `load` (open one in the IDE, which must be logged out) or `close` (end the dump view) |
 | `file` | string |  | load: path of the .core file (default: the newest dump of this PC) |
+| `plcProjectPath` | string |  | load: PLC project the dump belongs to (default: found by the dump itself) |
 | `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the runtime of this PC) |
 | `max` | integer |  | dumps: most dumps to list (default 10) |
 

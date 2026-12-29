@@ -258,7 +258,7 @@ namespace TcAgentBridge
                             try { return Xref(Str(req, "name"), int.TryParse(Str(req, "max"), out var xm) ? xm : 300); }
                             finally { Interlocked.Exchange(ref xrefBusy, 0); }
                         case "callstack": return CallStack();                             // CallStack.cs
-                        case "coredump_load": return CoreDumpLoad(Str(req, "path"));
+                        case "coredump_load": return CoreDumpLoad(Str(req, "path"), Str(req, "plc"), Str(req, "codeId"), Str(req, "dataId"));
                         case "coredump_close": return CoreDumpClose();
                         case "watch_read": return WatchRead(req);                       // WatchList.cs
                         case "watch_write": return WatchWrite(req);

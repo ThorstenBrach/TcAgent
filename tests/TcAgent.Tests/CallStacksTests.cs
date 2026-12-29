@@ -45,6 +45,59 @@ public sealed class CallStacksTests : IDisposable
         Assert.Equal("A.compileinfo", Assert.Single(Assert.Single(CallStacks.Find(root)).CompileInfos));
     }
 
+    // header of a dump: version, flags, code ID, data ID - the name was checked with a dump TwinCAT 4026 wrote
+    string WithState(string file)
+    {
+        File.WriteAllBytes(file, Convert.FromHexString("000100D9709F77000000000000000000000000CA284934000000000000000000000000" + "0400000000"));
+        return file;
+    }
+
+    DumpProject Plc(string name, int port, string compileInfo = null)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(root, "sln", name)).FullName;
+        if (compileInfo != null) File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(dir, "_CompileInfo")).FullName, compileInfo), "");
+        return new DumpProject(name, port, dir);
+    }
+
+    [Fact]
+    public void The_header_of_a_dump_names_its_compile_info()
+    {
+        var state = CallStacks.State(WithState(Dump("Port_852.200", DateTime.Now, "x.compileinfo")));
+        Assert.Equal("ba2cb134-9f68-0fcd-79c9-772597c68ad5.compileinfo", state.CompileInfo);
+        Assert.Equal(new Guid("779f70d9-0000-0000-0000-000000000000"), state.Code);
+        var broken = Path.Combine(root, "short.core");
+        File.WriteAllBytes(broken, new byte[10]);
+        Assert.Null(CallStacks.State(broken));
+    }
+
+    [Fact]
+    public void A_dump_goes_to_its_own_PLC_project()
+    {
+        var file = WithState(Dump("Port_852.200", DateTime.Now, "x.compileinfo"));
+        var (dump, state) = (Assert.Single(CallStacks.Find(root)), CallStacks.State(file));
+        DumpProject a = Plc("PlcProject", 851), b = Plc("TestProject", 852);
+        Assert.Equal(b, CallStacks.ProjectOf(dump, state, new[] { a, b }, null));                            // port
+        var moved = Plc("Moved", 853, state.CompileInfo);
+        Assert.Equal(moved, CallStacks.ProjectOf(dump, state, new[] { a, b, moved }, null));                 // compile info before port
+        Assert.Equal(a, CallStacks.ProjectOf(dump, state, new[] { a, b }, "TIPC^PlcProject^PlcProject Project"));
+        Assert.Equal(a, CallStacks.ProjectOf(dump, state, new[] { a, b }, "plcproject"));
+        var machine = Plc("Machine", 854);
+        Assert.Equal(machine, CallStacks.ProjectOf(dump, null, new[] { a, machine }, null));                 // name saved with the dump
+        Assert.Contains("port 852", Assert.Throws<Exception>(() => CallStacks.ProjectOf(dump, state, new[] { a }, null)).Message);
+        Assert.Contains("PlcProject (port 851)", Assert.Throws<Exception>(() => CallStacks.ProjectOf(dump, state, new[] { a }, "Other")).Message);
+    }
+
+    [Fact]
+    public void A_dump_of_another_compile_state_is_explained()
+    {
+        var file = WithState(Dump("Port_852.200", DateTime.Now, "BA2CB134-9F68-0FCD-79C9-772597C68AD5.compileinfo"));
+        var t = CallStacks.NotLoaded(Assert.Single(CallStacks.Find(root)), CallStacks.State(file), Plc("TestProject", 852), "compiled");
+        Assert.Contains("TestProject (port 852)", t);
+        Assert.Contains("compiled in another state", t);
+        Assert.Contains("it is not in", t);
+        Assert.Contains("a copy is in the .tizip", t);
+    }
+
     [Fact]
     public void Exception_with_line_code_and_instance()
     {
