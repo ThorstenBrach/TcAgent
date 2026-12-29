@@ -362,7 +362,10 @@ namespace TcAgentBridge
             win.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelTextBrushKey);
             TaStyle.Apply(win);
             var panel = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(16) };
-            panel.Children.Add(new System.Windows.Controls.TextBox
+            // the parts of the change set apart, as on the card in the chat (#698); another text as it is
+            var view = ProposalView.Build(text, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelTextBrushKey, Microsoft.VisualStudio.PlatformUI.ThemedDialogColors.WindowPanelBrushKey, 420, null);
+            if (view != null) { view.Width = 640; panel.Children.Add(view); }
+            else panel.Children.Add(new System.Windows.Controls.TextBox
             {
                 Text = text ?? "", IsReadOnly = true, BorderThickness = new System.Windows.Thickness(0), MinWidth = 520, MaxHeight = 520,
                 TextWrapping = System.Windows.TextWrapping.Wrap, FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12,

@@ -173,3 +173,5 @@ Buttons can be reached with Tab.
 - Long choices with a filter (`Pick`); selection dialogs with search, a state column, details and check boxes (model:
   "Browse and install").
 - Folders and files can always be chosen with **Browse …**; the path can also be typed.
+- **A change to confirm** is shown with `ProposalView` (`vsbridge/ProposalView.cs`), on a card and in a dialog: names, reason,
+  affected objects and warning set apart, the code as a colored comparison - never one block of text.

@@ -160,11 +160,11 @@ namespace TcAgentBridge
             var head = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
             head.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             body.Children.Insert(0, head);
-            return new Border
+            return TaStyle.Part(new Border      // round buttons and fields, slim scroll bars (TaStyle.cs, #698)
             {
                 Tag = "card", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 40, 6), Padding = new Thickness(10, 8, 10, 10),
                 CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = CardBorder, Background = CardBack, Child = body
-            };
+            });
         }
 
         TextBlock CardText(string text, double size = 12.5, double opacity = 1, bool mono = false)
@@ -377,26 +377,32 @@ namespace TcAgentBridge
         internal string AskChoice(string title, string text, CardClock clock = null) =>
             WaitForCard<string>((done, body) =>
             {
+                // the parts of the change set apart, the comparison colored (ProposalView.cs, #698); another text as it is
+                var view = ProposalView.Build(text, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey, 300, raw => Reveal(raw, false));
+                var proposal = view == null ? null : ProposalText.Parse(text);
+                if (view != null) body.Children.Add(view);
                 var box = new TextBox
                 {
                     Text = text ?? "", IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
                     FontFamily = new FontFamily("Consolas"), FontSize = 12, MaxHeight = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 2, 0, 2)
                 };
                 box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                body.Children.Add(box);
-                Facts(body, ("Consequence", "Apply changes the PLC code as shown; Apply all also takes the following changes without asking."),
-                            ("Gate", "TcAgent asks before every refactoring change (tc_refactor)."));
+                if (view == null) body.Children.Add(box);
+                var last = proposal != null && proposal.Number >= proposal.Count;
+                var note = CardText("Apply changes the PLC code as shown." + (last ? "" : " Apply all also takes the following changes without asking."), 11.5, 0.7);
+                note.Margin = new Thickness(0, 8, 0, 0);
+                body.Children.Add(note);
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 var result = CardText("", 11.5, 0.8);
                 void Pick(string key, string said) { result.Text = said; buttons.Visibility = Visibility.Collapsed; done(key); }
                 var apply = CardButton("Apply", true); apply.Click += (s, e) => Pick("apply", "✔ Applied");
                 var all = CardButton("Apply all"); all.Click += (s, e) => Pick("all", "✔ Applied, the following changes too");
-                var reject = CardButton("Reject"); reject.Click += (s, e) => Pick("reject", "✖ Rejected - the next change follows");
+                var reject = CardButton("Reject"); reject.Click += (s, e) => Pick("reject", last ? "✖ Rejected" : "✖ Rejected - the next change follows");
                 var cancel = CardButton("Cancel", no: true); cancel.Click += (s, e) => Pick("cancel", "✖ Cancelled - no further changes");
-                buttons.Children.Add(apply); buttons.Children.Add(all); buttons.Children.Add(reject); buttons.Children.Add(cancel);
+                buttons.Children.Add(apply); if (!last) buttons.Children.Add(all); buttons.Children.Add(reject); buttons.Children.Add(cancel);
                 body.Children.Add(buttons);
                 body.Children.Add(result);
-                return Card("✎ " + (title ?? "Refactoring"), body);
+                return Card(proposal != null ? $"✎ Refactoring · change {proposal.Number} of {proposal.Count}" : "✎ " + (title ?? "Refactoring"), body);
             }, "cancel", "confirmation", PendingCards.Label(title ?? "Refactoring", text), clock, () => "Expired - no further changes");
 
         /// <summary>Question of the TcAgent tool tc_ask_user (any AI client): the same card. Call from a background thread.</summary>

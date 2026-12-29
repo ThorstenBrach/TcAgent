@@ -678,6 +678,7 @@ namespace TcAgentBridge
             public bool PassagesOnly;                // "diff" compares only the changed passages (tc_plc_write with edits)
             public bool Open;                        // "details" expanded
             public string Full;                      // the result, for "details"
+            public List<List<ProposalText.Line>> Compared;   // the comparisons in the details, made when they open first
         }
         readonly Dictionary<string, ToolCall> toolCalls = new Dictionary<string, ToolCall>();
         int turnTools;
@@ -870,6 +871,7 @@ namespace TcAgentBridge
                 if (b.DataContext is AgentMsg m && m.Raw.ToString().Contains("#" + c.Id)) { Render(m); return; }
         }
 
+        // the details as text, for the copy button; shown they are in ChatToolDetails.cs
         string Details(ToolCall c)
         {
             var sb = new StringBuilder(c.Name).Append('\n');
@@ -914,7 +916,7 @@ namespace TcAgentBridge
                     if (tc != null)
                     {
                         blocks.Add(ToolLine(tc));
-                        if (tc.Open) blocks.Add(DetailsBlock(Details(tc)));
+                        if (tc.Open) blocks.Add(DetailsBlock(tc));
                     }
                     else blocks.Add(new Paragraph(new Run("⚙ " + line.Substring(1).Trim())) { Margin = new Thickness(0, 1, 0, 1), FontSize = 11, Foreground = DimBrush });
                     continue;
@@ -1014,23 +1016,6 @@ namespace TcAgentBridge
             }
             tbl.RowGroups.Add(group);
             return tbl;
-        }
-
-        // the "details" of a tool call: the text and a copy button in the top right corner (TcAgent-internal#590)
-        Block DetailsBlock(string text)
-        {
-            var box = new TextBox
-            {
-                Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
-                FontFamily = new FontFamily("Consolas"), FontSize = 12, Padding = new Thickness(0, 0, 30, 0)
-            };
-            box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            var copy = CopyButton(text, "Copy the parameters and the result", "Details copied.");
-            var grid = new Grid();
-            grid.Children.Add(box);
-            grid.Children.Add(copy);
-            var border = new Border { Background = CodeBack, Padding = new Thickness(6, 4, 4, 4), Child = grid };
-            return new BlockUIContainer(border) { Margin = new Thickness(0, 4, 0, 4) };
         }
 
         /// <summary>The small copy icon in the top right corner of a box (details #590, quotes).</summary>

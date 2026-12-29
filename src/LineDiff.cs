@@ -1,8 +1,12 @@
 // Line-based diff (LCS) in unified format for propose mode / dryRun.
+// Shared with the VS extension (cards and tool details of the chat): explicit usings, no newer language features.
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 
-namespace TcAgent;
-
+namespace TcAgent
+{
 public static class LineDiff
 {
     public static string Unified(string oldText, string newText, string label, int context = 2)
@@ -53,4 +57,5 @@ public static class LineDiff
     }
 
     static string[] Split(string s) => (s ?? "").Replace("\r\n", "\n").Split('\n');
+}
 }

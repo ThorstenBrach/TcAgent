@@ -153,6 +153,8 @@
     <!-- the axis and the heatmap of the bar charts (#684) - pure, no WPF -->
     <Compile Include="..\..\vsbridge\BarScale.cs" Link="vsbridge\BarScale.cs" />
     <Compile Include="..\..\vsbridge\MenuIconTable.cs" Link="vsbridge\MenuIconTable.cs" />
+    <Compile Include="..\..\vsbridge\ProposalText.cs" Link="vsbridge\ProposalText.cs" />
+    <Compile Include="..\..\vsbridge\ToolDetails.cs" Link="vsbridge\ToolDetails.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

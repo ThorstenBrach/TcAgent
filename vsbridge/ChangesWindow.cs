@@ -1691,7 +1691,7 @@ namespace TcAgentBridge
             "TIME", "LTIME", "DATE", "TOD", "DT", "TIME_OF_DAY", "DATE_AND_TIME", "ANY", "__NEW", "__DELETE", "__QUERYINTERFACE", "__QUERYPOINTER",
         };
 
-        static void Highlight(TextBlock t, string line, bool dark, ref bool inComment)
+        internal static void Highlight(TextBlock t, string line, bool dark, ref bool inComment)
         {
             var kw = Frozen(dark ? Color.FromRgb(86, 156, 214) : Color.FromRgb(0, 0, 230));
             var cm = Frozen(dark ? Color.FromRgb(87, 166, 74) : Color.FromRgb(0, 128, 0));

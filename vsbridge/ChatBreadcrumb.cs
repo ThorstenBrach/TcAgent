@@ -294,7 +294,7 @@ namespace TcAgentBridge
             var hover = last ? PillLastHover : PillHover;
             var b = new Button
             {
-                Content = t, Template = PillTemplate(), Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(0, 1, 0, 1), Background = normal,
+                Content = t, Template = PillTemplate(), MinHeight = 0, Padding = new Thickness(7, 0, 7, 1), Margin = new Thickness(0, 1, 0, 1), Background = normal,
                 BorderThickness = new Thickness(0), Cursor = Cursors.Hand, Focusable = true, VerticalAlignment = VerticalAlignment.Center
             };
             b.SetResourceReference(ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
