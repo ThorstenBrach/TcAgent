@@ -347,6 +347,10 @@ namespace TcAgent
             public string Text;
             /// <summary>Tokens and cost of the whole conversation.</summary>
             public UsageStats.Row Sum;
+            /// <summary>The last reported fill of the context window and its size in tokens, null: not reported.</summary>
+            public long? Context, Window;
+            /// <summary>The share of the context window in use (0..1), null when it is not known.</summary>
+            public double? Fill => Context != null && Window > 0 ? Math.Min(1.0, (double)Context.Value / Window.Value) : (double?)null;
         }
 
         /// <summary>The conversations of a project for a list, the last used first. A file is read again only when it changed; of
@@ -376,6 +380,8 @@ namespace TcAgent
                         it.View = new Overview { File = f, Name = c.Name, Title = c.Title, FirstQuestion = c.FirstQuestion, Backend = c.Backend, Started = c.Started, Last = c.Last, Questions = questions.Count,
                                                  Text = (c.Name + "\n" + string.Join("\n", questions.Select(q => q.S("text")))).ToLowerInvariant() };
                         it.Tokens = new Conversation { File = f, Entries = c.Entries.Where(e => e.Type == "session" || e.Type == "tokens").ToList() };
+                        long? Last(string key) => it.Tokens.Entries.Select(e => long.TryParse(e.S(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : (long?)null).LastOrDefault(n => n != null);
+                        it.View.Context = Last("context"); it.View.Window = Last("window");
                         foreach (var e in it.Tokens.Entries) e.Data.Remove("tools");
                         now[f] = it;
                     }

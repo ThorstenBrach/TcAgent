@@ -306,6 +306,7 @@ namespace TcAgentBridge
             var pct = used != null && size > 0 ? Math.Min(1.0, (double)used.Value / size.Value) : (double?)null;
             tokenText.Text = pct != null ? (pct.Value * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : K(used ?? last?.In);
             tokenArc.Data = Arc(pct ?? 0, 7, 1.1);
+            UpdateSidebarFill(pct);     // the same in the bar with the conversations (ChatSidebar.cs, #570)
             // the ring and the number: theme colour below 70 %, orange from 70 %, red from 90 %
             if (pct >= 0.9) { tokenArc.Stroke = FullFill; tokenText.Foreground = FullFill; }
             else if (pct >= 0.7) { tokenArc.Stroke = WarnFill; tokenText.Foreground = WarnFill; }

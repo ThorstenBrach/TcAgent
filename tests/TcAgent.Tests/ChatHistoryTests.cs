@@ -135,7 +135,10 @@ public sealed class ChatHistoryTests : IDisposable
         Assert.Equal(first, list[0].File);
         Assert.Equal(2.0, list[1].Sum.Cost, 6);         // corrected once, not again
         File.Delete(second);
-        Assert.Single(cache.Read(Sln));
+        Assert.Null(list[0].Fill);                      // nothing reported: no guess
+        ChatHistory.Append(first, "tokens", new() { ["context"] = 180000, ["window"] = 200000 }, T0.AddHours(3));
+        ChatHistory.Append(first, "tokens", new() { ["context"] = 50000 }, T0.AddHours(4));      // after compacting, without the size
+        Assert.Equal(0.25, Assert.Single(cache.Read(Sln)).Fill!.Value, 6);
     }
 
     [Theory]

@@ -1,6 +1,6 @@
 // TcAgent Chat - the bar with the conversations at the left edge (TcAgent-internal#570):
 //  * open: New chat, a search, the saved conversations of the solution grouped by their last use, each with its name (or the
-//    first question), tokens and cost. A click goes on with a conversation, double-click / F2 renames it, Del deletes it;
+//    first question), the fill of its context window, tokens and cost. A click goes on with a conversation, double-click / F2 renames it, Del deletes it;
 //  * collapsed: a narrow strip with open, New chat and search, so New chat is always there (its button in the top bar is gone);
 //  * a chat narrower than NarrowBelow always has the strip; there the bar opens over the chat and closes after a choice.
 // Kept in chat-backends.json: "sidebar" (open / collapsed) and "sidebarWidth". The files are read in the background, unchanged
@@ -272,14 +272,14 @@ namespace TcAgentBridge
             var shown = conversations.Where(o => words.All(o.Text.Contains)).ToList();
             var now = DateTime.Now;
             string When(ChatHistory.Overview o) => o.Last.Date >= now.Date.AddDays(-1) ? o.Last.ToString("HH:mm") : o.Last.Year == now.Year ? o.Last.ToString("dd.MM.") : o.Last.ToString("dd.MM.yyyy");
-            var drawn = string.Join("\n", shown.Select(o => string.Join("|", o.File, o.Title, o.Questions, ChatHistory.LastUse(o.Last, now), When(o), UsageStats.Summary(o.Sum))));
+            var drawn = string.Join("\n", shown.Select(o => string.Join("|", o.File, o.Title, o.Questions, ChatHistory.LastUse(o.Last, now), When(o), FillText(o.Fill), UsageStats.Summary(o.Sum))));
             if (drawn != sidebarDrawn)
             {
                 sidebarDrawn = drawn;
                 var focus = sidebarList.IsKeyboardFocusWithin ? KeyEntry()?.File : null;
                 var scroll = Child<ScrollViewer>(sidebarList);
                 var offset = scroll?.VerticalOffset ?? 0;
-                sidebarList.Items.Clear();
+                sidebarList.Items.Clear(); sidebarRings.Clear();
                 string group = null;
                 foreach (var o in shown)
                 {
@@ -324,7 +324,12 @@ namespace TcAgentBridge
             var sum = new TextBlock { Text = UsageStats.Summary(o.Sum), FontSize = 11, Opacity = 0.7, Margin = new Thickness(8, 0, 0, 0) };
             var line = new DockPanel();
             DockPanel.SetDock(sum, Dock.Right);
-            line.Children.Add(sum); line.Children.Add(new TextBlock { Text = when, FontSize = 11, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            line.Children.Add(sum);
+            var time = new TextBlock { Text = when, FontSize = 11, Opacity = 0.7 };
+            DockPanel.SetDock(time, Dock.Left); line.Children.Add(time);
+            var ring = new FillRing { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(8, 0, 0, 0) };
+            ring.Show(o.Fill);
+            line.Children.Add(ring);
             var text = new StackPanel();
             text.Children.Add(names); text.Children.Add(line);
             var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Rename, compact or delete" };
@@ -336,9 +341,11 @@ namespace TcAgentBridge
             row.Children.Add(text); row.Children.Add(more);
 
             var item = new ListBoxItem { Content = row, Tag = o };
+            sidebarRings[o.File] = ring;
             System.Windows.Automation.AutomationProperties.SetName(item, o.Title);
             item.ToolTip = (o.Name != null ? o.Name + "\nFirst question: " : "") + o.FirstQuestion +
                            $"\n{o.Questions} question{(o.Questions == 1 ? "" : "s")}, {o.Started:dd.MM.yyyy HH:mm} to {o.Last:dd.MM.yyyy HH:mm}" + (o.Backend != null ? ", " + o.Backend : "") +
+                           (o.Fill != null ? $"\nContext window {FillText(o.Fill)} full ({K(o.Context)} of {K(o.Window)} tokens)" : "") +
                            (o.Sum.Tokens > 0 ? "\n" + SumDetails(o.Sum) : "");
             var menu = new ContextMenu();
             MenuItem Entry(string header, string key, Action act) { var m = new MenuItem { Header = header, InputGestureText = key }; m.Click += (s, e) => Dispatcher.BeginInvoke(act, DispatcherPriority.ContextIdle); menu.Items.Add(m); return m; }     // after the menu has given the focus back
@@ -363,6 +370,50 @@ namespace TcAgentBridge
             item.PreviewMouseLeftButtonDown += (s, e) => { sidebarPressed = item; if (e.ClickCount == 2 && sidebarEdit == null && !more.IsMouseOver) { e.Handled = true; RenameInSidebar(o); } };
             item.PreviewMouseLeftButtonUp += (s, e) => { var pressed = sidebarPressed == item; sidebarPressed = null; if (pressed && sidebarEdit == null && !more.IsMouseOver) OpenFromSidebar(o); };
             return item;
+        }
+
+        // ---- the fill of the context window, like the ring at the input (ChatTokens.cs); nothing where it is not known
+        static string FillText(double? fill) => fill == null ? "" : (fill.Value * 100).ToString("0", CultureInfo.InvariantCulture) + "%";
+
+        readonly Dictionary<string, FillRing> sidebarRings = new Dictionary<string, FillRing>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>The ring of the conversation in the chat follows the one at the input while the agent works.</summary>
+        void UpdateSidebarFill(double? fill)
+        {
+            if (fill != null && ActiveFile is string f && sidebarRings.TryGetValue(f, out var ring)) ring.Show(fill);
+        }
+
+        sealed class FillRing : StackPanel
+        {
+            readonly System.Windows.Shapes.Path arc = new System.Windows.Shapes.Path { StrokeThickness = 2 };
+            readonly TextBlock text = new TextBlock { FontSize = 11, Margin = new Thickness(3, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+
+            public FillRing()
+            {
+                Orientation = Orientation.Horizontal;
+                var track = new System.Windows.Shapes.Ellipse { Width = 14, Height = 14, StrokeThickness = 2, Opacity = 0.25 };
+                Ink(track);
+                var g = new Grid { Width = 14, Height = 14 };
+                g.Children.Add(track); g.Children.Add(arc);
+                Children.Add(new Viewbox { Width = 11, Height = 11, Child = g, VerticalAlignment = VerticalAlignment.Center });
+                Children.Add(text);
+            }
+
+            // the text colour of the entry, also when it is marked
+            static void Ink(System.Windows.Shapes.Shape s) =>
+                s.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) });
+
+            public void Show(double? fill)
+            {
+                Visibility = fill != null ? Visibility.Visible : Visibility.Collapsed;
+                if (fill == null) return;
+                text.Text = FillText(fill);
+                arc.Data = Arc(fill.Value, 7, 1.1);
+                // orange from 70 %, red from 90 %, like at the input
+                var warn = fill >= 0.9 ? FullFill : fill >= 0.7 ? WarnFill : null;
+                if (warn != null) { arc.Stroke = warn; text.Foreground = warn; text.Opacity = 1; }
+                else { Ink(arc); text.ClearValue(TextBlock.ForegroundProperty); text.Opacity = 0.7; }
+            }
         }
 
         static string SumDetails(UsageStats.Row r) =>

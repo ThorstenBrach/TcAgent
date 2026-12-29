@@ -135,7 +135,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
 - **Conversations beside the chat** – the bar at the left edge lists the saved conversations of the solution, the last used first
   and grouped by Today, Yesterday, Last 7 days and Older; the one in the chat is marked, and its name stands above the chat. Each has its name (or its first question),
-  the time of its last use, and the tokens and cost of the whole conversation, as far as the backend reports them; the last line adds up the list.
+  the time of its last use, a small ring with the fill of its context window (orange from 70 %, red from 90 %), and the tokens and cost of the whole conversation, as far as the backend reports them; the last line adds up the list.
   A click goes on with a conversation (not while the agent works), **New chat** starts a new one, and the search looks in names and questions. **Double-click**, **F2** or
   **⋯ > Rename** changes the name in its place (Enter keeps it, Esc does not, an empty name shows the first question again); **⋯ > Compact conversation** compacts the one in the chat,
   like a right-click on the ring (see *Tokens and context*; greyed with the reason where it is not possible); **⋯ > Delete …** or
