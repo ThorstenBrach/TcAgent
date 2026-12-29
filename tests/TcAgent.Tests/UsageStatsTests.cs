@@ -31,6 +31,10 @@ public sealed class UsageStatsTests : IDisposable
                 CacheRead = read, CacheWrite = 0, Turn = turn ?? Guid.NewGuid().ToString("N"), Changeset = changeset, Title = title, Backend = "Claude", Conversation = "c1" };
 
     [Fact]
+    public void The_weekday_stands_behind_the_date()
+        => Assert.Equal(("2026-12-04", "2026-12-04 Fri"), UsageStats.TimeKey(new DateTime(2026, 12, 4, 21, 6, 0), "day"));
+
+    [Fact]
     public void Records_go_into_one_file_per_month_and_come_back()
     {
         Assert.True(UsageStats.Append(U(T0, "Line1", "Opus", "high", 0.5)));

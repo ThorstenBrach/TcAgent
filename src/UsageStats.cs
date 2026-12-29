@@ -643,7 +643,7 @@ namespace TcAgent
                     return (ws.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), ws.AddDays(3).Year.ToString(CultureInfo.InvariantCulture) + "-W" + wk.ToString("00", CultureInfo.InvariantCulture)
                                                                                     + " (from " + ws.ToString("MM-dd", CultureInfo.InvariantCulture) + ")");
                 case "month": return (t.ToString("yyyy-MM", CultureInfo.InvariantCulture), t.ToString("yyyy-MM", CultureInfo.InvariantCulture));
-                default: return (t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), t.ToString("ddd yyyy-MM-dd", CultureInfo.InvariantCulture));
+                default: return (t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), t.ToString("yyyy-MM-dd ddd", CultureInfo.InvariantCulture));
             }
         }
 
