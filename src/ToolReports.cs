@@ -18,6 +18,20 @@ public static class ToolReports
         return $"Loaded: nothing (OnlineChangeCnt {c1} and AppTimestamp unchanged).";
     }
 
+    /// <summary>Where TwinCAT keeps the setting (Beckhoff: "transferred directly to the currently selected target system",
+    /// "not saved in the TwinCAT project") - why it reads differently after a change of the target (TcAgent-internal#638).</summary>
+    public const string AutostartStorage = "TwinCAT keeps this setting on the selected target system, not in the project: tc_save does not store it, every target has its own, " +
+                                            "and activating in the IDE sets or removes it for all PLCs of the target (checkbox 'Autostart PLC Boot Project(s)').";
+
+    /// <summary>After tc_activate: the PLC projects whose autostart was on for this target before and is off now; null when none.</summary>
+    public static string? AutostartLost(string target, IReadOnlyDictionary<string, bool?> before, IReadOnlyDictionary<string, bool?> after)
+    {
+        var lost = before.Where(b => b.Value == true && after.TryGetValue(b.Key, out var now) && now == false).Select(b => b.Key).ToList();
+        return lost.Count == 0 ? null
+             : $"WARNING: boot project autostart of {string.Join(", ", lost)} was on for {target} before this activation and is off now. {AutostartStorage} " +
+               "TcAgent did not switch it. Tell the user, and with their OK switch it on again: tc_boot_project autostart=true generate=true.";
+    }
+
     /// <summary>Why a PLC port can end Invalid after tc_activate, and what to do (TcAgent-internal#557).
     /// autostart: boot project autostart of the PLC project (null = not readable); tmcFound: Port_NNN.tmc in the local boot folder
     /// (null = not checked, e.g. a remote target).</summary>
@@ -28,7 +42,7 @@ public static class ToolReports
                   : autostart == false ? "boot project autostart is off, so the runtime loads no PLC program for this port"
                   : "the runtime could not load the PLC program (often Port_" + port + ".tmc missing / LoadTMC error in the TwinCAT log)";
         var autostartText = autostart switch { true => "on", false => "off", _ => "not readable" };
-        return $"PLC port {port} ({plcName}) is Invalid: {cause}. Boot project autostart: {autostartText}. " +
+        return $"PLC port {port} ({plcName}) is Invalid: {cause}. Boot project autostart: {autostartText}. {AutostartStorage} " +
                $"Whether the boot project starts by itself is the user's choice - ask before switching it. Ways out: tc_plc_online login=true " +
                $"(loads the program; start=true runs it), or with the user's OK tc_boot_project plcPath=TIPC^{plcName} autostart=true generate=true and tc_activate again. " +
                "Check the error list (tc_errors) for LoadTMC messages if it stays Invalid.";

@@ -1394,6 +1394,8 @@ Real-time tasks: `action=list`, `create` (`name`, `cycleUs`, `priority`, `withIm
 ### `tc_boot_project`
 
 PLC boot project: `autostart` (true/false) and/or `generate`; without parameters the current state is shown. Optional `plcPath`.
+TwinCAT keeps the autostart on the selected target system, not in the project: `tc_save` does not store it, and every target has
+its own. The result names the target; `tc_activate` warns when the autostart was on before the activation and is off afterwards.
 
 ### `tc_runtime_startup`
 

@@ -321,10 +321,10 @@ namespace TcAgentBridge
             bool card = chat != null && (bool)ui.Invoke(new Func<bool>(() => chat.IsVisible && (chat.IsBusy || external)));
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ConfirmAction(title, text, target, local)));
             bool expired = false;
-            bool ok = chat.AskGate(title, text, target, local, clock, () => expired = true);
-            Log("Confirmation '" + text + "': " + (ok ? "yes" : expired ? "expired" : "no"));
-            try { chat.RecordGate(title, text, ok ? "execute" : expired ? "expired, not executed" : "do not execute"); } catch { }       // in the chat history (#586)
-            return new Dictionary<string, object> { ["confirmed"] = ok, ["expired"] = expired };
+            var (ok, how) = chat.AskGate(title, text, target, local, clock, () => expired = true);
+            Log("Confirmation '" + text + "': " + (ok ? "yes" : expired ? "expired" : "no") + (expired ? "" : " (" + (how ?? "not answered - the chat was stopped or started anew") + ")"));
+            try { chat.RecordGate(title, text, ok ? "execute" : expired ? "expired, not executed" : how == null ? "not answered" : "do not execute"); } catch { }       // in the chat history (#586)
+            return new Dictionary<string, object> { ["confirmed"] = ok, ["expired"] = expired, ["answered"] = how != null };
         }
 
         // the choice as a card in the TcAgent Chat while a chat answer runs in the open chat window (like the gate card);

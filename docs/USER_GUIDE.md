@@ -510,8 +510,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
 - **Confirmations** for runtime actions (activate, PLC start/stop, ADS write – `TCAGENT_CONFIRM`) as a gate card in the chat
   while a chat answer runs in the open chat window: what happens with the **target (AMS Net ID) in bold**, a warning if the
   target is not this PC, Consequence and Gate. **Only a mouse click on Execute confirms** – the focus is on **Don't
-  execute**, Enter and Esc cancel, and neither the keyboard nor UI automation (an agent driving the IDE) can press Execute;
-  when the countdown in the corner is over (Settings > Gates, **Confirmations valid for**, default 15 minutes; a click starts it
+  execute**, Esc cancels, Enter and Space do not answer it, and neither the keyboard nor UI automation (an agent driving
+  the IDE) can press Execute; when the countdown in the corner is over (Settings > Gates, **Confirmations valid for**, default 15 minutes; a click starts it
   again, at most 25 minutes in total), the action is not executed. The card is scrolled into view when it appears. With the chat window closed or no
   chat answer running, the dialog stays (default No, the same warning for a remote target). Refactoring proposals come as a
   dialog with Apply / Apply all / Reject.
@@ -2148,7 +2148,9 @@ changes the project (`dryRun=true` shows the XML first). It takes effect with `t
 ### Boot project and startup mode
 
 - `tc_boot_project` – without parameters shows the current state; `autostart=true|false` and/or `generate` change it
-  (optional `plcPath`).
+  (optional `plcPath`). TwinCAT keeps the autostart on the selected **target system**, not in the project: saving does not
+  store it, another target has its own setting, and activating in the IDE sets or removes it for all PLCs of the target
+  (checkbox **Autostart PLC Boot Project(s)** in the dialog). `tc_activate` warns when it was on before the activation and is off afterwards.
 - `tc_runtime_startup` – runtime startup mode after boot: `mode=run` or `config`; without `mode` it only shows it. Local
   only so far (registry, administrator rights); it is a runtime action with confirmation.
 
@@ -2949,7 +2951,8 @@ pipeline, `--allow` in the pipeline definition releases a target for that run.
   question dialog (MCP elicitation); a client without one (e.g. Claude Desktop, a remote session) gets the card in the TcAgent Chat
   of the IDE TcAgent is attached to - the chat window opens without taking the focus, with sound and taskbar flash, and the
   card names the client that asks.
-- No answer counts as "no". A declined confirmation is final.
+- Without an explicit Yes nothing is executed. A declined confirmation is final; a question nobody answered in time is
+  reported to the agent as not answered.
 - Dry runs (`dryRun=true`) never ask.
 - `tc_refactor` always asks per change (Apply / Apply all / Reject / Cancel), whatever the setting.
 - `tc_delete` always asks too (with `runtime` and `all`), after its backup is written; without a backup nothing is deleted.

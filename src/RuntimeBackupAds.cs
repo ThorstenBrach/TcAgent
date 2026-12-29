@@ -21,7 +21,9 @@ public static class RuntimeBackupAds
         return c;
     }
 
-    static ISymbolCollection<ISymbol> Symbols(AdsClient c) => SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
+    // values through a variable handle, like ads_read (TcAgent-internal#5)
+    static ISymbolCollection<ISymbol> Symbols(AdsClient c) =>
+        SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree, TwinCAT.ValueAccess.ValueAccessMode.SymbolicByHandle)).Symbols;
 
     static string ProjectName(ISymbolCollection<ISymbol> syms)
     {

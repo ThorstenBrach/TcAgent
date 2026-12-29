@@ -74,6 +74,8 @@ public static class IdeWatch
                 Log.Info($"IdeWatch: process {idePid} cannot be opened (error {Marshal.GetLastWin32Error()}) - its exit is not followed");
                 return;
             }
+            // the process has ended already (its id lives on while a handle is open): nothing to follow, and no second exit report
+            if (GetExitCodeProcess(h, out var ended) && ended != 259) { h.Dispose(); refusedPid = idePid; return; }
             pid = idePid; handle = h; last = null; peak = null; warned.Clear(); lastLogged = DateTime.MinValue;
             try { using var p = System.Diagnostics.Process.GetProcessById(idePid); processName = p.ProcessName; processStart = p.StartTime; }
             catch { processName = "IDE"; processStart = DateTime.MinValue; }
@@ -148,7 +150,8 @@ public static class IdeWatch
             if (watched != pid || handle == null) return;
             long? code = null;
             try { if (GetExitCodeProcess(handle, out var c)) code = c; } catch { }
-            var (meaning, crash) = Meaning(code);
+            var (meaning, crash) = IdeExit.Meaning(code);
+            var dump = crash ? NewDump(processName, watched, processStart) : null;
             var now = DateTime.Now;
             while (bridgeEvents.Count > 0 && now - bridgeEvents.Peek() > TimeSpan.FromSeconds(60)) bridgeEvents.Dequeue();
             string tool = runningTool != null ? $"{runningTool}{runningArgs} (running for {(now - runningSince).TotalSeconds:0} s)"
@@ -161,7 +164,8 @@ public static class IdeWatch
                 "  last resource sample: " + (last == null ? "none" : $"{last} at {last.Time:HH:mm:ss}"),
                 "  peak: " + (peak == null ? "none" : peak.ToString()),
             };
-            if (crash) lines.Add("  " + DumpHint(processName, onlyWhenOff: false).Trim());
+            if (dump != null) lines.Add("  crash dump: " + dump);
+            else if (crash) lines.Add("  " + DumpHint(processName, onlyWhenOff: false).Trim());
             foreach (var l in lines) Log.Info(l);
             info = lastExit = new ExitInfo(watched, processName, now, code, meaning, crash, tool, string.Join("\n", lines));
             exitReported = false;
@@ -171,7 +175,7 @@ public static class IdeWatch
                 {
                     ["time"] = now.ToString("o"), ["pid"] = watched, ["process"] = processName, ["started"] = processStart.ToString("o"),
                     ["exitCode"] = Code(code), ["meaning"] = meaning, ["crash"] = crash, ["tool"] = tool, ["running"] = runningTool != null,
-                    ["bridgeEvents60s"] = bridgeEvents.Count, ["last"] = last?.ToString(), ["peak"] = peak?.ToString(), ["tcagent"] = Program.ServerVersion
+                    ["bridgeEvents60s"] = bridgeEvents.Count, ["last"] = last?.ToString(), ["peak"] = peak?.ToString(), ["dump"] = dump, ["tcagent"] = Program.ServerVersion
                 };
                 var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "logs");
                 Directory.CreateDirectory(dir);
@@ -230,25 +234,23 @@ public static class IdeWatch
         sampler = null; registered = null; exitEvent = null; handle = null; pid = 0;
     }
 
-    /// <summary>The exit code in words; crash = the process ended through an exception, not by closing it.</summary>
-    public static (string Text, bool Crash) Meaning(long? code) => code switch
-    {
-        null => ("exit code not readable", false),
-        0 => ("closed normally", false),
-        1 => ("ended with exit code 1 (closed by the user, by Task Manager or after an error dialog)", false),
-        0xC0000005 => ("access violation: the IDE crashed", true),
-        0xC0000409 => ("fail-fast / stack buffer overrun: the IDE crashed", true),
-        0xC00000FD => ("stack overflow: the IDE crashed", true),
-        0xC0000374 => ("heap corruption: the IDE crashed", true),
-        0xE0434352 => ("unhandled .NET exception: the IDE crashed", true),
-        0x80131506 => ("fatal .NET runtime error: the IDE crashed", true),
-        0xC000041D => ("unhandled exception in a user callback: the IDE crashed", true),
-        0xCFFFFFFF => ("application hang: Windows ended the IDE after it stopped responding", true),
-        _ when (code.Value & 0xC0000000) == 0xC0000000 => ($"system error 0x{code.Value:X8}: the IDE crashed", true),
-        _ => ($"ended with exit code {code}", false)
-    };
-
     static string Code(long? code) => code == null ? "?" : $"0x{code.Value:X8}";
+
+    /// <summary>The dump Windows Error Reporting wrote for this process (name.exe.pid.dmp), null when there is none.</summary>
+    static string NewDump(string process, int idePid, DateTime since)
+    {
+        try
+        {
+            var name = $"{(string.IsNullOrEmpty(process) ? "devenv" : process)}.exe";
+            var folders = new List<string> { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps") };
+            using var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps");
+            using var sub = k?.OpenSubKey(name);
+            foreach (var key in new[] { k, sub })
+                if (key?.GetValue("DumpFolder") is string f && f.Length > 0) folders.Insert(0, Environment.ExpandEnvironmentVariables(f));
+            return folders.Select(f => Path.Combine(f, $"{name}.{idePid}.dmp")).FirstOrDefault(f => File.Exists(f) && File.GetLastWriteTime(f) >= since);
+        }
+        catch (Exception ex) { Log.Info("IdeWatch: crash dump not looked up - " + ex.Message); return null; }
+    }
 
     /// <summary>Where to switch on crash dumps for the IDE (Windows Error Reporting LocalDumps), when they are off.</summary>
     public static string DumpHint(string process, bool onlyWhenOff)

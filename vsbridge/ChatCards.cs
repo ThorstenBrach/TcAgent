@@ -308,12 +308,13 @@ namespace TcAgentBridge
 
         // ------------------------------------------------------------------ gate card
         /// <summary>TcAgent asks before a runtime action (TCAGENT_CONFIRM): the card in the chat instead of a Yes/No box. Call from a
-        /// background thread. true = execute.
-        /// Safe by default: the focus is on "Don't execute" (Enter and Esc cancel); Execute reacts only to a mouse click on it -
-        /// not to Enter, Space, Tab or UI automation (an agent driving the IDE cannot confirm it).</summary>
+        /// background thread. ok = execute; how = what answered the card (mouse click, Esc ...), null = nobody did (chat stopped, expired).
+        /// Safe by default: Execute reacts only to a mouse click on it - not to Enter, Space, Tab or UI automation (an agent driving
+        /// the IDE cannot confirm it). Enter and Space do not answer the card at all: they used to press "Don't execute", so a user who
+        /// confirmed with Enter, as on the permission card, had rejected the action without knowing it (TcAgent-internal#637).</summary>
         /// <param name="expired">Called when the card expired (UI thread): not executed, but not the user's "no" either.</param>
-        internal bool AskGate(string title, string text, string target = null, bool local = true, CardClock clock = null, Action expired = null) =>
-            WaitForCard<bool>((done, body) =>
+        internal (bool ok, string how) AskGate(string title, string text, string target = null, bool local = true, CardClock clock = null, Action expired = null) =>
+            WaitForCard<(bool ok, string how)>((done, body) =>
             {
                 var tool = Regex.Match(title ?? "", @"(tc_\w+|ads_\w+)").Value;
                 // the goal with the target in bold
@@ -339,11 +340,11 @@ namespace TcAgentBridge
                     body.Children.Add(warn);
                 }
                 Facts(body, ("Consequence", Consequence(tool) + (tool.Length > 0 ? $" ({tool})" : "")),
-                            ("Gate", "TcAgent asks before runtime actions (TCAGENT_CONFIRM). Only a mouse click on Execute confirms - Enter and Esc " +
-                                     "cancel; when the time in the corner is over, it is not executed."));
+                            ("Gate", "TcAgent asks before runtime actions (TCAGENT_CONFIRM). Only a mouse click on Execute confirms, Esc cancels; " +
+                                     "when the time in the corner is over, it is not executed."));
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 var result = CardText("", 11.5, 0.8);
-                void Pick(bool ok) { result.Text = ok ? "✔ Executed (confirmed by mouse click)" : "✖ Not executed"; buttons.Visibility = Visibility.Collapsed; done(ok); }
+                void Pick(bool ok, string how) { result.Text = ok ? "✔ Executed (confirmed by mouse click)" : $"✖ Not executed ({how})"; buttons.Visibility = Visibility.Collapsed; done((ok, how)); }
                 // Execute: never the default, no focus, no Click event (keyboard and UI automation raise Click) - a pressed and
                 // released left mouse button over it only
                 var go = CardButton("Execute", true);
@@ -354,22 +355,28 @@ namespace TcAgentBridge
                 go.PreviewMouseLeftButtonUp += (s, e) =>
                 {
                     e.Handled = true;
-                    if (pressed && go.IsMouseOver) Pick(true);
+                    if (pressed && go.IsMouseOver) Pick(true, "mouse click");
                     pressed = false;
                 };
                 go.MouseLeave += (s, e) => pressed = false;
                 var no = CardButton("Don't execute", no: true);
-                no.Tag = "primary";      // gets the focus: Enter cancels
-                no.Click += (s, e) => Pick(false);
+                no.Tag = "primary";      // gets the focus, so that Esc reaches the card; Enter and Space are caught below
+                no.Click += (s, e) => Pick(false, "Don't execute");
                 buttons.Children.Add(go); buttons.Children.Add(no);
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 body.PreviewKeyDown += (s, e) =>
                 {
-                    if (e.Key == System.Windows.Input.Key.Escape && buttons.IsVisible) { Pick(false); e.Handled = true; }
+                    if (!buttons.IsVisible) return;
+                    if (e.Key == System.Windows.Input.Key.Escape) { Pick(false, "Esc"); e.Handled = true; }
+                    else if (e.Key == System.Windows.Input.Key.Enter || e.Key == System.Windows.Input.Key.Space)
+                    {
+                        result.Text = "The keyboard does not answer this card: click Execute or Don't execute (Esc = don't execute).";
+                        e.Handled = true;
+                    }
                 };
                 return Card("⛔ Confirm - " + (tool.Length > 0 ? tool : "runtime action"), body);
-            }, false, "confirmation", PendingCards.Label(title, text), clock, () => { expired?.Invoke(); return "Expired - not executed"; });
+            }, (false, null), "confirmation", PendingCards.Label(title, text), clock, () => { expired?.Invoke(); return "Expired - not executed"; });
 
         // ------------------------------------------------------------------ choice card
         /// <summary>A proposal of tc_refactor apply: the change with its diff, Apply / Apply all / Reject / Cancel. Call from a

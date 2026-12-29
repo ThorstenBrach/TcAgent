@@ -560,7 +560,8 @@ public sealed partial class ToolRegistry
                    P("dryRun", "boolean", "Only show what would be changed")),
             a => tc.Sta.Run(() => Task(a)));
 
-        Add("tc_boot_project", "PLC boot project: autostart on/off (autostart) and/or generate boot project (generate). " +
+        Add("tc_boot_project", "PLC boot project: autostart on/off (autostart) and/or generate boot project (generate). TwinCAT keeps the autostart on the selected " +
+                               "target system, not in the project (tc_save does not store it; another target has its own). " +
                                "Without parameters: show current state.",
             Schema(P("plcPath", "string", "PLC project, e.g. TIPC^MyPlc (empty = the only/first one)"),
                    P("autostart", "boolean", "Start the boot project automatically when the runtime starts"),
@@ -587,12 +588,13 @@ public sealed partial class ToolRegistry
             a =>
             {
                 bool restart = Bool(a, "restart", true);
-                var (target, earlier, bootNotes) = tc.Sta.Run(() =>
+                var (target, earlier, autostart) = tc.Sta.Run(() =>
                 {
                     dynamic sm = tc.RequireSysMan();
                     var net = Str(a, "netId");
                     string before = (string)sm.GetTargetNetId();
                     if (!string.IsNullOrEmpty(net)) sm.SetTargetNetId(net);
+                    var boot = BootAutostarts();     // of this target, to notice when the activation switched it off (#638)
                     try
                     {
                         sm.ActivateConfiguration();
@@ -603,7 +605,7 @@ public sealed partial class ToolRegistry
                         // 0x98110724: say which license is missing and what the user does (TcAgent-internal#558)
                         throw new Exception((ex.InnerException ?? ex).Message + "\n" + LicenseActivationHint((string)sm.GetTargetNetId()), ex);
                     }
-                    return ((string)sm.GetTargetNetId(), before, 0);
+                    return ((string)sm.GetTargetNetId(), before, boot);
                 });
                 var report = "activated on " + target;
                 if (!string.Equals(earlier, target, StringComparison.OrdinalIgnoreCase))
@@ -614,6 +616,7 @@ public sealed partial class ToolRegistry
                 foreach (var line in loaded) report += "\n" + line;
                 if (loaded.Count > 0) report += "\nPLC states now: " + string.Join(", ", plcs.Select(p => $"port {p.Key} {p.Value}"));
                 foreach (var hint in InvalidPlcHints(target, plcs)) report += "\n" + hint;
+                if (ToolReports.AutostartLost(target, autostart, tc.Sta.Run(BootAutostarts)) is { } lost) report += "\n" + lost;
                 return report;
             });
 
@@ -2002,18 +2005,45 @@ public sealed partial class ToolRegistry
     }
 
     // ------------------------------------------------------------------ Boot project
+    /// <summary>Boot project autostart per PLC project for the current target (null = not readable). Call on the STA thread.</summary>
+    Dictionary<string, bool?> BootAutostarts()
+    {
+        var d = new Dictionary<string, bool?>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var plc in TwinCatSession.Children(tc.Item("TIPC")))
+            {
+                bool? on = null;
+                try { on = (bool)((dynamic)plc).BootProjectAutostart; } catch { }
+                d[plc.Name] = on;
+            }
+        }
+        catch (Exception ex) { Log.Info("boot project autostart not readable: " + ex.Message); }
+        return d;
+    }
+
     string BootProject(JsonObject a)
     {
         ITcSmTreeItem plc = !string.IsNullOrEmpty(Str(a, "plcPath")) ? tc.Item(Str(a, "plcPath"))
                           : TwinCatSession.Children(tc.Item("TIPC")).FirstOrDefault() ?? throw new Exception("No PLC project under TIPC");
         dynamic d = plc;
         string Now() { try { return ((bool)d.BootProjectAutostart) ? "on" : "off"; } catch (Exception ex) { return "not readable (" + ex.Message + ")"; } }
-        var o = new StringBuilder($"{plc.PathName}: boot project autostart {Now()}");
+        string target;
+        try { target = (string)((dynamic)tc.RequireSysMan()).GetTargetNetId(); } catch { target = "?"; }
+        var o = new StringBuilder($"{plc.PathName}: boot project autostart on target {target}: {Now()}");
         if (DryRun(a)) return o + (a["autostart"] != null ? $"\nPROPOSAL: autostart {(Bool(a, "autostart", true) ? "on" : "off")}" : "") +
                               (Bool(a, "generate", false) ? "\nPROPOSAL: generate boot project" : "");
         if (a["autostart"] != null)
         {
-            try { d.BootProjectAutostart = Bool(a, "autostart", true); o.Append($" -> now {Now()}"); }
+            var want = Bool(a, "autostart", true);
+            try
+            {
+                d.BootProjectAutostart = want;
+                var now = Now();
+                o.Append($" -> now {now}");
+                if (now != (want ? "on" : "off"))
+                    o.Append($"\nWARNING: TwinCAT did not take the setting over - is the target {target} reachable? Tell the user.");
+            }
             catch (Exception ex) { o.Append($"\nAutostart could not be set: {ex.InnerException?.Message ?? ex.Message}"); }
         }
         if (Bool(a, "generate", false))
@@ -2021,7 +2051,7 @@ public sealed partial class ToolRegistry
             try { d.GenerateBootProject(true); o.Append("\nBoot project generated."); }
             catch (Exception ex) { o.Append($"\nBoot project not generated: {ex.InnerException?.Message ?? ex.Message}"); }
         }
-        return o.ToString();
+        return o.Append("\n" + ToolReports.AutostartStorage).ToString();
     }
 
     /// <summary>After activation: a PLC whose boot project autostart is off has no program on the target (port Invalid).
@@ -2173,7 +2203,8 @@ public sealed partial class ToolRegistry
     static string Ads(JsonObject a, Func<IValueSymbol, string> f)
     {
         using var c = Connect(a);
-        var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree));
+        // values through a variable handle: reading a whole ARRAY OF STRING by its name returned old values (TcAgent-internal#5)
+        var loader = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree, TwinCAT.ValueAccess.ValueAccessMode.SymbolicByHandle));
         if (!loader.Symbols.TryGetInstance(Str(a, "symbol"), out var s) || s is not IValueSymbol vs)
             throw new Exception("Symbol not found: " + Str(a, "symbol"));
         return f(vs);
@@ -2430,9 +2461,9 @@ public sealed partial class ToolRegistry
                     var what = Confirm.Describe(name, args, target);
                     var ok = Confirm.Ask(name, what, tc.AttachedPid, target, policy.IsLocal(target));
                     // no answer and nobody to ask are refusals too (Guards.cs) - without a question only with TCAGENT_CONFIRM=off
-                    if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what, Confirm.LastExpired) is { } refused)
+                    if (Confirm.Refusal(ok, what) is { } refused)
                     {
-                        if (ok == false && !Confirm.LastNotShown && !Confirm.LastExpired && run != null) run.Corrections++;   // the user said no: a correction
+                        if (Confirm.UserSaidNo(ok) && run != null) run.Corrections++;   // the user said no: a correction
                         if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
                         throw new OperationCanceledException(refused);
                     }
@@ -2646,9 +2677,9 @@ public sealed partial class ToolRegistry
             var warnings = targets.Select(t => tc.Sta.Run(() => TaskDeleteWarning(t.Parent, t.Child))).ToList();
             var what = DeleteTargets.Describe(targets, backups, warnings);
             var ok = Confirm.Ask("tc_delete", what, tc.AttachedPid);
-            if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what, Confirm.LastExpired) is { } refused)
+            if (Confirm.Refusal(ok, what) is { } refused)
             {
-                if (ok == false && !Confirm.LastNotShown && !Confirm.LastExpired && run != null) run.Corrections++;
+                if (Confirm.UserSaidNo(ok) && run != null) run.Corrections++;
                 if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
                 foreach (var b in backups) try { File.Delete(b); } catch { }
                 throw new OperationCanceledException(refused);

@@ -87,7 +87,7 @@ public sealed partial class ToolRegistry
                                "of this PC if it is missing or older" + (Bool(a, "reference", false) ? ", and add the reference TcAgent to the PLC project" : "") + ".";
                     var ok = Confirm.Ask("tc_library", what, tc.AttachedPid);
                     if (ok == null) return "NOT installed: nobody could be asked. Ask the user in your reply; in a pipeline use TcAgent.exe tcagentlib ensure --yes.";
-                    if (ok != true) return "NOT installed: the user declined.";
+                    if (ok != true) return Confirm.UserSaidNo(ok) ? "NOT installed: the user declined." : "NOT installed. " + Confirm.Refusal(ok, what);
                 }
                 return tc.Sta.Run(() => Library(a), 300_000);
             });
@@ -401,7 +401,7 @@ public sealed partial class ToolRegistry
         string now;
         try { now = (bool)d.BootProjectAutostart ? "on" : "off"; } catch { now = "not readable"; }
         o.Append(now).Append(want == null ? " (as the template has it)" : want.Value ? ", boot project generated" : "");
-        return o.Append(". The user decides; switch it with tc_boot_project autostart=true|false generate=true.").ToString();
+        return o.Append(". " + ToolReports.AutostartStorage + " The user decides; switch it with tc_boot_project autostart=true|false generate=true.").ToString();
     }
 
     /// <summary>Answers the IDE's "switch the source control plug-in?" prompt with No while it lives (#418).</summary>
