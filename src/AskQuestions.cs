@@ -123,22 +123,28 @@ public static class AskQuestions
         return sb.ToString();
     }
 
-    /// <summary>Seconds tc_ask_user waits by default: TCAGENT_ASK_WAIT, else TCAGENT_JOB_WAIT, else 45. Most AI clients abort a
-    /// call after about 60 s, and the answer would be lost: more than 50 s only for Claude Code in the TcAgent Chat (it aborts a
-    /// call without a sign of life after 30 minutes).</summary>
-    public static int DefaultWait(string askWait, string jobWait, string client)
+    /// <summary>Seconds a question card is valid (TCAGENT_ASK_WAIT, #685): default 0 = never expires.</summary>
+    public static int ValidSeconds(string setting) => int.TryParse(setting, out var s) && s >= 0 ? s : 0;
+
+    /// <summary>Seconds a call waits for the answer before it returns PENDING. The card stays valid after that, and the chat sends the
+    /// answer as the next message. Most AI clients abort a call after about 60 s; Claude Code may move a call to the background after
+    /// two minutes. A card that expires earlier ends the call itself, so the call waits a little longer than the card.</summary>
+    public static int CallWait(int validSeconds, string client)
     {
-        int s = int.TryParse(askWait, out var a) && a > 0 ? a : int.TryParse(jobWait, out var j) && j > 0 ? j : 45;
-        bool patient = (client ?? "").StartsWith("chat:claude", StringComparison.OrdinalIgnoreCase);
-        return Math.Clamp(s, 1, patient ? 1500 : 50);
+        int limit = (client ?? "").StartsWith("chat:claude", StringComparison.OrdinalIgnoreCase) ? 110 : 45;
+        return validSeconds > 0 && validSeconds < limit ? validSeconds + 3 : limit;
     }
+
+    /// <summary>The answer of tc_ask_user when the card expired.</summary>
+    public const string ExpiredText = "The question EXPIRED: the user did not answer in time and has decided nothing. Do not guess the answer and do not " +
+        "ask the same again at once; continue without it if you can, otherwise end your turn and say in your reply what you need.";
 
     /// <summary>The answer of tc_ask_user while the user has not answered yet (#487): the card stays open.</summary>
     /// <param name="passedOn">The TcAgent Chat sends the answer as the next message if nobody collects it (#680).</param>
     public static string PendingText(string id, int seconds, bool passedOn = false) => passedOn ?
         $"PENDING (id {id}): the question is shown to the user and not answered yet ({seconds} s). It stays open - do not ask it again " +
         "and do not guess the answer. Do now what does not depend on it, then end your turn and say in one sentence what you are waiting for: " +
-        "the chat sends you the answer as the next message as soon as the user gives it. " +
+        "the chat sends you the answer as the next message as soon as the user gives it (none comes if the card expires). " +
         $"tc_ask_user action=wait id={id} waits for it in this turn instead."
         :
         $"PENDING (id {id}): the question is shown to the user and not answered yet ({seconds} s). It stays open - do not ask it again " +

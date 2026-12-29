@@ -48,7 +48,7 @@ public sealed partial class ToolRegistry
                     ["questions"] = new JsonObject { ["type"] = "array", ["items"] = question, ["description"] = "1-4 questions" },
                     ["action"] = new JsonObject { ["type"] = "string", ["description"] = "ask (default) or wait: get the answer of a question that returned PENDING" },
                     ["id"] = new JsonObject { ["type"] = "string", ["description"] = "wait: the id from the PENDING answer" },
-                    ["waitSeconds"] = new JsonObject { ["type"] = "integer", ["description"] = "how long this call waits for the answer before it returns PENDING (default 45 or TCAGENT_ASK_WAIT; keep it below the client's call timeout)" }
+                    ["waitSeconds"] = new JsonObject { ["type"] = "integer", ["description"] = "how long this call waits for the answer before it returns PENDING (default: what the client allows; keep it below the client's call timeout)" }
                 },
                 ["required"] = new JsonArray()
             },
@@ -62,15 +62,14 @@ public sealed partial class ToolRegistry
     {
         public string Id;
         public List<AskQuestions.Question> Questions;
-        public System.Threading.Tasks.Task<(Dictionary<string, string> answers, bool blocked)> Task;
+        public System.Threading.Tasks.Task<(Dictionary<string, string> answers, bool blocked, bool expired)> Task;
         public DateTime Started = DateTime.Now;
     }
     readonly List<PendingAsk> pendingAsks = new();
 
     string AskUser(JsonObject a)
     {
-        int wait = Math.Clamp(Int(a, "waitSeconds", AskQuestions.DefaultWait(Environment.GetEnvironmentVariable("TCAGENT_ASK_WAIT"),
-                                  Environment.GetEnvironmentVariable("TCAGENT_JOB_WAIT"), Environment.GetEnvironmentVariable("TCAGENT_CLIENT"))), 1, 3600);
+        int wait = Math.Clamp(Int(a, "waitSeconds", AskQuestions.CallWait(AskValid, Environment.GetEnvironmentVariable("TCAGENT_CLIENT"))), 1, 3600);
         if (string.Equals(Str(a, "action"), "wait", StringComparison.OrdinalIgnoreCase))
         {
             var id = Str(a, "id") ?? throw new Exception("id is required for action=wait (from the PENDING answer)");
@@ -88,7 +87,7 @@ public sealed partial class ToolRegistry
         pending.Task = System.Threading.Tasks.Task.Run(() =>
         {
             var ans = AskAnswers(qs, skipCardWhenModal: true, id: pending.Id);
-            return (ans, LastAskBlockedByDialog);
+            return (ans, LastAskBlockedByDialog, LastAskExpired);
         });
         lock (pendingAsks)
         {
@@ -116,9 +115,12 @@ public sealed partial class ToolRegistry
                                             TellChat("ask_pending", p.Id)?["passedOn"]?.ToString() == "true");
         TellChat("ask_taken", p.Id);          // before the agent gets the answer: the chat must not send it a second time
         lock (pendingAsks) pendingAsks.Remove(p);
-        var (answers, blocked) = p.Task.Result;
+        var (answers, blocked, expired) = p.Task.Result;
+        if (expired) { Log.Info("tc_ask_user: the card expired"); return AskQuestions.ExpiredText; }
         return AskOutcome(p.Questions, answers, blocked);
     }
+
+    static int AskValid => AskQuestions.ValidSeconds(Environment.GetEnvironmentVariable("TCAGENT_ASK_WAIT"));
 
     static bool InChat => (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase);
 
@@ -158,6 +160,9 @@ public sealed partial class ToolRegistry
     /// <summary>The last AskAnswers skipped the chat card because a modal IDE dialog was open.</summary>
     bool LastAskBlockedByDialog;
 
+    /// <summary>The card of the last AskAnswers expired (#685).</summary>
+    bool LastAskExpired;
+
     Dictionary<string, string> AskAnswers(List<AskQuestions.Question> qs, bool ideCardFallback = true, bool skipCardWhenModal = false, string id = null)
     {
         int pid = TwinCatSession.QuestionIde(tc.AttachedPid);
@@ -172,9 +177,13 @@ public sealed partial class ToolRegistry
             try
             {
                 var card = AskQuestions.ForCard(qs);
+                // without an id the call itself waits for the card: it must expire before the pipe gives up (30 minutes)
+                card["validSeconds"] = AskValid;
+                card["maxSeconds"] = id != null ? 0 : 28 * 60;
                 if (id != null && InChat) card["id"] = id;
                 // with an id the call has returned PENDING long ago: the question lives as long as its card (#680)
                 var r = BridgeClient.Call(pid, "ask", card, id != null ? 24 * 60 * 60_000 : 30 * 60_000);
+                LastAskExpired = r["expired"]?.GetValue<bool>() == true;
                 if (r["answered"]?.GetValue<bool>() != true) return new Dictionary<string, string>();
                 var d = new Dictionary<string, string>();
                 if (r["answers"] is JsonObject ans) foreach (var kv in ans) d[kv.Key] = kv.Value?.ToString();
@@ -199,6 +208,7 @@ public sealed partial class ToolRegistry
         bool modal = false;
         try { modal = skipCardWhenModal && pid > 0 && IdeDialogs.Find(pid).Count > 0; } catch { }
         LastAskBlockedByDialog = modal;
+        LastAskExpired = false;
         foreach (var channel in AskQuestions.Channels(fromChat, Mcp.CanElicit, ideCardFallback))
         {
             if (channel == "bridge" && modal) { Log.Info("question not shown as a chat card: the IDE shows a modal dialog"); continue; }

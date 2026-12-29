@@ -92,15 +92,21 @@ public sealed class AskQuestionsTests
         Assert.Contains("do not ask it again", chat);
     }
 
-    [Theory]   // #680
-    [InlineData(null, null, "chat:claude", 45)]
-    [InlineData("", "30", "", 30)]              // as before: TCAGENT_JOB_WAIT
-    [InlineData("300", "30", "chat:claude", 300)]
-    [InlineData("99999", null, "chat:claude", 1500)]
-    [InlineData("300", null, "chat:copilot", 50)]     // the client would abort the call and the answer would be lost
-    [InlineData("300", null, null, 50)]
-    [InlineData("soon", null, "chat:claude", 45)]
-    public void TheDefaultWaitFollowsTheSettingAndTheClient(string? ask, string? job, string? client, int seconds) =>
-        Assert.Equal(seconds, AskQuestions.DefaultWait(ask, job, client));
+    [Theory]   // #685: 0 = never expires
+    [InlineData(null, 0)]
+    [InlineData("", 0)]
+    [InlineData("soon", 0)]
+    [InlineData("90", 90)]
+    [InlineData("0", 0)]
+    public void ValidityOfAQuestion(string? setting, int seconds) => Assert.Equal(seconds, AskQuestions.ValidSeconds(setting));
+
+    [Theory]   // the call stays below the limit of the client; a shorter card ends it
+    [InlineData(0, "chat:claude", 110)]
+    [InlineData(600, "chat:claude", 110)]
+    [InlineData(90, "chat:claude", 93)]
+    [InlineData(600, "chat:copilot", 45)]
+    [InlineData(0, null, 45)]
+    [InlineData(20, null, 23)]
+    public void TheCallWaitFollowsTheClient(int valid, string? client, int seconds) => Assert.Equal(seconds, AskQuestions.CallWait(valid, client));
 }
 

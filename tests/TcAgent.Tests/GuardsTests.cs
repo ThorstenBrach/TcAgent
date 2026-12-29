@@ -89,6 +89,7 @@ public sealed class GuardsTests
     {
         Assert.Null(Guards.ConfirmRefusal(true, false, "Activate"));
         Assert.StartsWith("Rejected by the user", Guards.ConfirmRefusal(false, false, "Activate"));
+        Assert.StartsWith("NOT executed: the confirmation expired", Guards.ConfirmRefusal(false, false, "Activate", expired: true));   // #685
         Assert.StartsWith("NOT executed: the confirmation could not be shown", Guards.ConfirmRefusal(false, true, "Activate"));
         var none = Guards.ConfirmRefusal(null, false, "Write variable MAIN.x := 1");
         Assert.StartsWith("NOT executed", none);

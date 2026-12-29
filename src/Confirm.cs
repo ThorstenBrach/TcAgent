@@ -49,10 +49,29 @@ public static class Confirm
     /// <summary>true after Ask returned false because the client could not show the question (not the user's "no").</summary>
     public static bool LastNotShown;
 
+    /// <summary>true after Ask returned false because the card expired (not the user's "no", #685).</summary>
+    public static bool LastExpired;
+
+    // A confirmation is valid for TCAGENT_CONFIRM_WAIT seconds, and never longer than 25 minutes in total: Claude Code gives a
+    // call up after 30 minutes, and an action must not run after that. The pipe waits a little longer than the card.
+    public const int MaxValid = 25 * 60;
+    const int PipeWaitMs = (MaxValid + 60) * 1000;
+
+    /// <summary>Seconds a confirmation card is valid: the setting, default 900, 0 = as long as possible.</summary>
+    public static int ValidSeconds(string setting) =>
+        !int.TryParse(setting, out var s) || s < 0 ? 15 * 60 : s == 0 ? MaxValid : Math.Min(s, MaxValid);
+
+    static JsonObject WithTime(JsonObject o)
+    {
+        o["validSeconds"] = ValidSeconds(Environment.GetEnvironmentVariable("TCAGENT_CONFIRM_WAIT"));
+        o["maxSeconds"] = MaxValid;
+        return o;
+    }
+
     /// <summary>true = go ahead. null = nobody could be asked (no channel).</summary>
     public static bool? Ask(string tool, string what, int idePid, string target = null, bool local = true)
     {
-        LastNotShown = false;
+        LastNotShown = LastExpired = false;
         idePid = TwinCatSession.QuestionIde(idePid);     // not attached yet: the IDE of the chat (TcAgent#10)
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
@@ -65,11 +84,12 @@ public static class Confirm
             try
             {
                 var text = fromChat ? what : what + $"\n\nAsked by: {Program.ClientName} (outside the TcAgent Chat)";
-                var r = BridgeClient.Call(idePid, "confirm", new JsonObject { ["title"] = "TcAgent - " + tool, ["text"] = text, ["target"] = target, ["local"] = local, ["external"] = !fromChat }, 15 * 60_000);
+                var r = BridgeClient.Call(idePid, "confirm", WithTime(new JsonObject { ["title"] = "TcAgent - " + tool, ["text"] = text, ["target"] = target, ["local"] = local, ["external"] = !fromChat }), PipeWaitMs);
+                LastExpired = r["expired"]?.GetValue<bool>() == true;
                 return r["confirmed"]?.GetValue<bool>() == true;
             }
             // no answer within the time limit (dialog still open / user away) = no - never run the action unconfirmed
-            catch (TimeoutException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return false; }
+            catch (TimeoutException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); LastExpired = true; return false; }
             // a foreign program behind the pipe name = no, not "nobody could be asked"
             catch (UntrustedBridgeException ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return false; }
             catch (Exception ex) { Log.Error("Confirmation via the bridge: " + ex.Message); return null; }
@@ -111,7 +131,7 @@ public static class Confirm
             if (!BridgeClient.Available(idePid)) return null;
             try
             {
-                var r = BridgeClient.Call(idePid, "choice", new JsonObject { ["title"] = title, ["text"] = text }, 15 * 60_000);
+                var r = BridgeClient.Call(idePid, "choice", WithTime(new JsonObject { ["title"] = title, ["text"] = text }), PipeWaitMs);
                 return r["choice"]?.ToString();
             }
             catch (TimeoutException ex) { Log.Error("Choice via the bridge: " + ex.Message); return "cancel"; }

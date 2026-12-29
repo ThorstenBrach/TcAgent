@@ -190,8 +190,8 @@ namespace TcAgentBridge
             else if (cmd == "ask_pending") r = new Dictionary<string, object> { ["passedOn"] = ChatControl.Instance?.AskPending(Str(req, "id")) == true };
             else if (cmd == "ask_taken") { ChatControl.Instance?.AskTaken(Str(req, "id")); r = new Dictionary<string, object>(); }
             // confirmation before a runtime action: a gate card in the chat when it is open (waits here, not on the UI thread)
-            else if (cmd == "choice") r = ChoiceInChat(Str(req, "title"), Str(req, "text"));
-            else if (cmd == "confirm") r = ConfirmInChat(Str(req, "title"), Str(req, "text"), Str(req, "target"), Str(req, "local") != "False", Str(req, "external") == "True");
+            else if (cmd == "choice") r = ChoiceInChat(Str(req, "title"), Str(req, "text"), Clock(req));
+            else if (cmd == "confirm") r = ConfirmInChat(Str(req, "title"), Str(req, "text"), Str(req, "target"), Str(req, "local") != "False", Str(req, "external") == "True", Clock(req));
             // a test run started elsewhere (tc_test_run from an AI client): its events are handed to the TcUnit Tests window
             // without waiting for the UI - the run never slows the IDE down and the window catches up when it is idle
             else if (cmd == "tcunit_event")
@@ -276,10 +276,15 @@ namespace TcAgentBridge
         {
             ui.Invoke(new Action(() => ShowChat()));
             var chat = ChatControl.Instance ?? throw new Exception("The TcAgent Chat window could not be opened");
-            var answers = chat.AskFromTool(req, Str(req, "id"));
-            Log("tc_ask_user: " + (answers == null ? "not answered" : string.Join("; ", answers.Values)));
-            return new Dictionary<string, object> { ["answered"] = answers != null, ["answers"] = answers ?? new Dictionary<string, object>() };
+            bool expired = false;
+            var answers = chat.AskFromTool(req, Str(req, "id"), Clock(req), () => expired = true);
+            Log("tc_ask_user: " + (answers == null ? expired ? "expired" : "not answered" : string.Join("; ", answers.Values)));
+            return new Dictionary<string, object> { ["answered"] = answers != null, ["answers"] = answers ?? new Dictionary<string, object>(), ["expired"] = expired };
         }
+
+        // how long the card is valid, from the request (settings of TcAgent.exe, #685); an older TcAgent.exe sends nothing: no time limit
+        static CardClock Clock(Dictionary<string, object> req) =>
+            new CardClock(int.TryParse(Str(req, "validSeconds"), out var v) ? v : 0, int.TryParse(Str(req, "maxSeconds"), out var m) ? m : 0, DateTime.UtcNow);
 
         // ------------------------------------------------------------------ Confirmation before runtime actions
         // TcAgent asks before activating, PLC start/stop, ADS writes ... (TCAGENT_CONFIRM). Default is "No".
@@ -300,7 +305,7 @@ namespace TcAgentBridge
         // the gate card in the TcAgent Chat (ChatCards.cs): while a chat answer runs in the open chat window, and for a question
         // of a client outside the chat that cannot ask itself (external, TcAgent-internal#420: the chat window is shown without
         // taking the focus; the card brings the sound and the taskbar flash). Otherwise the dialog. Only a mouse click on Execute confirms.
-        Dictionary<string, object> ConfirmInChat(string title, string text, string target, bool local, bool external = false)
+        Dictionary<string, object> ConfirmInChat(string title, string text, string target, bool local, bool external = false, CardClock clock = null)
         {
             if (external)
                 try { ui.Invoke(new Action(() => { if (ChatControl.Instance == null || !ChatControl.Instance.IsVisible) ShowChat(false); })); }
@@ -308,20 +313,21 @@ namespace TcAgentBridge
             var chat = ChatControl.Instance;
             bool card = chat != null && (bool)ui.Invoke(new Func<bool>(() => chat.IsVisible && (chat.IsBusy || external)));
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ConfirmAction(title, text, target, local)));
-            bool ok = chat.AskGate(title, text, target, local);
-            Log("Confirmation '" + text + "': " + (ok ? "yes" : "no"));
-            try { chat.RecordGate(title, text, ok ? "execute" : "do not execute"); } catch { }       // in the chat history (#586)
-            return new Dictionary<string, object> { ["confirmed"] = ok };
+            bool expired = false;
+            bool ok = chat.AskGate(title, text, target, local, clock, () => expired = true);
+            Log("Confirmation '" + text + "': " + (ok ? "yes" : expired ? "expired" : "no"));
+            try { chat.RecordGate(title, text, ok ? "execute" : expired ? "expired, not executed" : "do not execute"); } catch { }       // in the chat history (#586)
+            return new Dictionary<string, object> { ["confirmed"] = ok, ["expired"] = expired };
         }
 
         // the choice as a card in the TcAgent Chat while a chat answer runs in the open chat window (like the gate card);
         // otherwise the dialog
-        Dictionary<string, object> ChoiceInChat(string title, string text)
+        Dictionary<string, object> ChoiceInChat(string title, string text, CardClock clock = null)
         {
             var chat = ChatControl.Instance;
             bool card = chat != null && (bool)ui.Invoke(new Func<bool>(() => chat.IsVisible && chat.IsBusy));
             if (!card) return (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => ChoiceAction(title, text)));
-            var result = chat.AskChoice(title, text);
+            var result = chat.AskChoice(title, text, clock);
             Log("Choice '" + (title ?? "") + "' (card): " + result);
             try { chat.RecordGate(title, text, result); } catch { }
             return new Dictionary<string, object> { ["choice"] = result };

@@ -41,7 +41,10 @@ namespace TcAgentBridge
         // build gets "done": call it with the result on a click; cancelled = result if the card is closed from outside.
         // sound = the notice for the user (ChatSounds.cs: "question" or "confirmation"), played per the sound mode.
         // label = the short text of the card in the list of open cards (#580).
-        T WaitForCard<T>(Func<Action<T>, Panel, FrameworkElement> build, T cancelled, string sound, string label = null)
+        // clock = how long the card is valid (CardClock.cs, #685): the countdown in its lower right corner; null = no time limit.
+        // expired = called when the time is over (UI thread, before the card returns "cancelled"); its text stands on the card.
+        T WaitForCard<T>(Func<Action<T>, Panel, FrameworkElement> build, T cancelled, string sound, string label = null,
+                         CardClock clock = null, Func<string> expired = null, bool restartOnInput = false)
         {
             long pendingId = 0;
             var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -57,9 +60,7 @@ namespace TcAgentBridge
                 if (tcs.Task.IsCompleted) return;
                 Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    // the buttons go, the reason stays
-                    foreach (var w in cardBody?.Children.OfType<WrapPanel>().ToList() ?? new List<WrapPanel>()) w.Visibility = Visibility.Collapsed;
-                    cardBody?.Children.Add(CardText("✖ Not answered (the chat was stopped or started anew)", 11.5, 0.8));
+                    CloseCard(cardBody, "✖ Not answered (the chat was stopped or started anew)");
                 }));
                 Close(cancelled);
             };
@@ -70,6 +71,14 @@ namespace TcAgentBridge
                 var body = new StackPanel();
                 cardBody = body;
                 card = build(Close, body);
+                if (clock?.Runs == true)
+                    AddCountdown(body, clock, tcs.Task, restartOnInput, () =>
+                    {
+                        if (tcs.Task.IsCompleted) return;
+                        CloseCard(body, "⌛ " + (expired?.Invoke() ?? "Expired - not answered"));
+                        card.Opacity = 0.7;
+                        Close(cancelled);
+                    });
                 AddMessage(card);
                 pendingId = PendingAdded(label, card);     // the count of open cards (ChatPendingCards.cs, #580)
                 scroller.ScrollToEnd();
@@ -93,6 +102,50 @@ namespace TcAgentBridge
                 ChatSounds.WaitEnded();
                 PendingRemoved(pendingId);
             }
+        }
+
+        // the buttons go, the reason stays (UI thread)
+        void CloseCard(Panel body, string reason)
+        {
+            if (body == null) return;
+            foreach (var w in body.Children.OfType<WrapPanel>().ToList()) w.Visibility = Visibility.Collapsed;
+            body.Children.Add(CardText(reason, 11.5, 0.8));
+        }
+
+        // the countdown in the lower right corner of the card (#685): a click starts the time again; with restartOnInput also
+        // every key and click on the card, so that a question does not expire while somebody is answering it
+        void AddCountdown(Panel body, CardClock clock, Task answered, bool restartOnInput, Action expired)
+        {
+            var text = CardText("", 11.5, 0.8);
+            text.Margin = new Thickness(0);
+            var box = new Border { Child = text, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(4, 1, 0, 0),
+                                   Cursor = System.Windows.Input.Cursors.Hand, Focusable = false,
+                                   ToolTip = "How long this card is valid - click to start the time again" };
+            body.Children.Add(box);
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+            void Show()
+            {
+                var left = clock.Left(DateTime.UtcNow);
+                text.Text = "⏱ " + CardClock.Text(left);
+                if (left <= 15) { text.Foreground = WarnBrush; text.Opacity = 1; }
+                else { text.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey); text.Opacity = 0.8; }
+            }
+            void Again() { if (answered.IsCompleted) return; clock.Restart(DateTime.UtcNow); Show(); }
+            box.MouseLeftButtonUp += (s, e) => { Again(); e.Handled = true; };
+            if (restartOnInput)
+            {
+                body.PreviewKeyDown += (s, e) => Again();
+                body.PreviewMouseDown += (s, e) => Again();
+            }
+            timer.Tick += (s, e) =>
+            {
+                if (!answered.IsCompleted && !clock.Expired(DateTime.UtcNow)) { Show(); return; }
+                timer.Stop();
+                box.Visibility = Visibility.Collapsed;
+                expired();
+            };
+            Show();
+            timer.Start();
         }
 
         // Esc on the card = the "no" button (Tag "no")
@@ -243,7 +296,8 @@ namespace TcAgentBridge
         /// background thread. true = execute.
         /// Safe by default: the focus is on "Don't execute" (Enter and Esc cancel); Execute reacts only to a mouse click on it -
         /// not to Enter, Space, Tab or UI automation (an agent driving the IDE cannot confirm it).</summary>
-        internal bool AskGate(string title, string text, string target = null, bool local = true) =>
+        /// <param name="expired">Called when the card expired (UI thread): not executed, but not the user's "no" either.</param>
+        internal bool AskGate(string title, string text, string target = null, bool local = true, CardClock clock = null, Action expired = null) =>
             WaitForCard<bool>((done, body) =>
             {
                 var tool = Regex.Match(title ?? "", @"(tc_\w+|ads_\w+)").Value;
@@ -271,7 +325,7 @@ namespace TcAgentBridge
                 }
                 Facts(body, ("Consequence", Consequence(tool) + (tool.Length > 0 ? $" ({tool})" : "")),
                             ("Gate", "TcAgent asks before runtime actions (TCAGENT_CONFIRM). Only a mouse click on Execute confirms - Enter and Esc " +
-                                     "cancel; no answer within 15 minutes is a no."));
+                                     "cancel; when the time in the corner is over, it is not executed."));
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 var result = CardText("", 11.5, 0.8);
                 void Pick(bool ok) { result.Text = ok ? "✔ Executed (confirmed by mouse click)" : "✖ Not executed"; buttons.Visibility = Visibility.Collapsed; done(ok); }
@@ -300,12 +354,12 @@ namespace TcAgentBridge
                     if (e.Key == System.Windows.Input.Key.Escape && buttons.IsVisible) { Pick(false); e.Handled = true; }
                 };
                 return Card("⛔ Confirm - " + (tool.Length > 0 ? tool : "runtime action"), body);
-            }, false, "confirmation", PendingCards.Label(title, text));
+            }, false, "confirmation", PendingCards.Label(title, text), clock, () => { expired?.Invoke(); return "Expired - not executed"; });
 
         // ------------------------------------------------------------------ choice card
         /// <summary>A proposal of tc_refactor apply: the change with its diff, Apply / Apply all / Reject / Cancel. Call from a
         /// background thread. Returns apply, all, reject or cancel (also when the card is closed from outside).</summary>
-        internal string AskChoice(string title, string text) =>
+        internal string AskChoice(string title, string text, CardClock clock = null) =>
             WaitForCard<string>((done, body) =>
             {
                 var box = new TextBox
@@ -328,16 +382,18 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("✎ " + (title ?? "Refactoring"), body);
-            }, "cancel", "confirmation", PendingCards.Label(title ?? "Refactoring", text));
+            }, "cancel", "confirmation", PendingCards.Label(title ?? "Refactoring", text), clock, () => "Expired - no further changes");
 
         /// <summary>Question of the TcAgent tool tc_ask_user (any AI client): the same card. Call from a background thread.</summary>
         /// <param name="id">The id of a question of the chat's own agent: its answer is passed on as the next message if no call
         /// waits for it any more (LateAnswers.cs, #680). null = another client, nothing is sent here.</param>
-        internal Dictionary<string, object> AskFromTool(Dictionary<string, object> input, string id = null)
+        /// <param name="clock">How long the card is valid; an answer in that time always counts (#685).</param>
+        /// <param name="expired">Called when the time was over without an answer (UI thread).</param>
+        internal Dictionary<string, object> AskFromTool(Dictionary<string, object> input, string id = null, CardClock clock = null, Action expired = null)
         {
             lateAnswers.Asked(id);
             Dictionary<string, object> r = null;
-            try { return r = AskQuestions(input); }
+            try { return r = AskQuestions(input, clock, expired); }
             finally
             {
                 lateAnswers.Answered(id, r);
@@ -366,14 +422,14 @@ namespace TcAgentBridge
         // ------------------------------------------------------------------ question card
         // Questions of AskUserQuestion: {"questions":[{"question","header","options":[{"label","description"}],"multiSelect"}]}.
         // Returns question -> answer (selected labels separated by ", ", plus the free text), or null if skipped.
-        Dictionary<string, object> AskQuestions(Dictionary<string, object> input)
+        Dictionary<string, object> AskQuestions(Dictionary<string, object> input, CardClock clock = null, Action expired = null)
         {
-            var r = AskQuestionsCard(input);
+            var r = AskQuestionsCard(input, clock, expired);
             RecordCards(input, r);          // the chat history keeps question and answer (ChatRecord.cs)
             return r;
         }
 
-        Dictionary<string, object> AskQuestionsCard(Dictionary<string, object> input)
+        Dictionary<string, object> AskQuestionsCard(Dictionary<string, object> input, CardClock clock, Action expired)
         {
             var questions = (input.TryGetValue("questions", out var qs) ? qs as IEnumerable : null)?.OfType<Dictionary<string, object>>().ToList()
                             ?? new List<Dictionary<string, object>>();
@@ -446,7 +502,8 @@ namespace TcAgentBridge
                 body.Children.Add(buttons);
                 body.Children.Add(result);
                 return Card("❓ Question", body);
-            }, null, "question", PendingCards.Label(null, questions[0].TryGetValue("question", out var q0) ? q0 as string : "Question"));
+            }, null, "question", PendingCards.Label(null, questions[0].TryGetValue("question", out var q0) ? q0 as string : "Question"),
+               clock, () => { expired?.Invoke(); return "Expired - not answered"; }, restartOnInput: true);
         }
     }
 }

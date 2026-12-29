@@ -356,14 +356,14 @@ declares an instance of the suite in the test program.
 
 ### `tc_ask_user`
 
-Asks the user when a decision or missing information blocks the work: 1-4 questions, each with 2-4 options (recommended option first, with a short description); the user can always answer in free text. Works in every AI client: from the TcAgent Chat a question card in the chat window of the IDE; in other clients the client's own question dialog (MCP elicitation), with the card in the IDE as fallback. Without any channel the agent is told to ask in its reply instead. Returns the answers per question; a skipped question is reported as such - the agent must not invent an answer. A chat card that is not answered within `waitSeconds` returns `PENDING (id …)` - the card stays open, `action=wait id=…` returns the answer (or PENDING again), so a client with a short call timeout loses no answer. In the TcAgent Chat the agent need not wait: an answer it did not collect in its turn is sent to it as the next message (not after Stop or New chat). The client's own dialog waits in the call.
+Asks the user when a decision or missing information blocks the work: 1-4 questions, each with 2-4 options (recommended option first, with a short description); the user can always answer in free text. Works in every AI client: from the TcAgent Chat a question card in the chat window of the IDE; in other clients the client's own question dialog (MCP elicitation), with the card in the IDE as fallback. Without any channel the agent is told to ask in its reply instead. Returns the answers per question; a skipped question is reported as such - the agent must not invent an answer. A chat card that is not answered within `waitSeconds` returns `PENDING (id …)` - the card stays open, `action=wait id=…` returns the answer (or PENDING again), so a client with a short call timeout loses no answer. In the TcAgent Chat the agent need not wait: an answer it did not collect in its turn is sent to it as the next message (not after Stop or New chat). A chat card is valid for `TCAGENT_ASK_WAIT` seconds (default 0 = never expires) and shows the countdown; then it is closed and the agent is told that the question expired. The client's own dialog waits in the call.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `questions` | array | for ask | `[{question, header?, options: [{label, description?}], multiSelect?}]` – 1-4 questions, at most 6 options each |
 | `action` | string | no | `ask` (default) or `wait` |
 | `id` | string | for wait | the id of the PENDING answer |
-| `waitSeconds` | integer | no | how long the call waits before PENDING (default 45 or `TCAGENT_ASK_WAIT`; below the client's call timeout) |
+| `waitSeconds` | integer | no | how long the call waits before PENDING (default 45, 110 for Claude Code in the TcAgent Chat; below the client's call timeout) |
 
 ## Project tree, configuration, I/O
 

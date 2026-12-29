@@ -2422,9 +2422,9 @@ public sealed partial class ToolRegistry
                     var what = Confirm.Describe(name, args, target);
                     var ok = Confirm.Ask(name, what, tc.AttachedPid, target, policy.IsLocal(target));
                     // no answer and nobody to ask are refusals too (Guards.cs) - without a question only with TCAGENT_CONFIRM=off
-                    if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused)
+                    if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what, Confirm.LastExpired) is { } refused)
                     {
-                        if (ok == false && !Confirm.LastNotShown && run != null) run.Corrections++;   // the user said no: a correction
+                        if (ok == false && !Confirm.LastNotShown && !Confirm.LastExpired && run != null) run.Corrections++;   // the user said no: a correction
                         if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
                         throw new OperationCanceledException(refused);
                     }
@@ -2638,9 +2638,9 @@ public sealed partial class ToolRegistry
             var warnings = targets.Select(t => tc.Sta.Run(() => TaskDeleteWarning(t.Parent, t.Child))).ToList();
             var what = DeleteTargets.Describe(targets, backups, warnings);
             var ok = Confirm.Ask("tc_delete", what, tc.AttachedPid);
-            if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what) is { } refused)
+            if (Guards.ConfirmRefusal(ok, Confirm.LastNotShown, what, Confirm.LastExpired) is { } refused)
             {
-                if (ok == false && !Confirm.LastNotShown && run != null) run.Corrections++;
+                if (ok == false && !Confirm.LastNotShown && !Confirm.LastExpired && run != null) run.Corrections++;
                 if (ok == null) Log.Info("No confirmation possible (no channel), refused - " + what);
                 foreach (var b in backups) try { File.Delete(b); } catch { }
                 throw new OperationCanceledException(refused);

@@ -456,9 +456,11 @@ work without the extension. The extension runs **inside** the IDE process and ad
   as Deny when you start a new chat or stop the answer, and says so.
 - **Follow-up questions** (every backend) – when the agent needs a decision, it asks with `tc_ask_user`: a card in the chat
   shows the question with options to click and a field for a free answer; **Answer** is active once every question has an
-  answer, **Skip** (Esc) lets the agent go on without it. You can take your time: the agent waits 45 s (Settings > General,
-  **Wait for answers to questions**), after that the card stays open and the chat sends your answer to the agent as the next
-  message, as soon as the agent is not working on something else. Outside the chat the AI client shows its own
+  answer, **Skip** (Esc) lets the agent go on without it. You can take your time: your answer counts
+  as long as the card is open, and if the agent has already ended its turn, the chat sends it as the next message. With a time
+  in Settings > General, **Questions valid for** (default 0 = never expires), the card shows a countdown in its lower right
+  corner; a click on it starts the time again, and so does typing or choosing on the card. When it is over, the card says
+  **Expired** and is no longer counted as waiting. Outside the chat the AI client shows its own
   question dialog, if it has one.
 - **Inline question** – press **Ctrl+Shift+Q** in the TwinCAT editor, type, press Enter. You stay in the code; the answer
   streams into the chat window. Esc cancels. (The hotkey can be changed with `askHotkey` in
@@ -486,7 +488,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   while a chat answer runs in the open chat window: what happens with the **target (AMS Net ID) in bold**, a warning if the
   target is not this PC, Consequence and Gate. **Only a mouse click on Execute confirms** – the focus is on **Don't
   execute**, Enter and Esc cancel, and neither the keyboard nor UI automation (an agent driving the IDE) can press Execute;
-  no answer within 15 minutes is a no. The card is scrolled into view when it appears. With the chat window closed or no
+  when the countdown in the corner is over (Settings > Gates, **Confirmations valid for**, default 15 minutes; a click starts it
+  again, at most 25 minutes in total), the action is not executed. The card is scrolled into view when it appears. With the chat window closed or no
   chat answer running, the dialog stays (default No, the same warning for a remote target). Refactoring proposals come as a
   dialog with Apply / Apply all / Reject.
 
@@ -2992,7 +2995,8 @@ client.
 | `TCAGENT_DOC_TEMPLATES` | – | Additional example manuals for `tc_userdoc` (`;`-separated files/folders) |
 | `TCAGENT_FEEDBACK` | TcAgent folder | Feedback store: a `.jsonl` file or a (shared) folder/UNC path |
 | `TCAGENT_JOB_WAIT` | `45` | Seconds `tc_refactor apply/result` waits for your decisions before returning progress |
-| `TCAGENT_ASK_WAIT` | `45` | Seconds the agent waits for your answer to a question card before it goes on or ends its turn; a later answer goes to it as the next message. More than 50 only counts for Claude Code in the TcAgent Chat (up to 1500), because other clients abort long calls |
+| `TCAGENT_ASK_WAIT` | `0` | Seconds a question card is valid (countdown on the card, a click starts it again); 0 = never expires, no countdown |
+| `TCAGENT_CONFIRM_WAIT` | `900` | Seconds a confirmation card is valid; expired = not executed. At most 1500 in total, also with 0 |
 | `TCAGENT_PATHS` | `readable` | How the TcAgent Chat shows TwinCAT tree paths: `readable` (`PLC › Machine › POUs › ConveyorFB`, breadcrumbs on cards) or `raw` (`TIPC^…`); tools and Copy keep the raw path |
 | `TCAGENT_ACTIVATE_GATE` | on | `0` lets `tc_activate` go on without the clean build it otherwise needs first |
 | `TCAGENT_SPEC_GATE` | on | `0` turns off the question before new code (FB, program, function, method) without a specification |
