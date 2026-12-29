@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 ### Changed
 
 - **One look for the windows of TcAgent:** the settings window, its pages Sounds, Voice input and Inline completion, the formatter settings, the keyboard shortcuts, the condition window, the dialogs, the windows **TcUnit Tests**, **Knowledge** and **TcAgent Changes** and the notices above the chat (updates, sources, test builds) have rounded buttons and fields, slim scroll bars, more space and settings grouped in cards. The fields of a settings page are all equally wide, and **TcUnit Tests** shows the results as colored pills. The colors come from the theme of the IDE, light and dark; with high contrast the look of Windows stays. The chat follows. (TcAgent-internal#686)
+- **Icons in the menus:** the ⋯ menu of the Knowledge window, the menu of a conversation, the context menus of the lists in Knowledge, of **TcAgent Changes**, **TcUnit Tests**, paths and @ references have icons, and the same command has the same icon everywhere. (TcAgent-internal#691)
 
 ### Security
 

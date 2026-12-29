@@ -222,7 +222,7 @@ namespace TcAgentBridge
             var folder = new MenuItem { Header = "Share a folder …", ToolTip = "The agent may read this folder without asking" };
             folder.Click += (s, e) => ShareFolder();
             menu.Items.Add(files); menu.Items.Add(folder);
-            menu.IsOpen = true;
+            MenuIcons.On(menu).IsOpen = true;
         }
 
         // ------------------------------------------------------------------ ⋯ > Shared folders

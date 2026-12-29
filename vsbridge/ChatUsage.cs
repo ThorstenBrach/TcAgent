@@ -546,7 +546,7 @@ namespace TcAgentBridge
                     Item("The rows of the table", () => Save($"tcagent-usage-by-{shownBy}.csv", () => UsageStats.RowsCsv(shownRows, shownBy)));
                     Item("Every answer in this range", () => Save("tcagent-usage-answers.csv", () => UsageStats.RecordsCsv(shownRows.SelectMany(r => r.Items).OrderBy(u => u.Time))));
                 }
-                menu.IsOpen = true;
+                MenuIcons.On(menu).IsOpen = true;
             };
             DockPanel.SetDock(export, Dock.Left); bottom.Children.Add(export);
             bottom.Children.Add(status);

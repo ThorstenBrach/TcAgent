@@ -103,6 +103,7 @@ namespace TcAgentBridge
                 }
             }
             list.Loaded += (s, e) => Hide(list);
+            list.SizeChanged += (s, e) => Hide(list);      // a list on a tab that opens later has its template only then
         }
 
         /// <summary>A named style instead of the local template and colors of a control (tool bar buttons, tabs).</summary>

@@ -56,7 +56,7 @@ namespace TcAgentBridge
             context.Items.Add(settings); context.Items.Add(test);
             // in the language of the voice as it is when the menu opens
             context.Opened += (s, e) => { settings.Header = ST("sounds.menu.settings"); test.Header = ST("sounds.menu.test"); };
-            soundButton.ContextMenu = context;
+            soundButton.ContextMenu = MenuIcons.On(context);
             Action changed = () => Dispatcher.BeginInvoke(new Action(UpdateSoundButton));
             Loaded += (s, e) => { ChatSounds.ModeChanged -= changed; ChatSounds.ModeChanged += changed; UpdateSoundButton(); };
             Unloaded += (s, e) => ChatSounds.ModeChanged -= changed;

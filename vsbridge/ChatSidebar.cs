@@ -379,7 +379,7 @@ namespace TcAgentBridge
             Entry("Open folder", "", () => OpenConversationFolder(o.File)).ToolTip = FolderTip;
             menu.Items.Add(new Separator());
             Entry("Delete …", "Del", () => DeleteConversation(o.File, o.Started, o.Title));
-            item.ContextMenu = menu;
+            item.ContextMenu = MenuIcons.On(menu);
             more.Click += (s, e) => { menu.PlacementTarget = more; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; };
             menu.Closed += (s, e) => { menu.ClearValue(ContextMenu.PlacementTargetProperty); menu.ClearValue(ContextMenu.PlacementProperty); };
             item.MouseEnter += (s, e) => more.Opacity = 1;

@@ -228,7 +228,7 @@ namespace TcAgentBridge
             var menu = new ContextMenu();
             menu.Items.Add(edit);
             menu.Opened += (s, e) => promptList.SelectedItem = row;
-            return menu;
+            return MenuIcons.On(menu);
         }
 
         void EditPrompt(PromptItem p)

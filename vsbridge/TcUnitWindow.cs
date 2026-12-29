@@ -373,6 +373,7 @@ namespace TcAgentBridge
             var saveItem = Item("Save selection …", null, SaveSelection);
             var loadItem = Item("Load selection …", null, LoadSelection);
             moreMenu.Opened += (s, e) => { refreshItem.IsEnabled = loadItem.IsEnabled = running == null; saveItem.IsEnabled = TickedItems().Count > 0; };
+            MenuIcons.On(moreMenu);
             more.Click += (s, e) => moreMenu.IsOpen = true;
 
             // the counters as filters, the search on the right

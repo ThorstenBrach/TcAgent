@@ -102,59 +102,9 @@ namespace TcAgentBridge
             catch (Exception ex) { status.Text = "Could not remember the height of the input: " + ex.Message; }
         }
 
-        // ------------------------------------------------------------------ icons of the VS image catalog in our own menus
-        // CrispImage and the moniker by reflection: the XAE Shell build has no reference to the ImageMoniker type; outside VS
-        // (no image service) there is simply no icon
-        static readonly Guid CatalogGuid = new Guid("ae27a6b0-e345-4288-96df-5eaf394ee369");
-
-        static Type LoadedType(string name) =>
-            AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name.StartsWith("Microsoft.VisualStudio", StringComparison.Ordinal))
-                     .Select(a => { try { return a.GetType(name, false); } catch { return null; } }).FirstOrDefault(t => t != null);
-
-        /// <summary>A 16 px image of the VS image catalog (KnownImageIds id), or null.</summary>
-        static FrameworkElement CatalogIcon(int id)
-        {
-            try
-            {
-                var t = LoadedType("Microsoft.VisualStudio.Imaging.CrispImage");
-                var p = t?.GetProperty("Moniker");
-                if (p == null) return null;
-                var img = (FrameworkElement)Activator.CreateInstance(t);
-                img.Width = img.Height = 16;
-                var m = Activator.CreateInstance(p.PropertyType);
-                p.PropertyType.GetField("Guid").SetValue(m, CatalogGuid);
-                p.PropertyType.GetField("Id").SetValue(m, id);
-                p.SetValue(img, m);
-                return img;
-            }
-            catch { return null; }
-        }
-
-        /// <summary>The icons of a menu in the colours of its background (dark theme: light icons), as VS does in its own menus.
-        /// The colour is VS's menu colour (the menu's own Background can be the light WPF default even when the theme draws it
-        /// dark), set on the menu and on every icon of it and its submenus (TcAgent-internal#621).</summary>
-        void ThemeIcons(Control menu)
-        {
-            try
-            {
-                var dp = LoadedType("Microsoft.VisualStudio.PlatformUI.ImageThemingUtilities")?.GetField("ImageBackgroundColorProperty")?.GetValue(null) as DependencyProperty;
-                if (dp == null) return;
-                Color? back = TryFindResource(EnvironmentColors.CommandBarMenuBackgroundGradientBeginColorKey) as Color?;
-                if (back == null || back.Value.A < 200) back = (TryFindResource(EnvironmentColors.ToolWindowBackgroundBrushKey) as SolidColorBrush)?.Color;
-                if (back == null) return;
-                menu.SetValue(dp, back.Value);
-                void Icons(ItemsControl items)
-                {
-                    foreach (var mi in items.Items.OfType<MenuItem>())
-                    {
-                        if (mi.Icon is DependencyObject icon) icon.SetValue(dp, back.Value);
-                        Icons(mi);
-                    }
-                }
-                if (menu is ItemsControl ic) Icons(ic);
-            }
-            catch { }
-        }
+        // the icons of our own menus (MenuIcons.cs)
+        static FrameworkElement CatalogIcon(int id) => MenuIcons.Catalog(id);
+        static void ThemeIcons(ItemsControl menu) => MenuIcons.Theme(menu);
 
         // ------------------------------------------------------------------ the thought cloud of the thinking figure
         static ControlTemplate cloudTemplate;       // created on the UI thread with the first use

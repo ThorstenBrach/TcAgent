@@ -339,7 +339,7 @@ namespace TcAgentBridge
             var menu = new ContextMenu();      // Rename after the menu has closed: closing it gives the focus back to the list, which would end the editing
             void MenuEntry(string text, string key, Action act) { var m = new MenuItem { Header = text, InputGestureText = key }; m.Click += (s, e) => act(); menu.Items.Add(m); }
             MenuEntry("Continue", "", () => Press(go)); MenuEntry("Read", "", () => Press(read)); MenuEntry("Rename", "F2", () => list.Dispatcher.BeginInvoke(new Action(Rename), System.Windows.Threading.DispatcherPriority.ContextIdle)); MenuEntry("Delete …", "Del", () => Press(del));
-            list.ContextMenu = menu;
+            list.ContextMenu = MenuIcons.On(menu);
             var folder = CardButton("Open folder");
             folder.ToolTip = FolderTip;
             folder.Click += (s, e) => OpenConversationFolder(Sel()?.File);

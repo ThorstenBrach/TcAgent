@@ -220,7 +220,7 @@ namespace TcAgentBridge
             Item("Open in the editor", () => Reveal(raw, true));
             Item("Copy name", () => { try { Clipboard.SetText(name); } catch { } });
             Item("Copy raw path (^)", () => CopyPath(raw, false));
-            b.ContextMenu = cm;
+            b.ContextMenu = MenuIcons.On(cm);
             return b;
         }
 
@@ -400,7 +400,7 @@ namespace TcAgentBridge
                         if (s0 + l0 <= input.Text.Length) { input.Text = input.Text.Remove(s0, l0); input.CaretIndex = s0; }
                         FocusInputAt(Math.Min(s0, input.Text.Length));
                     });
-                    pill.ContextMenu = cm;
+                    pill.ContextMenu = MenuIcons.On(cm);
                     mentionPills.Children.Add(pill);
                 }
             }
@@ -432,7 +432,7 @@ namespace TcAgentBridge
                 Item("Reveal in Solution Explorer", () => Reveal(raw, false));
                 Item("Open in the editor", () => Reveal(raw, true));
                 Item("Copy raw path (^)", () => CopyPath(raw, false));
-                b.ContextMenu = cm;
+                b.ContextMenu = MenuIcons.On(cm);
                 tb.Inlines.Add(new InlineUIContainer(b) { BaselineAlignment = BaselineAlignment.Center });
                 at = start + len;
             }
@@ -442,7 +442,7 @@ namespace TcAgentBridge
             var ci = new MenuItem { Header = "Copy text" };
             ci.Click += (o, e) => { try { Clipboard.SetText(text); } catch { } };
             copy.Items.Add(ci);
-            tb.ContextMenu = copy;
+            tb.ContextMenu = MenuIcons.On(copy);
             return tb;
         }
 

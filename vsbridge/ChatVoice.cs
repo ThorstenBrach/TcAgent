@@ -163,7 +163,7 @@ namespace TcAgentBridge
             // in the settings, #616); always the way to the settings
             var menu = new ContextMenu();
             menu.Opened += (s, e) => FillMicMenu(menu);
-            micButton.ContextMenu = menu;
+            micButton.ContextMenu = MenuIcons.On(menu);
 
             var dot = new TextBlock { Text = "●", Foreground = ErrorBrush, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
             recClock.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);

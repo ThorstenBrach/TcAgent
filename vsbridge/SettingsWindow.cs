@@ -918,7 +918,7 @@ namespace TcAgentBridge
                 foreach (var m in ExtendItems()) ext.Items.Add(m);
                 cm.Items.Insert(1, ext);
                 cm.Opened += (s, e) => { foreach (var o in cm.Items.OfType<MenuItem>().Skip(1)) o.IsEnabled = sel != null; };
-                lv.ContextMenu = cm;
+                lv.ContextMenu = MenuIcons.On(cm);
                 var count = list.Count(t => SStr(t, "state") is "write" or "expires");
                 statusRight.Text = fmtGerman ? $"{items.Count} Ziel{(items.Count == 1 ? "" : "e")} · {items.Count(i => i.ContainsKey("#fixed")) + count} dürfen schreiben · {list.Count(t => SStr(t, "state") == "expired")} abgelaufen"
                                              : $"{items.Count} target{(items.Count == 1 ? "" : "s")} · {items.Count(i => i.ContainsKey("#fixed")) + count} may write · {list.Count(t => SStr(t, "state") == "expired")} expired";

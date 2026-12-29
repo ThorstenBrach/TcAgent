@@ -171,7 +171,7 @@ namespace TcAgentBridge
                 show.IsEnabled = here || folder != null;
                 openIt.IsEnabled = here;
             };
-            link.ContextMenu = menu;
+            link.ContextMenu = MenuIcons.On(menu);
             return link;
         }
 
@@ -260,7 +260,7 @@ namespace TcAgentBridge
             cm.Items.Add(new Separator());
             Item("Reveal in Solution Explorer", () => Reveal(raw, false));
             Item("Open in the editor", () => Reveal(raw, true));
-            panel.ContextMenu = cm;
+            panel.ContextMenu = MenuIcons.On(cm);
             return panel;
         }
 

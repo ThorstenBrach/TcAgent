@@ -43,6 +43,8 @@ Reference implementations with the helpers for most of the rules:
   ("Switch off ▾") or **More ▾**. The main action of a tab comes first and is highlighted (one per tab).
 - **One list of actions per list:** toolbar and context menu show the same entries with the same names in the same
   order, groups separated by lines.
+- **Icons in menus:** wrap every menu in `MenuIcons.On(menu)`; the icon comes from the label (`vsbridge/MenuIconTable.cs`), so the same
+  command has the same icon everywhere. A new command gets its line there. Lists of choices (microphone, model, duration) have none.
 - **Vocabulary and order:** New … / Add existing … / Open / Open folder / Edit … / Rename … / Move to level … /
   Switch off ▾ · Switch on / Delete … / Copy path (Copy URL for links). For items from a source: **My changes** (yours
   against the installed version) and **What's new upstream** (the source since the install), Update and merge …,

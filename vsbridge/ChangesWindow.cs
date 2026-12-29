@@ -894,7 +894,7 @@ namespace TcAgentBridge
                     {
                         CsItem("✓ " + T("Accept changeset", "Changeset übernehmen"), () => DecideChangeset(group, true));
                         CsItem("✕ " + T("Reject changeset", "Changeset ablehnen"), () => DecideChangeset(group, false));
-                        cs.ContextMenu = ccm;
+                        cs.ContextMenu = MenuIcons.On(ccm);
                         TreeActions(cs, () => DecideChangeset(group, true), () => DecideChangeset(group, false),
                                     T("Accept every open change of this changeset", "Alle offenen Änderungen dieses Changesets übernehmen"),
                                     T("Reject every open change of this changeset: the old code comes back", "Alle offenen Änderungen dieses Changesets ablehnen: der alte Code kommt zurück"));
@@ -1035,7 +1035,7 @@ namespace TcAgentBridge
                 void Item(string header, Action act) { var mi = new MenuItem { Header = header }; mi.Click += (o, e) => act(); cm.Items.Add(mi); }
                 Item("✓ " + T("Accept folder", "Ordner übernehmen"), () => DecideFolder(group, key, true));
                 Item("✕ " + T("Reject folder", "Ordner ablehnen"), () => DecideFolder(group, key, false));
-                f.ContextMenu = cm;
+                f.ContextMenu = MenuIcons.On(cm);
                 if (openCount > 0) TreeActions(f, () => DecideFolder(group, key, true), () => DecideFolder(group, key, false),
                                                T("Accept the whole folder", "Ganzen Ordner übernehmen"), T("Reject the whole folder", "Ganzen Ordner ablehnen"));
                 if (selected == "dir|" + gkey) selItem = f;
@@ -1060,7 +1060,7 @@ namespace TcAgentBridge
                     cm.Items.Add(new Separator());
                 }
                 Item(T("Open in the editor", "Im Editor öffnen"), () => { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch (Exception ex) { status.Text = ex.Message; } });
-                leaf.ContextMenu = cm;
+                leaf.ContextMenu = MenuIcons.On(cm);
                 if (Int(o, "open") > 0) TreeActions(leaf, () => Decide(path, "all", group, keep: true), () => Decide(path, "all", group, keep: false),
                                                     T("Accept every open change of this object", "Alle offenen Änderungen dieses Objekts übernehmen"), RejectTip(Str(o, "change")));
                 leaf.MouseDoubleClick += (s, e) => { if (e.OriginalSource is DependencyObject) { try { BridgePackage.Instance?.OpenInEditor(path, null, 1); } catch { } e.Handled = true; } };
@@ -1647,7 +1647,7 @@ namespace TcAgentBridge
             Item(T("Copy this line", "Diese Zeile kopieren"), () => Copy(text ?? ""));
             Item(old ? T("Copy the old lines of the block", "Alte Zeilen des Blocks kopieren") : T("Copy the changed lines of the block", "Geänderte Zeilen des Blocks kopieren"),
                  () => Copy(string.Join(Environment.NewLine, Lines(b, old ? "old" : "new"))));
-            return cm;
+            return MenuIcons.On(cm);
         }
 
         void Copy(string text)

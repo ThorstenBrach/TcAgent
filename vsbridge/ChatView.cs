@@ -366,8 +366,8 @@ namespace TcAgentBridge
         void ShowMenu(FrameworkElement at)
         {
             var menu = new ContextMenu { PlacementTarget = at, Placement = PlacementMode.Bottom };
-            // icons of the VS image catalog (KnownImageIds), themed for the colour of the menu (ChatLayout.cs)
-            menu.Opened += (s, e) => ThemeIcons(menu);
+            // icons of the VS image catalog (KnownImageIds), themed for the colour of the menu (MenuIcons.cs)
+            MenuIcons.On(menu);
             MenuItem Item(string header, Action click, string tip = null, bool? check = null, int icon = 0)
             {
                 var mi = new MenuItem { Header = header, ToolTip = tip };

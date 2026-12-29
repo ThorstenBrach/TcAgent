@@ -439,7 +439,7 @@ namespace TcAgentBridge
         {
             var m = new ContextMenu();
             foreach (var i in MenuItems(m, acts)) m.Items.Add(i);
-            return m;
+            return MenuIcons.On(m);
         }
 
         // the items of a menu; enabled is evaluated when the menu opens

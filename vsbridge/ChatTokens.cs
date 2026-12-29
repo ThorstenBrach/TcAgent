@@ -81,7 +81,7 @@ namespace TcAgentBridge
             compactItem.Click += (s, e) => CompactConversation();
             var details = new MenuItem { Header = "Details …" };
             details.Click += (s, e) => ShowTokens();
-            var usage = new MenuItem { Header = "Usage and cost …", ToolTip = "Tokens and cost over time, per project, per model and per question", Icon = CatalogIcon(545) };     // ColumnChart
+            var usage = new MenuItem { Header = "Usage and cost …", ToolTip = "Tokens and cost over time, per project, per model and per question" };
             usage.Click += (s, e) => ShowUsage();
             menu.Items.Add(compactItem); menu.Items.Add(details); menu.Items.Add(usage);
             menu.Opened += (s, e) =>
@@ -91,7 +91,7 @@ namespace TcAgentBridge
                 compactItem.ToolTip = why;
                 ToolTipService.SetShowOnDisabled(compactItem, true);
             };
-            tokenButton.ContextMenu = menu;
+            tokenButton.ContextMenu = MenuIcons.On(menu);
 
             // token profile: a preview of a coming setting - visible, greyed out, without any effect
             profileBox.Set(new List<PickOption>
