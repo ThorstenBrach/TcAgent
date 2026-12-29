@@ -36,6 +36,68 @@ public static class CallStacks
         return new DumpState(new Guid(ids[..16]), new Guid(ids[16..]), new Guid(MD5.HashData(ids)) + ".compileinfo");
     }
 
+    /// <summary>Code positions (area:offset) of the calls in a dump, innermost first. After the header: number of sections, then flags (1 byte),
+    /// kind, offset and size (4 each) of every section. Kind 1 is the call stack, 20 bytes per call: area (2) and offset (4) of the code,
+    /// the same of the instance, stack pointer (8). Empty: the dump has none.</summary>
+    public static List<string> Frames(string file)
+    {
+        const int maxCalls = 200;
+        var frames = new List<string>();
+        using var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var r = new BinaryReader(s);
+        try
+        {
+            s.Position = 35;
+            int sections = r.ReadInt32();
+            for (int i = 0; i < Math.Min(sections, 1000); i++)
+            {
+                r.ReadByte();
+                uint kind = r.ReadUInt32(), offset = r.ReadUInt32(), size = r.ReadUInt32();
+                if (kind != 1) continue;
+                for (long at = offset; at + 20 <= (long)offset + size && frames.Count < maxCalls; at += 20)
+                {
+                    s.Position = at;
+                    frames.Add($"{r.ReadUInt16()}:{r.ReadInt32()}");
+                }
+                break;
+            }
+        }
+        catch (EndOfStreamException) { }       // cut off: the calls read so far
+        return frames;
+    }
+
+    /// <summary>Where the compile info of a dump is: the file in _CompileInfo of its PLC project, or the archive next to the dump that has it.
+    /// Both null: nowhere. The VS extension unpacks the archive: a temporary file of this process can be invisible to the IDE (packaged clients).</summary>
+    public static (string File, string Archive) CompileInfoOf(CoreDump dump, DumpState state, DumpProject project)
+    {
+        if (state == null) return (null, null);
+        if (HasCompileInfo(project, state)) return (Path.Combine(project.Dir, "_CompileInfo", state.CompileInfo), null);
+        foreach (var zip in Directory.GetFiles(Path.GetDirectoryName(Path.GetFullPath(dump.File))!, "*.tizip"))
+            try
+            {
+                using var z = ZipFile.OpenRead(zip);
+                if (z.Entries.Any(e => string.Equals(e.Name, state.CompileInfo, StringComparison.OrdinalIgnoreCase))) return (null, zip);
+            }
+            catch (InvalidDataException) { }   // broken archive: try the next one
+        return (null, null);
+    }
+
+    /// <summary>The call stack read from the dump file, without opening the dump in the IDE. answer: entries of the VS extension.</summary>
+    public static string FromFile(CoreDump dump, DumpProject project, string reason, JsonObject answer, Func<string, string> resolve)
+    {
+        var o = new StringBuilder($"Core dump {dump.File}, written {dump.Written:yyyy-MM-dd HH:mm:ss}, PLC project {project.Name}\n")
+            .Append("Read from the file with the compile info of the version that ran; not opened in the IDE, ")
+            .Append(reason switch
+            {
+                "online" => "because it is logged in to a PLC",
+                "compiled" => "because the PLC project is compiled in another state by now",
+                _ => "because TwinCAT has no matching compile state"
+            }).Append(". Nothing in the IDE was changed, no action=close needed.\n  Call stack, innermost call first:\n");
+        var entries = (answer["entries"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
+        for (int i = 0; i < entries.Count; i++) o.Append(Entry(i, entries[i], resolve));
+        return o.Append("Instances and values of variables are not available this way. Lines and code are those of the project as it is now: they can differ from the version that ran.\n").ToString();
+    }
+
     static bool HasCompileInfo(DumpProject p, DumpState state) =>
         state != null && p.Dir != null && File.Exists(Path.Combine(p.Dir, "_CompileInfo", state.CompileInfo));
 
@@ -70,6 +132,7 @@ public static class CallStacks
         o.Append(reason switch
         {
             "compiled" => "Its code in the IDE is compiled in another state than the one that wrote the dump, and TwinCAT opens a dump only in exactly that state.",
+            "online" => "The IDE is logged in to a PLC, and TwinCAT opens a dump only after a logout.",
             "missing" => "TwinCAT has no compile info of the state that wrote the dump.",
             _ => "TwinCAT did not open the dump. See tc_errors for the messages."
         }).Append('\n');

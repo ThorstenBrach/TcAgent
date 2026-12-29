@@ -98,6 +98,53 @@ public sealed class CallStacksTests : IDisposable
         Assert.Contains("a copy is in the .tizip", t);
     }
 
+    // layout as in a dump TwinCAT 4026 wrote: header (35), number of sections, table of contents, sections
+    static byte[] DumpWithCalls(params (ushort Area, int Offset)[] calls)
+    {
+        var m = new MemoryStream();
+        using var w = new BinaryWriter(m);
+        w.Write(Convert.FromHexString("000100D9709F77000000000000000000000000CA284934000000000000000000000000"));
+        w.Write(2);
+        foreach (var (kind, offset, size) in new[] { (3u, 65u, 0u), (1u, 65u, (uint)calls.Length * 20) }) { w.Write((byte)0); w.Write(kind); w.Write(offset); w.Write(size); }
+        foreach (var (area, offset) in calls) { w.Write(area); w.Write(offset); w.Write((ushort)0); w.Write(1234); w.Write(18446683060561963888ul); }
+        return m.ToArray();
+    }
+
+    [Fact]
+    public void The_calls_of_a_dump_are_read_from_the_file()
+    {
+        var file = Path.Combine(root, "Port_852.1.core");
+        var bytes = DumpWithCalls((0, 117684915), (3, -5));
+        File.WriteAllBytes(file, bytes);
+        Assert.Equal(new[] { "0:117684915", "3:-5" }, CallStacks.Frames(file));
+        File.WriteAllBytes(file, bytes[..^25]);                          // cut off in the middle
+        Assert.Empty(CallStacks.Frames(file).Skip(1));
+        File.WriteAllBytes(file, bytes[..20]);
+        Assert.Empty(CallStacks.Frames(file));
+    }
+
+    [Fact]
+    public void The_compile_info_comes_from_the_project_or_from_the_archive()
+    {
+        var file = WithState(Dump("Port_852.200", DateTime.Now, "BA2CB134-9F68-0FCD-79C9-772597C68AD5.compileinfo"));
+        var (dump, state) = (Assert.Single(CallStacks.Find(root)), CallStacks.State(file));
+        Assert.EndsWith("Port_851_boot.tizip", CallStacks.CompileInfoOf(dump, state, Plc("TestProject", 852)).Archive);
+        Assert.EndsWith(state.CompileInfo, CallStacks.CompileInfoOf(dump, state, Plc("Other", 852, state.CompileInfo)).File);
+        Assert.Equal((null, null), CallStacks.CompileInfoOf(dump, state with { CompileInfo = "x.compileinfo" }, Plc("Third", 852)));
+    }
+
+    [Fact]
+    public void A_stack_from_the_file_says_what_is_missing()
+    {
+        Dump("Port_852.200", DateTime.Now, "x.compileinfo");
+        var t = CallStacks.FromFile(Assert.Single(CallStacks.Find(root)), Plc("TestProject", 852), "compiled",
+                                    J("{\"entries\":[{\"pou\":\"MOTOR.START\",\"address\":\"0:1\"},{\"address\":\"0:2\"}]}"), _ => null);
+        Assert.Contains("compiled in another state", t);
+        Assert.Contains("1. MOTOR.START", t);
+        Assert.Contains("2. (unknown, address 0:2)", t);
+        Assert.Contains("can differ from the version that ran", t);
+    }
+
     [Fact]
     public void Exception_with_line_code_and_instance()
     {

@@ -53,7 +53,7 @@ Starts Visual Studio 2022 (or TcXaeShell), opens a solution and waits until its 
 
 ### `tc_status`
 
-Shows the current connection, solution and target NetId, the IDE the session is bound to, the mode and the audit log - loudly when writing an audit entry failed.
+Shows the current connection, solution, active PLC project and target NetId, the IDE the session is bound to, the mode and the audit log - loudly when writing an audit entry failed.
 
 ### `tc_version`
 
@@ -1447,11 +1447,11 @@ Reads the PLC runtime state via ADS (Run, Stop, Config ...).
 
 ### `tc_callstack`
 
-Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps and shows the call stack of one without a PLC. Needs the VS extension TcAgentBridge.
+Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps and shows the call stack of one without a PLC. When the code has changed since the dump, or the IDE is logged in, the call stack is read from the file and the compile info saved with it - without instances and values. Needs the VS extension TcAgentBridge.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `action` | string |  | `read` (default), `dumps` (list the core dumps, newest first), `load` (open one in the IDE, which must be logged out) or `close` (end the dump view) |
+| `action` | string |  | `read` (default), `dumps` (list the core dumps, newest first), `load` (call stack of one: opened in the IDE when it is logged out and the code matches, else read from the file) or `close` (end the dump view) |
 | `file` | string |  | load: path of the .core file (default: the newest dump of this PC) |
 | `plcProjectPath` | string |  | load: PLC project the dump belongs to (default: found by the dump itself) |
 | `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the runtime of this PC) |

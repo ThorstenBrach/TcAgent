@@ -14,7 +14,7 @@ public sealed partial class ToolRegistry
         Add("tc_callstack", "Call stack of the PLC like the window PLC > Window > Call Stack: POU, line, code and instance of every call. Use it after a PLC exception " +
                             "(page fault, division by zero, array bounds ...) or at a breakpoint instead of asking for a screenshot, BEFORE a reset, download or restart - they delete it. " +
                             "Changes nothing in the PLC. The IDE must be logged in to the PLC. action=dumps lists the core dumps TwinCAT wrote at exceptions (newest first), " +
-                            "action=load opens one in the IDE without a PLC and shows its call stack (the IDE must be logged out), action=close ends the dump view.",
+                            "action=load shows the call stack of one without a PLC, also when the code has changed since: then it is read from the file, without instances. action=close ends the dump view of the IDE.",
             Schema(P("action", "string", "read (default), dumps, load or close"),
                    P("file", "string", "load: path of the .core file (default: the newest dump of this PC)"),
                    P("plcProjectPath", "string", "load: PLC project the dump belongs to (default: found by the dump itself)"),
@@ -25,7 +25,7 @@ public sealed partial class ToolRegistry
                 "read" => ReadCallStack(),
                 "dumps" => ListCoreDumps(Str(a, "folder"), Math.Clamp(Int(a, "max", 10), 1, 200)),
                 "load" => LoadCoreDump(Str(a, "file"), Str(a, "folder"), Str(a, "plcProjectPath")),
-                "close" => IsTrue(CallStackBridge("coredump_close")["closed"]) ? "Core dump closed." : "No core dump was open.",
+                "close" => CloseCoreDump(),
                 _ => throw new Exception("action must be read, dumps, load or close")
             });
     }
@@ -42,7 +42,10 @@ public sealed partial class ToolRegistry
     }
 
     string StackText(JsonObject answer) =>
-        CallStacks.Text(answer, name => { try { return tc.Sta.Run(() => tc.ResolvePlcPathsPublic(name)).FirstOrDefault(); } catch { return null; } });
+        CallStacks.Text(answer, ResolveObject);
+
+    /// <summary>Object path of the IDE -> tree path, null when unknown.</summary>
+    string ResolveObject(string name) { try { return tc.Sta.Run(() => tc.ResolvePlcPathsPublic(name)).FirstOrDefault(); } catch { return null; } }
 
     string ReadCallStack()
     {
@@ -76,6 +79,38 @@ public sealed partial class ToolRegistry
                  ? " on this PC. A PLC on another target keeps them there, in Boot\\Plc\\CoreDump of its TwinCAT folder: have the folder copied and pass it as folder." : " below " + folder);
     }
 
+    string CloseCoreDump()
+    {
+        var answer = CallStackBridge("coredump_close");
+        return (IsTrue(answer["closed"]) ? "Core dump closed." : "No core dump was open.") + (answer["active"] is { } plc ? $" Active PLC project: {plc}" : "");
+    }
+
+    /// <summary>Line of tc_status: the active PLC project of the IDE (internal#694). Empty when the VS extension does not answer, e.g. behind a dialog.</summary>
+    static string ActivePlcLine(int pid)
+    {
+        try { return BridgeClient.Available(pid) && BridgeClient.Call(pid, "plc_active", null, 2000)["active"] is { } plc ? $"\nActive PLC project: {plc}" : ""; }
+        catch { return ""; }
+    }
+
+    /// <summary>Call stack from the dump file, for a dump the IDE cannot open now. null and why: not possible.</summary>
+    string CoreDumpFromFile(CoreDump dump, DumpState state, DumpProject project, string reason, out string why)
+    {
+        why = null;
+        try
+        {
+            var frames = CallStacks.Frames(dump.File);
+            if (frames.Count == 0) { why = "The dump has no call stack."; return null; }
+            var (info, archive) = CallStacks.CompileInfoOf(dump, state, project);
+            if (info == null && archive == null) return null;
+            var answer = CallStackBridge("coredump_frames", new JsonObject
+            {
+                ["compileInfo"] = info ?? state.CompileInfo, ["archive"] = archive, ["frames"] = new JsonArray(frames.Select(f => (JsonNode)f).ToArray())
+            }, 120_000);
+            return CallStacks.FromFile(dump, project, reason, answer, ResolveObject);
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { why = "Reading the call stack from the file failed: " + e.Message; return null; }
+    }
+
     string LoadCoreDump(string file, string folder, string plc)
     {
         if (string.IsNullOrWhiteSpace(file))
@@ -91,7 +126,13 @@ public sealed partial class ToolRegistry
         {
             ["path"] = Path.GetFullPath(file), ["plc"] = project.Name, ["codeId"] = state?.Code.ToString(), ["dataId"] = state?.Data.ToString()
         });
-        if (!IsTrue(answer["loaded"])) return CallStacks.NotLoaded(dump, state, project, answer["reason"]?.ToString());
+        if (!IsTrue(answer["loaded"]))
+        {
+            var reason = answer["reason"]?.ToString();
+            string why = null;
+            if (reason != null && CoreDumpFromFile(dump, state, project, reason, out why) is { } text) return text;
+            return CallStacks.NotLoaded(dump, state, project, reason) + (why == null ? "" : why + "\n");
+        }
         return $"Core dump {file}, written {dump.Written:yyyy-MM-dd HH:mm:ss}, PLC project {project.Name}\n{StackText(answer)}" +
                "The IDE shows the values of the dump now, not a running PLC. When done: action=close.\n" +
                "Compare the code with the version that ran: lines can have moved since then.\n";

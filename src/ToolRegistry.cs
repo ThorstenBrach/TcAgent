@@ -58,14 +58,20 @@ public sealed partial class ToolRegistry
                    P("progId", "string", "e.g. VisualStudio.DTE.17.0 or TcXaeShell.DTE.17.0")),
             a => tc.Sta.Run(() => tc.Open(Str(a, "solutionPath"), Bool(a, "visible", true), Str(a, "progId"))));
 
-        Add("tc_status", "Shows the current connection, solution and target NetId, the mode and the audit log - loudly when writing an audit entry failed.",
-            Schema(), a => tc.Sta.Run(() =>
+        Add("tc_status", "Shows the current connection, solution, active PLC project and target NetId, the mode and the audit log - loudly when writing an audit entry failed.",
+            Schema(), a =>
             {
-                var s = tc.InstanceInfo + (tc.BoundTarget.Length > 0 ? $"\nBound to: {tc.BoundTarget} (no automatic switch to another IDE)" : "") +
-                        $"\nMode: {policy.Mode}\n" + AuditLog.StatusLine(policy.AuditPath);
-                if (tc.SysMan != null) try { s += "\nTarget NetId: " + (string)((dynamic)tc.SysMan).GetTargetNetId(); } catch { }
-                return s;
-            }));
+                var (text, pid) = tc.Sta.Run(() => (Status(), tc.AttachedPid));
+                return text + ActivePlcLine(pid);
+
+                string Status()
+                {
+                    var s = tc.InstanceInfo + (tc.BoundTarget.Length > 0 ? $"\nBound to: {tc.BoundTarget} (no automatic switch to another IDE)" : "") +
+                            $"\nMode: {policy.Mode}\n" + AuditLog.StatusLine(policy.AuditPath);
+                    if (tc.SysMan != null) try { s += "\nTarget NetId: " + (string)((dynamic)tc.SysMan).GetTargetNetId(); } catch { }
+                    return s;
+                }
+            });
 
         Add("tc_condition", "A condition as logic, without the IDE: its sub-conditions, when it is true (prime implicants, '-' = any), and " +
                             "rewrites that mean exactly the same - De Morgan (NOT inward / outward), simplify, write out in full, = TRUE uniform " +

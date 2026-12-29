@@ -260,6 +260,8 @@ namespace TcAgentBridge
                         case "callstack": return CallStack();                             // CallStack.cs
                         case "coredump_load": return CoreDumpLoad(Str(req, "path"), Str(req, "plc"), Str(req, "codeId"), Str(req, "dataId"));
                         case "coredump_close": return CoreDumpClose();
+                        case "coredump_frames": return CoreDumpFrames(req);
+                        case "plc_active": return ActivePlc();
                         case "watch_read": return WatchRead(req);                       // WatchList.cs
                         case "watch_write": return WatchWrite(req);
                         case "watch_show": return WatchShow(int.TryParse(Str(req, "list"), out var wl) ? wl : 0);

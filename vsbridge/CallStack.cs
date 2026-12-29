@@ -121,8 +121,14 @@ namespace TcAgentBridge
                     }
                     catch (Exception ex) { d["lookupError"] = Inner(ex); }
             }
-            d["pou"] = Convert.ToString(SafeGet(pou, "Name"));
             if (!string.IsNullOrEmpty(instance)) d["instance"] = instance;
+            return StackPlace(d, pou, pos);
+        }
+
+        /// <summary>POU, object and line of a code position.</summary>
+        Dictionary<string, object> StackPlace(Dictionary<string, object> d, object pou, object pos)
+        {
+            d["pou"] = Convert.ToString(SafeGet(pou, "Name"));
             var g = SafeGet(pos, "ObjectGuid") is Guid pg && pg != Guid.Empty ? pg : SafeGet(pou, "ObjectGuid") is Guid og ? og : Guid.Empty;
             if (g == Guid.Empty || !(SafeGet(pos, "ProjectHandle") is int ph)) return d;
             var path = ObjectPath(ph, g);
@@ -163,7 +169,7 @@ namespace TcAgentBridge
             if (string.IsNullOrWhiteSpace(path) || !path.EndsWith(".core", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) throw new Exception("core dump file not found: " + path);
             var apps = OnlineApplications();
             if (apps.Any(a => HasState(a, "core_dump_loaded"))) throw new Exception("a core dump is already open in the IDE - close it first (action=close)");
-            if (apps.Any(a => SafeGet(a, "IsLoggedIn") is bool l && l)) throw new Exception("the IDE is logged in to a PLC - a core dump can only be loaded after a logout");
+            if (apps.Any(a => SafeGet(a, "IsLoggedIn") is bool l && l)) return new Dictionary<string, object> { ["loaded"] = false, ["reason"] = "online" };
             var primary = SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject") ?? throw new Exception("no PLC project is loaded in the IDE");
             var before = SafeGet(primary, "ActiveApplication") is Guid b ? b : Guid.Empty;
             var app = before;
@@ -238,21 +244,90 @@ namespace TcAgentBridge
         Dictionary<string, object> CoreDumpClose()
         {
             var dump = OnlineApplications().FirstOrDefault(a => HasState(a, "core_dump_loaded"));
-            if (dump == null) { dumpApp = activeBeforeDump = Guid.Empty; return new Dictionary<string, object> { ["closed"] = false }; }
+            if (dump == null) { dumpApp = activeBeforeDump = Guid.Empty; var idle = ActivePlc(); idle["closed"] = false; return idle; }
             var primary = SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject");
             var app = (Guid)SafeGet(dump, "ApplicationGuid");
             // back to the project from before the dump, unless the user has selected another one in the meantime
             var now = SafeGet(primary, "ActiveApplication") is Guid g ? g : Guid.Empty;
             var back = now != app ? now : dumpApp == app ? activeBeforeDump : Guid.Empty;
+            bool closed;
             try
             {
                 ActivatePlc(primary, app);
                 RunCoreDumpCommand(CloseCoreDumpCommand, "Close core dump", new string[0]);
-                bool closed = !OnlineApplications().Any(a => HasState(a, "core_dump_loaded"));
+                closed = !OnlineApplications().Any(a => HasState(a, "core_dump_loaded"));
                 if (closed) dumpApp = activeBeforeDump = Guid.Empty;
-                return new Dictionary<string, object> { ["closed"] = closed };
             }
             finally { try { ActivatePlc(primary, back); } catch { } }
+            var r = ActivePlc();
+            r["closed"] = closed;
+            return r;
+        }
+
+        /// <summary>Name of the active PLC project, bold in the Solution Explorer (internal#694). Without "active": no PLC project loaded.</summary>
+        Dictionary<string, object> ActivePlc()
+        {
+            var r = new Dictionary<string, object>();
+            var primary = SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject");
+            if (SafeGet(primary, "ActiveApplication") is Guid g && g != Guid.Empty &&
+                SafeCall(EnvProp("LanguageModelMgr"), "GetApplicationNameByGuid", g) is string name && name.Length > 0)
+            {
+                var device = Path.GetFileNameWithoutExtension(Convert.ToString(SafeGet(primary, "Path"))) + ".";      // TwinCAT project.PLC project
+                r["active"] = name.StartsWith(device, StringComparison.OrdinalIgnoreCase) ? name.Substring(device.Length) : name;
+            }
+            return r;
+        }
+
+        /// <summary>Reads a .compileinfo file like TwinCAT does. 4026 has a class for it; in 4024 the language model reads the archive directly.</summary>
+        static object ReadCompileInfo(string file)
+        {
+            var types = AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "LanguageModelManager.plugin").SelectMany(SafeTypes).ToList();
+            var reader = types.FirstOrDefault(t => t.Name == "LMCompiledSetPersistence" && t.GetConstructor(Type.EmptyTypes) != null);
+            if (reader != null) return Call(Activator.CreateInstance(reader), "LoadFromFile", file);
+            var open = types.Where(t => t.Name == "LanguageModelManagerConsolidated")
+                            .Select(t => t.GetMethod("CreateArchiveReader", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, new[] { typeof(Stream) }, null))
+                            .FirstOrDefault(m => m != null) ?? throw new Exception("this TwinCAT version has no reader for compile infos");
+            using (var s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                return Call(open.Invoke(null, new object[] { s }), "Load");
+        }
+
+        /// <summary>Call stack of a dump that TwinCAT does not open (internal#695): the code positions of its calls, translated with the compile
+        /// info of the version that ran. The compile info is only read: it does not become the state of any PLC project.</summary>
+        Dictionary<string, object> CoreDumpFrames(Dictionary<string, object> req)
+        {
+            var file = Str(req, "compileInfo");
+            object context;
+            string archive = Str(req, "archive"), temp = null;
+            try
+            {
+                if (!string.IsNullOrEmpty(archive))
+                    using (var zip = System.IO.Compression.ZipFile.OpenRead(archive))
+                    {
+                        var entry = zip.Entries.FirstOrDefault(e => string.Equals(e.Name, file, StringComparison.OrdinalIgnoreCase)) ?? throw new Exception(file + " not found in " + archive);
+                        temp = Path.Combine(Path.GetTempPath(), "tcagent-dump-" + Guid.NewGuid().ToString("N") + ".compileinfo");
+                        System.IO.Compression.ZipFileExtensions.ExtractToFile(entry, temp);
+                    }
+                context = ReadCompileInfo(temp ?? file) ?? throw new Exception("compile info not readable: " + file);
+            }
+            finally { if (temp != null) try { File.Delete(temp); } catch { } }
+            // the class can be wrapped; both have the nearest position at or before an address, exact hits included
+            var find = AllMethods(context.GetType()).FirstOrDefault(m => m.Name == "FindBreakpointByCodePosition" && m.GetParameters().Length == 4)
+                       ?? throw new Exception("this TwinCAT version cannot translate code positions");
+            var entries = new List<object>();
+            foreach (var frame in StrList(req, "frames"))
+            {
+                var d = new Dictionary<string, object> { ["address"] = frame };
+                try
+                {
+                    var parts = frame.Split(':');
+                    var a = new object[] { ushort.Parse(parts[0]), unchecked((uint)int.Parse(parts[1])), true, null };
+                    var bp = find.Invoke(context, a);
+                    if (a[3] != null) StackPlace(d, a[3], bp == null ? null : SafeCall(a[3], "GetSourcePositionOfBreakpoint", bp) ?? SafeGet(bp, "Position"));
+                }
+                catch (Exception ex) { d["error"] = Inner(ex); }
+                entries.Add(d);
+            }
+            return new Dictionary<string, object> { ["entries"] = entries };
         }
 
         void RunCoreDumpCommand(Guid id, string name, string[] args)
