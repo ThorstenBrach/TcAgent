@@ -73,7 +73,9 @@ public sealed partial class DiagServer : IDisposable
     readonly ConcurrentDictionary<int, Plc> plcs = new();
     ProjectIndex index;
     readonly ConcurrentDictionary<string, DiagRequests.Trace> traces = new();
-    readonly ConcurrentDictionary<string, DiagChat> chats = new();
+    readonly ConcurrentDictionary<string, DiagChat> chats = new();        // by owner and id, see KeyOf
+    readonly DiagConversations conversations;
+    readonly HashSet<string> compacting = new();                          // under the lock of chats
     readonly Policy policy = new();
     readonly AdvisorWatch.State advisorState = new();
     volatile bool stopping;
@@ -82,6 +84,7 @@ public sealed partial class DiagServer : IDisposable
     {
         this.solution = solution; this.target = target; this.plcPort = plcPort; this.port = port;
         this.chatOn = chatOn; this.frameAncestors = frameAncestors; this.startLang = startLang; this.langs = langs;
+        conversations = new DiagConversations(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "conversations", solution == null ? "page" : DiagPages.Slug(Path.GetFileName(solution))));
         this.pagesDir = pagesDir; this.pageEdit = pageEdit; this.docsOn = docsOn; this.codeOn = codeOn; this.style = style; this.docFolder = docFolder; this.voiceOn = voiceOn && chatOn; stt = new DiagStt(solution); this.set = set;
     }
 
@@ -192,6 +195,7 @@ public sealed partial class DiagServer : IDisposable
             if (req.HttpMethod is not ("GET" or "POST")) { Send(res, 405, "text/plain", "GET or POST"); return; }
             if (DiagRequests.ForeignPageRefusal(req.Url!.AbsolutePath, req.Headers["Sec-Fetch-Site"]) is { } foreign) { Json(res, 403, Err(foreign)); return; }
             var fromPhone = req.Headers[DiagPhoneRules.PhoneHeader];      // "view" or "chat", set by the gate only
+            var owner = DiagConversations.OwnerOf(fromPhone != null, req.Headers[DiagConversations.DeviceHeader]);      // whose conversations: this PC or this phone
             JsonObject body = null;
             if (req.HttpMethod == "POST" && req.Url!.AbsolutePath == "/api/voice") { Voice(req, res); return; }
             if (req.HttpMethod == "POST")
@@ -259,7 +263,7 @@ public sealed partial class DiagServer : IDisposable
                 case "GET /api/history": Json(res, 200, history.Of(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())); return;
                 case "GET /stickers.pdf": StickersPdf(res, req.Url!.Query); return;
                 case "GET /stickers.xlsx": StickersTable(res, req.QueryString["ids"]); return;
-                case "GET /api/health": Seen(req.QueryString["s"]); Json(res, 200, Health(fromPhone)); return;
+                case "GET /api/health": Seen(KeyOf(owner, req.QueryString["s"])); Json(res, 200, Health(fromPhone)); return;
                 case "GET /api/symbols": Json(res, 200, Symbols(req.QueryString["q"], req.QueryString["refresh"] == "1")); return;
                 case "GET /api/read": Json(res, 200, Read(DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxReadSymbols))); return;
                 case "GET /api/stream": Stream(res, DiagRequests.Symbols(new[] { req.QueryString["s"] }, DiagRequests.MaxStreamSymbols), int.TryParse(req.QueryString["ms"], out var ms) ? ms : 500); return;
@@ -273,11 +277,16 @@ public sealed partial class DiagServer : IDisposable
                 case "GET /api/sequence/step": Json(res, 200, ChainStep(ChainOf(req.QueryString), req.QueryString["step"])); return;
                 case "POST /api/advice": Json(res, 200, AdviceKeep(body)); return;
                 case "GET /api/advisor": Json(res, 200, AdvisorNow()); return;
-                case "POST /api/chat": Chat(res, body, pageEdit && fromPhone == null); return;
-                case "POST /api/rate": Json(res, 200, Rate(body)); return;
-                case "POST /api/chat/bye": Goodbye(body?["session"]?.ToString()); Json(res, 200, new JsonObject()); return;
-                case "POST /api/chat/add": Json(res, 200, ChatAdd(body)); return;
-                case "POST /api/chat/stop": Json(res, 200, ChatStop(body)); return;
+                case "POST /api/chat": Chat(res, body, owner, pageEdit && fromPhone == null); return;
+                case "POST /api/rate": Json(res, 200, Rate(body, owner)); return;
+                case "POST /api/chat/bye": Goodbye(KeyOf(owner, body?["session"]?.ToString())); Json(res, 200, new JsonObject()); return;
+                case "POST /api/chat/add": Json(res, 200, ChatAdd(body, owner)); return;
+                case "POST /api/chat/stop": Json(res, 200, ChatStop(body, owner)); return;
+                case "GET /api/conversations": Json(res, 200, new JsonObject { ["conversations"] = new JsonArray(conversations.List(owner, req.QueryString["q"]).ToArray<JsonNode>()) }); return;
+                case "GET /api/conversation": Json(res, 200, Conversation(owner, req.QueryString["id"])); return;
+                case "POST /api/conversation/rename": Json(res, 200, ConversationRename(owner, body)); return;
+                case "POST /api/conversation/delete": Json(res, 200, ConversationDelete(owner, body?["id"]?.ToString())); return;
+                case "POST /api/conversation/compact": Json(res, 200, ConversationCompact(owner, body?["id"]?.ToString(), Lang(body?["lang"]?.ToString()))); return;
                 default:
                     if (req.HttpMethod == "GET" && path.StartsWith("/doc/")) { Document(res, path[5..]); return; }
                     if (req.HttpMethod == "GET" && path.StartsWith("/pdf/")) { DocPdf(res, path[5..], Lang(req.QueryString["lang"])); return; }
@@ -1282,18 +1291,20 @@ public sealed partial class DiagServer : IDisposable
     }
 
     // ------------------------------------------------------------------ the operator chat
-    void Chat(HttpListenerResponse res, JsonObject b, bool pageEdit)
+    void Chat(HttpListenerResponse res, JsonObject b, string owner, bool pageEdit)
     {
         if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
         var text = b?["text"]?.ToString()?.Trim();
         if (string.IsNullOrEmpty(text)) throw new ArgumentException("no question");
         if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
         var lang = Lang(b?["lang"]?.ToString());
-        var key = b?["session"]?.ToString() is { Length: >= 8 and <= 64 } s && s.All(ch => char.IsLetterOrDigit(ch) || ch == '-') ? s : throw new ArgumentException("session id missing");
+        var id = b?["session"]?.ToString() is { } s && DiagConversations.IsId(s) ? s : throw new ArgumentException("session id missing");
+        var key = KeyOf(owner, id);
         EndChats();
-        DiagChat chat, quiet = null; bool started = false;
+        DiagChat chat, quiet = null; bool started = false; JsonObject before = null;
         lock (chats)        // two requests at once would start a process too many
         {
+            if (compacting.Contains(key)) throw new ArgumentException(Compacting(lang));
             if (!chats.TryGetValue(key, out chat))
             {
                 if (chats.Count >= DiagRequests.MaxChatSessions)
@@ -1304,19 +1315,26 @@ public sealed partial class DiagServer : IDisposable
                                                                               : $"{DiagRequests.MaxChatSessions} other questions are being answered right now. Please try again in a moment.");
                     chats.TryRemove(old.Key, out quiet);
                 }
-                chats[key] = chat = new DiagChat(solution, target, plcPort, lang, PlcsForAgent(), pageEdit, docsOn);
+                chats[key] = chat = new DiagChat(solution, target, plcPort, lang, PlcsForAgent(), pageEdit, docsOn, Resumable(before = conversations.Get(owner, id)));
                 started = true;
             }
             chat.Users++; chat.SeenNow();
         }
         quiet?.Dispose();
-        try { ChatAnswer(res, b, key, chat, text, lang, started, pageEdit); }
+        try { ChatAnswer(res, b, owner, id, chat, text, lang, started, before, pageEdit); }
         finally { lock (chats) { chat.Users--; chat.SeenNow(); } }
     }
 
-    void ChatAnswer(HttpListenerResponse res, JsonObject b, string key, DiagChat chat, string text, string lang, bool started, bool pageEdit)
+    static string KeyOf(string owner, string id) => id == null ? null : (owner ?? "?") + "/" + id;
+
+    static string Compacting(string lang) => lang == "de" ? "Diese Konversation wird gerade komprimiert. Bitte gleich noch einmal versuchen." : "This conversation is being compacted. Please try again in a moment.";
+
+    /// <summary>The session of Claude Code a saved conversation goes on with; null when Claude Code does not have it any more.</summary>
+    static string Resumable(JsonObject c) => DiagConversations.Agents(c).LastOrDefault() is { } a && DiagConversations.AgentFiles(DiagConversations.ClaudeFolder, a).Count > 0 ? a : null;
+
+    void ChatAnswer(HttpListenerResponse res, JsonObject b, string owner, string id, DiagChat chat, string text, string lang, bool started, JsonObject before, bool pageEdit)
     {
-        var asked = text;
+        string asked = text, key = KeyOf(owner, id); var place = conversations.Asked(owner, id, text, DateTime.Now);
         chat.NewQuestion();
         // the button Change of a view names it; else the agent finds out from the question whether a view is wanted, and which
         string Known(string name) => DiagPages.IsName(name) && (name == DiagPages.ControllerPage || DiagPages.Exists(pagesDir, name)) ? name : null;
@@ -1337,31 +1355,114 @@ public sealed partial class DiagServer : IDisposable
         }
         // a button of a step chain names the chain and the step: the agent gets them with their code instead of searching them
         if (b["about"] is JsonObject about) text = ChainFacts(about) + text;
+        if (started && chat.Resumed == null) text = DiagConversations.Recall(before) + text;
         Audit(wantsPage ? "chat (page)" : "chat", ok: true, asked.Length > 300 ? asked[..300] + "..." : asked);
         SseStart(res);
-        if (started && b["goesOn"] is JsonValue g && g.TryGetValue<bool>(out var on) && on) Try(() => SseSend(res, new JsonObject { ["kind"] = "fresh" }));
+        if (started && before == null && b["goesOn"] is JsonValue g && g.TryGetValue<bool>(out var on) && on) Try(() => SseSend(res, new JsonObject { ["kind"] = "fresh" }));
         if (chat.Lang != lang)
         {
             chat.Lang = lang;      // switched during the conversation
             text = DiagRequests.LanguageSwitch(lang) + text;
         }
         var answer = new StringBuilder(); var tools = new Dictionary<string, int>(); var since = DateTime.Now;
+        // the same answer as the page shows it, to be shown again later
+        var parts = new List<JsonObject>(); var said = new StringBuilder(); JsonObject part = null;
+        void Part(string question) { said.Clear(); parts.Add(part = new JsonObject { ["q"] = question }); }
+        void List(string name, JsonNode what) { if (part[name] is not JsonArray a) part[name] = a = new JsonArray(); a.Add(what); }
+        void Said(JsonObject e, string kind)
+        {
+            if (kind == "read" && chat.TextOf(e["id"]?.ToString()) is { } more) { if (part.Count == 1 && said.Length == 0) part["a"] = ""; Part(more); }
+            else if (kind == "text") part["a"] = said.Append(said.Length > 0 ? "\n\n" : "").Append(e["text"]).ToString();
+            else if (kind == "tool") { part["look"] = said.Length; List("tools", (e["tool"] + " " + e["input"]).Trim()); }
+            else if (kind == "error") part["error"] = e["text"]?.ToString();
+            else if (kind == "advice") List("advice", e["advice"]?.DeepClone());
+            else if (kind == "page" && e["page"]?["title"]?.ToString() is { } title) List("views", title);
+        }
+        Part(asked);
         void Out(JsonObject e)
         {
             var kind = e["kind"]?.ToString();
+            Said(e, kind);
             if (kind == "read" && chat.TextOf(e["id"]?.ToString()) is { } added) asked = ChatHistory.WithAdded(asked, added);
             if (kind == "text") answer.Append(answer.Length > 0 ? "\n\n" : "").Append(e["text"]);
             else if (kind == "page") answer.Append(answer.Length > 0 ? "\n\n" : "").Append("[view] ").Append(e["page"]?["title"]);
             else if (kind == "tool" && e["tool"]?.ToString() is { Length: > 0 } t) tools[t] = tools.GetValueOrDefault(t) + 1;
             else if (kind == "error") answer.Clear();
             else if (kind == "done" && answer.Length > 0 && !stopping)
-                SseSend(res, new JsonObject { ["kind"] = "turn", ["id"] = Rateable(new(DiagRatings.NewTurn(since), asked, answer.ToString(), Math.Round((DateTime.Now - since).TotalSeconds, 1), tools)) });
+            {
+                var turn = Rateable(new(DiagRatings.NewTurn(since), asked, answer.ToString(), Math.Round((DateTime.Now - since).TotalSeconds, 1), tools));
+                part["turn"] = turn; part["seconds"] = Math.Round((DateTime.Now - since).TotalSeconds, 1);
+                SseSend(res, new JsonObject { ["kind"] = "turn", ["id"] = turn });
+            }
             SseSend(res, e);
         }
         try { AskWithPage(chat, text, changes, wantsPage || !pageEdit ? null : n => (Known(n), Guided(Known(n))), Out, () => SsePing(res)); }
         catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException) { }     // the page was closed or loaded again
         catch (Exception ex) { Try(() => SseSend(res, new JsonObject { ["kind"] = "error", ["text"] = ex.Message })); Try(() => SseSend(res, new JsonObject { ["kind"] = "done" })); }
-        finally { if (chat.Broken) Forget(key, chat); }
+        finally
+        {
+            if (chat.Stopped) part["stopped"] = true;
+            try { conversations.Answered(owner, id, place, parts, chat.Session, DateTime.Now); } catch (Exception ex) { Log.Error("web Advisor: the answer was not saved: " + ex.Message); }
+            // its earlier session did not open: the next question starts a new one with the last answers in front
+            var lost = chat.Resumed != null && !chat.Ready && !chat.Stopped;
+            if (lost) Try(() => conversations.ForgetAgents(owner, id));
+            if (chat.Broken || lost) Forget(key, chat);
+        }
+    }
+
+    // ------------------------------------------------------------------ the saved conversations (DiagConversations.cs)
+    /// <summary>One conversation for the page; without a file an empty one, e.g. before the first question.</summary>
+    JsonObject Conversation(string owner, string id)
+    {
+        var c = conversations.Get(owner, id) ?? new JsonObject();
+        return new JsonObject { ["id"] = id, ["title"] = c["title"]?.ToString(), ["items"] = c["items"]?.DeepClone() ?? new JsonArray() };
+    }
+
+    JsonObject ConversationRename(string owner, JsonObject b)
+    {
+        if (!conversations.Rename(owner, b?["id"]?.ToString(), b?["title"]?.ToString())) throw new ArgumentException("no such conversation");
+        return new JsonObject { ["title"] = conversations.Get(owner, b["id"]!.ToString())?["title"]?.ToString() };
+    }
+
+    /// <summary>Takes a conversation out of the running ones, so that nobody writes to it; false while an answer runs.</summary>
+    bool TakeOut(string key, bool compact)
+    {
+        DiagChat chat;
+        lock (chats)
+        {
+            if (compacting.Contains(key) || chats.TryGetValue(key, out chat) && chat.Users > 0) return false;
+            chats.TryRemove(key, out chat);
+            if (compact) compacting.Add(key);
+        }
+        chat?.Dispose();
+        return true;
+    }
+
+    JsonObject ConversationDelete(string owner, string id)
+    {
+        if (!TakeOut(KeyOf(owner, id) ?? "", false)) throw new ArgumentException("an answer is still running in this conversation");
+        var c = conversations.Delete(owner, id) ?? throw new ArgumentException("no such conversation");
+        // what Claude Code has kept of it goes, too
+        foreach (var f in DiagConversations.Agents(c).SelectMany(a => DiagConversations.AgentFiles(DiagConversations.ClaudeFolder, a))) Try(() => File.Delete(f));
+        Audit("conversation delete", ok: true, null);
+        return new JsonObject { ["deleted"] = id };
+    }
+
+    JsonObject ConversationCompact(string owner, string id, string lang)
+    {
+        if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
+        var c = conversations.Get(owner, id) ?? throw new ArgumentException("no such conversation");
+        // without its session the next question starts a new one with the last answers only: there is nothing to make smaller
+        var agent = Resumable(c) ?? throw new ArgumentException(lang == "de" ? "Hier gibt es nichts mehr zu komprimieren: Claude Code hat diese Konversation nicht mehr, sie geht mit den letzten Antworten weiter." : "Nothing left to compact: Claude Code no longer has this conversation, it goes on with the last answers.");
+        var key = KeyOf(owner, id);
+        if (!TakeOut(key, true)) throw new ArgumentException(lang == "de" ? "In dieser Konversation läuft gerade noch etwas." : "Something is still running in this conversation.");
+        try
+        {
+            conversations.Compacted(owner, id, DiagChat.Compact(agent, () => stopping), DateTime.Now);
+            Audit("conversation compact", ok: true, null);
+        }
+        finally { lock (chats) compacting.Remove(key); }
+        return new JsonObject { ["compacted"] = id };
     }
 
     // ------------------------------------------------------------------ 👍 / 👎 (DiagRatings.cs)
@@ -1374,25 +1475,35 @@ public sealed partial class DiagServer : IDisposable
     }
 
     /// <summary>A person rates an answer. Only the id comes from the page, the texts are the ones this server sent.</summary>
-    JsonObject Rate(JsonObject b)
+    JsonObject Rate(JsonObject b, string owner)
     {
         lock (answers)        // one after the other: the last click counts
         {
-            var a = answers.FirstOrDefault(x => x.Turn == b?["turn"]?.ToString()) ?? throw new ArgumentException("this answer can no longer be rated");
+            string turn = b?["turn"]?.ToString(), id = b?["session"]?.ToString();
+            var a = answers.FirstOrDefault(x => x.Turn == turn) ?? Kept(owner, id, turn) ?? throw new ArgumentException("this answer can no longer be rated");
             var meta = DiagRatings.Meta(b, a, solution);
             Feedback.KeepRating(meta);
             var value = meta["value"]!.ToString();
             if (value == "down") DiagRatings.Keep(DiagRatings.Folder, a, DateTime.Now); else DiagRatings.Forget(DiagRatings.Folder, a.Turn);
+            Try(() => conversations.Rated(owner, id, turn, value == "clear" ? null : value));
             Audit("rating", ok: true, a.Turn + " " + value);
         }
         return new JsonObject();
     }
 
+    /// <summary>An answer of a saved conversation, of this owner only.</summary>
+    DiagRatings.Answer Kept(string owner, string id, string turn)
+    {
+        if (DiagConversations.ItemOf(conversations.Get(owner, id), turn) is not { } i) return null;
+        var tools = (i["tools"] as JsonArray ?? new JsonArray()).Select(t => t!.ToString().Split(' ')[0]).GroupBy(t => t).ToDictionary(g => g.Key, g => g.Count());
+        return new(turn, i["q"]?.ToString(), i["a"]?.ToString() ?? "", i["seconds"]?.GetValue<double>() ?? 0, tools);
+    }
+
     /// <summary>The person stops the answer. The conversation goes on with the next question; only when Claude Code does not
     /// stop in time it ends, and the next question starts a new one (goesOn = false).</summary>
-    JsonObject ChatStop(JsonObject b)
+    JsonObject ChatStop(JsonObject b, string owner)
     {
-        var key = b?["session"]?.ToString() ?? "";
+        var key = KeyOf(owner, b?["session"]?.ToString()) ?? "";
         bool there = chats.TryGetValue(key, out var chat), goesOn = there && !(b["end"] is JsonValue v && v.TryGetValue<bool>(out var end) && end) && chat.Stop();        // end: New chat
         if (there && !goesOn) Forget(key, chat);
         if (there) Audit("chat stop", ok: true, goesOn ? "" : "the conversation ended");
@@ -1401,14 +1512,14 @@ public sealed partial class DiagServer : IDisposable
 
     /// <summary>A message while the answer is still running (#681). accepted = false: the answer is just over or this Claude Code
     /// takes none; the page then sends it as the next question.</summary>
-    JsonObject ChatAdd(JsonObject b)
+    JsonObject ChatAdd(JsonObject b, string owner)
     {
         if (!chatOn) throw new ArgumentException("the chat is switched off (--no-chat)");
         var text = b?["text"]?.ToString()?.Trim();
         if (string.IsNullOrEmpty(text)) throw new ArgumentException("no message");
         if (text.Length > DiagRequests.MaxChatQuestionChars) throw new ArgumentException($"at most {DiagRequests.MaxChatQuestionChars} characters");
         if (!Guid.TryParseExact(b["id"]?.ToString(), "D", out var id)) throw new ArgumentException("message id missing");
-        var ok = chats.TryGetValue(b["session"]?.ToString() ?? "", out var chat) && chat.Add(id.ToString(), text);
+        var ok = chats.TryGetValue(KeyOf(owner, b["session"]?.ToString()) ?? "", out var chat) && chat.Add(id.ToString(), text);
         if (ok) Audit("chat (added)", ok: true, text.Length > 300 ? text[..300] + "..." : text);
         return new JsonObject { ["accepted"] = ok };
     }
@@ -1573,32 +1684,75 @@ public sealed class DiagChat : IDisposable
     public void SeenNow() { gone = null; seen = DateTime.Now; }
     public void Goodbye() => gone = DateTime.Now;
 
-    public DiagChat(string solution, string target, int plcPort, string lang, string plcs, bool pages, bool docs)
+    public DiagChat(string solution, string target, int plcPort, string lang, string plcs, bool pages, bool docs, string resume = null)
     {
-        Lang = lang;
+        Lang = lang; Resumed = Session = resume;
         var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
-        // an empty working folder of its own: the CLI finds no project files there
+        // a folder of its own for the configuration, see also WorkFolder
         workDir = Path.Combine(Path.GetTempPath(), "tcagent-web-advisor", Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(workDir);
         mcpFile = Path.Combine(workDir, "mcp.json");
         var env = new JsonObject { ["TCAGENT_ROLE"] = DiagnosisRole.Name, ["TCAGENT_MODE"] = "ask", ["TCAGENT_ADVISOR"] = "web", ["TCAGENT_CLIENT"] = "web-advisor", [DiagnosisRole.TargetEnvName] = target, [DiagnosisRole.DocsEnvName] = docs ? "1" : "0" };
         if (solution != null) env["TCAGENT_SOLUTION"] = solution;
         File.WriteAllText(mcpFile, new JsonObject { ["mcpServers"] = new JsonObject { ["tcagent"] = new JsonObject { ["command"] = Environment.ProcessPath, ["args"] = new JsonArray(), ["env"] = env } } }.ToJsonString());
-        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(lang, solution, target, plcPort, plcs, pages, docs));
-        var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
-            ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
-            : new ProcessStartInfo(claude, args);
-        psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = workDir;
-        psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-        psi.StandardOutputEncoding = new UTF8Encoding(false); psi.StandardErrorEncoding = new UTF8Encoding(false);
-        psi.StandardInputEncoding = new UTF8Encoding(false);
-        psi.EnvironmentVariables["TCAGENT_CLIENT"] = "web-advisor";
-        proc = Process.Start(psi)!;
+        var args = DiagRequests.ClaudeArgs(mcpFile, DiagRequests.OperatorPrompt(lang, solution, target, plcPort, plcs, pages, docs), resume);
+        proc = Start(claude, args);
         proc.OutputDataReceived += (_, e) => { if (e.Data != null) lines.Add(e.Data); };
         proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) Log.Info("web Advisor chat: " + e.Data); };
         proc.Exited += (_, _) => lines.Add(null);
         proc.EnableRaisingEvents = true;
         proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
+    }
+
+    /// <summary>The session of Claude Code this conversation runs in, and the one it went on with (null: a new one).</summary>
+    public string Session { get; private set; }
+    public string Resumed { get; }
+    public bool Ready { get; private set; }
+
+    static Process Start(string claude, string args)
+    {
+        var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
+            ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
+            : new ProcessStartInfo(claude, args);
+        psi.UseShellExecute = false; psi.CreateNoWindow = true;
+        // always the same empty folder: the CLI finds no project files there, and it looks for the session of an earlier conversation
+        // under the folder that one ran in
+        psi.WorkingDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TcAgent", "web-advisor", "work");
+        Directory.CreateDirectory(psi.WorkingDirectory);
+        psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+        psi.StandardOutputEncoding = new UTF8Encoding(false); psi.StandardErrorEncoding = new UTF8Encoding(false);
+        psi.StandardInputEncoding = new UTF8Encoding(false);
+        psi.EnvironmentVariables["TCAGENT_CLIENT"] = "web-advisor";
+        return Process.Start(psi)!;
+    }
+
+    /// <summary>Compacts a session that no process has open: /compact in a short run of its own, because the chat runs without
+    /// commands. Returns the session to go on with.</summary>
+    public static string Compact(string session, Func<bool> cancelled)
+    {
+        var claude = CliAdvisor.Resolve("claude") ?? throw new Exception("Claude Code (claude) not found in PATH - the chat needs it (signed in)");
+        using var p = Start(claude, DiagRequests.ClaudeCompactArgs(session));
+        var said = new BlockingCollection<string>(); string error = null, last = null; var done = false;
+        p.OutputDataReceived += (_, e) => said.Add(e.Data);         // null: the end
+        p.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) last = e.Data; };
+        p.BeginOutputReadLine(); p.BeginErrorReadLine();
+        try
+        {
+            p.StandardInput.WriteLine(DiagRequests.ClaudeUserLine("/compact")); p.StandardInput.Flush();
+            for (var until = DateTime.Now.AddMinutes(5); ;)
+            {
+                if (cancelled() || DateTime.Now > until) throw new Exception("compacting took too long");
+                if (!said.TryTake(out var line, 500)) continue;
+                if (line == null) break;
+                var r = DiagRequests.CompactLine(line);
+                session = Guid.TryParseExact(r.Session, "D", out _) ? r.Session : session; done |= r.Done; error ??= r.Error;
+                if (r.Over) break;
+            }
+            try { p.StandardInput.Close(); p.WaitForExit(5000); } catch (Exception ex) when (ex is IOException or InvalidOperationException) { }      // it writes its session to the end
+        }
+        catch (IOException) { }                                     // it has ended before it read the command
+        finally { try { if (!p.HasExited) p.Kill(true); } catch { } }
+        return error == null && done ? session : throw new ArgumentException(error ?? last ?? "Claude Code did not compact the conversation");
     }
 
     /// <summary>One question; every event of the answer goes to send until "done". One question at a time per conversation.</summary>
@@ -1630,6 +1784,7 @@ public sealed class DiagChat : IDisposable
                 }
                 foreach (var e in DiagRequests.ClaudeEvents(line))
                 {
+                    if (e.Kind == "ready") { Ready = true; Session = e.Text ?? Session; }
                     if (e.Kind == "ready" || e.Kind == "error" && stopped) continue;        // the "error" of a stopped answer
                     // a message that came too late for this answer gets one of its own: go on until that is there too
                     if (e.Kind == "done" && !injected.Result()) continue;

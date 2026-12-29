@@ -15,6 +15,8 @@ public class DiagPhoneTests
     [InlineData("GET", "/api/stream", true, true)]
     [InlineData("POST", "/api/chat", false, true)]
     [InlineData("POST", "/api/voice", false, true)]
+    [InlineData("GET", "/api/conversations", false, true)]
+    [InlineData("POST", "/api/conversation/delete", false, true)]
     [InlineData("GET", "/pdf/0123456789abcdef", false, true)]
     [InlineData("GET", "/pdfjs.mjs", false, true)]
     [InlineData("GET", "/api/phone/certificate", false, false)]

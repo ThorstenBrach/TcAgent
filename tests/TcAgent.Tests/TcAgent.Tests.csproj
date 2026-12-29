@@ -94,6 +94,7 @@
     <Compile Include="..\..\src\DiagPrompts.cs" Link="src\DiagPrompts.cs" />
     <Compile Include="..\..\src\DiagAdvice.cs" Link="src\DiagAdvice.cs" />
     <Compile Include="..\..\src\DiagRatings.cs" Link="src\DiagRatings.cs" />
+    <Compile Include="..\..\src\DiagConversations.cs" Link="src\DiagConversations.cs" />
     <Compile Include="..\..\src\DiagDocs.cs" Link="src\DiagDocs.cs" />
     <Compile Include="..\..\src\DiagIo.cs" Link="src\DiagIo.cs" />
     <Compile Include="..\..\src\DiagStickers.cs" Link="src\DiagStickers.cs" />

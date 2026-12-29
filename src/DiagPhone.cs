@@ -36,7 +36,7 @@ public static class DiagPhoneRules
     };
     static readonly HashSet<string> chat = new(StringComparer.Ordinal)
     {
-        "GET /docs", "GET /pdfjs.mjs", "GET /pdfjs.worker.mjs", "GET /api/docs", "GET /api/doc", "GET /api/prompts", "GET /api/symbols", "POST /api/chat", "POST /api/rate", "POST /api/chat/bye", "POST /api/chat/add", "POST /api/chat/stop", "POST /api/voice", "POST /api/voice/load"
+        "GET /docs", "GET /pdfjs.mjs", "GET /pdfjs.worker.mjs", "GET /api/docs", "GET /api/doc", "GET /api/prompts", "GET /api/symbols", "POST /api/chat", "POST /api/rate", "POST /api/chat/bye", "POST /api/chat/add", "POST /api/chat/stop", "GET /api/conversations", "GET /api/conversation", "POST /api/conversation/rename", "POST /api/conversation/delete", "POST /api/conversation/compact", "POST /api/voice", "POST /api/voice/load"
     };
 
     /// <summary>A new address of the server is closed for phones until it is in the list.</summary>
@@ -78,7 +78,7 @@ public static class DiagPhoneRules
         return new Head(m.Groups[1].Value, target, path, fields);
     }
 
-    static readonly HashSet<string> passed = new(StringComparer.OrdinalIgnoreCase) { "Accept", "Accept-Language", "Content-Type", "Content-Length", "User-Agent", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", DiagRequests.RequestHeader };
+    static readonly HashSet<string> passed = new(StringComparer.OrdinalIgnoreCase) { "Accept", "Accept-Language", "Content-Type", "Content-Length", "User-Agent", "Sec-Fetch-Site", "Sec-Fetch-Mode", "Sec-Fetch-Dest", DiagRequests.RequestHeader, DiagConversations.DeviceHeader };
 
     /// <summary>The request for the server: only the fields it needs, marked as one of a phone - whatever the phone wrote there.</summary>
     public static string Forward(Head h, int port, bool withChat)

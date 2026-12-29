@@ -3,8 +3,10 @@
 "use strict";
 let L = T.en, health = null, pages = { edit:false, pages:[] };
 const $ = id => document.getElementById(id), esc = Blocks.esc;
+/** The key by which the server knows the conversations of this phone again; on the PC it has no meaning. */
+const device = (() => { let k = null; try { k = localStorage.getItem("tcagent-device"); } catch { } if (!/^[0-9a-f]{32}$/.test(k || "")) { k = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join(""); try { localStorage.setItem("tcagent-device", k); } catch { } } return { "X-TcAgent-Device":k }; })();
 const api = async (path, body) => {
-  const r = await fetch(path, body === undefined ? {} : { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify(body) });
+  const r = await fetch(path, body === undefined ? { headers:device } : { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1", ...device }, body:JSON.stringify(body) });
   const j = await r.json().catch(() => ({ error:r.statusText }));
   if (!r.ok || j.error) throw new Error(j.error || r.statusText);
   return j;
@@ -26,7 +28,7 @@ function applyLang() {
   drawLangs(); lookTip();
   document.querySelectorAll("[data-t]").forEach(e => { e.textContent = L[e.dataset.t]; });
   document.querySelectorAll("[data-ta]").forEach(e => e.setAttribute("aria-label", L[e.dataset.ta]));
-  tip($("aboutbtn"), L.about); drawAbout(); tip($("prename"), L.rename); setChanging(changing); drawExamples();
+  tip($("aboutbtn"), L.about); drawAbout(); tip($("prename"), L.rename); setChanging(changing); drawExamples(); convTexts();
 }
 function drawExamples() {
   $("examples").innerHTML = "";
@@ -90,7 +92,7 @@ async function refreshHealth() {
     $("tabdocs").hidden = !health.docs; $("mic").hidden = !(health.voice && !health.voice.off && health.chat); tip($("mic"), L.mic);
     showStyle(health.style);
     $("ver").textContent = "TcAgent " + health.version;
-    drawAbout();
+    drawAbout(); convLayout();
   } catch (e) { $("status").textContent = e instanceof TypeError ? L.serverGone : e.message; }      // a TypeError: nobody answered (IDE closed, update)
 }
 
@@ -149,13 +151,19 @@ $("about").onclick = e => { if (e.target === $("about")) $("about").close(); }; 
 // ------------------------------------------------------------------ chat
 let session = null, busy = false, changing = null;      // changing: {name, title} of the view that Change was pressed on
 try { session = sessionStorage.getItem("tcagent-session"); } catch { }
-function newSession() { const s = [...crypto.getRandomValues(new Uint32Array(4))].join("-").slice(0, 40); try { sessionStorage.setItem("tcagent-session", s); } catch { } return s; }
-session ||= newSession();
+function setSession(s) { session = s; try { sessionStorage.setItem("tcagent-session", s); } catch { } }
+const newSession = () => setSession([...crypto.getRandomValues(new Uint32Array(4))].join("-").slice(0, 40));
+if (!session) newSession();
 let turns = 0;                            // questions of this conversation that this page shows
-const toServer = (path, s, more) => fetch(path, { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session:s, ...more }) }).catch(() => { });
+const toServer = (path, s, more) => fetch(path, { method:"POST", keepalive:true, headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1", ...device }, body:JSON.stringify({ session:s, ...more }) }).catch(() => { });
 addEventListener("pagehide", () => toServer("/api/chat/bye", session));        // the chat ends with the page, unless it is loaded again
 addEventListener("pageshow", e => { if (e.persisted) refreshHealth(); });
-$("newchat").onclick = () => { setChanging(null); toServer("/api/chat/stop", session, { end:true }); added = []; if (busy) { stopping = true; stopped = Promise.resolve({ goesOn:false }); } turns = 0; session = newSession(); $("msgs").querySelectorAll(".msg:not(:first-child)").forEach(m => m.remove()); };
+const clearChat = () => { [...$("msgs").children].slice(1).forEach(m => m.remove()); turns = 0; };
+function newChat() {
+  setChanging(null); toServer("/api/chat/stop", session, { end:true }); added = []; if (busy) { stopping = true; stopped = Promise.resolve({ goesOn:false }); }
+  newSession(); clearChat(); showTitle(""); drawConvs(); drawer(false); $("q").focus();
+}
+$("newchat").onclick = $("cvnew").onclick = $("cvnew2").onclick = newChat;
 
 /** The figure of the agent in front of its answers, the same drawing as in the chat of the IDE (vsbridge/ChatView.cs AgentIcon), with the thought bubbles that rise from
     its hat while it works (class working), and a cloud with the details for the mouse. */
@@ -248,7 +256,7 @@ $("q").onkeydown = e => {
 /** One question to the chat; every event of the answer goes to on(event). */
 async function chatEvents(body, on) {
   if (health && !health.chat) throw new Error(L.chatOff + (health.chatOff || ""));
-  const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1" }, body:JSON.stringify({ session, lang:langNow(), goesOn:turns > 0, ...body }) });
+  const r = await fetch("/api/chat", { method:"POST", headers:{ "Content-Type":"application/json", "X-TcAgent-Request":"1", ...device }, body:JSON.stringify({ session, lang:langNow(), goesOn:turns > 0, ...body }) });
   if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
   const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
   for (;;) {
@@ -344,14 +352,15 @@ function copyIcon(box, text) {
 }
 
 /** Thumb up / down below a finished answer. A thumb down counts at once; the reasons and a comment can follow. */
-function rateBar(box, turn) {
-  const bar = document.createElement("div"), foot = box.querySelector(".foot"); let now = null, form = null;
+function rateBar(box, turn, before) {
+  const bar = document.createElement("div"), foot = box.querySelector(".foot"), of = session; let now = before || null, form = null;
   bar.className = "rate"; bar.setAttribute("role", "group"); bar.setAttribute("aria-label", L.rate);
   const button = (value, name) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${THUMB[value]}"/></svg>`; tip(b, name); b.setAttribute("aria-pressed", "false"); bar.append(b); return b; };
   const up = button("up", L.rateUp), down = button("down", L.rateDown), said = document.createElement("span"); said.setAttribute("role", "status"); bar.append(said); foot.prepend(bar);
+  up.setAttribute("aria-pressed", now === "up"); down.setAttribute("aria-pressed", now === "down");
   const send = async (value, more) => {
     up.disabled = down.disabled = true;
-    try { await api("/api/rate", { turn, value, ...more }); now = value === "clear" ? null : value; up.setAttribute("aria-pressed", now === "up"); down.setAttribute("aria-pressed", now === "down"); said.textContent = now ? L.rateThanks : ""; return true; }
+    try { await api("/api/rate", { turn, session:of, value, ...more }); now = value === "clear" ? null : value; up.setAttribute("aria-pressed", now === "up"); down.setAttribute("aria-pressed", now === "down"); said.textContent = now ? L.rateThanks : ""; return true; }
     catch (e) { said.textContent = e.message; return false; }
     finally { up.disabled = down.disabled = false; }
   };
@@ -383,9 +392,10 @@ async function ask(given) {
   const draw = () => { const follow = atEnd(), open = body.querySelector("details[open]"); body.innerHTML = answerHtml(answer, tools, wait && wait + " (" + seconds() + ")"); if (open) body.querySelector("details").open = true; cloud(); if (follow) $("msgs").scrollTop = 1e9; };
   const cloud = () => { box.querySelector(".cloud b").textContent = wait || "TcAgent"; box.querySelector(".cloud span").textContent = seconds() + " · " + L.lookups + ": " + tools.length; };
   const tick = setInterval(() => { cloud(); const h = box.querySelector(".hint.wait"); if (h && wait) h.textContent = wait + " (" + seconds() + ")"; }, 1000);
-  draw(); if (!given) { $("q").value = ""; remember(text); } starOn(me, text);
+  draw(); if (!given) { $("q").value = ""; remember(text); } starOn(me, text); if (!title) showTitle(text); drawConvs(); $("msgs").scrollTop = 1e9; let listed = false;
   try {
     await chatEvents(changing ? { text, change:changing.name } : { text, view:lastView() }, ev => {
+      if (!listed) { listed = true; loadConvs(); }
       if (ev.tool === "ads_read" || ev.tool === "tc_condition") read = true;
       if (ev.kind === "turn") turn = ev.id;
       else if (ev.kind === "text") { answer += (answer ? "\n\n" : "") + ev.text; draw(); }
@@ -403,7 +413,7 @@ async function ask(given) {
       else if (ev.kind === "advice") orderCard(cards, ev.advice);
       else if (ev.kind === "page") jobs.push(keepView(cards, ev.page, ev.name, ev.check));
     });
-    const goesOn = !stopping || (await stopped).goesOn; turns = goesOn ? turns + 1 : 0;
+    const follow = atEnd(), goesOn = !stopping || (await stopped).goesOn; turns = goesOn ? turns + 1 : 0;
     await Promise.all(jobs);
     if (read && normal && pages.edit && !stopping && !jobs.length && answer) {      // what the answer is based on, as a view with live values
       const b = document.createElement("button"); b.type = "button"; b.className = "chipbtn"; b.textContent = L.buildThis; cards.append(b);
@@ -411,9 +421,134 @@ async function ask(given) {
     }
     if (normal && pages.edit && health && health.docs && !stopping && !jobs.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, text, finalPart(answer, lastLook));
     wait = ""; if (stopping) answer += (answer ? "\n\n" : "") + (goesOn ? L.stopped : L.stoppedEnd); if (answer || tools.length || cards.firstChild) draw(); else box.remove();
-    { const follow = atEnd(); if (turn && !stopping) rateBar(box, turn); if (answer) copyIcon(box, finalPart(answer, lastLook)); if (follow) $("msgs").scrollTop = 1e9; }
+    if (turn && !stopping) rateBar(box, turn); if (answer) copyIcon(box, finalPart(answer, lastLook)); if (follow) $("msgs").scrollTop = 1e9;
   } catch (e) { box.remove(); me.remove(); if (!given) $("q").value = text; bubble("err", esc(e.message)); }
-  finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); busy = false; $("stop").hidden = true; hints(); $("q").focus(); addedNext(); }
+  finally { clearInterval(tick); wait = ""; cloud(); box.classList.remove("working"); busy = false; $("stop").hidden = true; hints(); $("q").focus(); addedNext(); loadConvs(); }
+}
+
+// ------------------------------------------------------------------ the conversations on the left (#697)
+let convs = [], title = "", editing = null, working = null, drawerOpen = false;      // editing: {id, what: "name" or "delete"}; working: id being compacted
+const narrow = matchMedia("(max-width:820px),(max-height:440px)"), convsOn = () => !health || health.chat;
+const say = t => { $("cvsay").textContent = t || ""; };
+
+/** Wide: the bar, or a strip with three icons. Narrow: a drawer over the chat that closes after a choice. */
+function convLayout() {
+  const on = convsOn(), small = narrow.matches, open = on && (small ? drawerOpen : store.get("tcagent-convs", innerWidth >= 1000 ? "1" : "0") === "1");
+  $("convs").hidden = !open; $("cvsplit").hidden = !open || small; $("cvstrip").hidden = !on || open || small; $("cvopen").hidden = $("newchat").hidden = !on || !small; $("cvshade").hidden = !open || !small;
+  $("home").classList.toggle("cvwide", open && !small); if (open && !small) convWidth(); else $("convs").style.width = "";
+}
+const convWidth = Blocks.splitter($("cvsplit"), { key:"tcagent-convs-width", min:200, max:() => Math.min(520, $("home").clientWidth - 420), get:() => $("convs").offsetWidth, set:v => { $("convs").style.width = v === null || narrow.matches ? "" : v + "px"; } });
+function drawer(open) { if (!narrow.matches || drawerOpen === open) return; drawerOpen = open; convMenu(); convLayout(); if (open) loadConvs(); (open ? $("cvfold") : $("cvopen")).focus({ preventScroll:true }); }
+function fold(open) { if (narrow.matches) { drawer(open); return; } store.set("tcagent-convs", open ? "1" : "0"); convMenu(); convLayout(); (open ? $("cvfold") : $("cvshow")).focus(); }
+$("cvfold").onclick = () => fold(false); $("cvshow").onclick = $("cvopen").onclick = () => fold(true); $("cvshade").onclick = () => drawer(false);
+$("cvfind").onclick = () => { fold(true); $("cvq").focus(); };
+narrow.onchange = () => { drawerOpen = false; convMenu(); convLayout(); }; addEventListener("resize", convLayout);
+$("convs").addEventListener("keydown", e => { if (e.key === "Escape" && !editing) drawer(false); });
+
+function convTexts() {
+  tip($("cvfold"), L.cvFold); tip($("cvshow"), L.cvShow); tip($("cvopen"), L.cvShow); tip($("cvnew2"), L.newChat); tip($("newchat"), L.newChat); tip($("cvfind"), L.cvSearch); tip($("ctrename"), L.rename);
+  $("cvq").placeholder = L.cvSearchHint; showTitle(title); drawConvs();
+}
+/** The name of the open conversation above the chat; without one the page says what it is for. */
+function showTitle(t) { title = t; $("ctitle").textContent = $("ctitle").title = t || L.askTitle; $("ctrename").hidden = !t || !convs.some(c => c.id === session); }
+
+let asking = 0, typing;
+async function loadConvs() {
+  if (!convsOn()) return;
+  const mine = ++asking, q = $("cvq").value.trim();
+  try { const r = await api("/api/conversations" + (q ? "?q=" + encodeURIComponent(q) : "")); if (mine !== asking) return; convs = r.conversations; } catch { return; }
+  const open = convs.find(c => c.id === session); if (open && !$("chat").querySelector(".cardhead form")) showTitle(open.title);
+  if (!editing) drawConvs();
+}
+$("cvq").oninput = () => { clearTimeout(typing); typing = setTimeout(loadConvs, 250); };
+addEventListener("focus", () => loadConvs());
+
+const dayOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+function drawConvs() {
+  const list = $("cvlist"), top = list.scrollTop, days = c => Math.round((dayOf(new Date()) - dayOf(new Date(c.used))) / 864e5); let group = "";
+  list.innerHTML = convs.length ? "" : `<p class="hint">${esc($("cvq").value.trim() ? L.cvNoHit : L.cvNone)}</p>`;
+  for (const c of convs) {
+    const n = days(c), g = n <= 0 ? L.cvToday : n === 1 ? L.cvYesterday : n < 7 ? L.cvWeek : L.cvOlder, when = new Date(c.used);
+    if (g !== group) { group = g; const h = document.createElement("h3"); h.textContent = g; list.append(h); }
+    const row = document.createElement("div"); row.className = "cvrow"; row.dataset.id = c.id; if (c.id === session) row.setAttribute("aria-current", "true"); list.append(row);
+    if (editing && editing.id === c.id) { row.append(editing.what === "name" ? nameForm(c.id, c.title) : deleteForm(c)); continue; }
+    const time = n <= 1 ? when.toLocaleTimeString(langNow(), { hour:"2-digit", minute:"2-digit" }) : when.toLocaleDateString(langNow(), { day:"2-digit", month:"2-digit", ...(n > 300 ? { year:"numeric" } : {}) });
+    row.innerHTML = `<button class="cvitem" type="button"><span>${esc(c.title)}</span><small>${esc(working === c.id ? L.cvCompacting : time)}</small></button><button class="iconbtn" type="button" aria-haspopup="menu"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8ZM10 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8ZM15 8.6a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8Z"/></svg></button>`;
+    const [item, more] = row.children; item.title = c.title; tip(more, L.cvMore);
+    item.onclick = () => openConv(c.id); more.onclick = e => { e.stopPropagation(); $("cvmenu").dataset.id === c.id ? convMenu() : convMenu(c, more); };
+  }
+  list.scrollTop = top; const i = list.querySelector("form :is(input,.danger)"); if (i) { i.focus(); if (i.select) i.select(); }
+}
+const edit = e => { editing = e; drawConvs(); };
+
+/** "…" of an entry; without one it closes. */
+function convMenu(c, by) {
+  const m = $("cvmenu"); m.hidden = !c; m.innerHTML = ""; delete m.dataset.id; if (!c) return;
+  m.dataset.id = c.id;
+  const entry = (text, path, off, go) => { const b = document.createElement("button"); b.type = "button"; b.setAttribute("role", "menuitem"); b.disabled = off; b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`; b.append(text); b.onclick = () => { convMenu(); say(); go(); }; m.append(b); };
+  const running = busy && c.id === session || working === c.id;
+  entry(L.rename, "M4 20l1-4.5L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3", false, () => edit({ id:c.id, what:"name" }));
+  entry(L.cvCompact, "M12 3v6M9 6.5 12 9.5 15 6.5M12 21v-6M9 17.5 12 14.5 15 17.5M4 12h16", running || !!working, () => compactConv(c.id));
+  entry(L.del, "M5 7h14M10 7V4.5h4V7M7 7l.8 12.5h8.4L17 7M10.2 10.5v6M13.8 10.5v6", running, () => edit({ id:c.id, what:"delete" }));
+  const r = by.getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px"; m.style.top = (r.bottom + m.offsetHeight + 8 > innerHeight ? Math.max(8, r.top - m.offsetHeight) : r.bottom) + "px";
+  m.querySelector("button").focus({ preventScroll:true });
+}
+addEventListener("pointerdown", e => { if (!$("cvmenu").hidden && !e.target.closest("#cvmenu,.cvrow .iconbtn")) convMenu(); });
+$("cvlist").addEventListener("scroll", () => convMenu(), { passive:true });
+$("cvmenu").onkeydown = e => {
+  const all = [...$("cvmenu").querySelectorAll("button:enabled")], n = all.indexOf(document.activeElement);
+  if (e.key === "Escape") { const id = $("cvmenu").dataset.id; convMenu(); const b = document.querySelector(`.cvrow[data-id="${id}"] .iconbtn`); if (b) b.focus(); e.stopPropagation(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); all[(n + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length].focus(); }
+};
+
+function nameForm(id, name, done = () => edit(null)) {
+  const f = document.createElement("form"); f.className = "cvform"; f.innerHTML = `<input type="text" maxlength="80" autocomplete="off" aria-label="${esc(L.cvName)}"><button class="btn primary" type="submit">${esc(L.save)}</button><button class="btn" type="button">${esc(L.cancel)}</button>`;
+  const i = f.querySelector("input"); i.value = name;
+  f.onsubmit = async e => { e.preventDefault(); if (!i.value.trim()) return; try { const r = await api("/api/conversation/rename", { id, title:i.value }); const c = convs.find(x => x.id === id); if (c) c.title = r.title; if (id === session) showTitle(r.title); say(); } catch (x) { say(x.message); } done(); };
+  f.querySelector("[type=button]").onclick = done; i.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); done(); } };
+  return f;
+}
+$("ctrename").onclick = () => {
+  const head = $("ctitle").parentElement; if (head.querySelector("form")) return;
+  const f = nameForm(session, title, () => { f.remove(); $("ctitle").hidden = false; showTitle(title); drawConvs(); });
+  $("ctitle").hidden = $("ctrename").hidden = true; $("ctitle").after(f); f.querySelector("input").select();
+};
+function deleteForm(c) {
+  const f = document.createElement("form"); f.className = "cvform"; f.innerHTML = `<p><b>${esc(c.title)}</b><br>${esc(L.cvAsk)}</p><button class="btn danger" type="submit">${esc(L.del)}</button><button class="btn" type="button">${esc(L.cancel)}</button>`;
+  f.onsubmit = async e => { e.preventDefault(); try { await api("/api/conversation/delete", { id:c.id }); convs = convs.filter(x => x.id !== c.id); if (c.id === session) { newSession(); clearChat(); showTitle(""); } say(); } catch (x) { say(x.message); } edit(null); };
+  f.querySelector("[type=button]").onclick = () => edit(null); f.onkeydown = e => { if (e.key === "Escape") { e.stopPropagation(); edit(null); } };
+  return f;
+}
+const compactLine = () => { $("msgs").insertAdjacentHTML("beforeend", `<p class="hint cvline">${esc(L.cvCompacted)}</p>`); $("msgs").scrollTop = 1e9; };
+async function compactConv(id) {
+  working = id; drawConvs();
+  try { await api("/api/conversation/compact", { id, lang:langNow() }); if (id === session) compactLine(); } catch (e) { say(e.message); }
+  working = null; loadConvs();
+}
+
+/** A saved question with its answer, as it was shown when it was given. */
+function showItem(i) {
+  if (i.compact) { compactLine(); return; }
+  const tools = i.tools || [], views = i.views || [], advice = i.advice || [], answer = i.a || "", shown = answer + (i.stopped ? (answer ? "\n\n" : "") + L.cvStopped : "");
+  starOn(bubble("me", esc(i.q || "")), i.q || "");
+  if (shown || tools.length || views.length || advice.length) {
+    const box = bubble("bot", "<div></div>"), cards = document.createElement("div"); cards.className = "cards"; box.firstChild.innerHTML = answerHtml(shown, tools, ""); box.firstChild.after(cards);
+    advice.forEach(a => orderCard(cards, a));
+    views.forEach(t => { const p = pages.pages.find(x => x.title === t || x.title === plain(t)); if (!p) return; const a = document.createElement("a"); a.className = "viewlink"; a.href = "/p/" + p.name; a.innerHTML = `<span>${esc(L.viewNew)} <b>${esc(plain(p.title))}</b></span><span aria-hidden="true">›</span>`; a.onclick = e => { e.preventDefault(); go(p.name); }; cards.append(a); });
+    if (pages.edit && health && health.docs && !i.stopped && !views.length && (answer.length > 200 || answer.includes("```tcagent-diagram"))) offerKeep(cards, i.q, finalPart(answer, i.look || 0));
+    if (i.turn && !i.stopped) rateBar(box, i.turn, i.rating); if (answer) copyIcon(box, finalPart(answer, i.look || 0));
+  }
+  if (i.error) bubble("err", esc(i.error));
+}
+/** Shows a saved conversation; the next question goes on with it. */
+async function openConv(id, again) {
+  if (busy) { say(L.cvBusy); return; }
+  if (id === session && !again) { drawer(false); return; }
+  let c; try { c = await api("/api/conversation?id=" + encodeURIComponent(id)); } catch (e) { say(e.message); return; }
+  if (busy) return;
+  say(); setChanging(null); if (id !== session) toServer("/api/chat/bye", session);
+  setSession(id); clearChat(); c.items.forEach(showItem); turns = c.items.length; showTitle(c.title || ""); drawConvs(); drawer(false); $("msgs").scrollTop = 1e9;
+  if (narrow.matches && c.items.length) $("msgs").lastElementChild.scrollIntoView({ block:"end" });
 }
 
 // ------------------------------------------------------------------ voice input: the browser records, TcAgent writes the text
@@ -765,6 +900,6 @@ $("pdelete").onclick = async () => {
 if (location.pathname.startsWith("/print/")) { applyLang(); refreshHealth().then(() => { applyLang(); location.pathname === "/print/stickers" ? Io.print().catch(e => { document.body.textContent = e.message; }) : printPage(location.pathname.slice(7)); }); }
 else {
 applyLang();
-refreshHealth().then(async () => { applyLang(); refreshHealth(); await Promise.all([loadPages(), loadTemplates()]); if (location.pathname === "/" && health && !health.chat) go(lastView()); else route(); });
+refreshHealth().then(async () => { applyLang(); refreshHealth(); await Promise.all([loadPages(), loadTemplates()]); if (convsOn()) { await loadConvs(); if (convs.some(c => c.id === session)) await openConv(session, true); convLayout(); } if (location.pathname === "/" && health && !health.chat) go(lastView()); else route(); });
 setInterval(refreshHealth, 5000);
 }

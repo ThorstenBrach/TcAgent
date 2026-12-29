@@ -26,8 +26,23 @@
 <div id="shell">
   <main>
     <div id="home">
+      <div id="cvshade" hidden></div>
+      <div class="card" id="cvstrip" hidden>
+        <button class="iconbtn" id="cvshow" type="button" aria-expanded="false" aria-controls="convs"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4A3 3 0 0 1 18 7V13A3 3 0 0 1 15 16H5A3 3 0 0 1 2 13V7A3 3 0 0 1 5 4ZM8.5 15H15A2 2 0 0 0 17 13V7A2 2 0 0 0 15 5H8.5ZM5 5A2 2 0 0 0 3 7V13C3 14.1 3.9 15 5 15H7.5V5Z"/></svg></button>
+        <button class="iconbtn" id="cvnew2" type="button"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M10.5 4A.5.5 0 0 1 10.5 5H6A2 2 0 0 0 4 7V14C4 15.1 4.9 16 6 16H13A2 2 0 0 0 15 14V9.5A.5.5 0 0 1 16 9.5V14A3 3 0 0 1 13 17H6A3 3 0 0 1 3 14V7A3 3 0 0 1 6 4ZM16.15 3.15A.5.5 0 1 1 16.85 3.85L9.06 11.65 8 12 8.35 10.94Z"/></svg></button>
+        <button class="iconbtn" id="cvfind" type="button"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.73 14.44A6.5 6.5 0 1 1 14.43 13.74L17.85 17.14A.5.5 0 0 1 17.22 17.91L17.15 17.85ZM13.02 13.73A5.5 5.5 0 0 0 15 9.5A5.5 5.5 0 1 0 13.02 13.73"/></svg></button>
+      </div>
+      <div class="card" id="convs" role="navigation" data-ta="convs" hidden>
+        <div class="cardhead"><h2 data-t="convs"></h2><button class="iconbtn" id="cvfold" type="button" aria-expanded="true" aria-controls="convs"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4A3 3 0 0 1 18 7V13A3 3 0 0 1 15 16H5A3 3 0 0 1 2 13V7A3 3 0 0 1 5 4ZM8.5 15H15A2 2 0 0 0 17 13V7A2 2 0 0 0 15 5H8.5ZM5 5A2 2 0 0 0 3 7V13C3 14.1 3.9 15 5 15H7.5V5Z"/></svg></button></div>
+        <button class="cvbtn" id="cvnew" type="button"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M10.5 4A.5.5 0 0 1 10.5 5H6A2 2 0 0 0 4 7V14C4 15.1 4.9 16 6 16H13A2 2 0 0 0 15 14V9.5A.5.5 0 0 1 16 9.5V14A3 3 0 0 1 13 17H6A3 3 0 0 1 3 14V7A3 3 0 0 1 6 4ZM16.15 3.15A.5.5 0 1 1 16.85 3.85L9.06 11.65 8 12 8.35 10.94Z"/></svg><span data-t="newChat"></span></button>
+        <div class="cvsearch"><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.73 14.44A6.5 6.5 0 1 1 14.43 13.74L17.85 17.14A.5.5 0 0 1 17.22 17.91L17.15 17.85ZM13.02 13.73A5.5 5.5 0 0 0 15 9.5A5.5 5.5 0 1 0 13.02 13.73"/></svg><input type="search" id="cvq" maxlength="100" autocomplete="off" data-ta="cvSearch"></div>
+        <div id="cvlist"></div>
+        <p id="cvsay" role="status"></p>
+      </div>
+      <div class="split col" id="cvsplit" role="separator" aria-orientation="vertical" tabindex="0" aria-controls="convs" data-ta="cvWidth" hidden></div>
+      <div id="cvmenu" role="menu" hidden></div>
       <section class="card" id="chat" data-ta="askTitle">
-        <div class="cardhead"><h2 data-t="askTitle"></h2><button class="btn" id="newchat" type="button" data-t="newChat"></button></div>
+        <div class="cardhead"><button class="iconbtn" id="cvopen" type="button" aria-expanded="false" aria-controls="convs" hidden><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M15 4A3 3 0 0 1 18 7V13A3 3 0 0 1 15 16H5A3 3 0 0 1 2 13V7A3 3 0 0 1 5 4ZM8.5 15H15A2 2 0 0 0 17 13V7A2 2 0 0 0 15 5H8.5ZM5 5A2 2 0 0 0 3 7V13C3 14.1 3.9 15 5 15H7.5V5Z"/></svg></button><h2 id="ctitle"></h2><button class="iconbtn" id="ctrename" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3"/></svg></button><button class="iconbtn" id="newchat" type="button" hidden><svg class="fl" viewBox="0 0 20 20" aria-hidden="true"><path d="M10.5 4A.5.5 0 0 1 10.5 5H6A2 2 0 0 0 4 7V14C4 15.1 4.9 16 6 16H13A2 2 0 0 0 15 14V9.5A.5.5 0 0 1 16 9.5V14A3 3 0 0 1 13 17H6A3 3 0 0 1 3 14V7A3 3 0 0 1 6 4ZM16.15 3.15A.5.5 0 1 1 16.85 3.85L9.06 11.65 8 12 8.35 10.94Z"/></svg></button></div>
         <div id="msgs" aria-live="polite">
           <div class="msg bot"><p data-t="welcome"></p><div class="examples" id="examples"></div></div>
         </div>

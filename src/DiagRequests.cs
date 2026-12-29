@@ -235,10 +235,26 @@ public static class DiagRequests
     /// <summary>The arguments of Claude Code for the chat (without a window, stream-json both ways, only the MCP server of the
     /// diagnosis role, no built-in tools, no skills or commands; what is not allowed is refused, whatever mode the person's own
     /// settings name).</summary>
-    public static string ClaudeArgs(string mcpConfigFile, string systemPrompt) =>
+    public static string ClaudeArgs(string mcpConfigFile, string systemPrompt, string resume = null) =>
         "-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config " +
         $"--mcp-config \"{mcpConfigFile}\" --tools \"\" --disable-slash-commands --permission-mode dontAsk --allowedTools mcp__tcagent --disallowedTools {string.Join(" ", DisallowedClaudeTools)} " +
+        (Guid.TryParseExact(resume, "D", out _) ? $"--resume {resume} " : "") +
         $"--append-system-prompt \"{CmdSafe(systemPrompt)}\"";
+
+    /// <summary>A short run of its own that compacts a session: no tools and no MCP server. The commands stay on, /compact is one.</summary>
+    public static string ClaudeCompactArgs(string session) =>
+        Guid.TryParseExact(session, "D", out _) ? $"-p --input-format stream-json --output-format stream-json --verbose --strict-mcp-config --tools \"\" --permission-mode dontAsk --resume {session}" : throw new ArgumentException("session id");
+
+    /// <summary>What a line says about a running /compact. Over: the run has ended, Error = why it did not work.</summary>
+    public static (string Session, bool Done, bool Over, string Error) CompactLine(string line)
+    {
+        JsonObject e; try { e = JsonNode.Parse(line ?? "") as JsonObject; } catch (System.Text.Json.JsonException) { return default; }
+        if (e == null) return default;
+        string type = e["type"]?.ToString(), session = e["session_id"]?.ToString(), error = null; var done = type == "system" && e["subtype"]?.ToString() == "compact_boundary";
+        if ((e["compact_result"] is JsonObject o ? o["status"] : e["compact_result"])?.ToString() is { } r) { if (r.Contains("success", StringComparison.OrdinalIgnoreCase)) done = true; else error = Short(e["compact_error"]?.ToString() ?? r, 300); }
+        if (type == "result" && e["is_error"] is JsonValue v && v.TryGetValue<bool>(out var bad) && bad) error = Short(e["result"]?.ToString() ?? "error", 300);
+        return (session, done, type == "result", error);
+    }
 
     /// <summary>Text that passes cmd.exe and the argument parser unchanged: no quotes, no cmd special characters, one line.</summary>
     public static string CmdSafe(string s) => Regex.Replace((s ?? "").Replace("\r", " ").Replace("\n", " "), "[\"&|<>^%!]", " ").Trim();

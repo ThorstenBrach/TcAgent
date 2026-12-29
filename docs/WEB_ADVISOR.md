@@ -82,12 +82,34 @@ the findings of the Advisor. Nobody has to know the name of a signal for it.
 
 The header shows the PLC state and whether the project matches the code on the PLC ([ADVISOR.md](ADVISOR.md#advisor-live)).
 
+### Conversations
+
+The bar on the left of the chat lists the saved conversations with their names, the last used one first; the name of the open one is
+above the chat. A conversation is named after its first question.
+
+- **Click or tap** an entry to read it again and to go on with it. While an answer is running, the list waits.
+- **...** of an entry: **Rename**, **Compact** and **Delete**. The pencil above the chat renames the open one, too.
+- **Compact** lets Claude Code sum up a long conversation, so that the next answers are quicker and need less. The questions and answers
+  stay on the page.
+- **Search** finds words in the names, the questions and the answers.
+- The line between the bar and the chat changes the width, a double click or tap sets it back. The icon at the top folds the bar into a strip of icons. On a
+  phone or another small screen the bar opens over the chat and closes after a choice.
+
+**Who sees what:** nobody signs in at this PC, so all pages opened on it (browser and HMI) share one list; several operators at the same
+HMI see and can delete each other's conversations. Each connected phone has a list of its own: it does not see those of the PC or of
+another phone, nor the other way round. The phone is known again by a random key in its browser; without that key (browser data deleted, private window) its list starts empty.
+
+The conversations are kept on this PC in `%LOCALAPPDATA%\TcAgent\web-advisor\conversations\<project>`, for 90 days after the last
+use and at most 200 per list. **Delete** also removes what Claude Code has kept of the conversation; the texts of an answer that was
+rated with a thumb down stay for the engineer. When Claude Code no longer has its part (it cleans up by itself), the conversation goes on with the last
+questions and answers as text.
+
 ### When a conversation ends
 
-A conversation belongs to its page. It ends, with its processes, 20 seconds after the page was closed (loading it again keeps it),
-5 minutes after the last sign of the page when the HMI was ended the hard way, after 30 minutes without a question, and with **New chat**.
-The web Advisor itself (`TcAgent.exe serve`) keeps running as long as the project is open in the IDE. When a page asks on after its
-conversation was ended, it says that the earlier questions are not known any more.
+The process of a conversation belongs to its page. It ends 20 seconds after the page was closed (loading it again keeps it),
+5 minutes after the last sign of the page when the HMI was ended the hard way, after 30 minutes without a question, and with
+**New conversation**. The conversation itself stays in the list, the next question in it starts the process again.
+The web Advisor itself (`TcAgent.exe serve`) keeps running as long as the project is open in the IDE.
 
 ### Earlier questions and templates
 
@@ -548,6 +570,6 @@ They are Markdown files with a small head (question, date, checked), so any edit
 
 ## Limits of this version
 
-- Only this PC can open the page, and phones connected as a [trial](#a-phone-trial). Access for a plant, with users and roles, is not built yet.
+- Only this PC can open the page, and phones connected as a [trial](#a-phone-trial). Access for a plant, with users and roles, is not built yet, so all people at one PC share its [conversations](#conversations).
 - The chat needs Claude Code. Two conversations at a time; a third one takes the place of the one that was quiet longest.
 - No messages of the TwinCAT EventLogger, no recording with the TwinCAT Scope, no history from before the page was opened.
