@@ -29,13 +29,13 @@ public sealed partial class ToolRegistry
             });
     }
 
-    JsonObject CallStackBridge(string command, JsonObject args = null, int timeoutMs = 45000)
+    JsonObject CallStackBridge(string command, JsonObject args = null, int timeoutMs = 45000, string tool = "tc_callstack")
     {
         var pid = tc.Sta.Run(() => { tc.RequireDte(); return tc.AttachedPid; });
         try { return BridgeClient.Call(pid, command, args, timeoutMs); }
         catch (Exception e) when (e.Message.Contains("Unknown command", StringComparison.OrdinalIgnoreCase))
         {
-            throw new Exception("The installed VS extension TcAgentBridge is too old for tc_callstack - update it and restart the IDE.");
+            throw new Exception($"The installed VS extension TcAgentBridge is too old for {tool} - update it and restart the IDE.");
         }
         catch (TimeoutException) { throw new Exception("The IDE did not answer - it may show a dialog: check tc_dialogs and ask the user to answer it."); }
     }

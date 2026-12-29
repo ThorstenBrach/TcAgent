@@ -364,6 +364,9 @@ treat them like project rules for that library.
   ask the user to log in without a download. The first entry is where it happened; the cause (null reference, wrong index) is often in a
   caller. `action=dumps` lists the core dumps TwinCAT wrote on this PC, `action=load` shows the call stack of one without a PLC
   (IDE logged out, project of the dump open), `action=close` ends that view.
+- **Watch lists** (Watch 1 to 4 of the IDE): `tc_watch` with `action=add` puts variables where the user can follow them online - useful
+  after a change or while searching a fault, instead of a list of names in the chat. `list` shows what the user watches, with values.
+  Without `list` changes go to Watch 4; change Watch 1 to 3 only when the user asks for it. It never writes a value (`ads_write` does).
 - `ads_symbols` (with `filter`), `ads_read`, `ads_write` - symbol paths like `MAIN.Counter` or `GVL.Speed`.
   Several variables that belong together: one `ads_write` with `writes` (a list of symbol and value) - the user confirms the list once.
 - `tc_backup` (experimental, not yet tested against a running PLC - tell the user) - runtime data (persistent, retain, recipes via `include`): `backup`, `list`, `diff`; `restore` only when the

@@ -258,6 +258,9 @@ namespace TcAgentBridge
                         case "callstack": return CallStack();                             // CallStack.cs
                         case "coredump_load": return CoreDumpLoad(Str(req, "path"));
                         case "coredump_close": return CoreDumpClose();
+                        case "watch_read": return WatchRead(req);                       // WatchList.cs
+                        case "watch_write": return WatchWrite(req);
+                        case "watch_show": return WatchShow(int.TryParse(Str(req, "list"), out var wl) ? wl : 0);
                         case "lm_call": return LmCall(Str(req, "target"), Str(req, "method"), req.TryGetValue("args", out var ar) ? ar as ArrayList ?? new ArrayList((ar as object[]) ?? new object[0]) : new ArrayList());
                         case "lm_export": return LmExport(Str(req, "library"), int.TryParse(Str(req, "max"), out var mx) ? mx : 100000);
                         default: throw new Exception("Unknown command: " + cmd);

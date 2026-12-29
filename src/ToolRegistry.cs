@@ -337,6 +337,7 @@ public sealed partial class ToolRegistry
         RegisterPolicy();
         RegisterEditorNav();
         RegisterCallStack();
+        RegisterWatchLists();
         RegisterLibraryInventory();
         RegisterPlainText();
         RegisterAskUser();

@@ -1456,6 +1456,19 @@ Call stack of the PLC like the window PLC > Window > Call Stack: object, line, c
 | `folder` | string |  | dumps, load: folder to search, e.g. a copy of `Boot\Plc\CoreDump` of another PC (default: the runtime of this PC) |
 | `max` | integer |  | dumps: most dumps to list (default 10) |
 
+### `tc_watch`
+
+The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read the entries with their current values, add or remove variables, replace a list or bring its window to the front. Changes only the view of the user, never the PLC. Variables are checked before they are added; when one does not exist, nothing is changed. Needs the VS extension TcAgentBridge.
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `action` | string |  | `list` (default), `add`, `remove`, `set` (replace the whole content; the answer contains the old one) or `show` (open the window) |
+| `list` | integer |  | 1 to 4. `list`: default all; the other actions: default 4 |
+| `symbols` | array |  | add, remove, set: the variables, e.g. `["MAIN.nCounter","GVL.bStart"]` |
+| `plc` | string |  | add, set: PLC project, only needed when several contain the variable |
+| `values` | boolean |  | list: read the current values over ADS (default true) |
+| `check` | boolean |  | add, set: refuse variables that do not exist (default true) |
+
 ### `ads_read`
 
 Reads a variable at runtime via ADS (e.g. MAIN.nCounter).

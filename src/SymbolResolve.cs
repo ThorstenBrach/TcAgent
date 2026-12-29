@@ -262,6 +262,26 @@ public static class SymbolResolve
         return at?.Name;
     }
 
+    /// <summary>Does this path (MAIN.fbMotor.bRun, GVL.aData[3].x, MAIN.pUnit^.nState) exist in the declarations? null: it leads
+    /// into a type that is not in the project (a library), so the declarations cannot say it.</summary>
+    public static bool? Declared(ProjectIndex idx, string path)
+    {
+        var parts = Regex.Replace(path ?? "", @"\[[^\]]*\]|\^", "").Split('.');
+        if (parts.Any(p => p.Length == 0)) return false;
+        PouDecl at = Type(idx, parts[0]) is { Kind: "PROGRAM" } prg ? prg : idx.Gvls.FirstOrDefault(g => g.Name.Equals(parts[0], StringComparison.OrdinalIgnoreCase));
+        if (at == null) return false;
+        for (int i = 1; i < parts.Length; i++)
+        {
+            if (Member(idx, at, parts[i], out _) is not { } v)
+                return Property(idx, at, parts[i]) != null ? (i == parts.Length - 1 ? true : null) : LibraryBase(idx, at) != null ? null : false;
+            if (i == parts.Length - 1) return true;
+            if (i == parts.Length - 2 && parts[i + 1].All(char.IsDigit)) return true;      // one bit: nStatus.3
+            at = Type(idx, Regex.Replace(v.Type ?? "", @"^((ARRAY\s*\[.*?\]\s*OF|REFERENCE\s+TO|POINTER\s+TO)\s+)+", "", RegexOptions.IgnoreCase));
+            if (at == null) return null;
+        }
+        return true;
+    }
+
     // ------------------------------------------------------------------ the operands of a sub-condition
     /// <summary>The variables a sub-condition reads, each resolved to its ADS path. pou: the POU the condition is in; method: the
     /// method (or null); instance: the instance path of the POU (MAIN.fbStation1, or the PROGRAM name).</summary>
