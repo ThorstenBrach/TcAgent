@@ -1707,7 +1707,9 @@ The lines the agent changed are tinted green. Each changed block has a small bar
 in the bar above the chat input. The window opens by itself (without taking the focus) when an agent changes another
 object (`TCAGENT_CHANGES_WINDOW`).
 
-<p><img src="img/changes/window-side.png" width="1000" alt="TcAgent Changes: the tree with two changesets on the left, the old and the new code side by side on the right"></p>
+<p><img src="img/changes/chat-bar.png" width="470" alt="The TcAgent Chat after a change: the bar above the input with 1 object changed, Overview, Accept all and Reject all"></p>
+
+<p><img src="img/changes/window-side.png" width="1000" alt="TcAgent Changes: the changeset with its question and the changed object on the left, the old and the new code side by side on the right"></p>
 
 - **Structure** (left): the changed objects in the project structure, with the Solution Explorer icons and the open
   changes per object and folder (`-5 +10`, *new*). Methods appear below their function block. Clicking an object or a
@@ -1748,9 +1750,7 @@ mouse on a row shows **↶**: it takes that decision back; **↶** in the toolba
 reject puts the agent's code back in. Undo is refused when the code or the change was edited since; later decisions on
 the same objects go back with it, after asking. Selecting a changeset in the tree fades the rows of the others.
 
-<p><img src="img/changes/actions-tab.png" width="1000" alt="Tab Actions: decisions with time, changeset badge and the undone ones struck through"></p>
-
-<p><img src="img/changes/actions-cost.png" width="330" alt="Tab Actions: cost and tokens of the question on the right of each decision, with the sum of three changesets"></p>
+<p><img src="img/changes/actions-cost.png" width="366" alt="Tab Actions: every decision with its time and the badge of its changeset, on the right cost and tokens of the question, once with the sum of three changesets"></p>
 
 The tab **Git** (*Coming soon*) only says what it is going to do: prepare a commit from the decided changesets.
 
