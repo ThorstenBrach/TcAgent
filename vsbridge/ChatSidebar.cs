@@ -327,9 +327,9 @@ namespace TcAgentBridge
             line.Children.Add(sum); line.Children.Add(new TextBlock { Text = when, FontSize = 11, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
             var text = new StackPanel();
             text.Children.Add(names); text.Children.Add(line);
-            var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Rename or delete" };
+            var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Rename, compact or delete" };
             more.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) });
-            System.Windows.Automation.AutomationProperties.SetName(more, "Rename or delete");
+            System.Windows.Automation.AutomationProperties.SetName(more, "Rename, compact or delete");
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
             Grid.SetColumn(more, 1);
@@ -341,8 +341,18 @@ namespace TcAgentBridge
                            $"\n{o.Questions} question{(o.Questions == 1 ? "" : "s")}, {o.Started:dd.MM.yyyy HH:mm} to {o.Last:dd.MM.yyyy HH:mm}" + (o.Backend != null ? ", " + o.Backend : "") +
                            (o.Sum.Tokens > 0 ? "\n" + SumDetails(o.Sum) : "");
             var menu = new ContextMenu();
-            void Entry(string header, string key, Action act) { var m = new MenuItem { Header = header, InputGestureText = key }; m.Click += (s, e) => Dispatcher.BeginInvoke(act, DispatcherPriority.ContextIdle); menu.Items.Add(m); }     // after the menu has given the focus back
+            MenuItem Entry(string header, string key, Action act) { var m = new MenuItem { Header = header, InputGestureText = key }; m.Click += (s, e) => Dispatcher.BeginInvoke(act, DispatcherPriority.ContextIdle); menu.Items.Add(m); return m; }     // after the menu has given the focus back
             Entry("Rename", "F2", () => RenameInSidebar(o));
+            // compacting works on the running session of the agent, so only for the conversation in the chat (#599)
+            var compact = Entry("Compact conversation", "", CompactConversation);
+            ToolTipService.SetShowOnDisabled(compact, true);
+            menu.Opened += (s, e) =>
+            {
+                var why = SameFile(o.File, convFile) ? CompactBlocked() : "Open the conversation first (a click in the list).";
+                compact.IsEnabled = why == null;
+                compact.ToolTip = why ?? "The agent summarises the conversation and goes on with the summary: frees the context window.";
+            };
+            menu.Items.Add(new Separator());
             Entry("Delete …", "Del", () => DeleteConversation(o.File, o.Started, o.Title));
             item.ContextMenu = menu;
             more.Click += (s, e) => { menu.PlacementTarget = more; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; };

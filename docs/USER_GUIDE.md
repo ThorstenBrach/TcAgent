@@ -137,7 +137,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   and grouped by Today, Yesterday, Last 7 days and Older; the one in the chat is marked, and its name stands above the chat. Each has its name (or its first question),
   the time of its last use, and the tokens and cost of the whole conversation, as far as the backend reports them; the last line adds up the list.
   A click goes on with a conversation (not while the agent works), **New chat** starts a new one, and the search looks in names and questions. **Double-click**, **F2** or
-  **⋯ > Rename** changes the name in its place (Enter keeps it, Esc does not, an empty name shows the first question again); **⋯ > Delete …** or
+  **⋯ > Rename** changes the name in its place (Enter keeps it, Esc does not, an empty name shows the first question again); **⋯ > Compact conversation** compacts the one in the chat,
+  like a right-click on the ring (see *Tokens and context*; greyed with the reason where it is not possible); **⋯ > Delete …** or
   **Del** deletes the conversation after a question. The button in the head collapses the bar to a narrow strip with **Conversations**, **New chat**
   and **Search**; drag the edge of the open bar to change its width (double-click: its own width again). Both are kept (`"sidebar"`, `"sidebarWidth"` in `chat-backends.json`). A chat
   narrower than 560 pixels always shows the strip: there the bar opens over the chat and closes after a choice, with Esc or a click beside it.
