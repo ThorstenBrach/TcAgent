@@ -18,6 +18,14 @@ public static class ConfirmForm
     /// <summary>A decline/cancel faster than this comes from a client that cannot show the question, not from a person.</summary>
     public const int ShownAfterMs = 1500;
 
+    /// <summary>The question of tc_plc_online: the command first, because the path begins with the PLC and the cards show it
+    /// as "PLC > Project" (TcAgent-internal#703). on = " on target system x", or "".</summary>
+    public static string PlcOnline(string path, System.Collections.Generic.IReadOnlyCollection<string> commands, string on)
+    {
+        var todo = commands.Count == 0 ? "PLC command" : string.Join(", ", commands);
+        return char.ToUpperInvariant(todo[0]) + todo[1..] + (string.IsNullOrEmpty(path) ? "" : ": " + path) + on + ".";
+    }
+
     public static JsonObject Schema() => new()
     {
         ["type"] = "object",

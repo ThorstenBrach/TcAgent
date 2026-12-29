@@ -183,7 +183,7 @@ public static class Confirm
                 return $"Activate configuration{on}" + (a?["restart"] is JsonValue r && r.ToString() == "false" ? "" : " and restart TwinCAT in Run mode") + ".";
             case "tc_plc_online":
                 var cmds = new[] { "login", "stop", "start", "logout" }.Where(B).ToList();
-                return $"PLC {S("plcProjectPath")}: {string.Join(", ", cmds)}{on}.";
+                return ConfirmForm.PlcOnline(S("plcProjectPath"), cmds, on);
             case "tc_backup":
                 return $"Restore runtime data from {Path.GetFileName(S("file") ?? "?")}{(string.IsNullOrEmpty(target) ? " to the local PLC" : on)}, port {S("port") ?? "851"}: " +
                        "every stored value that differs is written" + (B("whileRunning") ? " - while the PLC is running" : "") + ".";

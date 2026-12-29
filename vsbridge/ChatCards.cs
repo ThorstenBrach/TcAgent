@@ -104,12 +104,20 @@ namespace TcAgentBridge
             }
         }
 
+        // what became of a card; its mark (✔ ✖ ⌛) is shown as an icon (CardIcons.cs, #703)
+        CardLine ResultLine(string text)
+        {
+            var t = CardText("", 11.5, 0.9);
+            t.Text = text;
+            return new CardLine(t, 15, 5);
+        }
+
         // the buttons go, the reason stays (UI thread)
         void CloseCard(Panel body, string reason)
         {
             if (body == null) return;
             foreach (var w in body.Children.OfType<WrapPanel>().ToList()) w.Visibility = Visibility.Collapsed;
-            body.Children.Add(CardText(reason, 11.5, 0.8));
+            body.Children.Add(ResultLine(reason));
         }
 
         // the countdown in the lower right corner of the card (#685): a click starts the time again; with restartOnInput also
@@ -118,7 +126,8 @@ namespace TcAgentBridge
         {
             var text = CardText("", 11.5, 0.8);
             text.Margin = new Thickness(0);
-            var box = new Border { Child = text, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(4, 1, 0, 0),
+            var line = new CardLine(text, 14, 4);
+            var box = new Border { Child = line, Background = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Right, Padding = new Thickness(4, 1, 0, 0),
                                    Cursor = System.Windows.Input.Cursors.Hand, Focusable = false,
                                    ToolTip = "How long this card is valid - click to start the time again" };
             body.Children.Add(box);
@@ -126,7 +135,7 @@ namespace TcAgentBridge
             void Show()
             {
                 var left = clock.Left(DateTime.UtcNow);
-                text.Text = "⏱ " + CardClock.Text(left);
+                line.Text = "⏱ " + CardClock.Text(left);
                 if (left <= 15) { text.Foreground = WarnBrush; text.Opacity = 1; }
                 else { text.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey); text.Opacity = 0.8; }
             }
@@ -159,7 +168,7 @@ namespace TcAgentBridge
             };
             var head = new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 12, Margin = new Thickness(0, 0, 0, 4) };
             head.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
-            body.Children.Insert(0, head);
+            body.Children.Insert(0, new CardLine(head, 18, 7));          // the mark of the title as an icon (CardIcons.cs, #703)
             return TaStyle.Part(new Border      // round buttons and fields, slim scroll bars (TaStyle.cs, #698)
             {
                 Tag = "card", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, AgentGap, 6), Padding = new Thickness(10, 8, 10, 10),
@@ -286,7 +295,7 @@ namespace TcAgentBridge
                 if (what == null && input != null)
                     foreach (var kv in input.Take(6)) body.Children.Add(CardText($"{kv.Key} = {Short(ArgText(kv.Value), 200)}", 12, 1, true));
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                var result = CardText("", 11.5, 0.8);
+                var result = ResultLine("");
                 void Pick(string key, string text) { result.Text = text; buttons.Visibility = Visibility.Collapsed; done(key); }
                 var once = CardButton("Allow once", true);
                 once.Click += (s, e) => Pick("once", "✔ Allowed once");
@@ -338,13 +347,13 @@ namespace TcAgentBridge
                     var warn = CardText($"⚠ The target {target} is NOT this PC - this acts on a remote PLC and the machine it controls.", 12.5);
                     warn.Foreground = WarnBrush; warn.FontWeight = FontWeights.SemiBold;   // a warning, not an error: orange
                     warn.Margin = new Thickness(0, 4, 0, 4);
-                    body.Children.Add(warn);
+                    body.Children.Add(new CardLine(warn, 17, 6));
                 }
                 Facts(body, ("Consequence", Consequence(tool) + (tool.Length > 0 ? $" ({tool})" : "")),
                             ("Gate", "TcAgent asks before runtime actions (TCAGENT_CONFIRM). Only a mouse click on Execute confirms, Esc cancels; " +
                                      "when the time in the corner is over, it is not executed."));
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                var result = CardText("", 11.5, 0.8);
+                var result = ResultLine("");
                 void Pick(bool ok, string how) { result.Text = ok ? "✔ Executed (confirmed by mouse click)" : $"✖ Not executed ({how})"; buttons.Visibility = Visibility.Collapsed; done((ok, how)); }
                 // Execute: never the default, no focus, no Click event (keyboard and UI automation raise Click) - a pressed and
                 // released left mouse button over it only
@@ -405,7 +414,7 @@ namespace TcAgentBridge
                 note.Margin = new Thickness(0, 8, 0, 0);
                 body.Children.Add(note);
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                var result = CardText("", 11.5, 0.8);
+                var result = ResultLine("");
                 void Pick(string key, string said) { result.Text = said; buttons.Visibility = Visibility.Collapsed; done(key); }
                 var apply = CardButton("Apply", true); apply.Click += (s, e) => Pick("apply", "✔ Applied");
                 var all = CardButton("Apply all"); all.Click += (s, e) => Pick("all", "✔ Applied, the following changes too");
@@ -519,7 +528,7 @@ namespace TcAgentBridge
                                                               .Concat(free.Text.Trim().Length > 0 ? new[] { free.Text.Trim() } : new string[0]))));
                 }
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-                var result = CardText("", 11.5, 0.8);
+                var result = ResultLine("");
                 var skip = CardButton("Skip", no: true);
                 Check();
                 answer.Click += (s, e) =>

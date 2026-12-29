@@ -81,7 +81,7 @@ namespace TcAgentBridge
             if (p.Warnings.Count > 0)
             {
                 var lines = new StackPanel();
-                foreach (var w in p.Warnings) lines.Children.Add(Text("⚠ " + char.ToUpperInvariant(w[0]) + w.Substring(1), 12));
+                foreach (var w in p.Warnings) lines.Children.Add(new CardLine(Text("⚠ " + char.ToUpperInvariant(w[0]) + w.Substring(1), 12), 16, 6));
                 Add(new Border { Child = lines, Background = WarnBack, BorderBrush = Warn, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(8, 4, 8, 5) }, 8);
             }
             if (p.Parts.Count == 0) return root;

@@ -15,7 +15,7 @@ the following third-party components. Their license texts follow below.
 | Adobe Glyph List, Zapf Dingbats Glyph List (embedded in PdfPig) | mapping PDF glyph names to characters | BSD-3-Clause – Adobe Systems Incorporated |
 | Adobe Core 14 AFM files (embedded in PdfPig) | metrics of the 14 standard PDF fonts | Adobe AFM license (below) |
 | TcUnit (`thirdparty\TcUnit\<version>\TcUnit.library`, unchanged) | PLC unit test framework, installed into the TwinCAT library repository only when missing or older (`tc_library action=ensure_tcunit`, `tcunit ensure`) | MIT – Jakob Sagatowski and contributors |
-| Fluent UI System Icons (path data of ten icons compiled into `TcAgentBridge.dll`, `ChatIcons.cs`) | line icons of the action bar under each answer and of the conversation bar in the TcAgent Chat | MIT – Microsoft Corporation |
+| Fluent UI System Icons (path data of 19 icons compiled into `TcAgentBridge.dll`, `ChatIcons.cs` and `CardIcons.cs`) | icons of the action bar under each answer, of the conversation bar and of the cards in the TcAgent Chat | MIT – Microsoft Corporation |
 | Voice files of the chat notices and quips (`sounds\<language>\<character>\*.wav`, `sounds\<language>\quip-*.wav`), generated with ElevenLabs text to speech | spoken notices in the TcAgent Chat (question, confirmation, done) in four voice characters, English and German | ElevenLabs commercial licence for content generated under a paid subscription (see the ElevenLabs section below); details per file in `sounds\SOUNDS-LICENSE.md` |
 | Typing sound (`sounds\effects\work-typing.wav`), generated with ElevenLabs Sound Effects, model SFX v3, Starter subscription, generated 2026-12-07 | the optional typing sound while the agent works in the TcAgent Chat | ElevenLabs commercial licence for content generated under a paid subscription (see the ElevenLabs section below) |
 
@@ -458,7 +458,8 @@ SOFTWARE.
 
 Source: https://github.com/microsoft/fluentui-system-icons - the path data of `thumb_like`, `thumb_dislike` (regular and
 filled), `arrow_clockwise`, `copy`, `delete`, `panel_left`, `compose` and `search` (20 px) is used; the last three are written
-with absolute coordinates, their shapes are unchanged.
+with absolute coordinates, their shapes are unchanged. The cards use `shield_error`, `lock_closed`, `question_circle`, `edit`,
+`warning`, `checkmark_circle`, `dismiss_circle`, `hourglass` and `timer` (20 px, filled).
 
 MIT License
 
