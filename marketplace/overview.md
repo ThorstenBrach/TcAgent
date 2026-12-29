@@ -13,7 +13,8 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
   Codex CLI get tools for the TwinCAT Automation Interface. On first start TcAgent asks whether it should register itself
   in the clients it finds; every changed config file is backed up.
 * **TcAgent Chat** in Visual Studio (*View > Other Windows > TcAgent Chat*) and the **inline question** in the editor
-  (**Ctrl+Shift+Q**): ask about the object, line or selection you are working on. A chime with a spoken notice (optional,
+  (**Ctrl+Shift+Q**): ask about the object, line or selection you are working on. Your conversations are listed beside the chat with
+  tokens and cost, and with Claude Code you can add a message while the agent still works. A chime with a spoken notice (optional,
   English and German) and a flashing taskbar button tell you when the agent waits for you. Rate each answer with 👍 / 👎 and
   see in the Knowledge window which model and which skill does well – the ratings stay on your PC or in your team folder.
 * **PLC code:** read, change (optionally as a diff to approve), create POUs, methods, properties, DUTs and GVLs; SFC step
@@ -26,9 +27,15 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
 * **I/O and system:** EtherCAT scan, devices and terminals offline, bulk links, tasks, real-time cores, routes.
 * **Editor helpers:** formatter (**Ctrl+Alt+F**), logic view of a condition (**Ctrl+Alt+B**), inline scope of a variable
   (**Alt+click**).
+* **Diagnosis:** the agent reads the call stack after a PLC exception or from a core dump, and the watch lists of the IDE.
+* **Web Advisor** (experimental): a read-only page for the operator, in the browser or inside your HMI – questions in plain language,
+  views with live values, step chains, documents. Off until you switch it on:
+  [Web Advisor](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/WEB_ADVISOR.md).
 * **Guardrails:** nothing reaches a PLC without a clean build, an allowed target and your confirmation. Policies,
   coding rules and risk rules per user, project, team or company; every write is logged.
 * **Pipelines:** the same steps without an AI on a build agent – unit tests, software- and hardware-in-the-loop.
+
+![The Web Advisor: why does station 3 not start?](https://raw.githubusercontent.com/ThorstenBrach/TcAgent/main/docs/img/web-advisor/chat.png)
 
 ## Requirements
 
@@ -59,6 +66,7 @@ No scripts, no administrator rights and no .NET installation are needed: the pac
 Guides: [Installation](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/INSTALLATION.md) ·
 [User guide](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/USER_GUIDE.md) ·
 [Tools](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/TOOLS.md) ·
+[Web Advisor](https://github.com/ThorstenBrach/TcAgent/blob/main/docs/WEB_ADVISOR.md) ·
 [Security](https://github.com/ThorstenBrach/TcAgent/blob/main/SECURITY.md) ·
 [Changelog](https://github.com/ThorstenBrach/TcAgent/blob/main/CHANGELOG.md)
 

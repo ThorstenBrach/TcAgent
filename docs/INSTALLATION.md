@@ -285,6 +285,10 @@ In the client's MCP configuration under `env` (or via parameters of `setup-clien
 In addition, every client can require confirmation of individual tool calls – strongly recommended for runtime tools
 (`tc_activate`, `tc_plc_online`, `ads_write`) on systems with real hardware.
 
+**Optional: the Web Advisor.** The read-only page for the operator comes with TcAgent and needs no installation of its own. Switch it on in
+**Tools > TcAgent settings … > Web Advisor**; it then starts with your project at <http://localhost:8851/>. Its chat needs
+Claude Code, signed in on this PC. No firewall rule is needed, except for the trial with a phone: [WEB_ADVISOR.md](WEB_ADVISOR.md).
+
 ## 8. Troubleshooting
 
 | Symptom | Cause and fix |

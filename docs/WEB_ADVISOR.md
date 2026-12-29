@@ -1,25 +1,48 @@
 # Web Advisor (experimental)
 
-> **Prototype.** It listens on `localhost` only, so only the PC it runs on can open it. Network access with TLS and a login,
-> running it on the controller of a machine, other AI clients than Claude Code and a local model are not built yet.
+A page for the person at a running machine: an operator or a service technician who does not know the program or its variables. They
+ask in their own words - "why does station 3 not start?" - and get an answer in plain language, with the signals named by what they mean
+and the evidence below it.
 
-The web Advisor is a page for the person at a running machine: an operator or a service technician who does not know the
-program or its variables. They ask in their own words - "why does the station not start?" - and get an answer in plain
-language, with the signals named by what they mean and the evidence below it. What they want to keep an eye on becomes
-a view: live values, a trace, why a condition is FALSE, what the Advisor sees right now.
+![The chat of the Web Advisor: saved conversations, a question and the answer](img/web-advisor/chat.png)
 
-The page is plain HTML: it works in any browser, offline, and inside an HMI page (an iFrame control). You can
-build **views of your own** - station overviews with values, lamps, trends, messages - by describing them in the chat.
+*All pictures show the real page with simulated values.*
 
-**It only reads.** Nothing on the page and nothing the chat can call changes code, values or the PLC state.
+**It only reads.** Nothing on the page and nothing the chat can call changes code, values or the PLC state
+([how that is ensured](#what-keeps-it-read-only)).
 
-- [Start](#start)
-- [The operator page](#the-operator-page)
+| You want to | See |
+|---|---|
+| ask why the machine stands | [The operator page](#the-operator-page) |
+| keep an eye on values, conditions, messages | [Own views](#own-views) |
+| see where a step chain hangs | [Step chains](#step-chains) |
+| find the page of the wiring diagram, keep an explanation | [Reference documents](#reference-documents) |
+| show it in your HMI, in your colours | [In an HMI page](#in-an-hmi-page), [A look of its own](#a-look-of-its-own) |
+| use other languages, or speak instead of typing | [Languages](#languages), [Voice input](#voice-input) |
+| stand at the sensor with a phone | [A phone (trial)](#a-phone-trial), [QR codes for the I/Os (trial)](#qr-codes-for-the-ios-trial) |
+
+The page is plain HTML: it works in any browser and inside an HMI page (an iFrame control), with a mouse and with a finger. Everything but
+the chat works without internet and without AI.
+
+> **Experimental.** The page listens on `localhost` only, so only the PC it runs on can open it; phones are a trial. A login with users and
+> roles, running it on the controller of a machine, other AI clients than Claude Code and a local model are not built yet.
+
+**Contents**
+
+- [Start](#start): [command line](#from-the-command-line)
+- [The operator page](#the-operator-page): [conversations](#conversations), [templates](#earlier-questions-and-templates), [copy](#copy-an-answer),
+  [rate](#rate-an-answer), [orders for the engineer](#orders-for-the-engineer), [several PLCs](#several-plcs)
 - [Own views](#own-views): [building blocks](#building-blocks), [view format](#view-format), [files](#where-views-are-stored)
 - [In an HMI page](#in-an-hmi-page)
+- [Languages](#languages)
+- [A look of its own](#a-look-of-its-own)
+- [Step chains](#step-chains)
 - [Voice input](#voice-input)
+- [A phone (trial)](#a-phone-trial)
+- [QR codes for the I/Os (trial)](#qr-codes-for-the-ios-trial)
 - [Reference documents](#reference-documents)
 - [What keeps it read-only](#what-keeps-it-read-only)
+- [What is kept where](#what-is-kept-where)
 - [Limits of this version](#limits-of-this-version)
 
 ## Start
@@ -65,10 +88,6 @@ The chat uses **Claude Code**, signed in on this PC (`claude auth login`). Quest
 together with the values and code the agent reads to answer them.
 
 ## The operator page
-
-![The operator chat](img/web-advisor/chat.png)
-
-*All pictures show simulated values.*
 
 The page has the tabs **Chat**, **Views** with the [views of your own](#own-views), and **Knowledge** with the [reference documents](#reference-documents), when they are allowed. The icons on the right of the header switch between light
 and dark colours and between the [languages](#languages) (also for the answers of the chat); the browser keeps both choices. A click on the TcAgent
@@ -343,6 +362,8 @@ Keep the states readable (`--ok`, `--warn`, `--bad`) and the badge **Read only**
 
 ## Step chains
 
+![A step chain: the active step waits for the vacuum, in words and as logic gates](img/web-advisor/steps.png)
+
 Say in the chat "show me the step chain of the automatic mode", or put the block `sequence` into a view. It draws a chain written in
 SFC as the IDE does - branches next to each other, a jump leaves to the right - and shows how it runs:
 
@@ -542,8 +563,8 @@ They are Markdown files with a small head (question, date, checked), so any edit
 
 ## What keeps it read-only
 
-- **The page's own endpoints** only read over ADS and read files; the only files they write are the views and templates,
-  the orders a person hands over (`.tcagent\advisor` in the project, never code) and the audit log. A test checks that their code has no ADS write call.
+- **The page's own endpoints** only read over ADS and read files; the only files they write are their own
+  (see [What is kept where](#what-is-kept-where)), never code. A test checks that their code has no ADS write call.
 - **Views** are data: only the blocks and properties of the kit are accepted, and none of them can express a write. Texts of a view
   and of the PLC are shown as text. The browser runs only the scripts TcAgent brings along (content security policy).
 - **The chat** runs Claude Code without a window with **no built-in tools** (`--tools ""`: no shell, no file access, no web, no skills;
@@ -567,6 +588,23 @@ They are Markdown files with a small head (question, date, checked), so any edit
   2 traces, 2 chats and 12 open live views at a time, and only the PLCs on the ADS ports 851 to 858 and the one of the settings.
 - **Audit:** the server's start and stop, every trace, every question and every saved or
   deleted page go to `audit.jsonl`.
+
+## What is kept where
+
+All on this PC. Below `%LOCALAPPDATA%\TcAgent\web-advisor`, outside the PLC project:
+
+| Folder or file | Content | Kept |
+|---|---|---|
+| `pages\<project>` | views, templates of questions (`prompts`), replaced versions (`history`) | until deleted, 20 versions per view |
+| `conversations\<project>` | the saved [conversations](#conversations) | 90 days after the last use, at most 200 per list |
+| `rated` | question and answer of a [thumb down](#rate-an-answer) | 90 days |
+| `documents\<project>` | [explanations kept as documents](#explanations-as-documents), or in the folder of the settings | until deleted |
+| `languages` | texts of the page in added [languages](#languages) | until deleted |
+| `sticker-formats.json` | formats of the [stickers](#qr-codes-for-the-ios-trial) | until deleted |
+| `phone-certificate.pfx` | certificate for the [phone](#a-phone-trial) | one year |
+
+In the project, below `.tcagent`: `advisor` (orders a person handed over) and `web-advisor\labels.json` (IDs of the QR codes). Trace, questions,
+saved and deleted views are in the audit log.
 
 ## Limits of this version
 

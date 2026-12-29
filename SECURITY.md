@@ -29,6 +29,12 @@ activate configurations, start and stop the PLC, write variables. Use it accordi
 * **Choose a mode:** `TCAGENT_MODE=propose` returns code changes only as a diff; `ask` allows read-only access.
 * **Audit log** (`%LOCALAPPDATA%\TcAgent\audit.jsonl`) records every write call with its arguments.
 * **Stay local:** TcAgent runs as a local process (stdio). Do not expose it over a network or as a public URL.
+* **Web Advisor** ([docs/WEB_ADVISOR.md](docs/WEB_ADVISOR.md)): off until a person allows it in the settings. It only reads: its chat runs in a role
+  of its own with an allow list of reading tools and without the built-in tools of the AI client. The page answers only this PC, on
+  `localhost`, and has **no login**: whoever can open a browser on this PC, also at an HMI that shows the page, can read values and program
+  code, ask questions and read the reference documents you allow there. Questions, values and code go to the AI service of the chat; **Chat**
+  can be switched off. **Connect a phone** (a trial, off by default) opens one encrypted port in the local network while it is in use, for an
+  hour at most, and lets in only phones that scanned the code. Do not forward that port and do not put a proxy in front of the page.
 * **Connections it makes by itself:** the VS extension asks `api.github.com` for the releases of TcAgent once a day, after the IDE
   has loaded: an anonymous GET, with the TcAgent version in the User-Agent and nothing about the solution or the user. It also
   fetches the Git repositories of the sources in use once a day (`git fetch`, no pull, no sign-in window), and the tags of the

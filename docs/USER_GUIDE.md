@@ -8,15 +8,16 @@ This guide is written for PLC programmers and automation engineers. It explains,
 for, how to ask, what the agent does, and where the limits and safeguards are**. For the exact parameters of every
 tool see the [tool reference](TOOLS.md). Tool names appear in `backticks` throughout so you can look them up there.
 
-There are three ways to use TcAgent:
+There are four ways to use TcAgent:
 
 | Way | Where | Good for |
 |---|---|---|
 | **TcAgent Chat** and the **inline question** (Ctrl+Shift+Q) | A tool window inside Visual Studio / TwinCAT XAE, provided by the VS extension TcAgentBridge | Everyday work in the code. The agent sees your editor context automatically. |
 | **Any MCP client** | Claude Desktop, Claude Code, GitHub Copilot (agent mode in Visual Studio 17.14+ or the CLI), Gemini CLI, Codex CLI | The same tools from the client you already use. |
 | **Command line (CLI)** | `TcAgent.exe check`, `test`, `sil`, `hil` and others on a build server | CI pipelines without an AI: exit codes, JUnit XML, annotations. |
+| **Web Advisor** (experimental) | A read-only page in the browser or inside an HMI page | The operator or service technician at the running machine, see [Web Advisor](#web-advisor-a-page-for-the-operator). |
 
-<p><a href="img/tcagent-demo.mp4"><img src="img/tcagent-demo.gif" width="760" alt="Video: from the device manual to the HMI page with one prompt"></a><br><sub>Click for the video. It is a generated visualization of the workflow; in practice TcAgent works exactly like this.</sub></p>
+<p><a href="img/tcagent-demo.mp4"><img src="img/tcagent-demo.gif" width="760" alt="Real screen recording: one prompt in the TcAgent Chat, from the plan to a function block, a build with 0 errors and 5 passed TcUnit tests"></a><br><sub>Click for the full video (60 s): a real screen recording in Visual Studio 2022 with TcAgent 0.58, waiting time sped up.</sub></p>
 
 Installation is covered in [INSTALLATION.md](INSTALLATION.md). This guide starts once TcAgent is installed and at
 least one AI client is signed in.
@@ -55,6 +56,7 @@ least one AI client is signed in.
 - [IDE dialogs](#ide-dialogs)
 - [Feedback and audit](#feedback-and-audit)
 - [Advisor: findings that change nothing](#advisor-findings-that-change-nothing)
+- [Web Advisor: a page for the operator](#web-advisor-a-page-for-the-operator)
 - [CI pipeline](#ci-pipeline)
 - [Safety and guardrails](#safety-and-guardrails)
 - [Configuration reference](#configuration-reference)
@@ -115,7 +117,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   Your prompts on the right,
   as speech bubbles from your picture (the Windows account picture, else your initials), the agent's answers and cards on
   the left as speech bubbles from the TcAgent figure (see *The TcAgent figure* below); answers have **Copy**; every tool call is one compact line – ◐ while it runs, then ✓ or ✗ with
-  the first line of its result and the time; **details** shows its parameters and result, and a call that writes code
+  the first line of its result and the time; **details** lists its parameters one below the other, old and new text as a colored comparison,
+  and the result laid out: labels and values, tree paths and files as links, code in color (copying gives the text as it was). A call that writes code
   (`tc_plc_write`, `tc_plc_create`) has **diff**: the saved object against what the agent writes, in the compare window.
   When only single passages change and the object has changes that are not saved yet, it compares just these passages.
   Drag the splitter above the input to make the input taller or lower (the height is kept; a double-click gives the
@@ -130,7 +133,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
   afterwards "✓ Done in 14 s · 6 tool calls"; the three symbols at its right end open the **Keyboard shortcuts**, the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
   New chat, Copy conversation, **Usage and cost**, Earlier conversations, Delete chat history of this solution), *Actions* for the active editor (Format ST code, Condition at the cursor, Inline-Scope at the cursor,
-  Rewrite condition), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics, **Logs**,
+  Rewrite condition), *Windows* (Tests, Knowledge, Web Advisor, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics, **Logs**,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
 - **Conversations beside the chat** – the bar at the left edge lists the saved conversations of the solution, the last used first
@@ -454,7 +457,7 @@ work without the extension. The extension runs **inside** the IDE process and ad
   the searches TcAgent made on this PC, not other uses of the same API key; answers from the cache are not counted. Tab **Tools** shows the tool calls of the chat (TcAgent's tools and those of the
   client, e.g. Bash or Read) with the same period and project filter, a filter for model and tool and grouped by tool, day, week,
   month, project or model: calls, failed calls, calls per answer, the time from a call to its result (a confirmation you give is
-  in it; known for answers from 0.65.101 on) and the size of the results in characters, with a chart, a table and **Export CSV**
+  in it; not known for answers given with 0.65 or older) and the size of the results in characters, with a chart, a table and **Export CSV**
   (the rows or every call); a double-click on a tool lists the questions that used it. Only measured values: the backends
   report tokens and cost per answer, not per tool call, so there is no cost per tool. The same from the command line: `TcAgent.exe stats usage --period month --by project` (also `--format csv`).
 
@@ -768,7 +771,7 @@ a commit on a new branch for a pull request), **Switch off ▾** for this projec
 built-in and company files are switched off instead), **Copy path**, and **Source ▾** for an item installed from a
 source (the same actions as in the Sources tab). The column **Ratings** counts the 👍 / 👎 of the
 chat answers that used a skill, a workflow or a lesson, e.g. *3 👍 1 👎 2 🤖 (+2 older)* (🤖 = from how many models they come), grey with fewer than 5. Only answers that used the
-text as it is now count; *older* = rated before the file was last changed (or with a TcAgent before 0.62.33). The tooltip has the share of good answers, the counts per model and the last reasons
+text as it is now count; *older* = rated before the file was last changed (or with a TcAgent before 0.63.0). The tooltip has the share of good answers, the counts per model and the last reasons
 of a 👎; a double-click shows these ratings in the Ratings tab. A rating applies to the whole answer, not only to the file.
 
 <p><img src="img/knowledge/ratings-tooltip.png" width="390" alt="The tooltip of the Ratings column: share of good answers, counts per model and the last reasons"></p>
@@ -1006,6 +1009,7 @@ the number of items, the oldest, the rule, what the rule would remove now and wh
 | Downloaded updates | 14 days | ✓ |
 | Backups of config files (`*.bak-*`) | the newest 3 per file | ✓ |
 | Files of ended processes | `busy`/`reload` files whose process has ended | ✓ |
+| Removed and replaced plugins and their platforms | 90 days | ✓ |
 
 <p><img src="img/knowledge/storage.png" width="900" alt="Storage: what TcAgent keeps on this PC, per area with its rule and what it would remove"><br><em>Storage: per area the size, the oldest item, the rule and what it would remove now</em></p>
 
@@ -1630,9 +1634,11 @@ confirmed by you**.
    unclear, following your naming rules.
 3. `tc_refactor action=apply changes=[...]` asks you **per change**: **Apply / Apply all / Reject / Cancel** – a card
    in the TcAgent Chat while the chat is working, otherwise a dialog in Visual Studio or your client's question dialog.
+   The card shows the old and the new name, the reason, the affected objects and a warning set apart, and the change as a
+   colored comparison with line numbers per object; a click on the name of an object opens it at the changed line.
 4. The agent runs `tc_check` afterwards.
 
-   <img src="img/chat/refactor-card.png" width="460" alt="Card in the TcAgent Chat: rename a function block, the diff of the declaration, Apply / Apply all / Reject / Cancel">
+   <img src="img/chat/refactor-card.png" width="460" alt="Card in the TcAgent Chat: rename a function block, the comparison of the declaration, Apply / Apply all / Reject / Cancel">
 
 Comments go as `// ...` on the declaration line or `/// ...` above (as your rules say). Renames are whole-word edits
 outside strings and comments in the object (and its members/derived FBs for FB variables) and – for names visible
@@ -1787,7 +1793,7 @@ The tab **Git** (*Coming soon*) only says what it is going to do: prepare a comm
 
 **View > Other Windows > TcUnit Tests** (or **⋯ > Tests** in the TcAgent Chat) – like the Visual Studio Test
 Explorer, also in the XAE Shell: tree of PLC project, suite instances and tests read from the code with the columns
-Test, Description, Result and Time; a tool bar with words (**Run all / Run selected / Run failed / Stop / Report / ⋯**),
+Test, Description, Result (colored pills with symbol and word) and Time; a tool bar with words (**Run all / Run selected / Run failed / Stop / Report / ⋯**),
 the counters as filters (**All / Passed / Failed / Off**) with a search (Ctrl+F), check boxes to choose the tests (a click
 beside them loses nothing), the progress "Running · 12 of 87 · name" and afterwards "✖ 2 failed · 16 passed · 24
 switched off · time · target", suites switched off for the run as one line "⊘ switched off (n)", "◐ running · cycle
@@ -2278,6 +2284,8 @@ and **reload** it (backups in `%LOCALAPPDATA%\TcAgent\backup\hmi`). Open editors
   then works on its files.
 - `tc_hmi action=controls` needs the control package – build the HMI project once in the IDE if it reports
   "Control package not found".
+- A page that explains the machine to the operator needs no HMI controls of your own: an iFrame control can show the
+  [Web Advisor](WEB_ADVISOR.md#in-an-hmi-page) or one of its views.
 
 ---
 
@@ -2733,6 +2741,26 @@ The Advisor reads, finds and hands you a ready order for an agent - it never cha
   order into the chat; the agent that does the work marks it done.
 - Without a window: `TcAgent.exe advise` at night or after a failed pipeline, `TcAgent.exe advise watch --run` at the plant.
 
+## Web Advisor: a page for the operator
+
+**Good for:** the person at the running machine who does not know the program - in the browser or inside an HMI page. It is
+experimental, switched off by default, and **only reads**.
+
+<p><a href="WEB_ADVISOR.md"><img src="img/web-advisor/chat.png" width="820" alt="The Web Advisor: saved conversations, a question in plain language and the answer with its evidence"></a></p>
+
+1. **Tools > TcAgent settings … > Web Advisor**: switch on **Allow the web Advisor** and save. The IDE starts it with the open project.
+2. **Tools > Web Advisor (TcAgent)** or **⋯ > Web Advisor** in the TcAgent Chat opens the page, <http://localhost:8851/>.
+3. Ask: *"Why does the station not start?"*, *"Build a view with air pressure, step and faults of station 3"*, *"Show me the step
+   chain of the automatic mode"*.
+
+What comes back to you as the engineer, in the **Knowledge** window: the orders the operator hands over (tab **Advisor**, kind
+*operator*), the ratings of the answers (tab **Ratings**, backend *Web Advisor*) and explanations kept as documents (tab **Reference**).
+**QR codes for the I/Os (TcAgent) ...** in the context menu of an EtherCAT master, coupler or terminal makes stickers for a phone (trial).
+
+Everything about it - views, step chains, documents, languages, HMI, phone, what keeps it read-only: [WEB_ADVISOR.md](WEB_ADVISOR.md).
+
+---
+
 ## CI pipeline
 
 The same `TcAgent.exe` runs **without an AI** on a build server. It opens the solution in a hidden Visual Studio, works
@@ -2768,6 +2796,7 @@ GitHub runner with the label `twincat` and starts it at logon (not as a service 
 | `sil --solution X.sln --plc Tests` | Software in the loop on the runtime of the build PC, with clean-up |
 | `hil --solution X.sln --target <NetId> --allow <NetId>` | Hardware in the loop on a remote test PLC – only with explicit allowance |
 | `feedback --open --markdown feedback.md` | Markdown report of `tc_feedback` entries; no IDE needed |
+| `serve --solution X.sln` | The [Web Advisor](WEB_ADVISOR.md#from-the-command-line): a read-only page for the operator, not a pipeline step |
 | `ci [--only check,doc] [--dry-run]` | Runs the pipeline of the repository from `.tcagent\pipeline.json` (`--init` creates it) |
 | `help` | Lists all options |
 
@@ -2948,7 +2977,8 @@ pipeline, `--allow` in the pipeline definition releases a target for that run.
 
 ### Stay local, mind your data
 
-TcAgent runs as a local process (stdio) and must not be exposed over a network or as a public URL. Code and context are
+TcAgent runs as a local process (stdio) and must not be exposed over a network or as a public URL. The Web Advisor, when you allow it,
+answers only this PC and has no login; its trial with a phone opens an encrypted port in the local network while it is in use ([SECURITY.md](../SECURITY.md)). Code and context are
 sent to your chosen AI provider – check whether that is acceptable for your project. No passwords, customer data or
 license keys in prompts or feedback reports.
 
@@ -3035,7 +3065,7 @@ client.
 
 Tools > **TcAgent settings …** (also ⋯ in the TcAgent Chat and in the Knowledge window) shows every variable above in
 plain words, on the pages *General and mode*, *Target systems*, *Gates and confirmations*, *Code style*, *Knowledge and levels*, *Web search*, *Local model*,
-*Proxy* and *Advanced*, followed by the pages *Sounds*, *Voice input* and *Inline completion* of the TcAgent Chat (a page that does not fit scrolls) and a
+*Web Advisor*, *Proxy* and *Advanced*, followed by the pages *Sounds*, *Voice input* and *Inline completion* of the TcAgent Chat (a page that does not fit scrolls) and a
 link to the Formatter settings, which keep a window of their own. Search with Ctrl+F.
 
 <p><img src="img/settings/general.png" width="820" alt="TcAgent settings, page General and mode: each setting with value and origin, the details of the selected one"></p>
@@ -3097,6 +3127,10 @@ agent and CI run gets the same rules and knowledge.
 | `doc-summaries.json` | Program documentation memory (explanations per object) | `tc_doc save/html` |
 | `libraries.lock.json` | Resolved library versions per PLC project (compared by `lock --check`) | `tc_library_lock action=write`, `TcAgent.exe lock` |
 | `doc-templates\` | Example manuals for `tc_userdoc` | you |
+| `modules.json` | Modules and plugins switched on or off for the project ([PLUGINS.md](PLUGINS.md)) | you (Knowledge window), `TcAgent.exe modules` |
+| `advisor\` | Findings of the Advisor and orders handed over in the Web Advisor | `tc_advisor`; a person in the Web Advisor |
+| `changes\` | Change log and checkpoints of the review of agent changes (not in Git) | TcAgent |
+| `web-advisor\labels.json` | IDs of the QR codes for the I/Os and what they belong to: keep it in version control | Web Advisor |
 | `backup\delete\` | Backups written by `tc_delete` (git-ignored via `backup\.gitignore`) | `tc_delete` |
 | `pipeline.json` | Pipeline steps for `TcAgent.exe ci` – usually in the `.tcagent` folder of the repository root (`ci` searches upwards); paths in it are relative to the folder that contains `.tcagent` | you; `TcAgent.exe ci --init` |
 
@@ -3117,7 +3151,10 @@ Output next to it, outside `.tcagent`:
 | `knowledge\`, `doc-templates\` | Personal documents and example manuals |
 | `audit.jsonl` | Audit log |
 | `logs\tcagent-<date>.log` | Daily log of every tool call |
-| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalSeconds`, `hoverQuipPauseSeconds`, `flashMode` |
+| `chat-backends.json` | TcAgent Chat backends, `askHotkey`, `showOnStartup`, `answerLanguage`, `soundMode`, `soundCooldownSeconds`, `voiceCharacter`, `voiceCustom`, `workSound`, `workSoundIntervalSeconds`, `hoverQuipPauseSeconds`, `flashMode`, `sidebar`, `sidebarWidth` |
+| `settings.json`, `targets.json` | The TcAgent settings and the released target systems |
+| `chats\`, `usage\` | Saved conversations of the TcAgent Chat; tokens and cost per answer |
+| `web-advisor\` | [Web Advisor](WEB_ADVISOR.md): views, conversations (90 days, at most 200 per list), kept documents, languages, sticker formats, answers rated with a thumb down (90 days), the certificate for the phone |
 | `shared-folders.json`, `shared-files\` | Folders shared in the chat for longer than one chat, kept files |
 | `reset-<date>\` | What **Reset TcAgent** moved away: move it back by hand if you need it |
 | `update-state.json`, `updates\` | Daily checks: switches, last answer, skipped version; the downloaded `.vsix` |
@@ -3193,7 +3230,7 @@ Logs are kept 30 days; a log over 5 MB is set aside as `.old` (the previous `.ol
 | `tc_ide command=ping` fails | Extension not installed or Visual Studio not restarted. Check `%LOCALAPPDATA%\TcAgent\bridge\bridge.log` (**Tools > TcAgent logs > Open bridge log**). |
 | Visual Studio / the XAE Shell closes while an agent works | TcAgent follows the attached IDE: the TcAgent log has an `IDE EXIT` block (exit code with its meaning - `0xC0000005` is a crash -, the TcAgent call at that moment with its arguments, the extension events of the last minute, memory, handles, GDI and USER objects) and `logs\ide-exits.jsonl` one line per end; the agent is told once. A line "uses many resources" warns before the GDI/USER limit (10000) is reached - save and restart the IDE then. For a crash dump switch on Windows Error Reporting *LocalDumps* ([INSTALLATION.md](INSTALLATION.md#8-troubleshooting)). Attach the log lines (and the dump) to a `tc_feedback` report. |
 | Cursor shows "declaration, line 1" | You have not clicked into the editor since Visual Studio started. Click into the code once. |
-| The IDE stops responding while the chat works ("Not responding") | Update to the next version: the chat no longer waits on the agent on the UI thread. If the chat says the agent "does not read its input", press **Stop** - it ends the session, the next question starts a new one. After a hang, `bridge.log` contains "UI blocked for … s and still blocked" with the call stack - attach it to the feedback. |
+| The IDE stops responding while the chat works ("Not responding") | Use the current version of TcAgent. If the chat says the agent "does not read its input", press **Stop** - it ends the session, the next question starts a new one. After a hang, `bridge.log` contains "UI blocked for … s and still blocked" with the call stack - attach it to the feedback. |
 | Yellow bar "stopped responding … TcAgentBridge" | First export of a large library. Do not disable the extension – afterwards everything comes from the cache. |
 | "Value was either too large or too small for a UInt32" on a PLC project just added | The IDE keeps the new PLC project in a broken state until the solution is reloaded; `tc_plc_project_add` says so in its result and `tc_tree` marks the item. **File > Save All**, close and reopen the solution (or restart the IDE), then retry. |
 | No variables to link / "PLC project has no task reference" | Assign a task (`tc_task action=assign`), declare `AT %I*`/`%Q*`, then `tc_build`. |
@@ -3211,6 +3248,8 @@ Logs are kept 30 days; a log over 5 MB is set aside as `.old` (the previous `.ol
 | Chat: "… could not be started" | CLI not installed or not in PATH; enter the full path under `exe` in `chat-backends.json`. |
 | Chat: "Claude Code is not signed in or its login has expired" | Click **Sign in** below the message, or run `claude auth login` in a terminal; then ask again. `claude auth status` shows the current state. |
 | Chat with Codex: "interactive approval is unavailable in exec mode" | Fixed in 0.65.0. If it still appears: TcAgent is not registered in `~\.codex\config.toml` - run **⋯ > Set up clients**. |
+| Web Advisor: the page does not open | The settings page **Web Advisor** shows whether it runs, or why not. It must be allowed, a TwinCAT project must be open, and the port (8851) must be free - with two IDEs only the first one gets it. |
+| Web Advisor: the chat is not available | It needs Claude Code, signed in on this PC (`claude auth login`), and **Chat** switched on. A click on the TcAgent picture of the page names the reason. |
 | Changing calls missing in the audit log | `tc_policy action=audit_check` lists them with the likely reason. |
 
 More: [INSTALLATION.md – troubleshooting](INSTALLATION.md#8-troubleshooting) and

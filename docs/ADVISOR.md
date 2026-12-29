@@ -121,8 +121,8 @@ than 0 is a fault" - `tc_advisor action=watch_add` after you agreed):
 `details` are read as well when the signal fires; `port` is the ADS port of the PLC (default 851).
 
 **On a page:** the web Advisor (`TcAgent.exe serve`, experimental) brings Advisor Live to a browser or an HMI page, with a
-chat for the operator in plain language, live values, trace and condition next to it, and pages of your own from a fixed kit of
-building blocks - read-only:
+chat for the operator in plain language and views of your own from a fixed kit of building blocks (live values, trace, condition,
+step chain, the findings of the Advisor) - read-only. An order an operator hands over is listed in the tab **Advisor**, too:
 [WEB_ADVISOR.md](WEB_ADVISOR.md).
 
 A plugin brings what it knows about its platform: an `advisor.json` with the skill that knows how the platform reports

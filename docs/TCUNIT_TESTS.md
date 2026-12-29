@@ -83,7 +83,7 @@ line at the bottom. The status line shows the last message on the left and what 
   selected line.
 - **Opening the code:** double-click a test (or Enter, or **Open code** in the details) opens its method in the TwinCAT
   editor at the `TEST(...)` line. Double-click on a suite opens/closes it.
-- **Result** as symbol and word: ○ not run, ◐ running, ✔ passed, ✖ failed, ⊘ switched off (for this run, or skipped by
+- **Result** as a colored pill with symbol and word, a suite has one per kind: ○ not run, ◐ running, ✔ passed, ✖ failed, ⊘ switched off (for this run, or skipped by
   TcUnit). A suite shows its tests in words, e.g. "✖ 1 failed · ✔ 3 passed". A test that runs over many cycles shows
   "◐ running · cycle 37/100" when the progress block of the project reports the cycles (see
   [section 7](#7-configuration)), otherwise the time it has been running.

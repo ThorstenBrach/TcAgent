@@ -115,6 +115,8 @@ needs good tool calling and a context window of at least 32k tokens.
 | Knowledge and skill sources (Git fetch) | when you refresh or update a source, and the daily look at the sources | "Look for newer versions in the repo sources once a day" (`{"sources": false}`); a source on a folder or share needs no internet |
 | Reference documents (`knowledge.md` links, InfoSys) | only when the agent calls `tc_docs` / `tc_knowledge` for a web link | do not list web links; use folders and shares |
 | Web search for the agent | only if `TCAGENT_SEARCH` is set | leave it unset |
+| [Web Advisor](WEB_ADVISOR.md), chat | only when it is allowed: the questions with the values and code read for them go to the service of Claude Code; a local model is not possible there yet | settings page Web Advisor, **Chat** off (`--no-chat`): page, views, step chains and recordings work without internet |
+| Web Advisor, phone (trial) | only when it is allowed and somebody connects a phone: an encrypted port in the local network, for an hour at most | **Connect a phone** (default off) |
 | Feedback | `tc_feedback` writes files; opening an issue is a link you click | – |
 
 Without network these calls fail quietly (the update notice stays away, a source keeps its last state); nothing else

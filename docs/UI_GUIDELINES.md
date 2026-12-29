@@ -102,7 +102,8 @@ Buttons can be reached with Tab.
 - Colors by name (`SetResourceReference(..., "Ta.Line")`): `Ta.Text`, `Ta.Muted`, `Ta.Line`, `Ta.Side`, `Ta.Select`,
   `Ta.Accent`, `Ta.Link` ... - derived from the theme in `TaStyle.Palette`. Sizes stand once at the top of `TcAgentStyle.xaml`.
 - With **high contrast** the look is off and Windows decides: a window must be usable without it.
-- Not yet on the look: the tool windows (Knowledge, TcUnit Tests, Changes) and the chat.
+- Not yet on the look: the message area and the bars of the chat (its cards and notices are), the dialog of a manual test step and
+  the Inline-Scope.
 
 ## 6. Feedback and long actions
 
@@ -124,7 +125,7 @@ Buttons can be reached with Tab.
 - **A detail area folds to one line while nothing is selected** (`FoldDetail`: "Select a file to see …"); the lists get its
   height, a selection opens it with the split as it was. No tiles or tables without data.
 - An empty chat shows suggestions to click; an empty chart says from when it shows something.
-- **Several items in a list: Shift/Ctrl selection** (Thorsten 13.11., all lists of the Knowledge window): the actions of
+- **Several items in a list: Shift/Ctrl selection** (all lists of the Knowledge window): the actions of
   the bar and the context menu work on every selected line with one question that names them; actions that need exactly
   one item (open folder, rename, edit, propose) are grey while several are selected. A right-click on a selected line
   keeps the selection. "Select all like this" where the state matters.
@@ -162,7 +163,7 @@ Buttons can be reached with Tab.
   User Guide.
 - **No user, computer, customer or project names** in texts, examples, screenshots and mockups - neutral examples only
   (`MAIN`, `FB_Motor`, `my-plc-platform`).
-- **Paths shortened in the middle** (`D:\Projekte\…\POUs\MAIN.TcPOU`) and user folders as `%LOCALAPPDATA%`,
+- **Paths shortened in the middle** (`D:\Projects\…\POUs\MAIN.TcPOU`) and user folders as `%LOCALAPPDATA%`,
   `%USERPROFILE%`; the full path in the tooltip, Copy path copies it.
 
 ## 10. Dialogs

@@ -11,7 +11,7 @@ programs. Both are set up on the same levels as the knowledge ([KNOWLEDGE_LAYERS
 | `core` | connection, project tree, reading and writing PLC code, build, coding rules, policy, feedback – always on |
 | `plc-code` | plain-text ST, refactoring, editor navigation, SFC, PLCopen export/import, library signatures |
 | `test` | TcUnit runs and results, test skeletons, static analysis (needs `runtime`) |
-| `runtime` | activate, PLC login/start/stop, ADS read/write, runtime backup, run mode, boot project |
+| `runtime` | activate, PLC login/start/stop, call stack and core dumps, watch lists, ADS read/write, runtime backup, run mode, boot project |
 | `io` | I/O devices, scan, variable links, mapping |
 | `motion` | NC axes and their links |
 | `hmi` | TwinCAT HMI pages, controls, symbols |
