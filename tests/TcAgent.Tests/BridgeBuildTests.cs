@@ -41,6 +41,18 @@ public class BridgeBuildTests
         Assert.Contains("GetManifestResourceStream(\"TcAgent.style.xaml\")", Bridge("TaStyle.cs"));
     }
 
+    // the IDE keeps its merged menus until the number of the menu table changes: an entry added without a new number can stay
+    // invisible after an update (TcAgent-internal#706)
+    [Fact]
+    public void AChangedMenuTableGetsANewNumber()
+    {
+        const int number = 2; const string table = "85b70402250c11ab";
+        var vsct = Regex.Replace(Regex.Replace(Bridge("TcAgentBridge.vsct"), "<!--.*?-->", "", RegexOptions.Singleline), @"\s+", " ").Trim();
+        var now = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(vsct)))[..16].ToLowerInvariant();
+        Assert.True(now == table, $"TcAgentBridge.vsct has changed: count up the number behind Menus.ctmenu in TcAgentBridge.pkgdef, then set number and table = \"{now}\" here.");
+        Assert.Contains($", Menus.ctmenu, {number}\"", Bridge("TcAgentBridge.pkgdef"));
+    }
+
     [Fact]
     public void TheLookUsesOnlyKnownColorsAndSizes()
     {

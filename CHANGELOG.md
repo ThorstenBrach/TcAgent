@@ -58,6 +58,7 @@ The new **Web Advisor** is a read-only page for the person at the running machin
 
 ### Fixed
 
+- **New menu entries after an update:** entries added by a newer version, like **QR codes for the I/Os** in the context menu of an EtherCAT master, could stay invisible in the IDE. (TcAgent-internal#706)
 - **Status line after a card:** once you have answered a card in the chat, the line below the input box shows again what the agent does, no longer "Waiting for your answer". The answers of the agent end at the same right edge as its cards, so only your own messages reach the right side. (TcAgent-internal#702)
 - **Update from the chat:** a failed installation in Visual Studio no longer goes unnoticed - the installer opens its window, which names what blocks it, and a message says when the old version stays. (TcAgent-internal#663)
 - **Values of properties:** a PLC property is code, not memory, and reading it over ADS gave a wrong value, such as TRUE or a large number. `ads_read`, conditions, the Inline-Scope and the Web Advisor now say so instead of showing it, and `ads_write` no longer writes to one. `tc_watch` reads the value of the IDE, which is right for properties, too, or says why the IDE has none. (TcAgent-internal#689)
