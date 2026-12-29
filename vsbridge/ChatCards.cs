@@ -162,7 +162,7 @@ namespace TcAgentBridge
             body.Children.Insert(0, head);
             return TaStyle.Part(new Border      // round buttons and fields, slim scroll bars (TaStyle.cs, #698)
             {
-                Tag = "card", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 40, 6), Padding = new Thickness(10, 8, 10, 10),
+                Tag = "card", HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, AgentGap, 6), Padding = new Thickness(10, 8, 10, 10),
                 CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), BorderBrush = CardBorder, Background = CardBack, Child = body
             });
         }
@@ -336,7 +336,8 @@ namespace TcAgentBridge
                 if (!local)
                 {
                     var warn = CardText($"⚠ The target {target} is NOT this PC - this acts on a remote PLC and the machine it controls.", 12.5);
-                    warn.Foreground = WarnBrush; warn.FontWeight = FontWeights.SemiBold;   // a warning, not an error: orange warn.Margin = new Thickness(0, 4, 0, 4);
+                    warn.Foreground = WarnBrush; warn.FontWeight = FontWeights.SemiBold;   // a warning, not an error: orange
+                    warn.Margin = new Thickness(0, 4, 0, 4);
                     body.Children.Add(warn);
                 }
                 Facts(body, ("Consequence", Consequence(tool) + (tool.Length > 0 ? $" ({tool})" : "")),

@@ -108,7 +108,14 @@ namespace TcAgentBridge
         {
             if (id == 0) return;
             openCardList.Remove(id);
-            Dispatcher.BeginInvoke(new Action(() => pendingElements.Remove(id)));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                pendingElements.Remove(id);
+                // the last card is answered: the status line no longer waits for the user (#702)
+                if (openCardList.Count > 0 || !status.Text.StartsWith("Waiting for your answer")) return;
+                status.Text = "Ready.";
+                ShowWorking();          // while the agent works: what it does
+            }));
         }
 
         /// <summary>The bubble, the screen-reader name and the tab caption follow the count (UI thread).</summary>

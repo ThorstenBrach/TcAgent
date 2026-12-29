@@ -566,6 +566,10 @@ namespace TcAgentBridge
         }
         AgentMsg cur;
 
+        /// <summary>What stays free on the right of everything the agent shows (answers, cards): only the messages of the user
+        /// reach the right edge (#702).</summary>
+        const double AgentGap = 40;
+
         void StartAgent(string name)
         {
             var box = new RichTextBox
@@ -586,7 +590,7 @@ namespace TcAgentBridge
             panel.Children.Add(head); panel.Children.Add(box);
             AddMessage(new Border
             {
-                Tag = "agent", DataContext = m, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 16, 6),
+                Tag = "agent", DataContext = m, HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, AgentGap, 6),
                 Padding = new Thickness(10, 6, 10, 8), CornerRadius = new CornerRadius(10), Background = AgentBubble, Child = panel
             });
             cur = m;
