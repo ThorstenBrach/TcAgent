@@ -146,6 +146,8 @@
     <Compile Include="..\..\vsbridge\MessageRows.cs" Link="vsbridge\MessageRows.cs" />
     <!-- the formatted previews of the Knowledge window (#683) - pure, no WPF -->
     <Compile Include="..\..\vsbridge\PreviewText.cs" Link="vsbridge\PreviewText.cs" />
+    <!-- the axis and the heatmap of the bar charts (#684) - pure, no WPF -->
+    <Compile Include="..\..\vsbridge\BarScale.cs" Link="vsbridge\BarScale.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />

@@ -537,8 +537,6 @@ namespace TcAgentBridge
             return l;
         }
 
-        const double BarWidth = 15;                                // a bar of the chart: 12 px + 3 px gap
-
         static ScrollViewer FindScroll(DependencyObject d)
         {
             if (d is ScrollViewer sv) return sv;
@@ -556,7 +554,7 @@ namespace TcAgentBridge
                 turns = tokenTurns.Select(t => { var c = new TokenTurn { Number = t.Number, Question = t.Question, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost }; c.Tools.AddRange(t.Tools); return c; }).ToList();
                 used = contextUsed; size = contextSize;
             }
-            var w = Dialog("Tokens of this conversation", 640, 600);
+            var w = Dialog("Tokens of this conversation", 640, 690);
             var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
             TextBlock Line(string text, double size2 = 0, bool bold = false, double opacity = 1)
             {
@@ -600,51 +598,33 @@ namespace TcAgentBridge
                                   ("Cache read", 76, true), ("Cache write", 80, true), ("Cost", 60, true));
                 body.Children.Add(table);
 
-                // a small chart: input + output per question
-                var max = turns.Max(t => (t.In ?? 0) + (t.Out ?? 0) + (t.CacheRead ?? 0));
-                if (max > 0)
+                // the tokens per question as bars; the heatmap colors them by cost (by tokens where the backend reports none) (#684)
+                long All(TokenTurn t) => (t.In ?? 0) + (t.Out ?? 0) + (t.CacheRead ?? 0) + (t.CacheWrite ?? 0);
+                if (turns.Any(t => All(t) > 0))
                 {
-                    var chart = new StackPanel { Orientation = Orientation.Horizontal, Height = 48 };
-                    // many questions: the bars scroll sideways, following the table (BarWidth per question)
-                    var chartScroll = new ScrollViewer { Content = chart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-                                                         VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, Margin = new Thickness(0, 8, 0, 0) };
-                    var bars = new List<FrameworkElement>();
-                    foreach (var t in turns)
-                    {
-                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand,
-                                                   ToolTip = $"#{t.Number}: {K(t.In)} in, {K(t.CacheRead)} cache read, {K(t.Out)} out" };
-                        var index = bars.Count;
-                        bars.Add(col);
-                        // a click on a bar selects its question in the table
-                        col.MouseLeftButtonUp += (s2, e2) => { table.SelectedIndex = index; table.ScrollIntoView(rows[index]); };
-                        double H(long? v) => Math.Max(0, 46.0 * (v ?? 0) / max);
-                        col.Children.Add(new Rectangle { Width = 12, Height = H(t.Out), Fill = FullFill });
-                        col.Children.Add(new Rectangle { Width = 12, Height = H(t.In), Fill = AccentBrush });
-                        var cache = new Rectangle { Width = 12, Height = H(t.CacheRead), Opacity = 0.35 };
-                        cache.SetResourceReference(Shape.FillProperty, EnvironmentColors.ToolWindowTextBrushKey);
-                        col.Children.Add(cache);
-                        chart.Children.Add(col);
-                    }
-                    body.Children.Add(chartScroll);
-                    chartScroll.PreviewMouseWheel += (s2, e2) =>
-                    {
-                        e2.Handled = true;      // the wheel scrolls the dialog, not the (sideways only) bars
-                        body.RaiseEvent(new MouseWheelEventArgs(e2.MouseDevice, e2.Timestamp, e2.Delta) { RoutedEvent = UIElement.MouseWheelEvent, Source = body });
-                    };
+                    var byCost = costs.Any(t => t.Cost > 0);
+                    var chart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
+                    // a click on a bar selects its question in the table
+                    chart.BarClicked += i => { table.SelectedIndex = i; table.ScrollIntoView(rows[i]); };
+                    Func<double, string> tokens = v => UsageStats.Tok((long)Math.Round(v));
+                    chart.Show("TOKENS PER QUESTION",
+                               turns.Select((t, i) => new BarChart.Bar
+                               {
+                                   Value = All(t), Heat = byCost ? t.Cost : All(t), Label = i == 0 || t.Number % 5 == 0 ? t.Number.ToString(CultureInfo.InvariantCulture) : null,
+                                   Tip = $"#{t.Number}: {Short(t.Question, 80)}\n{K(t.In)} in, {K(t.Out)} out, {K(t.CacheRead)} cache read, {K(t.CacheWrite)} cache write"
+                                         + (t.Cost != null ? "\n" + UsageStats.Money(t.Cost.Value) : ""),
+                               }).ToList(),
+                               tokens, 1, byCost ? UsageStats.Money : tokens, byCost ? 0.01 : 1,
+                               "Height: all tokens of the question. Click a row or a bar to mark the question.",
+                               byCost ? "Height: tokens, color: cost. Click a row or a bar to mark the question." : "Height and color: tokens. Click a row or a bar to mark the question.");
+                    body.Children.Add(chart);
                     // the selected question: its bar stays, the others fade; the table scrolled: the bars follow
-                    table.SelectionChanged += (s2, e2) =>
-                    {
-                        var sel = table.SelectedIndex;
-                        bool one = sel >= 0 && sel < bars.Count;
-                        for (int i = 0; i < bars.Count; i++) bars[i].Opacity = !one || i == sel ? 1 : 0.3;
-                        if (one) bars[sel].BringIntoView();
-                    };
+                    table.SelectionChanged += (s2, e2) => chart.Select(table.SelectedIndex);
                     table.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((s2, e2) =>
                     {
                         if (e2.OriginalSource is ScrollViewer sv && sv.TemplatedParent == table && e2.VerticalChange != 0)
-                            chartScroll.ScrollToHorizontalOffset(e2.VerticalOffset * BarWidth);    // item scrolling: offset = first row
+                            chart.ScrollTo(e2.VerticalOffset);     // item scrolling: offset = first row
                     }));
-                    Line("bars per question: grey cache read · blue input · red output - click a row or a bar to mark the question", 11, false, 0.6);
                 }
             }
 

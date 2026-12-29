@@ -15,7 +15,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Shapes;
 using Microsoft.VisualStudio.PlatformUI;
 using TcAgent;
 
@@ -74,10 +73,8 @@ namespace TcAgentBridge
             costPage.Children.Add(costBar);
             var kpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
             costPage.Children.Add(kpis);
-            var chartHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 10, 0, 3) };
-            costPage.Children.Add(chartHead);
-            var chart = new StackPanel { Orientation = Orientation.Horizontal, Height = 70 };
-            costPage.Children.Add(new ScrollViewer { Content = chart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            var chart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
+            costPage.Children.Add(chart);
             var tableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
             costPage.Children.Add(tableHead);
             var tableHost = new ContentControl();
@@ -98,10 +95,10 @@ namespace TcAgentBridge
             searchPage.Children.Add(searchBar);
             var sKpis = new WrapPanel { Margin = new Thickness(0, 2, 0, 6) };
             searchPage.Children.Add(sKpis);
-            var sChartHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 10, 0, 3) };
-            searchPage.Children.Add(sChartHead);
-            var sChart = new StackPanel { Orientation = Orientation.Horizontal, Height = 70 };
-            searchPage.Children.Add(new ScrollViewer { Content = sChart, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
+            var sChart = new BarChart { Margin = new Thickness(0, 10, 0, 0) };
+            searchPage.Children.Add(sChart);
+            chart.HeatmapChanged += on => sChart.Heatmap = on;      // one switch for both tabs
+            sChart.HeatmapChanged += on => chart.Heatmap = on;
             var sTableHead = new TextBlock { FontSize = 11, Opacity = 0.7, Margin = new Thickness(0, 12, 0, 3) };
             searchPage.Children.Add(sTableHead);
             var sTableHost = new ContentControl();
@@ -122,6 +119,8 @@ namespace TcAgentBridge
             string Name(string provider) => searchNames != null && searchNames.TryGetValue(provider, out var sn) ? sn : provider;
             List<UsageStats.Row> shownRows = null;
             string shownBy = "day";
+            Action<int> markRow = null;          // selects a row of the table shown now (a click on its bar)
+            chart.BarClicked += i => markRow?.Invoke(i);
             bool filling = false;
             var status = new TextBlock { Text = "Reading …", Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
 
@@ -200,18 +199,15 @@ namespace TcAgentBridge
                       "Searches of this calendar month so far (project and search service filters apply) and the same pace to the end of the month - free plans count per month");
 
                 // chart: searches per row (time: in order; others: the 30 largest)
-                sChart.Children.Clear();
-                var chartRows = UsageStats.IsTime(shownSearchBy) ? shownSearchRows : shownSearchRows.Take(30).ToList();
-                var sMax = chartRows.Select(r => r.Count).DefaultIfEmpty(0).Max();
-                sChartHead.Text = "SEARCHES PER " + byName + (UsageStats.IsTime(shownSearchBy) || shownSearchRows.Count <= 30 ? "" : " - THE 30 LARGEST");
-                if (sMax > 0)
-                    foreach (var r in chartRows)
-                    {
-                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0), Background = Brushes.Transparent,
-                                                   ToolTip = $"{r.Label}\n{r.Count} searches" + (r.Failed > 0 ? $", {r.Failed} failed" : "") };
-                        col.Children.Add(new Rectangle { Width = 14, Height = Math.Max(1, 66.0 * r.Count / sMax), Fill = AccentBrush });
-                        sChart.Children.Add(col);
-                    }
+                var searchTime = UsageStats.IsTime(shownSearchBy);
+                Func<double, string> count = v => v.ToString("0", CultureInfo.CurrentCulture);
+                sChart.Show("SEARCHES PER " + byName + (searchTime || shownSearchRows.Count <= 30 ? "" : " - THE 30 LARGEST"),
+                            (searchTime ? shownSearchRows : shownSearchRows.Take(30)).Select((r, i) => new BarChart.Bar
+                            {
+                                Value = r.Count, Heat = r.Count, Label = searchTime && i % 5 == 0 ? r.Key : null,
+                                Tip = $"{r.Label}\n{r.Count} searches" + (r.Failed > 0 ? $", {r.Failed} failed" : ""),
+                            }).ToList(),
+                            count, 1, count, 1, "Height: searches.", "Height and color: searches.");
 
                 // table of the grouping
                 sTableHead.Text = byName + $" - {shownSearchRows.Count} rows";
@@ -284,21 +280,24 @@ namespace TcAgentBridge
                 RefreshSearches(f, t);
 
                 // chart: cost per row (time: in order; others: the 30 largest)
-                chart.Children.Clear();
-                var chartRows = UsageStats.IsTime(shownBy) ? shownRows : shownRows.Take(30).ToList();
+                var time = UsageStats.IsTime(shownBy);
+                var chartRows = time ? shownRows : shownRows.Take(30).ToList();
                 var useCost = chartRows.Any(r => r.Cost > 0);
-                var max = chartRows.Select(r => useCost ? r.Cost : r.Tokens).DefaultIfEmpty(0).Max();
-                chartHead.Text = (useCost ? "COST" : "TOKENS") + " PER " + ((by.SelectedItem as UsagePick)?.Name ?? "").ToUpperInvariant()
-                               + (UsageStats.IsTime(shownBy) || shownRows.Count <= 30 ? "" : " - THE 30 LARGEST");
-                if (max > 0)
-                    foreach (var r in chartRows)
-                    {
-                        var v = useCost ? r.Cost : r.Tokens;
-                        var col = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 3, 0), Background = Brushes.Transparent,
-                                                   ToolTip = $"{r.Label}\n{(r.WithCost > 0 ? UsageStats.Money(r.Cost) : "no cost")} · {r.Answers} answers · {UsageStats.Tok(r.Tokens)} tokens" };
-                        col.Children.Add(new Rectangle { Width = 14, Height = Math.Max(1, 66.0 * v / max), Fill = AccentBrush });
-                        chart.Children.Add(col);
-                    }
+                Func<double, string> number = v => useCost ? UsageStats.Money(v) : UsageStats.Tok((long)Math.Round(v));
+                var unit = useCost ? 0.01 : 1;
+                // the color of the heatmap: the cost of one answer, as in the tokens of a conversation (#684)
+                chart.Show((useCost ? "COST" : "TOKENS") + " PER " + ((by.SelectedItem as UsagePick)?.Name ?? "").ToUpperInvariant()
+                               + (time || shownRows.Count <= 30 ? "" : " - THE 30 LARGEST"),
+                           chartRows.Select((r, i) => new BarChart.Bar
+                           {
+                               Value = useCost ? r.Cost : r.Tokens, Heat = useCost ? r.CostPerAnswer : r.Answers > 0 ? (double)r.Tokens / r.Answers : (double?)null,
+                               Label = time && i % 5 == 0 ? r.Key : null,
+                               Tip = $"{r.Label}\n{(r.WithCost > 0 ? UsageStats.Money(r.Cost) : "no cost")} · {r.Answers} answers · {UsageStats.Tok(r.Tokens)} tokens"
+                                     + (r.CostPerAnswer != null && r.Answers > 1 ? $"\n{UsageStats.Money(r.CostPerAnswer.Value)} per answer" : ""),
+                           }).ToList(),
+                           number, unit, number, unit,
+                           $"Height: {(useCost ? "cost" : "tokens")}. Click a row or a bar to mark it.",
+                           $"Height: {(useCost ? "cost" : "tokens")}, color: {(useCost ? "cost" : "tokens")} per answer. Click a row or a bar to mark it.");
 
                 // table
                 tableHead.Text = ((by.SelectedItem as UsagePick)?.Name ?? "").ToUpperInvariant() + $" - {shownRows.Count} rows";
@@ -326,6 +325,8 @@ namespace TcAgentBridge
                     var text = u.Turn != null && u.Conversation != null ? ChatHistory.TurnText(u.Conversation, u.Turn) : null;
                     TextDialog("Question - " + (u.Title ?? ""), text ?? (u.Title ?? "") + "\n\n(The conversation is no longer saved - conversations are removed after 90 days or beyond 50 per project. The numbers stay here.)");
                 };
+                table.SelectionChanged += (s, e) => chart.Select(table.SelectedIndex);
+                markRow = i => { table.SelectedIndex = i; table.ScrollIntoView(rows[i]); };
                 tableHost.Content = table;
                 status.Text = all.Count == 0 ? "No answers recorded yet - they come with the next answers of the TcAgent Chat (if the backend reports tokens)."
                             : $"{all.Count} answers recorded since {all[0].Time.ToString("d", CultureInfo.CurrentCulture)}.";
