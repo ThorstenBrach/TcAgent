@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Microsoft.VisualStudio.PlatformUI;
+using TcAgent;
 
 namespace TcAgentBridge
 {
@@ -71,7 +72,7 @@ namespace TcAgentBridge
                     k.Text = kv.Key; k.TextWrapping = TextWrapping.NoWrap; k.TextTrimming = TextTrimming.CharacterEllipsis; k.ToolTip = kv.Key; k.Margin = new Thickness(0, 1, 12, 1);
                     var text = ArgFull(kv.Value).Replace("\r\n", "\n").Trim('\n');
                     if (text.Length > 1500) text = text.Substring(0, 1500) + " …";
-                    var v = text.Contains("\n") ? (FrameworkElement)Code(text) : CardText(text, 12);      // paths in one line are links
+                    var v = text.Contains("\n") ? (FrameworkElement)Code(text) : ValueText(text);
                     Grid.SetRow(k, r); Grid.SetRow(v, r); Grid.SetColumn(v, 1);
                     g.Children.Add(k); g.Children.Add(v);
                 }
@@ -93,7 +94,8 @@ namespace TcAgentBridge
             {
                 var l = Label(c.Ok == true ? "Result" : "Failed", body.Children.Count > 0 ? 8 : 0);
                 if (c.Ok == false) { l.Foreground = ErrorBrush; l.Opacity = 1; }
-                body.Children.Add(string.IsNullOrEmpty(c.Full) ? CardText("(empty)", 12, 0.65) : (FrameworkElement)Code(c.Full));
+                if (string.IsNullOrEmpty(c.Full)) body.Children.Add(CardText("(empty)", 12, 0.65));
+                else body.Children.Add(ResultView(c.Name, c.Full, Code));
             }
 
             var grid = new Grid();
@@ -101,6 +103,141 @@ namespace TcAgentBridge
             grid.Children.Add(CopyButton(Details(c), "Copy the parameters and the result", "Details copied."));
             var border = TaStyle.Part(new Border { Background = CodeBack, CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 6, 6, 8), Child = grid });
             return new BlockUIContainer(border) { Margin = new Thickness(0, 4, 0, 4) };
+        }
+
+        // a value in one line: tree paths as breadcrumbs, file paths as links, a long file path shortened in the middle
+        FrameworkElement ValueText(string text)
+        {
+            var file = FilePaths.Find(text);
+            if (file.Count == 1 && file[0].Index == 0 && file[0].Length == text.Length)
+            {
+                var t = CardText("", 12);
+                t.Inlines.Add(FileLink(text, false, ResultText.ShortFile(text)));
+                return t;
+            }
+            return file.Count > 0 || TreePaths.Find(text).Count > 0 ? CardText(text, 12) : (FrameworkElement)PlainText(text);
+        }
+
+        // text that can be selected
+        static TextBox PlainText(string text)
+        {
+            var box = new TextBox
+            {
+                Text = text, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, TextWrapping = TextWrapping.Wrap,
+                FontSize = 12, Padding = new Thickness(0), Margin = new Thickness(-2, 1, 0, 1), MinHeight = 0
+            };
+            box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            return box;
+        }
+
+        /// <summary>The result with its parts set apart (ResultText.cs, #699).</summary>
+        FrameworkElement ResultView(string tool, string result, Func<string, TextBox> code)
+        {
+            List<ResultText.Part> parts;
+            var cut = result.StartsWith("...");
+            try { parts = ResultText.Split(ShortToolName(tool), cut ? result.Substring(3) : result); }
+            catch { return code(result); }
+            var root = new StackPanel();
+            if (cut) root.Children.Add(CardText("… the beginning is left out here", 11.5, 0.65));
+            Grid facts = null;
+            foreach (var p in parts)
+            {
+                if (p.Kind != ResultText.Kind.Fact) facts = null;
+                var top = root.Children.Count == 0 ? 0 : 6;
+                switch (p.Kind)
+                {
+                    case ResultText.Kind.Head:
+                    {
+                        var h = CardText("", 12);
+                        h.Margin = new Thickness(0, top, 0, 2);
+                        if (p.Path != null && p.Path.EndsWith("^" + p.Key, StringComparison.Ordinal)) h.Inlines.Add(NodeLink(p.Path, p.Key));
+                        else { h.Inlines.Add(new Run(p.Key)); if (p.Path != null) { h.Inlines.Add(new Run("  ")); AddPathText(h.Inlines, p.Path); } }
+                        h.FontWeight = FontWeights.SemiBold;
+                        if (p.Note.Length > 0) h.ToolTip = p.Note;
+                        root.Children.Add(h);
+                        break;
+                    }
+                    case ResultText.Kind.Fact:
+                    {
+                        if (facts == null)
+                        {
+                            facts = new Grid { Margin = new Thickness(0, 0, 0, 0) };
+                            facts.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MaxWidth = 150 });
+                            facts.ColumnDefinitions.Add(new ColumnDefinition());
+                            root.Children.Add(facts);
+                        }
+                        var r = facts.RowDefinitions.Count;
+                        facts.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                        var k = CardText(p.Key, 11.5, 0.65);
+                        k.Margin = new Thickness(0, 1, 12, 1); k.MaxWidth = 130;      // a long label wraps
+                        var v = ValueText(p.Text);
+                        Grid.SetRow(k, r); Grid.SetRow(v, r); Grid.SetColumn(v, 1);
+                        facts.Children.Add(k); facts.Children.Add(v);
+                        break;
+                    }
+                    case ResultText.Kind.Path:
+                    {
+                        var t = CardText("", 12);
+                        t.Margin = new Thickness(p.Indent * 10, 1, 0, 1);
+                        // a node of a tree: its name is enough, the path is in the tooltip
+                        if (p.Key.Length > 0 && p.Path.EndsWith("^" + p.Key, StringComparison.Ordinal)) t.Inlines.Add(NodeLink(p.Path, p.Key));
+                        else { if (p.Key.Length > 0) t.Inlines.Add(new Run(p.Key + "  ")); AddPathText(t.Inlines, p.Path); }
+                        if (p.Note.Length > 0) t.Inlines.Add(new Run("   " + p.Note) { FontSize = 11, Foreground = DimBrush });
+                        if (p.Text.Length > 0) { t.Inlines.Add(new Run("   ")); t.Inlines.Add(new Run(p.Text) { FontFamily = new FontFamily("Consolas") }); }
+                        root.Children.Add(t);
+                        break;
+                    }
+                    case ResultText.Kind.Code:
+                    {
+                        UIElement view;
+                        if (p.St)
+                        {
+                            var list = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
+                            foreach (var l in p.Text.Split('\n'))
+                                list.Children.Add(ProposalView.Row(new ProposalText.Line { Sign = ' ', Text = l }, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey));
+                            view = list;
+                        }
+                        else { var box = code(p.Text); box.Margin = new Thickness(6, 4, 6, 4); view = box; }
+                        var frame = ProposalView.Frame(view, EnvironmentColors.ToolWindowBackgroundBrushKey, new Thickness(0, root.Children.Count == 0 ? 6 : 4, 4, 4));
+                        var copied = p.Text;
+                        if (p.St)
+                        {
+                            var copy = new MenuItem { Header = "Copy text" };
+                            copy.Click += (s, e) => { try { Clipboard.SetText(copied); } catch { } };
+                            var menu = new ContextMenu();
+                            menu.Items.Add(copy);
+                            frame.ContextMenu = MenuIcons.On(menu);
+                        }
+                        root.Children.Add(frame);
+                        break;
+                    }
+                    default:
+                    {
+                        var t = FilePaths.Find(p.Text).Count > 0 || TreePaths.Find(p.Text).Count > 0 ? CardText(p.Text, 12) : (FrameworkElement)PlainText(p.Text);
+                        t.Margin = new Thickness(t.Margin.Left + p.Indent * 10, 1, 0, 1);
+                        root.Children.Add(t);
+                        break;
+                    }
+                }
+            }
+            return root;
+        }
+
+        static string ShortToolName(string name)
+        {
+            var at = (name ?? "").LastIndexOf("__", StringComparison.Ordinal);
+            return at < 0 ? name : name.Substring(at + 2);
+        }
+
+        // the name of a tree node as a link, the whole path in the tooltip
+        Hyperlink NodeLink(string raw, string name)
+        {
+            var link = new Hyperlink(new Run(name)) { TextDecorations = null, Cursor = System.Windows.Input.Cursors.Hand, ToolTip = TreePaths.Readable(raw) + "\nClick: show in the Solution Explorer · Ctrl+click: open in the editor" };
+            link.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
+            link.MouseEnter += (s, e) => link.TextDecorations = TextDecorations.Underline;
+            link.MouseLeave += (s, e) => link.TextDecorations = null;
+            link.Click += (s, e) => Reveal(raw, (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0);
+            return link;
         }
     }
 }

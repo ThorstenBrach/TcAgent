@@ -378,7 +378,11 @@ namespace TcAgentBridge
             WaitForCard<string>((done, body) =>
             {
                 // the parts of the change set apart, the comparison colored (ProposalView.cs, #698); another text as it is
-                var view = ProposalView.Build(text, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey, 300, raw => Reveal(raw, false));
+                var view = ProposalView.Build(text, EnvironmentColors.ToolWindowTextBrushKey, EnvironmentColors.ToolWindowBackgroundBrushKey, 300, (path, part, line) =>
+                {
+                    try { BridgePackage.Instance?.OpenInEditor(path, part, line); status.Text = "Opened " + TcAgent.TreePaths.Readable(path); }
+                    catch (Exception ex) { status.Text = "Could not open " + TcAgent.TreePaths.Readable(path) + " - " + ex.Message; }
+                });
                 var proposal = view == null ? null : ProposalText.Parse(text);
                 if (view != null) body.Children.Add(view);
                 var box = new TextBox

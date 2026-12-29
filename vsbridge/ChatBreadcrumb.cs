@@ -119,9 +119,9 @@ namespace TcAgentBridge
 
         static string FolderOf(string p) { try { return FilePaths.NearestFolder(ExpandPath(p), System.IO.Directory.Exists); } catch { return null; } }
 
-        Hyperlink FileLink(string path, bool mono)
+        Hyperlink FileLink(string path, bool mono, string shown = null)
         {
-            var link = new Hyperlink(new Run(path)) { TextDecorations = null, Cursor = Cursors.Hand };
+            var link = new Hyperlink(new Run(shown ?? path)) { TextDecorations = null, Cursor = Cursors.Hand };
             if (mono) { link.FontFamily = new FontFamily("Consolas"); link.Background = CodeBack; }
             link.SetResourceReference(TextElement.ForegroundProperty, EnvironmentColors.ControlLinkTextBrushKey);
             link.MouseEnter += (s, e) => link.TextDecorations = TextDecorations.Underline;
