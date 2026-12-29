@@ -2,7 +2,8 @@
 // reasoning effort, per question (= the changeset of TcAgent Changes, #625), per conversation, backend and workflow.
 // Data: one record per answer in %LOCALAPPDATA%\TcAgent\usage (src/UsageStats.cs, written by RecordUsage in ChatTokens.cs);
 // the conversations saved before are taken over once when the window opens. Ratings come from the feedback store.
-// Opened from ⋯ > Usage and cost …, from the right-click menu of the context ring and from the token details.
+// Opened from ⋯ > Usage and cost …, from the right-click menu of the context ring, from the token details
+// and for one conversation from the bar with the conversations (ChatSidebar.cs, #570).
 //
 // SPDX-License-Identifier: MIT
 using System;
@@ -35,7 +36,10 @@ namespace TcAgentBridge
             public override string ToString() => Name;
         }
 
-        internal void ShowUsage()
+        internal void ShowUsage() => ShowUsage(null);
+
+        /// <summary>The statistics; <paramref name="of"/>: only this conversation at first, over its whole time, per question.</summary>
+        void ShowUsage(ChatHistory.Overview of)
         {
             var w = Dialog("Usage and cost", 980, 700);
             var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
@@ -45,15 +49,26 @@ namespace TcAgentBridge
             TextBlock Label(string text) => new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 5, 0), Opacity = 0.75 };
             var period = Combo(120); var project = Combo(170); var model = Combo(170); var by = Combo(150);
             foreach (var p in UsagePeriods) period.Items.Add(new UsagePick { Value = p[0], Name = p[1] });
-            period.SelectedIndex = 3;            // this month
+            period.SelectedIndex = of == null ? 3 : Array.FindIndex(UsagePeriods, p => p[0] == "all");            // this month
             foreach (var g in UsageStats.Groupings) by.Items.Add(new UsagePick { Value = g[0], Name = g[1] });
-            by.SelectedIndex = 0;                // per day
+            by.SelectedIndex = of == null ? 0 : Math.Max(0, UsageStats.Groupings.ToList().FindIndex(g => g[0] == "question"));                // per day
             var from = new DatePicker { Width = 115, Margin = new Thickness(0, 0, 4, 0), Visibility = Visibility.Collapsed, SelectedDate = DateTime.Today.AddDays(-29) };
             var to = new DatePicker { Width = 115, Margin = new Thickness(0, 0, 12, 0), Visibility = Visibility.Collapsed, SelectedDate = DateTime.Today };
             // the filters of both tabs (period, project) above the tabs; model and grouping only in the cost tab
             var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             bar.Children.Add(Label("Period")); bar.Children.Add(period); bar.Children.Add(from); bar.Children.Add(to);
             bar.Children.Add(Label("Project")); bar.Children.Add(project);
+            var conversation = Combo(170);
+            conversation.MaxWidth = 300;
+            if (of != null)
+            {
+                conversation.Items.Add(new UsagePick { Value = UsageStats.ConversationKey(of.File), Name = Short(of.Title, 60) });
+                conversation.Items.Add(new UsagePick { Value = "", Name = "All conversations" });
+                conversation.SelectedIndex = 0;
+                conversation.ToolTip = of.Title;
+                bar.Children.Add(Label("Conversation")); bar.Children.Add(conversation);
+            }
+            string Conv() => (conversation.SelectedItem as UsagePick)?.Value;
             body.Children.Add(bar);
             var tabs = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0, 1, 0, 0) };
             body.Children.Add(tabs);
@@ -155,7 +170,7 @@ namespace TcAgentBridge
             void FillChoices()
             {
                 filling = true;
-                var keepProject = (project.SelectedItem as UsagePick)?.Value; var keepModel = (model.SelectedItem as UsagePick)?.Value;
+                var keepProject = (project.SelectedItem as UsagePick)?.Value ?? (of != null ? Path.GetFileName(Path.GetDirectoryName(of.File)) : null); var keepModel = (model.SelectedItem as UsagePick)?.Value;
                 project.Items.Clear(); project.Items.Add(new UsagePick { Value = "", Name = "All projects" });
                 foreach (var g in all.GroupBy(u => u.SolutionKey ?? "").OrderBy(g => g.First().Solution, StringComparer.OrdinalIgnoreCase))
                     project.Items.Add(new UsagePick { Value = g.Key, Name = g.Last().Solution ?? "(no solution)" });
@@ -168,7 +183,7 @@ namespace TcAgentBridge
                 model.Items.Clear(); model.Items.Add(new UsagePick { Value = "", Name = "All models" });
                 foreach (var m in all.Select(u => u.ModelEffort).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
                     model.Items.Add(new UsagePick { Value = m, Name = m });
-                project.SelectedItem = project.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepProject ?? "")) ?? project.Items[0];
+                project.SelectedItem = project.Items.OfType<UsagePick>().FirstOrDefault(p => string.Equals(p.Value, keepProject ?? "", StringComparison.OrdinalIgnoreCase)) ?? project.Items[0];
                 model.SelectedItem = model.Items.OfType<UsagePick>().FirstOrDefault(p => p.Value == (keepModel ?? "")) ?? model.Items[0];
                 filling = false;
             }
@@ -196,7 +211,7 @@ namespace TcAgentBridge
             {
                 var pv = (project.SelectedItem as UsagePick)?.Value;
                 var toolName = (toolPick.SelectedItem as UsagePick)?.Value;
-                var inRange = UsageStats.Filter(toolAnswers, f, t, pv, (toolModel.SelectedItem as UsagePick)?.Value)
+                var inRange = UsageStats.Filter(toolAnswers, f, t, pv, (toolModel.SelectedItem as UsagePick)?.Value, Conv())
                                         .Where(u => string.IsNullOrEmpty(toolName) || u.Calls.Any(c => c.Name == toolName)).ToList();
                 shownToolAnswers = inRange;
                 shownToolBy = (tBy.SelectedItem as UsagePick)?.Value ?? "tool";
@@ -390,7 +405,10 @@ namespace TcAgentBridge
                 DateTime? f, t;
                 if (pv == "custom") { f = from.SelectedDate?.Date; t = to.SelectedDate?.Date.AddDays(1); }
                 else (f, t) = UsageStats.Period(pv, DateTime.Now);
-                var list = UsageStats.Filter(all, f, t, (project.SelectedItem as UsagePick)?.Value, (model.SelectedItem as UsagePick)?.Value);
+                var list = UsageStats.Filter(all, f, t, (project.SelectedItem as UsagePick)?.Value, (model.SelectedItem as UsagePick)?.Value, Conv());
+                // the web searches are not recorded per conversation
+                searchTab.Visibility = string.IsNullOrEmpty(Conv()) ? Visibility.Visible : Visibility.Collapsed;
+                if (searchTab.Visibility != Visibility.Visible && tabs.SelectedItem == searchTab) tabs.SelectedItem = costTab;
                 shownBy = (by.SelectedItem as UsagePick)?.Value ?? "day";
                 var total = UsageStats.Total(list);
                 shownRows = UsageStats.Group(list, shownBy);
@@ -417,9 +435,9 @@ namespace TcAgentBridge
                      "Share of the read tokens that came from the prompt cache - cheaper. Drops after a model change or a long pause.");
                 Tile("👍 rate", UsageStats.Pct(total.GoodShare), total.Up + total.Down > 0 ? $"{total.Up} 👍 · {total.Down} 👎" : "no ratings",
                      "The share of 👍 among the rated answers in this range");
-                var month = UsageStats.Month(all.Where(u => string.IsNullOrEmpty((project.SelectedItem as UsagePick)?.Value) || u.SolutionKey == (project.SelectedItem as UsagePick)?.Value), DateTime.Now);
+                var month = UsageStats.Month(UsageStats.Filter(all, null, null, (project.SelectedItem as UsagePick)?.Value, null, Conv()), DateTime.Now);
                 Tile("This month", UsageStats.Money(month.SoFar), "≈ " + UsageStats.Money(month.Forecast) + " at this pace",
-                     "Cost of this calendar month so far (project filter applies, model filter not) and the same pace to the end of the month");
+                     "Cost of this calendar month so far (the filters of project and conversation apply, the one of the model does not) and the same pace to the end of the month");
 
                 RefreshSearches(f, t);
                 RefreshTools(f, t);
@@ -474,11 +492,14 @@ namespace TcAgentBridge
                 markRow = i => { table.SelectedIndex = i; table.ScrollIntoView(rows[i]); };
                 tableHost.Content = table;
                 status.Text = all.Count == 0 ? "No answers recorded yet - they come with the next answers of the TcAgent Chat (if the backend reports tokens)."
+                            : list.Count == 0 && !string.IsNullOrEmpty(Conv()) ? "No tokens recorded for this conversation in this range."
                             : $"{all.Count} answers recorded since {all[0].Time.ToString("d", CultureInfo.CurrentCulture)}.";
             }
 
             period.SelectionChanged += (s, e) => Refresh();
-            project.SelectionChanged += (s, e) => Refresh();
+            // another project: the conversation of the old one would leave nothing
+            project.SelectionChanged += (s, e) => { if (!filling && !string.IsNullOrEmpty(Conv())) conversation.SelectedIndex = 1; else Refresh(); };
+            conversation.SelectionChanged += (s, e) => Refresh();
             model.SelectionChanged += (s, e) => Refresh();
             by.SelectionChanged += (s, e) => Refresh();
             service.SelectionChanged += (s, e) => Refresh();

@@ -383,6 +383,10 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Equal(3, Assert.Single(UsageStats.GroupTools(all, "tool", "tc_plc_read")).Calls);
         Assert.Single(UsageStats.Filter(all, null, null, null, "Opus · high"));
 
+        // one conversation: project folder and file name
+        Assert.Equal("c1", Assert.Single(UsageStats.Filter(all, null, null, conversation: UsageStats.ConversationKey(f))).Turn);
+        Assert.Empty(UsageStats.Filter(all, null, null, conversation: UsageStats.ConversationKey(Path.Combine(dir, "Other-00000000", Path.GetFileName(f)))));
+
         var csv = UsageStats.ToolRowsCsv(tools, "tool");
         Assert.StartsWith("tool,calls,failed,answers,median_ms,max_ms,median_chars,max_chars,total_chars,last\n", csv);
         Assert.Contains("tc_build,1,1,1,9000,9000,900,900,900,", csv);

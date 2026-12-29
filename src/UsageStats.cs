@@ -615,13 +615,18 @@ namespace TcAgent
             }
         }
 
-        public static List<Usage> Filter(IEnumerable<Usage> list, DateTime? from, DateTime? to, string project = null, string modelEffort = null)
+        public static List<Usage> Filter(IEnumerable<Usage> list, DateTime? from, DateTime? to, string project = null, string modelEffort = null, string conversation = null)
         {
             return list.Where(u => (from == null || u.Time >= from.Value) && (to == null || u.Time < to.Value)
                                    && (string.IsNullOrEmpty(project) || string.Equals(u.SolutionKey, project, StringComparison.OrdinalIgnoreCase)
                                                                      || string.Equals(u.Solution, project, StringComparison.OrdinalIgnoreCase))
-                                   && (string.IsNullOrEmpty(modelEffort) || u.ModelEffort == modelEffort)).ToList();
+                                   && (string.IsNullOrEmpty(modelEffort) || u.ModelEffort == modelEffort)
+                                   && (string.IsNullOrEmpty(conversation) || ConversationKey(u) == conversation)).ToList();
         }
+
+        /// <summary>One conversation: the folder of its project and the name of its file - the file name alone is a time and not unique.</summary>
+        public static string ConversationKey(string file) => (Path.GetFileName(Path.GetDirectoryName(file)) + "/" + Path.GetFileNameWithoutExtension(file)).ToLowerInvariant();
+        static string ConversationKey(Usage u) => u.Conversation == null ? null : (u.SolutionKey + "/" + u.Conversation).ToLowerInvariant();
 
         /// <summary>Monday of the ISO week of a day.</summary>
         public static DateTime WeekStart(DateTime d) => d.Date.AddDays(-(((int)d.DayOfWeek + 6) % 7));

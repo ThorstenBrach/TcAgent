@@ -272,24 +272,33 @@ namespace TcAgentBridge
             lock (tokenLock)
             {
                 tokenTurns.Clear(); contextUsed = contextSize = null; tokensReported = false; sessionCost.Restore(c, totals.Before); compactBefore = null;
-                string question = null;
-                foreach (var e in c.Entries)
-                {
-                    if (e.Type == "question") { question = e.S("text"); continue; }
-                    if (e.Type != "tokens" || e.Data == null) continue;
-                    var t = new TokenTurn { Number = tokenTurns.Count + 1, Question = question,
-                                            In = L(e.Data, "in"), Out = L(e.Data, "out"), CacheRead = L(e.Data, "cacheRead"), CacheWrite = L(e.Data, "cacheWrite") };
-                    if (e.Data.TryGetValue("cost", out var co) && co != null) try { t.Cost = Convert.ToDouble(co, CultureInfo.InvariantCulture); } catch { }
-                    if (e.Data.TryGetValue("tools", out var tl) && tl is IEnumerable items && !(tl is string))
-                        foreach (var x in items.OfType<IDictionary<string, object>>())
-                            t.Tools.Add(new KeyValuePair<string, int>(x.TryGetValue("name", out var n) ? Convert.ToString(n) : "tool", (int)(L(new Dictionary<string, object>(x), "chars") ?? 0)));
-                    tokenTurns.Add(t);
-                    contextUsed = L(e.Data, "context") ?? contextUsed; contextSize = L(e.Data, "window") ?? contextSize;
-                    tokensReported = true;
-                    question = null;
-                }
+                tokenTurns.AddRange(SavedTurns(c, out contextUsed, out contextSize));
+                tokensReported = tokenTurns.Count > 0;
             }
             UpdateTokens();
+        }
+
+        /// <summary>The token lines of a saved conversation, one per question, and the last known fill of its context window.</summary>
+        static List<TokenTurn> SavedTurns(TcAgent.ChatHistory.Conversation c, out long? used, out long? size)
+        {
+            var turns = new List<TokenTurn>();
+            used = size = null;
+            string question = null;
+            foreach (var e in c.Entries)
+            {
+                if (e.Type == "question") { question = e.S("text"); continue; }
+                if (e.Type != "tokens" || e.Data == null) continue;
+                var t = new TokenTurn { Number = turns.Count + 1, Question = question,
+                                        In = L(e.Data, "in"), Out = L(e.Data, "out"), CacheRead = L(e.Data, "cacheRead"), CacheWrite = L(e.Data, "cacheWrite") };
+                if (e.Data.TryGetValue("cost", out var co) && co != null) try { t.Cost = Convert.ToDouble(co, CultureInfo.InvariantCulture); } catch { }
+                if (e.Data.TryGetValue("tools", out var tl) && tl is IEnumerable items && !(tl is string))
+                    foreach (var x in items.OfType<IDictionary<string, object>>())
+                        t.Tools.Add(new KeyValuePair<string, int>(x.TryGetValue("name", out var n) ? Convert.ToString(n) : "tool", (int)(L(new Dictionary<string, object>(x), "chars") ?? 0)));
+                turns.Add(t);
+                used = L(e.Data, "context") ?? used; size = L(e.Data, "window") ?? size;
+                question = null;
+            }
+            return turns;
         }
 
         // ------------------------------------------------------------------ showing
@@ -562,15 +571,44 @@ namespace TcAgentBridge
         }
 
         // ------------------------------------------------------------------ details
-        void ShowTokens()
+        /// <summary>The token details of a conversation of the list: the one in the chat as it is now, another one from its file.</summary>
+        async void ShowTokensOf(ChatHistory.Overview o)
+        {
+            if (SameFile(o.File, ActiveFile)) { ShowTokens(o); return; }
+            try
+            {
+                var dir = System.IO.Path.GetDirectoryName(o.File);
+                var c = await Task.Run(() =>
+                {
+                    // the costs as everywhere: corrected with the totals of the project's agent sessions (#620)
+                    TcAgent.ChatHistory.Conversation own = null;
+                    var totals = new TcAgent.ChatHistory.SessionTotals();
+                    foreach (var f in System.IO.Directory.GetFiles(dir, "*.jsonl"))
+                    {
+                        var x = TcAgent.ChatHistory.Load(f);
+                        if (SameFile(f, o.File)) own = x;
+                        totals.Add(x);
+                    }
+                    if (own != null) TcAgent.ChatHistory.RepairCosts(own, totals);
+                    return own;
+                });
+                if (c == null) status.Text = "The conversation is no longer saved.";
+                else ShowTokens(o, c);
+            }
+            catch (Exception ex) { status.Text = "Could not read the conversation: " + ex.Message; }
+        }
+
+        /// <summary>The token window: the conversation in the chat, or <paramref name="saved"/>, another one of the list.</summary>
+        void ShowTokens(ChatHistory.Overview of = null, TcAgent.ChatHistory.Conversation saved = null)
         {
             List<TokenTurn> turns; long? used, size;
-            lock (tokenLock)
+            if (saved != null) turns = SavedTurns(saved, out used, out size);
+            else lock (tokenLock)
             {
                 turns = tokenTurns.Select(t => { var c = new TokenTurn { Number = t.Number, Question = t.Question, In = t.In, Out = t.Out, CacheRead = t.CacheRead, CacheWrite = t.CacheWrite, Cost = t.Cost }; c.Tools.AddRange(t.Tools); return c; }).ToList();
                 used = contextUsed; size = contextSize;
             }
-            var w = Dialog("Tokens of this conversation", 640, 690);
+            var w = Dialog(saved != null ? "Tokens - " + Short(of.Title, 60) : "Tokens of this conversation", 640, 690);
             var body = new StackPanel { Margin = new Thickness(14, 10, 14, 6) };
             TextBlock Line(string text, double size2 = 0, bool bold = false, double opacity = 1)
             {
@@ -580,12 +618,14 @@ namespace TcAgentBridge
             }
             void Head(string text) { var h = Line(text, 11, false, 0.7); h.Margin = new Thickness(0, 12, 0, 3); }
 
-            Line("Backend: " + ShortName(Current?.Name), 0, true);
-            bool anyData; lock (tokenLock) anyData = tokensReported;
+            Line("Backend: " + (saved != null ? ShortName(of.Backend) ?? "not known" : ShortName(Current?.Name)), 0, true);
+            bool anyData; lock (tokenLock) anyData = saved != null ? turns.Count > 0 : tokensReported;
             Line(used != null && size > 0 ? $"Context window: {100.0 * used.Value / size.Value:0}% full - {K(used)} of {K(size)} tokens"
                  : used != null ? $"Context: {K(used)} tokens (the backend does not report the window size)"
+                 : !anyData && saved != null ? "No numbers saved: the backend reported none."
                  : !anyData ? "No data yet - the numbers come with the first answer, if the backend reports them."
                  : "Context window: not reported by this backend");
+            if (saved == null)
             {
                 // compact the conversation from here too (#599)
                 var why = CompactBlocked();
@@ -599,7 +639,7 @@ namespace TcAgentBridge
             }
 
             Head("PER QUESTION");
-            if (turns.Count == 0) Line("No question yet.", 0, false, 0.7);
+            if (turns.Count == 0) Line(saved != null ? "No question with token numbers." : "No question yet.", 0, false, 0.7);
             else
             {
                 var rows = new List<TokenTableRow>();
@@ -665,8 +705,8 @@ namespace TcAgentBridge
             var bottom = new DockPanel { Margin = new Thickness(14, 6, 14, 12) };
             var ok = OkButton(w); DockPanel.SetDock(ok, Dock.Right); bottom.Children.Add(ok);
             var usageButton = new Button { Content = "Usage and cost …", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(0, 0, 8, 0),
-                                           ToolTip = "All conversations: tokens and cost over time, per project, per model and per question" };
-            usageButton.Click += (s, e) => { w.Close(); ShowUsage(); };
+                                           ToolTip = of != null ? "The tokens and cost of this conversation, per question, day or model" : "All conversations: tokens and cost over time, per project, per model and per question" };
+            usageButton.Click += (s, e) => { w.Close(); ShowUsage(of); };
             DockPanel.SetDock(usageButton, Dock.Right); bottom.Children.Add(usageButton);
             bottom.Children.Add(new TextBlock { Text = "Only what the backend reports; tool results as characters received.", Opacity = 0.6, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             var root = new DockPanel();

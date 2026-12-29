@@ -365,6 +365,8 @@ namespace TcAgentBridge
             MenuItem Entry(string header, string key, Action act) { var m = new MenuItem { Header = header, InputGestureText = key }; m.Click += (s, e) => Dispatcher.BeginInvoke(act, DispatcherPriority.ContextIdle); menu.Items.Add(m); return m; }     // after the menu has given the focus back
             Entry("Rename", "F2", () => RenameInSidebar(o));
             Entry("Read", "", () => ReadConversation(o.File)).ToolTip = ReadTip;
+            Entry("Token details …", "", () => ShowTokensOf(o)).ToolTip = "The tokens and cost of this conversation per question, its context window and its largest tool results";
+            Entry("Usage and cost …", "", () => ShowUsage(o)).ToolTip = "The statistics, filtered to this conversation";
             // compacting works on the running session of the agent, so only for the conversation in the chat (#599)
             var compact = Entry("Compact conversation", "", CompactConversation);
             ToolTipService.SetShowOnDisabled(compact, true);
