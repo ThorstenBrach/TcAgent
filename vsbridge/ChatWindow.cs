@@ -78,7 +78,6 @@ namespace TcAgentBridge
         readonly Button stop = new Button { Content = "Stop", Padding = new Thickness(10, 2, 10, 2), Margin = new Thickness(6, 0, 0, 0), IsEnabled = false };
         readonly Button setup = new Button { Content = "Set up clients", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 6, 0),
                                              ToolTip = "Register TcAgent in Claude, Copilot, Gemini and Codex (setup-clients.ps1)" };
-        readonly Button clear = new Button { Content = "New chat", Padding = new Thickness(8, 2, 8, 2), ToolTip = "Clear history - next request starts without previous conversation" };
         readonly Button tests = new Button { Content = "Tests", Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(0, 0, 6, 0), ToolTip = "TcUnit Tests window: run and watch the TcUnit tests of this solution" };
         readonly TextBlock status = new TextBlock { Margin = new Thickness(0, 4, 0, 0), Opacity = 0.75 };
         readonly TextBlock versionLabel = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 8, 0), FontSize = 11, Opacity = 0.7 };
@@ -323,13 +322,6 @@ namespace TcAgentBridge
             {
                 try { BridgePackage.Instance?.ShowTcUnit(true); } catch (Exception ex) { status.Text = "TcUnit window: " + ex.Message; }
             };
-            clear.Click += (s, e) =>
-            {
-                ClearFollowUps();
-                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
-                ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
-                KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); questionNo = 0; UpdateContextChip(); status.Text = "New conversation."; WarmUp();
-            };
             // Pre-start the Claude session as soon as the window becomes visible or the backend changes
             IsVisibleChanged += (s, e) => { if (IsVisible) { WarmUp(); StartChecks(); } };
             backendBox.SelectionChanged += (s, e) => { SaveDefaultBackend(Current?.Key); UpdatePlaceholder(); if (IsVisible && !busy) WarmUp(); };
@@ -347,6 +339,7 @@ namespace TcAgentBridge
             // the conversation of this solution, kept from the last session (ChatRecord.cs)
             WatchSolution();
             LoadProjectConversation();
+            RefreshSidebar();              // the bar with the conversations (ChatSidebar.cs, #570)
         }
 
         // ------------------------------------------------------------------ Settings
@@ -456,6 +449,7 @@ namespace TcAgentBridge
                     answerLanguage = js.TryGetValue("answerLanguage", out var al) ? al as string : null;
                     if (js.TryGetValue("buildAfterChange", out var ba) && ba is bool b1) buildBox.IsChecked = b1;
                     if (js.TryGetValue("saveHistory", out var sh) && sh is bool b2) saveHistory = b2;
+                    ReadSidebar(js);             // the bar with the conversations (ChatSidebar.cs)
                     ReadInputHeight(js);         // the height of the input (ChatLayout.cs)
                     if (js.TryGetValue("backends", out var bo) && bo is Dictionary<string, object> bs)
                         foreach (var kv in bs)
@@ -986,6 +980,7 @@ namespace TcAgentBridge
                 if (history.Count > answered) RecordAnswer(history[history.Count - 1].Value, (DateTime.Now - turnStart).TotalSeconds);
                 else if (stoppedByUser) Record("stopped");
                 RecordTokens();                 // the numbers of this question, saved with the conversation (ChatTokens.cs)
+                RefreshSidebar();
                 try { RecordUsage(turn.Id, text, compact, (DateTime.Now - turnStart).TotalSeconds); } catch { }    // and for the usage statistics (#620)
                 var figure = WorkingFigure();   // its figure shows them when the mouse rests on it (ChatLayout.cs)
                 if (!compact)

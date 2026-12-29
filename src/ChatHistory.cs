@@ -336,6 +336,63 @@ namespace TcAgent
             return n;
         }
 
+        // ------------------------------------------------------------------ the list of the chat (internal#570)
+        /// <summary>What a list needs to know of a conversation.</summary>
+        public sealed class Overview
+        {
+            public string File, Name, Title, FirstQuestion, Backend;
+            public DateTime Started, Last;
+            public int Questions;
+            /// <summary>Name and questions in small letters, for the search.</summary>
+            public string Text;
+            /// <summary>Tokens and cost of the whole conversation.</summary>
+            public UsageStats.Row Sum;
+        }
+
+        /// <summary>The conversations of a project for a list, the last used first. A file is read again only when it changed; of
+        /// the others just the lines with tokens stay in memory.</summary>
+        public sealed class OverviewCache
+        {
+            sealed class Item { public DateTime Stamp; public long Length; public Overview View; public Conversation Tokens; }
+            Dictionary<string, Item> items = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>The number of files the last Read had to load (tests).</summary>
+            public int Loaded { get; private set; }
+
+            public List<Overview> Read(string solutionDir)
+            {
+                lock (this)
+                {
+                    var now = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
+                    Loaded = 0;
+                    foreach (var f in Files(solutionDir))
+                    {
+                        FileInfo info;
+                        try { info = new FileInfo(f); if (!info.Exists) continue; } catch { continue; }
+                        if (items.TryGetValue(f, out var it) && it.Stamp == info.LastWriteTimeUtc && it.Length == info.Length) { now[f] = it; continue; }
+                        it = new Item { Stamp = info.LastWriteTimeUtc, Length = info.Length };      // before reading: a line added meanwhile is found the next time
+                        var c = Load(f);
+                        Loaded++;
+                        var questions = c.Questions;
+                        it.View = new Overview { File = f, Name = c.Name, Title = c.Title, FirstQuestion = c.FirstQuestion, Backend = c.Backend, Started = c.Started, Last = c.Last, Questions = questions.Count,
+                                                 Text = (c.Name + "\n" + string.Join("\n", questions.Select(q => q.S("text")))).ToLowerInvariant() };
+                        it.Tokens = new Conversation { File = f, Entries = c.Entries.Where(e => e.Type == "session" || e.Type == "tokens").ToList() };
+                        foreach (var e in it.Tokens.Entries) e.Data.Remove("tools");
+                        now[f] = it;
+                    }
+                    items = now;
+                    // a session continued from another conversation counts only its own share (#620)
+                    var totals = new SessionTotals();
+                    foreach (var i in now.Values) totals.Add(i.Tokens);
+                    foreach (var i in now.Values) { RepairCosts(i.Tokens, totals); i.View.Sum = UsageStats.OfConversation(i.Tokens); }
+                    return now.Values.Select(i => i.View).Where(v => v.Questions > 0).OrderByDescending(v => v.Last).ThenByDescending(v => v.File, StringComparer.Ordinal).ToList();
+                }
+            }
+        }
+
+        /// <summary>The group of a conversation in the list, by its last use.</summary>
+        public static string LastUse(DateTime last, DateTime now) =>
+            last.Date >= now.Date ? "Today" : last.Date == now.Date.AddDays(-1) ? "Yesterday" : last.Date > now.Date.AddDays(-7) ? "Last 7 days" : "Older";
+
         /// <summary>The conversation files of a project, newest first.</summary>
         public static List<string> Files(string solutionDir)
         {

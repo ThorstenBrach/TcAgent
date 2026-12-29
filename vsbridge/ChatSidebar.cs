@@ -1,0 +1,491 @@
+// TcAgent Chat - the bar with the conversations at the left edge (TcAgent-internal#570):
+//  * open: New chat, a search, the saved conversations of the solution grouped by their last use, each with its name (or the
+//    first question), tokens and cost. A click goes on with a conversation, double-click / F2 renames it, Del deletes it;
+//  * collapsed: a narrow strip with open, New chat and search, so New chat is always there (its button in the top bar is gone);
+//  * a chat narrower than NarrowBelow always has the strip; there the bar opens over the chat and closes after a choice.
+// Kept in chat-backends.json: "sidebar" (open / collapsed) and "sidebarWidth". The files are read in the background, unchanged
+// ones only once (ChatHistory.OverviewCache).
+//
+// SPDX-License-Identifier: MIT
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Task = System.Threading.Tasks.Task;   // the VS 15 shell (XAE Shell) also has Microsoft.VisualStudio.Shell.Task
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Threading;
+using Microsoft.VisualStudio.PlatformUI;
+using TcAgent;
+
+namespace TcAgentBridge
+{
+    public sealed partial class ChatControl
+    {
+        const double NarrowBelow = 560, SidebarMin = 180, SidebarMax = 420, SidebarDefault = 250;
+        const string NewChatTip = "Starts a new conversation. This one stays saved.";
+
+        bool sidebarOpen = true, sidebarOver;       // the wish of the user in a wide chat; opened over a narrow chat
+        double sidebarWidth = SidebarDefault;
+        Grid sidebarGrid;
+        ColumnDefinition sidebarColumn;
+        GridSplitter sidebarSplit;
+        FrameworkElement sidebarRail;
+        Border sidebarPanel;
+        readonly TextBox sidebarSearch = new TextBox { Padding = new Thickness(3, 3, 3, 3), ToolTip = "Search in the names and questions (Esc clears)" };
+        readonly ListBox sidebarList = new ListBox { BorderThickness = new Thickness(0), Background = Brushes.Transparent };
+        readonly TextBlock sidebarHint = new TextBlock { TextWrapping = TextWrapping.Wrap, Opacity = 0.7, Margin = new Thickness(12, 10, 12, 0), Visibility = Visibility.Collapsed };
+        readonly TextBlock sidebarCount = new TextBlock { FontSize = 11, Opacity = 0.7 }, sidebarSum = new TextBlock { FontSize = 11, Opacity = 0.7 };
+        readonly TextBlock chatTitle = new TextBlock { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 1, 12, 3), Visibility = Visibility.Collapsed };
+
+        readonly ChatHistory.OverviewCache overviews = new ChatHistory.OverviewCache();
+        List<ChatHistory.Overview> conversations = new List<ChatHistory.Overview>();
+        string shownFile;                           // the conversation in the chat, also one that is only handed over (convFile is null then)
+        string sidebarDrawn;                        // what the list shows, to leave it alone when nothing changed
+        int sidebarRun;
+        TextBox sidebarEdit;                        // the name being changed: the list is not drawn again meanwhile
+        bool sidebarStale;
+        ListBoxItem sidebarPressed;                 // a click begins and ends on the same entry
+
+        string ActiveFile => convFile ?? shownFile;
+        static bool SameFile(string a, string b) => a != null && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
+        // ------------------------------------------------------------------ layout
+        /// <summary>The chat with the bar on its left.</summary>
+        FrameworkElement WithSidebar(FrameworkElement chat)
+        {
+            chatTitle.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            sidebarGrid = new Grid();
+            sidebarColumn = new ColumnDefinition { Width = GridLength.Auto };
+            sidebarGrid.ColumnDefinitions.Add(sidebarColumn);
+            sidebarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            sidebarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var rail = new StackPanel { Width = 34, Margin = new Thickness(0, 6, 0, 0) };
+            rail.Children.Add(SideButton("\uE8A0", "Show the conversations", "Conversations\nThe saved conversations of this solution", ToggleSidebar));
+            rail.Children.Add(SideButton("\uE710", "New chat", "New chat\n" + NewChatTip, NewChat));
+            rail.Children.Add(SideButton("\uE721", "Search the conversations", "Search the conversations", () => { if (sidebarPanel.Visibility != Visibility.Visible) ToggleSidebar(); FocusLater(sidebarSearch); }));
+            sidebarRail = SideFrame(rail);
+
+            sidebarPanel = SideFrame(BuildSidebar());
+            sidebarSplit = new GridSplitter
+            {
+                Width = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Stretch, Focusable = false,
+                ResizeDirection = GridResizeDirection.Columns, ResizeBehavior = GridResizeBehavior.PreviousAndNext, ShowsPreview = false, Cursor = Cursors.SizeWE,
+                ToolTip = "Drag to make the bar wider or narrower · double-click: its own width again",
+                Template = (ControlTemplate)XamlReader.Parse(
+                    "<ControlTemplate TargetType='GridSplitter' xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>" +
+                    "<Border Background='Transparent'><Border x:Name='g' Width='3' Height='36' CornerRadius='1.5' Background='#C0808080' Opacity='0.4'/></Border>" +
+                    "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='g' Property='Opacity' Value='1'/></Trigger>" +
+                    "<Trigger Property='IsDragging' Value='True'><Setter TargetName='g' Property='Opacity' Value='1'/></Trigger></ControlTemplate.Triggers></ControlTemplate>")
+            };
+            sidebarSplit.DragCompleted += (s, e) => { sidebarWidth = Math.Round(sidebarColumn.ActualWidth); SaveSidebar(); };
+            sidebarSplit.MouseDoubleClick += (s, e) => { sidebarWidth = SidebarDefault; ApplySidebar(); SaveSidebar(); e.Handled = true; };
+
+            Grid.SetColumn(sidebarSplit, 1); Grid.SetColumn(chat, 2);
+            sidebarGrid.Children.Add(sidebarRail); sidebarGrid.Children.Add(sidebarSplit); sidebarGrid.Children.Add(chat); sidebarGrid.Children.Add(sidebarPanel);
+            Panel.SetZIndex(sidebarPanel, 5);
+            sidebarGrid.SizeChanged += (s, e) => { if (e.WidthChanged) ApplySidebar(); };
+            // opened over a narrow chat: a click beside it closes it
+            sidebarGrid.PreviewMouseDown += (s, e) => { if (sidebarOver && !sidebarPanel.IsMouseOver) { sidebarOver = false; ApplySidebar(); } };
+            ApplySidebar();
+            return sidebarGrid;
+        }
+
+        // a slightly darker or lighter field on the colour of the window, opaque (it can lie over the chat)
+        static Border SideFrame(FrameworkElement child)
+        {
+            var tint = new Border { Background = new SolidColorBrush(Color.FromArgb(0x16, 0x80, 0x80, 0x80)), BorderThickness = new Thickness(0, 0, 1, 0), Child = child };
+            tint.SetResourceReference(Border.BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            var back = new Border { Child = tint };
+            back.SetResourceReference(Border.BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            return back;
+        }
+
+        static Button SideButton(string glyph, string name, string tip, Action act)
+        {
+            var b = new Button { Template = TcUnitControl.FlatButton };
+            Symbol(b, glyph, tip);
+            b.Margin = new Thickness(2, 0, 2, 4);
+            b.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            System.Windows.Automation.AutomationProperties.SetName(b, name);
+            b.Click += (s, e) => act();
+            return b;
+        }
+
+        void ApplySidebar()
+        {
+            if (sidebarGrid == null) return;
+            var width = sidebarGrid.ActualWidth;
+            var narrow = width < NarrowBelow;           // also before the first layout: the strip
+            if (!narrow) sidebarOver = false;
+            var docked = sidebarOpen && !narrow;
+            sidebarRail.Visibility = docked ? Visibility.Collapsed : Visibility.Visible;
+            sidebarSplit.Visibility = docked ? Visibility.Visible : Visibility.Collapsed;
+            sidebarPanel.Visibility = docked || sidebarOver ? Visibility.Visible : Visibility.Collapsed;
+            sidebarColumn.MinWidth = docked ? SidebarMin : 0;
+            sidebarColumn.MaxWidth = docked ? Math.Min(SidebarMax, width - 300) : double.PositiveInfinity;
+            sidebarColumn.Width = docked ? new GridLength(sidebarWidth) : GridLength.Auto;
+            Grid.SetColumnSpan(sidebarPanel, docked ? 1 : 3);
+            sidebarPanel.HorizontalAlignment = docked ? HorizontalAlignment.Stretch : HorizontalAlignment.Left;
+            sidebarPanel.Width = docked ? double.NaN : Math.Max(0, Math.Min(sidebarWidth, width - 24));
+        }
+
+        void ToggleSidebar()
+        {
+            if (sidebarGrid.ActualWidth < NarrowBelow) sidebarOver = !sidebarOver;
+            else { sidebarOpen = !sidebarOpen; SaveSidebar(); }
+            ApplySidebar();
+            if (sidebarPanel.Visibility == Visibility.Visible) RefreshSidebar();       // another IDE may have written conversations
+        }
+
+        void CloseOverlay()
+        {
+            if (!sidebarOver) return;
+            sidebarOver = false; ApplySidebar(); FocusInput();
+        }
+
+        void FocusLater(UIElement e) => Dispatcher.BeginInvoke(new Action(() => { e.Focus(); Keyboard.Focus(e); }), DispatcherPriority.Input);
+
+        void ReadSidebar(Dictionary<string, object> js)
+        {
+            sidebarOpen = !(js.TryGetValue("sidebar", out var o) && o as string == "collapsed");
+            sidebarWidth = SidebarDefault;
+            try { if (js.TryGetValue("sidebarWidth", out var w) && w != null) sidebarWidth = Math.Max(SidebarMin, Math.Min(SidebarMax, Convert.ToDouble(w, CultureInfo.InvariantCulture))); } catch { }
+            ApplySidebar();
+        }
+
+        void SaveSidebar()
+        {
+            try
+            {
+                if (!File.Exists(SettingsFile)) return;            // setup-clients.ps1 writes the full template later
+                var ser = new JavaScriptSerializer();
+                var js = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(SettingsFile));
+                js["sidebar"] = sidebarOpen ? "open" : "collapsed";
+                js["sidebarWidth"] = (int)sidebarWidth;
+                File.WriteAllText(SettingsFile, Indent(ser.Serialize(js)), new UTF8Encoding(false));
+                settingsStamp = File.GetLastWriteTimeUtc(SettingsFile);     // our own change - nothing to reload
+            }
+            catch (Exception ex) { status.Text = "Could not remember the conversation bar: " + ex.Message; }
+        }
+
+        // ------------------------------------------------------------------ the open bar
+        FrameworkElement BuildSidebar()
+        {
+            var head = new DockPanel { Margin = new Thickness(10, 6, 2, 2) };
+            var close = SideButton("\uE89F", "Collapse the conversations", "Collapse the bar", ToggleSidebar);
+            DockPanel.SetDock(close, Dock.Right); head.Children.Add(close);
+            head.Children.Add(Themed(new TextBlock { Text = "Conversations", FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }));
+
+            var fresh = new Button { Template = TcUnitControl.FlatButton, Content = GlyphText("\uE710", "New chat"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(6, 4, 6, 4),
+                                     Margin = new Thickness(6, 0, 6, 4), HorizontalAlignment = HorizontalAlignment.Left, ToolTip = NewChatTip };
+            fresh.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            fresh.Click += (s, e) => NewChat();
+
+            // Search with its hint inside
+            sidebarSearch.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            sidebarSearch.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            sidebarSearch.SetResourceReference(TextBox.CaretBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            sidebarSearch.SetResourceReference(BorderBrushProperty, EnvironmentColors.ToolWindowBorderBrushKey);
+            System.Windows.Automation.AutomationProperties.SetName(sidebarSearch, "Search the conversations");
+            var hint = Themed(new TextBlock { Text = "Search", Opacity = 0.55, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false });
+            sidebarSearch.TextChanged += (s, e) => { hint.Visibility = sidebarSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; FillSidebar(); };
+            var search = new Grid { Margin = new Thickness(8, 0, 8, 4) };
+            search.Children.Add(sidebarSearch); search.Children.Add(hint);
+
+            var foot = new DockPanel { Margin = new Thickness(12, 4, 10, 6) };
+            DockPanel.SetDock(sidebarSum, Dock.Right);
+            foot.Children.Add(Themed(sidebarSum)); foot.Children.Add(Themed(sidebarCount));
+
+            var item = new Style(typeof(ListBoxItem));
+            item.Setters.Add(new Setter(HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            item.Setters.Add(new Setter(PaddingProperty, new Thickness(8, 4, 2, 5)));
+            item.Setters.Add(new Setter(ForegroundProperty, new DynamicResourceExtension(EnvironmentColors.ToolWindowTextBrushKey)));
+            TcUnitControl.ThemedSelection(item, false);
+            sidebarList.ItemContainerStyle = item;
+            sidebarList.Margin = new Thickness(4, 0, 0, 0);
+            ScrollViewer.SetHorizontalScrollBarVisibility(sidebarList, ScrollBarVisibility.Disabled);
+            System.Windows.Automation.AutomationProperties.SetName(sidebarList, "Conversations");
+            sidebarList.PreviewKeyDown += (s, e) =>
+            {
+                if (sidebarEdit != null || !(KeyEntry() is ChatHistory.Overview o)) return;
+                if (e.Key == Key.Enter) { e.Handled = true; OpenFromSidebar(o); }
+                else if (e.Key == Key.F2) { e.Handled = true; RenameInSidebar(o); }
+                else if (e.Key == Key.Delete) { e.Handled = true; DeleteConversation(o.File, o.Started, o.Title); }
+            };
+
+            var p = new DockPanel();
+            foreach (var x in new FrameworkElement[] { head, fresh, search }) { DockPanel.SetDock(x, Dock.Top); p.Children.Add(x); }
+            DockPanel.SetDock(foot, Dock.Bottom); p.Children.Add(foot);
+            DockPanel.SetDock(sidebarHint, Dock.Top); p.Children.Add(Themed(sidebarHint));
+            p.Children.Add(sidebarList);
+            p.KeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Escape) return;
+                if (sidebarSearch.IsKeyboardFocused && sidebarSearch.Text.Length > 0) sidebarSearch.Clear();
+                else if (sidebarOver) CloseOverlay();
+                else FocusInput();
+                e.Handled = true;
+            };
+            return p;
+        }
+
+        static TextBlock Themed(TextBlock t) { t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey); return t; }
+
+        /// <summary>Reads the conversations of the solution in the background, after the events still to be written. Any thread.</summary>
+        void RefreshSidebar()
+        {
+            if (!Dispatcher.CheckAccess()) { Dispatcher.BeginInvoke(new Action(RefreshSidebar)); return; }
+            if (sidebarGrid == null) return;
+            string dir;
+            try { dir = SolutionDir(); } catch { return; }
+            var run = ++sidebarRun;
+            Task before;
+            lock (writesLock) before = writes;
+            before.ContinueWith(_ =>
+            {
+                List<ChatHistory.Overview> list = null; string error = null;
+                try { list = overviews.Read(dir); } catch (Exception ex) { error = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (run != sidebarRun) return;      // a newer one is on its way
+                    if (list == null) { status.Text = "Conversations: " + error; return; }
+                    conversations = list;
+                    FillSidebar();
+                }));
+            }, TaskScheduler.Default);
+        }
+
+        void FillSidebar()
+        {
+            if (sidebarEdit != null) { sidebarStale = true; return; }
+            sidebarStale = false;
+            var words = sidebarSearch.Text.ToLowerInvariant().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var shown = conversations.Where(o => words.All(o.Text.Contains)).ToList();
+            var now = DateTime.Now;
+            string When(ChatHistory.Overview o) => o.Last.Date >= now.Date.AddDays(-1) ? o.Last.ToString("HH:mm") : o.Last.Year == now.Year ? o.Last.ToString("dd.MM.") : o.Last.ToString("dd.MM.yyyy");
+            var drawn = string.Join("\n", shown.Select(o => string.Join("|", o.File, o.Title, o.Questions, ChatHistory.LastUse(o.Last, now), When(o), UsageStats.Summary(o.Sum))));
+            if (drawn != sidebarDrawn)
+            {
+                sidebarDrawn = drawn;
+                var focus = sidebarList.IsKeyboardFocusWithin ? KeyEntry()?.File : null;
+                var scroll = Child<ScrollViewer>(sidebarList);
+                var offset = scroll?.VerticalOffset ?? 0;
+                sidebarList.Items.Clear();
+                string group = null;
+                foreach (var o in shown)
+                {
+                    var g = ChatHistory.LastUse(o.Last, now);
+                    if (g != group)
+                    {
+                        group = g;
+                        sidebarList.Items.Add(new ListBoxItem { Content = new TextBlock { Text = g, FontSize = 11, Opacity = 0.7 }, IsEnabled = false, Focusable = false, Padding = new Thickness(6, 8, 0, 2) });
+                    }
+                    sidebarList.Items.Add(SidebarItem(o, When(o)));
+                }
+                if (offset > 0 || focus != null) sidebarList.UpdateLayout();
+                if (offset > 0) scroll.ScrollToVerticalOffset(offset);
+                if (focus != null) sidebarList.Items.OfType<ListBoxItem>().FirstOrDefault(i => SameFile((i.Tag as ChatHistory.Overview)?.File, focus))?.Focus();
+            }
+            sidebarHint.Text = !saveHistory ? "The chat history is switched off (chat-backends.json: saveHistory)."
+                             : conversations.Count == 0 ? "No conversation yet. Your first question starts one." : "No conversation matches the search.";
+            sidebarHint.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var sum = new UsageStats.Row();
+            foreach (var u in shown.SelectMany(o => o.Sum.Items)) sum.Add(u);
+            sidebarCount.Text = shown.Count == conversations.Count ? $"All {shown.Count}" : $"{shown.Count} of {conversations.Count}";
+            sidebarSum.Text = UsageStats.Summary(sum);
+            MarkActive();
+        }
+
+        static T Child<T>(DependencyObject d) where T : DependencyObject
+        {
+            for (int i = 0, n = VisualTreeHelper.GetChildrenCount(d); i < n; i++)
+            {
+                var c = VisualTreeHelper.GetChild(d, i);
+                if ((c as T ?? Child<T>(c)) is T found) return found;
+            }
+            return null;
+        }
+
+        // line 1: the name, line 2: when, and at the right end tokens and cost; ⋯ (on hover) has the actions
+        ListBoxItem SidebarItem(ChatHistory.Overview o, string when)
+        {
+            var name = new TextBlock { Text = o.Title, TextTrimming = TextTrimming.CharacterEllipsis };
+            var names = new StackPanel();
+            names.Children.Add(name);
+            var sum = new TextBlock { Text = UsageStats.Summary(o.Sum), FontSize = 11, Opacity = 0.7, Margin = new Thickness(8, 0, 0, 0) };
+            var line = new DockPanel();
+            DockPanel.SetDock(sum, Dock.Right);
+            line.Children.Add(sum); line.Children.Add(new TextBlock { Text = when, FontSize = 11, Opacity = 0.7, TextTrimming = TextTrimming.CharacterEllipsis });
+            var text = new StackPanel();
+            text.Children.Add(names); text.Children.Add(line);
+            var more = new Button { Template = TcUnitControl.FlatButton, Content = "⋯", Padding = new Thickness(4, 0, 4, 2), VerticalAlignment = VerticalAlignment.Top, Focusable = false, Opacity = 0, ToolTip = "Rename or delete" };
+            more.SetBinding(ForegroundProperty, new System.Windows.Data.Binding("Foreground") { RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxItem), 1) });
+            System.Windows.Automation.AutomationProperties.SetName(more, "Rename or delete");
+            var row = new Grid();
+            row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
+            Grid.SetColumn(more, 1);
+            row.Children.Add(text); row.Children.Add(more);
+
+            var item = new ListBoxItem { Content = row, Tag = o };
+            System.Windows.Automation.AutomationProperties.SetName(item, o.Title);
+            item.ToolTip = (o.Name != null ? o.Name + "\nFirst question: " : "") + o.FirstQuestion +
+                           $"\n{o.Questions} question{(o.Questions == 1 ? "" : "s")}, {o.Started:dd.MM.yyyy HH:mm} to {o.Last:dd.MM.yyyy HH:mm}" + (o.Backend != null ? ", " + o.Backend : "") +
+                           (o.Sum.Tokens > 0 ? "\n" + SumDetails(o.Sum) : "");
+            var menu = new ContextMenu();
+            void Entry(string header, string key, Action act) { var m = new MenuItem { Header = header, InputGestureText = key }; m.Click += (s, e) => Dispatcher.BeginInvoke(act, DispatcherPriority.ContextIdle); menu.Items.Add(m); }     // after the menu has given the focus back
+            Entry("Rename", "F2", () => RenameInSidebar(o));
+            Entry("Delete …", "Del", () => DeleteConversation(o.File, o.Started, o.Title));
+            item.ContextMenu = menu;
+            more.Click += (s, e) => { menu.PlacementTarget = more; menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom; menu.IsOpen = true; };
+            menu.Closed += (s, e) => { menu.ClearValue(ContextMenu.PlacementTargetProperty); menu.ClearValue(ContextMenu.PlacementProperty); };
+            item.MouseEnter += (s, e) => more.Opacity = 1;
+            item.MouseLeave += (s, e) => more.Opacity = 0;
+            item.PreviewMouseRightButtonDown += (s, e) => { if (sidebarEdit == null) e.Handled = true; };       // the menu opens, the marked conversation stays the one in the chat
+            item.PreviewMouseLeftButtonDown += (s, e) => { sidebarPressed = item; if (e.ClickCount == 2 && sidebarEdit == null && !more.IsMouseOver) { e.Handled = true; RenameInSidebar(o); } };
+            item.PreviewMouseLeftButtonUp += (s, e) => { var pressed = sidebarPressed == item; sidebarPressed = null; if (pressed && sidebarEdit == null && !more.IsMouseOver) OpenFromSidebar(o); };
+            return item;
+        }
+
+        static string SumDetails(UsageStats.Row r) =>
+            $"Input {UsageStats.Tok(r.In)} · cache read {UsageStats.Tok(r.CacheRead)} · cache write {UsageStats.Tok(r.CacheWrite)} · output {UsageStats.Tok(r.Out)}";
+
+        // the panel with the name (and the field to change it) of an entry, see SidebarItem
+        static StackPanel NamePlace(ListBoxItem i) => (StackPanel)((StackPanel)((Grid)i.Content).Children[0]).Children[0];
+        static TextBlock NameOf(ListBoxItem i) => (TextBlock)NamePlace(i).Children[0];
+
+        /// <summary>The entry the keys act on: the focused one, which need not be the marked one.</summary>
+        ChatHistory.Overview KeyEntry() => ((Keyboard.FocusedElement as ListBoxItem ?? sidebarList.SelectedItem as ListBoxItem)?.Tag) as ChatHistory.Overview;
+
+        /// <summary>The conversation in the chat: marked in the list, its name above the chat.</summary>
+        void MarkActive()
+        {
+            if (sidebarGrid == null) return;
+            var file = ActiveFile;
+            ListBoxItem active = null;
+            foreach (var i in sidebarList.Items.OfType<ListBoxItem>())
+            {
+                if (!(i.Tag is ChatHistory.Overview o)) continue;
+                var on = SameFile(o.File, file);
+                NameOf(i).FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+                if (on) active = i;
+            }
+            sidebarList.SelectedItem = active;
+            var title = conversations.FirstOrDefault(o => SameFile(o.File, file))?.Title;
+            chatTitle.Text = title ?? ""; chatTitle.ToolTip = title;
+            chatTitle.Visibility = title != null ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        // ------------------------------------------------------------------ actions, also of Earlier conversations (ChatRecord.cs)
+        void OpenFromSidebar(ChatHistory.Overview o)
+        {
+            if (SameFile(o.File, convFile)) { CloseOverlay(); return; }       // it is the running one
+            if (!ContinueConversation(o.File)) { MarkActive(); return; }
+            if (sidebarOver) CloseOverlay();
+        }
+
+        void RenameInSidebar(ChatHistory.Overview o)
+        {
+            var item = sidebarList.Items.OfType<ListBoxItem>().FirstOrDefault(i => SameFile((i.Tag as ChatHistory.Overview)?.File, o.File));
+            if (sidebarEdit != null || item == null) return;
+            sidebarList.ScrollIntoView(item);
+            sidebarEdit = EditName(NamePlace(item), NameOf(item), o.Name, o.Title, name =>
+            {
+                if (!ChatHistory.Rename(o.File, name)) { status.Text = "The name could not be saved: " + o.File; return; }
+                RefreshSidebar();
+            }, focused =>
+            {
+                sidebarEdit = null;
+                if (focused) item.Focus();
+                if (sidebarStale) FillSidebar();
+            });
+        }
+
+        /// <summary>A name is changed in its place in a list, like a file in the Explorer: Enter or a click elsewhere keeps it, Esc
+        /// does not; empty = the first question again. save: only with a changed name; closed: whether the field had the focus.</summary>
+        static TextBox EditName(Panel place, TextBlock label, string name, string title, Action<string> save, Action<bool> closed)
+        {
+            var box = new TextBox { Text = title, MaxLength = ChatHistory.NameLength, Padding = new Thickness(2, 1, 2, 1), FontWeight = FontWeights.Normal, ToolTip = "Enter keeps the name, Esc does not. Empty: the first question is shown again." };
+            box.SetResourceReference(BackgroundProperty, EnvironmentColors.ToolWindowBackgroundBrushKey);
+            box.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            box.SetResourceReference(TextBox.CaretBrushProperty, EnvironmentColors.ToolWindowTextBrushKey);
+            System.Windows.Automation.AutomationProperties.SetName(box, "Name of the conversation");
+            var done = false;
+            void Done(bool keep)
+            {
+                if (done) return;
+                done = true;
+                var focused = box.IsKeyboardFocusWithin;
+                var text = ChatHistory.CleanName(box.Text);
+                place.Children.Remove(box); label.Visibility = Visibility.Visible;
+                closed(focused);
+                if (keep && text != name && !(name == null && text == ChatHistory.CleanName(title))) save(text);
+            }
+            box.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key != Key.Enter && e.Key != Key.Escape) return;
+                e.Handled = true;       // Esc must not close a window
+                Done(e.Key == Key.Enter);
+            };
+            box.LostKeyboardFocus += (s, e) => { if (!(e.NewFocus is ContextMenu || e.NewFocus is MenuItem)) Done(true); };     // its own menu (Paste) goes on editing
+            box.Loaded += (s, e) => { box.Focus(); Keyboard.Focus(box); box.SelectAll(); };
+            label.Visibility = Visibility.Collapsed;
+            place.Children.Add(box);
+            return box;
+        }
+
+        /// <summary>Shows a saved conversation; the next question continues it. False while the agent works.</summary>
+        bool ContinueConversation(string file)
+        {
+            if (busy) { status.Text = "Wait until the agent has answered, or stop it first."; return false; }
+            Task before; lock (writesLock) before = writes;
+            before.Wait(2000);                          // what is still to be written may belong to it
+            var c = ChatHistory.Load(file);
+            if (c.Questions.Count == 0) { status.Text = "This conversation is no longer there."; RefreshSidebar(); return false; }
+            var dir = SolutionDir();
+            ClearFollowUps();
+            history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); TokensClear(); ResetWorkflow();
+            ForgetConversation();
+            KillSession();
+            ShowConversation(c, dir, true, "Continued conversation");
+            ShowEmptyState();
+            if (IsVisible) WarmUp();
+            return true;
+        }
+
+        /// <summary>Deletes a saved conversation after a question; the one in the chat makes room for a new one.</summary>
+        bool DeleteConversation(string file, DateTime started, string title)
+        {
+            var active = SameFile(file, ActiveFile);
+            if (active && busy) { status.Text = "Wait until the agent has answered, or stop it first."; return false; }
+            if (MessageBox.Show($"Delete the conversation of {started:dd.MM.yyyy HH:mm}?\n\n{title}\n\nThis cannot be undone.", "TcAgent Chat", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return false;
+            if (active && busy) { status.Text = "Wait until the agent has answered, or stop it first."; return false; }       // a queued question may have started meanwhile
+            if (active) NewChat();
+            Task before; lock (writesLock) before = writes;
+            before.Wait(2000);
+            try { File.Delete(file); }
+            catch (Exception ex) { status.Text = "Could not delete: " + ex.Message; RefreshSidebar(); return false; }
+            status.Text = "Conversation deleted.";
+            RefreshSidebar();
+            return true;
+        }
+
+        void NewChat()
+        {
+            ClearFollowUps();
+            history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); contextOff = false; TokensClear(); ResetWorkflow();
+            ForgetConversation();       // the saved conversation stays; the next question starts a new one (ChatRecord.cs)
+            KillSession(); ClearSessionFolders(); UpdateVersionLabel(); ShowEmptyState(); questionNo = 0; UpdateContextChip(); status.Text = "New conversation."; WarmUp();
+            RefreshSidebar();
+            if (sidebarOver) CloseOverlay();
+        }
+    }
+}

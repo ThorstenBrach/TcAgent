@@ -103,6 +103,50 @@ public sealed class ChatHistoryTests : IDisposable
     }
 
     [Fact]
+    public void The_list_reads_only_changed_files_and_has_the_last_used_first()
+    {
+        string Conv(DateTime t, string text, double total)
+        {
+            var f = ChatHistory.NewFile(Sln, t);
+            ChatHistory.Append(f, "session", new() { ["id"] = "same" }, t);
+            ChatHistory.Append(f, "question", new() { ["text"] = text }, t);
+            ChatHistory.Append(f, "tokens", new() { ["in"] = 1000, ["cost"] = total, ["costTotal"] = total }, t);
+            return f;
+        }
+        var first = Conv(T0, "Homing", 1.0);
+        var second = Conv(T0.AddHours(1), "Conveyor", 3.0);         // the same agent session: 2.0 of its own
+        ChatHistory.Append(ChatHistory.NewFile(Sln, T0.AddHours(2)), "start", null, T0);     // without a question
+        var cache = new ChatHistory.OverviewCache();
+        var list = cache.Read(Sln);
+        Assert.Equal(new[] { second, first }, list.Select(o => o.File));
+        Assert.Equal(3, cache.Loaded);
+        Assert.Equal(2.0, list[0].Sum.Cost, 6);
+        cache.Read(Sln);
+        Assert.Equal(0, cache.Loaded);
+
+        ChatHistory.Rename(first, "Axis Bug");
+        list = cache.Read(Sln);
+        Assert.Equal(1, cache.Loaded);
+        Assert.Equal(new[] { "Conveyor", "Axis Bug" }, list.Select(o => o.Title));       // a new name is no use
+        Assert.Contains("axis bug", list[1].Text);
+        Assert.Contains("homing", list[1].Text);
+        ChatHistory.Append(first, "question", new() { ["text"] = "Again" }, T0.AddHours(3));
+        list = cache.Read(Sln);
+        Assert.Equal(first, list[0].File);
+        Assert.Equal(2.0, list[1].Sum.Cost, 6);         // corrected once, not again
+        File.Delete(second);
+        Assert.Single(cache.Read(Sln));
+    }
+
+    [Theory]
+    [InlineData("2026-12-29T00:01", "Today")]
+    [InlineData("2026-12-28T23:59", "Yesterday")]
+    [InlineData("2026-12-23T12:00", "Last 7 days")]
+    [InlineData("2026-12-22T12:00", "Older")]
+    public void Conversations_are_grouped_by_their_last_use(string last, string group) =>
+        Assert.Equal(group, ChatHistory.LastUse(DateTime.Parse(last, System.Globalization.CultureInfo.InvariantCulture), new DateTime(2026, 12, 29, 10, 0, 0)));
+
+    [Fact]
     public void A_conversation_knows_the_skills_the_agent_loaded()
     {
         var f = ChatHistory.NewFile(Sln, T0);

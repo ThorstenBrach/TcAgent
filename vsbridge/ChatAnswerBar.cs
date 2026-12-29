@@ -248,6 +248,7 @@ namespace TcAgentBridge
                 TcAgent.ChatHistory.RemoveDeleted(handover.Entries);             // not in the summary for the agent either
             }
             ShowEmptyState();
+            RefreshSidebar();
             status.Text = "Question and answer deleted from the conversation and its saved history.";
         }
 

@@ -71,6 +71,7 @@ namespace TcAgentBridge
                 ["attachments"] = att != null && att.Count > 0 ? att.Select(a => (object)a.Name).ToList() : null
             });
             RecordSession();
+            RefreshSidebar();           // a new conversation appears with its first question (ChatSidebar.cs)
         }
 
         // ------------------------------------------------------------------ the session of the agent (native resume)
@@ -180,6 +181,8 @@ namespace TcAgentBridge
             lock (writesLock) { convFile = null; convDir = null; recordedSession = null; }
             handover = null;
             resumeSession = null;
+            shownFile = null;
+            MarkActive();               // the bar with the conversations (ChatSidebar.cs, #570)
         }
 
         // ------------------------------------------------------------------ the conversation of the solution
@@ -231,6 +234,8 @@ namespace TcAgentBridge
             resumeSession = native ? se.S("id") : null;
             if (native) lock (turnCalls) turnKnowledge.Restore(se.S("backend"), c.Loaded());      // the skills that session knows (#603)
             handover = c;
+            shownFile = c.File;
+            MarkActive();
             TokensRestore(c);           // the token statistics of that conversation (ChatTokens.cs)
             var open = c.Plan().Count(i => i.Open);
             SystemLine($"{what}: {(c.Name != null ? c.Name + ", " : "")}{c.Started:dd.MM. HH:mm}, {c.Questions.Count} question{(c.Questions.Count == 1 ? "" : "s")}" +
@@ -278,7 +283,7 @@ namespace TcAgentBridge
                 var sum = UsageStats.OfConversation(c);
                 var cost = new TextBlock { Text = UsageStats.Summary(sum), Margin = new Thickness(12, 0, 4, 0) };
                 if (cost.Text.Length > 0)
-                    cost.ToolTip = $"The whole conversation, as the backend reports it\nInput {UsageStats.Tok(sum.In)} · cache read {UsageStats.Tok(sum.CacheRead)} · cache write {UsageStats.Tok(sum.CacheWrite)} · output {UsageStats.Tok(sum.Out)}";
+                    cost.ToolTip = "The whole conversation, as the backend reports it\n" + SumDetails(sum);
                 DockPanel.SetDock(cost, Dock.Right); head.Children.Add(cost);
                 head.Children.Add(new TextBlock { Text = Line(c), TextTrimming = TextTrimming.CharacterEllipsis });
                 var name = new TextBlock { TextWrapping = TextWrapping.Wrap };
@@ -290,40 +295,17 @@ namespace TcAgentBridge
             void Fill() { list.ItemsSource = null; list.ItemsSource = convs.Select(Entry).ToList(); if (list.Items.Count > 0) list.SelectedIndex = 0; }
             Fill();
             ChatHistory.Conversation Sel() => (list.SelectedItem as ListBoxItem)?.Tag as ChatHistory.Conversation;
-            // rename in the list, like a file in the Explorer: Enter or a click elsewhere keeps the name, Esc does not; empty = the first question again
             TextBox editing = null;
-            void Rename()
+            void Rename()       // in the list (EditName, ChatSidebar.cs)
             {
                 if (editing != null || !(list.SelectedItem is ListBoxItem item) || !(item.Tag is ChatHistory.Conversation c) || !(item.Content is StackPanel p)) return;
                 var name = (TextBlock)p.Children[1];
-                var box = editing = new TextBox { Text = c.Title, MaxLength = ChatHistory.NameLength, Padding = new Thickness(2, 1, 2, 1), ToolTip = "Enter keeps the name, Esc does not. Empty: the first question is shown again." };
-                System.Windows.Automation.AutomationProperties.SetName(box, "Name of the conversation");
-                void Done(bool keep)
-                {
-                    if (editing != box) return;
-                    editing = null;
-                    var back = box.IsKeyboardFocusWithin;
-                    var text = ChatHistory.CleanName(box.Text);
-                    if (keep && text != c.Name && !(c.Name == null && text == ChatHistory.CleanName(c.Title)))
-                    {
-                        if (ChatHistory.Rename(c.File, text)) c.Name = text;
-                        else MessageBox.Show(w, "The name could not be saved:\n" + c.File, "TcAgent Chat", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    }
-                    Title(name, c);
-                    p.Children.Remove(box); name.Visibility = Visibility.Visible;
-                    if (back) item.Focus();
-                }
-                box.PreviewKeyDown += (s, e) =>
-                {
-                    if (e.Key != System.Windows.Input.Key.Enter && e.Key != System.Windows.Input.Key.Escape) return;
-                    e.Handled = true;       // Esc must not close the window
-                    Done(e.Key == System.Windows.Input.Key.Enter);
-                };
-                box.LostKeyboardFocus += (s, e) => { if (!(e.NewFocus is ContextMenu || e.NewFocus is MenuItem)) Done(true); };     // its own menu (Paste) goes on editing
-                name.Visibility = Visibility.Collapsed;
-                p.Children.Add(box);
                 list.ScrollIntoView(item);
-                box.Loaded += (s, e) => { box.Focus(); box.SelectAll(); };
+                editing = EditName(p, name, c.Name, c.Title, text =>
+                {
+                    if (!ChatHistory.Rename(c.File, text)) { MessageBox.Show(w, "The name could not be saved:\n" + c.File, "TcAgent Chat", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+                    c.Name = text; Title(name, c); RefreshSidebar();
+                }, focused => { editing = null; if (focused) item.Focus(); });
             }
             var read = CardButton("Read");
             read.ToolTip = "The whole conversation as text: questions, answers, tool calls, answers to questions, the plan";
@@ -333,22 +315,13 @@ namespace TcAgentBridge
             go.Click += (s, e) =>
             {
                 if (!(Sel() is ChatHistory.Conversation c)) return;
-                if (busy) { status.Text = "Wait until the agent has answered, or stop it first."; return; }
-                ClearFollowUps();
-                history.Clear(); msgs.Children.Clear(); cur = null; lock (toolCalls) toolCalls.Clear(); TokensClear(); ResetWorkflow();
-                ForgetConversation();
-                KillSession();
-                ShowConversation(c, dir, true, "Continued conversation");
-                w.Close();
-                if (IsVisible) WarmUp();
+                if (ContinueConversation(c.File)) w.Close();
             };
             var del = CardButton("Delete …");
             del.Click += (s, e) =>
             {
                 if (!(Sel() is ChatHistory.Conversation c)) return;
-                if (MessageBox.Show($"Delete the conversation of {c.Started:dd.MM.yyyy HH:mm}?\n\n{c.Title}\n\nThis cannot be undone.", "TcAgent Chat", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-                lock (writesLock) { if (string.Equals(convFile, c.File, StringComparison.OrdinalIgnoreCase)) { writes.Wait(2000); convFile = null; } }
-                try { System.IO.File.Delete(c.File); convs.Remove(c); Fill(); } catch (Exception ex) { status.Text = "Could not delete: " + ex.Message; }
+                if (DeleteConversation(c.File, c.Started, c.Title)) { convs.Remove(c); Fill(); }
             };
             var rename = CardButton("Rename");
             rename.ToolTip = "Gives the selected conversation a name of your own (F2)";
@@ -404,6 +377,7 @@ namespace TcAgentBridge
             ShowEmptyState(); UpdateContextChip();
             if (opened) { LoadProjectConversation(); if (IsVisible) WarmUp(); }
             status.Text = opened ? "Ready." : "No solution open.";
+            RefreshSidebar();
         }
 
         void DeleteProjectHistory()
@@ -416,6 +390,7 @@ namespace TcAgentBridge
             lock (writesLock) { writes.Wait(2000); }
             ForgetConversation();
             status.Text = $"Deleted: {ChatHistory.DeleteProject(dir)} conversation(s).";
+            RefreshSidebar();
         }
 
         // ------------------------------------------------------------------ solution events of Visual Studio

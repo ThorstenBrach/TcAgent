@@ -87,7 +87,7 @@ namespace TcAgentBridge
 
         FrameworkElement BuildView()
         {
-            // top bar: backend (short name and a status dot) | (version only if something is wrong) New chat, speaker, ⋯
+            // top bar: backend (short name and a status dot) | (version only if something is wrong) speaker, ⋯; New chat is in the bar with the conversations (ChatSidebar.cs)
             var top = new DockPanel { Margin = new Thickness(6, 6, 6, 2) };
             var menuGlyph = new Grid { Width = 24 };
             menuGlyph.Children.Add(new TextBlock { Text = "⋯", HorizontalAlignment = HorizontalAlignment.Center });
@@ -98,8 +98,6 @@ namespace TcAgentBridge
             DockPanel.SetDock(menuButton, Dock.Right);
             top.Children.Add(menuButton);
             AddSoundButton(top);           // the sound mode (ChatSoundsView.cs)
-            DockPanel.SetDock(clear, Dock.Right);
-            top.Children.Add(clear);
             DockPanel.SetDock(versionLabel, Dock.Right);
             top.Children.Add(versionLabel);
             UpdateVersionLabel();
@@ -161,7 +159,8 @@ namespace TcAgentBridge
             var root = new DockPanel();
             DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(notices, Dock.Top); DockPanel.SetDock(infoBar, Dock.Top);
             // the conversation and the input with a splitter between them (ChatLayout.cs)
-            root.Children.Add(top); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
+            DockPanel.SetDock(chatTitle, Dock.Top);         // the name of the conversation (ChatSidebar.cs)
+            root.Children.Add(top); root.Children.Add(chatTitle); root.Children.Add(notices); root.Children.Add(infoBar); root.Children.Add(SplitInput(area, bottom, field));
 
             input.BorderThickness = new Thickness(0);
             input.Padding = new Thickness(4);
@@ -195,7 +194,7 @@ namespace TcAgentBridge
             foreach (var t in new[] { infoText, contextChipText, placeholder }) t.SetResourceReference(TextBlock.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             infoDetails.SetResourceReference(ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             LoadInputHistory();
-            return root;
+            return WithSidebar(root);
         }
 
         /// <summary>The TcAgent figure as a flat symbol (hat with the red band, sunglasses, coat) in the text color of the theme,
@@ -399,12 +398,12 @@ namespace TcAgentBridge
             menu.Items.Add(Item("Settings …", () => { try { BridgePackage.Instance?.ShowSettings(); } catch { } },
                                 "Every setting of TcAgent and the target systems the agent may write to - saved settings take effect at once; Reload there reads changed files again", icon: 2767));
             menu.Items.Add(Item("Shared folders …", ShowSharedFolders, "Folders the agent may read without asking", icon: 2162));
-            menu.Items.Add(Item("New chat", () => clear.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)), clear.ToolTip as string, icon: 47));
+            menu.Items.Add(Item("New chat", NewChat, NewChatTip, icon: 47));
             menu.Items.Add(Item("Copy conversation", CopyConversation, "The questions and answers of this chat as text", icon: 645));
             menu.Items.Add(Item("Usage and cost …", ShowUsage,
                                 "Tokens and cost of the TcAgent Chat over time, per project, per model and reasoning, per question (changeset) - local statistics, export as CSV", icon: 545));     // ColumnChart
             menu.Items.Add(Item("Earlier conversations …", ShowEarlierConversations,
-                                "The saved conversations of this solution: read one, continue one (with the agent's own session if it is still there), delete one", icon: 1499));
+                                "The saved conversations of this solution: read one, continue one (with the agent's own session if it is still there), rename or delete one", icon: 1499));
             menu.Items.Add(Item("Delete chat history of this solution …", DeleteProjectHistory,
                                 "The conversations of this solution are kept on this PC (%LOCALAPPDATA%\\TcAgent\\chats) - the agent reads them with tc_chat_history", icon: 482));
             menu.Items.Add(new Separator());

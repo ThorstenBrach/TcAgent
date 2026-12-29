@@ -123,6 +123,7 @@ namespace TcAgentBridge
             L("Stop the answer (while the agent works)", "Antwort stoppen (während der Agent arbeitet)", "Esc");
             L("Back to the code editor", "Zurück zum Code-Editor", "Esc");
             L("Paste files and screenshots as attachments", "Dateien und Screenshots als Anhang einfügen", "Ctrl+V");
+            L("Conversations: open / rename / delete", "Unterhaltungen: öffnen / umbenennen / löschen", "Enter / F2 / Del");
             L("Microphone: start / stop, talk while held, cancel", "Mikrofon: Start / Stopp, sprechen solange gedrückt, abbrechen", T("Click / hold / Esc", "Klick / gedrückt halten / Esc"));
             L("Microphone list and voice input settings", "Mikrofonliste und Einstellungen der Spracheingabe", T("Right click on the microphone", "Rechtsklick auf das Mikrofon"));
 

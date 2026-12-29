@@ -124,8 +124,8 @@ work without the extension. The extension runs **inside** the IDE process and ad
   The input shows "Ask … about this solution", above it a chip with the editor context that goes with the question
   (📄 MAIN · line 12 – **×** sends the next question without it) and the attachments; below it the keys: Enter sends,
   Shift+Enter makes a new line, ↑/↓ brings back earlier prompts (kept across sessions), Esc stops the answer while the
-  agent works (otherwise back to the editor). **New chat** starts a new conversation (the old one stays saved, see
-  *Chat history* below), **Stop** cancels the running answer (with Claude Code
+  agent works (otherwise back to the editor). **New chat** (**+**) in the bar at the left edge starts a new conversation (the old one stays saved, see
+  *Conversations beside the chat* below), **Stop** cancels the running answer (with Claude Code
   and the ACP backends the conversation goes on with the next question). The
   status line shows the state of the backend, while working "◐ Claude Code is working · 3 tool calls · 12 s · tc_check",
   afterwards "✓ Done in 14 s · 6 tool calls"; the three symbols at its right end open the **Keyboard shortcuts**, the **Knowledge** window and the **Settings**. The **⋯** menu is grouped: *Chat* (send editor context, check after changes, **Answer language**, **Sounds**, Settings, Shared folders,
@@ -133,6 +133,14 @@ work without the extension. The extension runs **inside** the IDE process and ad
   Rewrite condition), *Windows* (Tests, Knowledge, Formatter settings), *Setup and help* (Set up clients, Copy diagnostics, **Logs**,
   Open user guide, Check for updates, About) and the version; every entry has an icon, the switches a check mark. The result of **Set up clients** is one line at the top ("TcAgent x is set up for n
   clients – restart the open ones") with **Details** (the files written, user folders as %LOCALAPPDATA% / %USERPROFILE%).
+- **Conversations beside the chat** – the bar at the left edge lists the saved conversations of the solution, the last used first
+  and grouped by Today, Yesterday, Last 7 days and Older; the one in the chat is marked, and its name stands above the chat. Each has its name (or its first question),
+  the time of its last use, and the tokens and cost of the whole conversation, as far as the backend reports them; the last line adds up the list.
+  A click goes on with a conversation (not while the agent works), **New chat** starts a new one, and the search looks in names and questions. **Double-click**, **F2** or
+  **⋯ > Rename** changes the name in its place (Enter keeps it, Esc does not, an empty name shows the first question again); **⋯ > Delete …** or
+  **Del** deletes the conversation after a question. The button in the head collapses the bar to a narrow strip with **Conversations**, **New chat**
+  and **Search**; drag the edge of the open bar to change its width (double-click: its own width again). Both are kept (`"sidebar"`, `"sidebarWidth"` in `chat-backends.json`). A chat
+  narrower than 560 pixels always shows the strip: there the bar opens over the chat and closes after a choice, with Esc or a click beside it.
 - **The TcAgent figure** – every answer of the agent comes from the small figure on the left. While the agent works,
   small thought bubbles rise from its hat (an animation that stops when the answer is done). Rest the mouse on the
   figure:

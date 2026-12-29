@@ -280,7 +280,7 @@ namespace TcAgentBridge
             };
             var fresh = CardButton("New chat now");
             fresh.ToolTip = "GitHub Copilot takes the folders when it starts";
-            fresh.Click += (s, e) => { w.Close(); clear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
+            fresh.Click += (s, e) => { w.Close(); NewChat(); };
             var ok = OkButton(w);
             var bar = new DockPanel { LastChildFill = false, Margin = new Thickness(12, 4, 12, 10) };
             foreach (var b in new[] { add, remove, scope }) { b.MinWidth = 0; DockPanel.SetDock(b, Dock.Left); bar.Children.Add(b); }
