@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace TcAgent;
 
@@ -18,6 +19,9 @@ public sealed record DumpState(Guid Code, Guid Data, string CompileInfo);
 
 /// <summary>A PLC project of the open solution: name, ADS port and folder of the .plcproj.</summary>
 public sealed record DumpProject(string Name, int Port, string Dir);
+
+/// <summary>An object with code in a saved project. Lines: ID of a line as the compile info names it -> line from 0; empty: saved without line IDs.</summary>
+public sealed record SavedCode(string Name, string[] Text, IReadOnlyDictionary<long, int> Lines);
 
 public static class CallStacks
 {
@@ -82,9 +86,87 @@ public static class CallStacks
         return (null, null);
     }
 
+    static string[] SavedProjects(CoreDump dump)
+    {
+        try
+        {
+            var config = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(dump.File))) ?? "", "CurrentConfig");
+            return Directory.Exists(config) ? Directory.GetFiles(config, "*.tpzip") : [];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    /// <summary>Takes object, line and code of the calls from the project saved with the dump (CurrentConfig\*.tpzip): that is the version
+    /// that ran, the open project can be another one or have no source at all. Returns the archive used, null: none.</summary>
+    public static string AddSavedCode(CoreDump dump, JsonObject answer)
+    {
+        var entries = (answer["entries"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
+            .Where(e => S(e, "library") == null && Guid.TryParse(S(e, "guid"), out _)).ToList();
+        var wanted = entries.Select(e => Guid.Parse(S(e, "guid"))).ToHashSet();
+        if (wanted.Count == 0) return null;
+        foreach (var zip in SavedProjects(dump))
+        {
+            Dictionary<Guid, SavedCode> saved;
+            try { saved = ReadSaved(zip, wanted); }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException) { continue; }
+            if (saved.Count == 0) continue;
+            foreach (var e in entries)
+                if (saved.TryGetValue(Guid.Parse(S(e, "guid")), out var code)) Place(e, code);
+                else e["notSaved"] = true;
+            return zip;
+        }
+        return null;
+    }
+
+    static void Place(JsonObject e, SavedCode code)
+    {
+        const long low = (1L << 48) - 1;           // above: the column
+        e["savedObject"] = code.Name;
+        if (!long.TryParse(S(e, "position"), out var at)) return;
+        if ((at & low) == low) { e["positionText"] = "end of the object"; return; }
+        if (!code.Lines.TryGetValue(at & low, out int line) || line >= code.Text.Length) return;
+        var text = code.Text[line].Trim();
+        e["part"] = "implementation";
+        e["line"] = line + 1;
+        e["text"] = text.Length > 200 ? text[..200] + "..." : text;
+        e["savedLine"] = true;
+    }
+
+    static Dictionary<Guid, SavedCode> ReadSaved(string zip, IReadOnlySet<Guid> wanted)
+    {
+        var found = new Dictionary<Guid, SavedCode>();
+        using var z = ZipFile.OpenRead(zip);
+        foreach (var entry in z.Entries.Where(e => e.Name.EndsWith(".TcPOU", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (found.Count == wanted.Count) break;
+            using var r = new StreamReader(entry.Open());
+            var xml = r.ReadToEnd();
+            if (!wanted.Any(g => xml.Contains(g.ToString(), StringComparison.OrdinalIgnoreCase))) continue;
+            XElement root;
+            try { root = XDocument.Parse(xml, LoadOptions.PreserveWhitespace).Root; }
+            catch (System.Xml.XmlException) { continue; }
+            foreach (var o in root!.Descendants().Where(x => Guid.TryParse((string)x.Attribute("Id"), out var g) && wanted.Contains(g)))
+            {
+                // the line IDs of a method are named POU.Method, of an accessor POU.Property.Get
+                var name = string.Join(".", o.AncestorsAndSelf().Where(x => x != root && x.Name != "Folder").Reverse().Select(x => (string)x.Attribute("Name")));
+                var text = ((string)o.Element("Implementation")?.Element("ST") ?? "").Replace("\r\n", "\n").Split('\n');
+                var lines = new Dictionary<long, int>();
+                int next = 0;
+                foreach (var id in root.Descendants("LineIds").FirstOrDefault(x => (string)x.Attribute("Name") == name)?.Elements("LineId") ?? [])
+                {
+                    if (!long.TryParse((string)id.Attribute("Id"), out var first) || !int.TryParse((string)id.Attribute("Count"), out var more)) { lines.Clear(); break; }
+                    for (int i = 0; i <= more && next < text.Length; i++) lines[first + i] = next++;       // Count: the lines after the first one
+                }
+                found[Guid.Parse((string)o.Attribute("Id"))] = new SavedCode(name, text, lines);
+            }
+        }
+        return found;
+    }
+
     /// <summary>The call stack read from the dump file, without opening the dump in the IDE. answer: entries of the VS extension.</summary>
     public static string FromFile(CoreDump dump, DumpProject project, string reason, JsonObject answer, Func<string, string> resolve)
     {
+        var saved = AddSavedCode(dump, answer);
         var o = new StringBuilder($"Core dump {dump.File}, written {dump.Written:yyyy-MM-dd HH:mm:ss}, PLC project {project.Name}\n")
             .Append("Read from the file with the compile info of the version that ran; not opened in the IDE, ")
             .Append(reason switch
@@ -95,7 +177,11 @@ public static class CallStacks
             }).Append(". Nothing in the IDE was changed, no action=close needed.\n  Call stack, innermost call first:\n");
         var entries = (answer["entries"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
         for (int i = 0; i < entries.Count; i++) o.Append(Entry(i, entries[i], resolve));
-        return o.Append("Instances and values of variables are not available this way. Lines and code are those of the project as it is now: they can differ from the version that ran.\n").ToString();
+        o.Append("Instances and values of variables are not available this way.");
+        if (saved != null) o.Append($" Lines and code are from the project saved with the dump, the version that ran: {saved}. The open project can differ from it.");
+        if (entries.Any(e => S(e, "line") != null && !Is(e, "savedLine")) || saved == null)
+            o.Append(saved == null ? " Lines and code are" : " Lines marked with * are").Append(" those of the project as it is now: they can differ from the version that ran.");
+        return o.Append('\n').ToString();
     }
 
     static bool HasCompileInfo(DumpProject p, DumpState state) =>
@@ -217,10 +303,12 @@ public static class CallStacks
 
     static string Entry(int i, JsonObject e, Func<string, string> resolve)
     {
-        var path = S(e, "object") is { } obj ? resolve(obj) ?? obj : null;
-        var where = path == null ? "  (no source in the project: library or generated code)"
-                  : S(e, "line") is { } line ? $"  [{S(e, "part")} line {line}]"
-                  : S(e, "positionText") is { } text ? $"  [{text}]" : "";
+        var path = S(e, "object") is { } obj ? resolve(obj) ?? obj : S(e, "savedObject");
+        var where = path == null && S(e, "library") is { } library ? $"  (library {library}: no source)"
+                  : path == null ? Is(e, "notSaved") ? "  (generated by TwinCAT: not in the project)" : "  (no source in the open project: generated code, or the object is not in it)"
+                  : S(e, "line") is { } line ? $"  [{S(e, "part")} line {line}]" + (S(e, "savedObject") != null && !Is(e, "savedLine") ? "*" : "")
+                  : S(e, "positionText") is { } text ? $"  [{text}]"
+                  : S(e, "savedObject") != null ? "  [line not known: the project was saved without line IDs, or the object is not written in ST]" : "";
         var o = new StringBuilder($"  {i + 1}. {path ?? S(e, "pou") ?? "(unknown, address " + (S(e, "address") ?? "?") + ")"}{where}\n");
         if (S(e, "text") is { } code) o.Append($"       {code}\n");
         if (S(e, "instance") is { } instance) o.Append($"       instance: {instance}\n");

@@ -130,6 +130,9 @@ namespace TcAgentBridge
         {
             d["pou"] = Convert.ToString(SafeGet(pou, "Name"));
             var g = SafeGet(pos, "ObjectGuid") is Guid pg && pg != Guid.Empty ? pg : SafeGet(pou, "ObjectGuid") is Guid og ? og : Guid.Empty;
+            if (SafeGet(pou, "LibraryPath") is string library && library.Length > 0) d["library"] = library;
+            if (g != Guid.Empty) d["guid"] = g.ToString();
+            if (SafeGet(pos, "Position") is long at) d["position"] = at;       // the server looks both up in the project saved with a dump
             if (g == Guid.Empty || !(SafeGet(pos, "ProjectHandle") is int ph)) return d;
             var path = ObjectPath(ph, g);
             if (path.Length == 0) return d;      // compiled library: no source in the IDE
@@ -142,6 +145,8 @@ namespace TcAgentBridge
         void SourceLine(Dictionary<string, object> d, int ph, Guid g, long raw)
         {
             const long DeclFlag = 1L << 47;      // set = declaration part, the rest is the ID of the line
+            const long End = (1L << 48) - 1;     // the code after the last line of the object
+            if ((raw & End) == End) { d["positionText"] = "end of the object"; return; }
             bool decl = (raw & DeclFlag) != 0;
             long id = raw & (DeclFlag - 1);
             d["part"] = decl ? "declaration" : "implementation";

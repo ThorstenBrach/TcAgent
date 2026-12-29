@@ -1447,7 +1447,7 @@ Reads the PLC runtime state via ADS (Run, Stop, Config ...).
 
 ### `tc_callstack`
 
-Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps and shows the call stack of one without a PLC. When the code has changed since the dump, or the IDE is logged in, the call stack is read from the file and the compile info saved with it - without instances and values. Needs the VS extension TcAgentBridge.
+Call stack of the PLC like the window PLC > Window > Call Stack: object, line, code and instance of every call, after an exception or at a breakpoint. Changes nothing in the PLC. The IDE must be logged in; a reset, download or restart deletes the call stack. Also lists core dumps and shows the call stack of one without a PLC. When the code has changed since the dump, or the IDE is logged in, the call stack is read from the file and the compile info saved with it, line and code from the project saved with it - without instances and values. Needs the VS extension TcAgentBridge.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
