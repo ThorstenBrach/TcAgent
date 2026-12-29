@@ -39,7 +39,7 @@ public sealed partial class ToolRegistry
     }
 
     /// <summary>The PLC projects of the solution, their folders and the ADS address of the target.</summary>
-    (List<(WatchLists.Plc Plc, string Dir)> Plcs, string Net) WatchPlcs(out JsonObject read, string lists, bool open)
+    (List<(WatchLists.Plc Plc, string Dir)> Plcs, string Net) WatchPlcs(out JsonObject read, string lists, bool open, bool values = false)
     {
         var (sln, net) = tc.Sta.Run(() =>
         {
@@ -52,7 +52,7 @@ public sealed partial class ToolRegistry
         var projects = TcUnitDiscovery.Discover(sln).Projects;
         read = CallStackBridge("watch_read", new JsonObject
         {
-            ["lists"] = lists, ["open"] = open, ["plcs"] = new JsonArray(projects.Select(p => (JsonNode)p.Name).ToArray())
+            ["lists"] = lists, ["open"] = open, ["values"] = values ? "true" : "false", ["plcs"] = new JsonArray(projects.Select(p => (JsonNode)p.Name).ToArray())
         }, tool: "tc_watch");
         var names = read["applications"] as JsonObject;
         return (projects.Select(p => (new WatchLists.Plc(p.Name, names?[p.Name]?.ToString(), p.AmsPort), Path.GetDirectoryName(p.PlcProj))).ToList(), net);
@@ -61,15 +61,15 @@ public sealed partial class ToolRegistry
     string WatchList(JsonObject a)
     {
         var lists = WatchLists.Lists(Str(a, "list"));
-        var (plcs, net) = WatchPlcs(out var read, string.Join(",", lists), false);
-        using var ads = new WatchValues(net);
         bool values = Bool(a, "values", true);
+        var (plcs, net) = WatchPlcs(out var read, string.Join(",", lists), false, values);
+        using var ads = new WatchValues(net);
         var o = new StringBuilder();
         foreach (var l in (read["lists"] as JsonArray)!.OfType<JsonObject>())
             o.Append(WatchLists.Text(int.Parse(l["list"]!.ToString()), IsTrue(l["open"]), WatchLists.Strings(l["entries"]), !values ? null : (e, i) => WatchLists.Shown(WatchLists.Strings(l["values"]), i, () =>
             {
                 var (plc, path) = WatchLists.Split(e, plcs.Select(p => p.Plc));
-                return plc == null ? "(not in a PLC project of this solution)" : ads.Value(plc.Port, path);
+                return plc == null ? "(not in a PLC project of this solution)" : ads.Value(plc.Port, path, WatchLists.At(WatchLists.Strings(l["notes"]), i));
             })));
         foreach (var n in ads.Notes) o.Append(n).Append('\n');
         return o.ToString();
@@ -189,12 +189,12 @@ public sealed partial class ToolRegistry
         public bool Exists(int port, string path) => Symbol(port, path) != null;
 
         /// <summary>The value as text, the type of a structure or function block, null when the PLC does not answer.</summary>
-        public string Value(int port, string path)
+        public string Value(int port, string path, string note)
         {
             var s = Symbol(port, path);
             if (ports[port].Loader == null) return null;
             if (s == null) return "(not found over ADS)";
-            if (s.Property() != null) return WatchLists.PropertyValue;
+            if (s.Property() != null) return WatchLists.PropertyValue(note);
             if (s.Category is DataTypeCategory.Struct or DataTypeCategory.FunctionBlock or DataTypeCategory.Program or DataTypeCategory.Union || s is not IValueSymbol v) return $"({s.TypeName})";
             try { return WatchLists.Cut(Format(v.ReadValue())); }
             catch (Exception e) { return $"(not readable: {e.Message})"; }

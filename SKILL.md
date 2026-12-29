@@ -370,8 +370,8 @@ treat them like project rules for that library.
 - **Watch lists** (Watch 1 to 4 of the IDE): `tc_watch` with `action=add` puts variables where the user can follow them online - useful
   after a change or while searching a fault, instead of a list of names in the chat. `list` shows what the user watches, with values.
   Without `list` changes go to Watch 4; change Watch 1 to 3 only when the user asks for it. It never writes a value (`ads_write` does).
-  A **property** has no value over ADS (`ads_read` refuses it): add it to the watch list and read it with `action=list` while the IDE is
-  logged in and the window visible; the property needs `{attribute 'monitoring' := 'call'}`.
+  A **property** has no value over ADS (`ads_read` refuses it): add it to the watch list and read it with `action=list` while the
+  window is open (`show`) and the IDE logged in. Without a value the answer says the reason of the IDE - do not guess another one.
 - `ads_symbols` (with `filter`), `ads_read`, `ads_write` - symbol paths like `MAIN.Counter` or `GVL.Speed`.
   Several variables that belong together: one `ads_write` with `writes` (a list of symbol and value) - the user confirms the list once.
 - `tc_backup` (experimental, not yet tested against a running PLC - tell the user) - runtime data (persistent, retain, recipes via `include`): `backup`, `list`, `diff`; `restore` only when the

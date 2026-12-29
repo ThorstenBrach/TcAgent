@@ -25,4 +25,12 @@ public class AdsPropertyTests
         Assert.Equal("3", WatchLists.Shown(ide, 7, () => "3"));
         Assert.Null(WatchLists.Shown(null, 0, () => null));
     }
+
+    [Fact]
+    public void Without_a_value_the_reason_of_the_IDE_is_said()
+    {
+        Assert.Contains("the IDE has no value: Not logged in)", WatchLists.PropertyValue("<Not logged in>"));
+        Assert.Contains("must be open", WatchLists.PropertyValue(null));
+        Assert.Null(WatchLists.At(new[] { "a" }, 1));
+    }
 }

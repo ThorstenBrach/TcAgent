@@ -231,6 +231,8 @@ namespace TcAgentBridge
                 ui.BeginInvoke(new Action(() => ManualStep.Close(id)));
                 r = new Dictionary<string, object> { ["closing"] = true };
             }
+            // the values of the watch lists (WatchList.cs): waits for the PLC beside the UI thread
+            else if (cmd == "watch_read" && Str(req, "values") == "true") r = WatchReadValues(req);
             // the IDE cannot stop a running query: a client that gave up must not queue the next one behind it on the UI thread
             else if (cmd == "xref" && Interlocked.CompareExchange(ref xrefBusy, 1, 0) != 0)
                 throw new Exception("an earlier cross reference query is still running in the IDE");

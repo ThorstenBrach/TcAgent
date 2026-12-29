@@ -44,33 +44,125 @@ namespace TcAgentBridge
 
         static List<string> WatchEntries(object view) => ((IEnumerable)Call(view, "GetExpressions") ?? new string[0]).Cast<object>().Select(Convert.ToString).ToList();
 
-        /// <summary>The values as the window shows them, one per entry; null where it has none: IDE not logged in, row not visible, a
-        /// structure. The only right value of a property, the IDE calls its Get. From the internal nodes of the window, so everything is optional.</summary>
-        static List<string> WatchValues(object view)
+        /// <summary>One entry of an open list: its value as the window shows it, or why there is none (the words of the IDE).</summary>
+        sealed class WatchCell { public string Name, Value, Note, Trace; public object Node, Watch; }
+
+        static object WatchModel(object view)
         {
-            var none = new List<string>();
+            for (var t = view.GetType(); t != null; t = t.BaseType)
+                if (t.GetField("_model", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)?.GetValue(view) is object m) return m;
+            return null;
+        }
+
+        /// <summary>The entries of the window with the values it shows. A property has its value only here, the IDE calls its Get. It follows
+        /// only rows on the screen, so a property without a value gets a monitoring of its own (Watch); the caller waits for it and releases it.
+        /// From the internal nodes of the window, so everything is optional.</summary>
+        static List<WatchCell> WatchCells(object view)
+        {
+            var cells = new List<WatchCell>();
+            var sentinel = Get(WatchModel(view), "Sentinel") ?? throw new Exception("the rows of the window are not reachable");
+            for (int i = 0, n = Convert.ToInt32(Get(sentinel, "ChildCount")); i < n; i++)
+            {
+                var node = Call(sentinel, "GetChild", i);
+                if (!(Get(node, "Expression") is string name) || Get(node, "IsEmpty") is true) continue;    // the blank row and hints, as in GetExpressions
+                var c = new WatchCell { Name = name, Node = node };
+                cells.Add(c);
+                try
+                {
+                    var data = Call(node, "GetValueValue", false);
+                    var kind = data?.GetType().Name;
+                    var text = Get(data, "Text") as string;
+                    if (kind == "ErrorValueData") c.Note = text;
+                    else if ((kind == "RawValueData" || kind == "VectorValueData") && !string.IsNullOrEmpty(text)) c.Value = text;
+                    c.Trace = $"{kind} '{text}' monitored={SafeGet(node, "MonitoringEnabled")}";
+                    // an error of the window itself (not logged in, monitoring disabled) is the answer, waiting (state 1) is not
+                    if (c.Value != null || c.Note != null && Get(node, "MonitoringEnabled") is true && !WatchState(SafeGet(node, "OnlineVarRef"), 1)) continue;
+                    var varRef = Get(node, "VarRef");
+                    var at = SafeGet(varRef, "AddressInfo");
+                    c.Trace += " " + at?.GetType().Name;
+                    if (at == null || !at.GetType().GetInterfaces().Any(x => x.Name.StartsWith("IPropertyAddressInfo"))) continue;
+                    // the check of the window before it monitors a property (flags of VarRefFlag): not allowed without the attribute
+                    if (VarRefFlag(varRef, 8) && !VarRefFlag(varRef, 16) && !VarRefFlag(varRef, 32)) { c.Note = "monitoring of this property is disabled ({attribute 'monitoring'} is missing)"; continue; }
+                    var mgr = OnlineMgr() ?? throw new Exception("the online manager is not available");
+                    c.Watch = Call(mgr, "CreateWatch", varRef);
+                    Call(c.Watch, "ResumeMonitoring");
+                }
+                catch (Exception ex) { c.Note = c.Note ?? InnerMessage(ex); c.Trace += " " + Inner(ex); }
+            }
+            return cells;
+        }
+
+        static bool VarRefFlag(object varRef, int flag)
+        {
+            var m = AllMethods(varRef.GetType()).FirstOrDefault(x => x.Name == "GetFlag" && x.GetParameters().Length == 1 && x.GetParameters()[0].ParameterType.IsEnum);
+            return m != null && m.Invoke(varRef, new[] { Enum.ToObject(m.GetParameters()[0].ParameterType, flag) }) is true;
+        }
+
+        static string InnerMessage(Exception ex) { while (ex.InnerException != null) ex = ex.InnerException; return ex.Message; }
+
+        /// <summary>State of a monitoring: 0 = good value, 1 = no value yet, 4 = not logged in.</summary>
+        static bool WatchState(object watch, int state)
+        {
+            try { return Get(watch, "State") is object s && Convert.ToInt32(s) == state; } catch { return false; }
+        }
+
+        /// <summary>Takes the value of the own monitoring; false while it has none.</summary>
+        static bool WatchTake(WatchCell c)
+        {
+            if (!WatchState(c.Watch, 0)) return false;
+            var v = SafeGet(c.Watch, "Value");
+            if (v == null) return false;
+            var type = SafeGet(SafeGet(SafeGet(SafeGet(c.Node, "VarRef"), "WatchExpression"), "Type"), "Class");
+            var text = type == null ? null : SafeCall(SafeCall(c.Node, "GetConverter"), "GetLiteralText", v, type) as string;
+            c.Value = !string.IsNullOrEmpty(text) ? text : v is bool b ? b ? "TRUE" : "FALSE" : Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture);
+            c.Note = null;
+            return true;
+        }
+
+        /// <summary>watch_read with values: the lists on the UI thread, the wait for the PLC not, so that the IDE goes on working.</summary>
+        Dictionary<string, object> WatchReadValues(Dictionary<string, object> req)
+        {
+            var cells = new Dictionary<int, List<WatchCell>>();
+            var r = (Dictionary<string, object>)ui.Invoke(new Func<Dictionary<string, object>>(() => WatchRead(req, cells)));
+            var open = cells.Values.SelectMany(x => x).Where(c => c.Watch != null).ToList();
             try
             {
-                const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-                var sentinel = Get(view.GetType().GetField("_model", any)?.GetValue(view), "Sentinel");
-                if (sentinel == null) return none;
-                var values = new List<string>();
-                for (int i = 0, n = Convert.ToInt32(Get(sentinel, "ChildCount")); i < n; i++)
+                for (int i = 0; i < 20 && open.Any(c => c.Value == null); i++)
                 {
-                    var node = Call(sentinel, "GetChild", i);
-                    if (!(Get(node, "Expression") is string name) || Get(node, "IsEmpty") is true) continue;    // the blank row and hints, as in GetExpressions
-                    string text = null;
-                    try
+                    System.Threading.Thread.Sleep(100);
+                    var done = (bool)ui.Invoke(new Func<bool>(() =>
                     {
-                        var value = Call(node, "GetValueValue", false);
-                        if (value?.GetType().Name is "RawValueData" or "VectorValueData") text = Get(value, "Text") as string;
-                    }
-                    catch { }
-                    values.Add(string.IsNullOrEmpty(text) ? null : text);
+                        foreach (var c in open.Where(c => c.Value == null)) WatchTake(c);
+                        return open.All(c => c.Value != null || WatchState(c.Watch, 4));
+                    }));
+                    if (done) break;
                 }
-                return values.Count == WatchEntries(view).Count ? values : none;
             }
-            catch { return none; }
+            finally
+            {
+                if (open.Count > 0)
+                    ui.Invoke(new Action(() =>
+                    {
+                        foreach (var c in open)
+                        {
+                            if (c.Value == null)
+                            {
+                                var message = SafeCall(c.Watch, "GetStateMessage") as string;
+                                c.Note = !string.IsNullOrWhiteSpace(message) ? message : c.Note ?? (WatchState(c.Watch, 4) ? "not logged in" : "no value within 2 s");
+                            }
+                            c.Trace += $" | own: state={SafeGet(c.Watch, "State")} value={SafeGet(c.Watch, "Value")}";
+                            SafeCall(c.Watch, "Release");
+                        }
+                    }));
+            }
+            foreach (Dictionary<string, object> l in (List<object>)r["lists"])
+                if (cells.TryGetValue((int)l["list"], out var row))
+                {
+                    l["values"] = row.Select(c => c.Value).ToList();
+                    l["notes"] = row.Select(c => c.Value == null ? c.Note : null).ToList();
+                    foreach (var c in row) Log($"watch {l["list"]}: {c.Name}: {c.Trace}");
+                }
+            return r;
         }
 
         /// <summary>The stored list of a closed window, null when it cannot be read.</summary>
@@ -92,7 +184,7 @@ namespace TcAgentBridge
             req.TryGetValue(key, out var v) && v is IEnumerable e && !(v is string) ? e.Cast<object>().Select(Convert.ToString).ToList() : new List<string>();
 
         /// <summary>The lists, and for each PLC project its name in them: device.PLC project.</summary>
-        Dictionary<string, object> WatchRead(Dictionary<string, object> req)
+        Dictionary<string, object> WatchRead(Dictionary<string, object> req, Dictionary<int, List<WatchCell>> cells = null)
         {
             var frame = WatchFrame();
             bool open = string.Equals(Str(req, "open"), "true", StringComparison.OrdinalIgnoreCase);
@@ -100,7 +192,10 @@ namespace TcAgentBridge
             foreach (var l in Str(req, "lists").Split(',').Select(int.Parse))
             {
                 var view = open ? OpenWatchView(frame, l) : WatchView(frame, l);
-                lists.Add(new Dictionary<string, object> { ["list"] = l, ["open"] = view != null, ["entries"] = view != null ? WatchEntries(view) : StoredWatch(l), ["values"] = view != null ? WatchValues(view) : new List<string>() });
+                lists.Add(new Dictionary<string, object> { ["list"] = l, ["open"] = view != null, ["entries"] = view != null ? WatchEntries(view) : StoredWatch(l) });
+                if (cells != null && view != null)
+                    try { var row = WatchCells(view); if (row.Count == WatchEntries(view).Count) cells[l] = row; }
+                    catch (Exception ex) { Log($"watch {l}: no values from the window - {Inner(ex)}"); }
             }
             var lm = EnvProp("LanguageModelMgr");
             var device = System.IO.Path.GetFileNameWithoutExtension(Convert.ToString(SafeGet(SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject"), "Path")));

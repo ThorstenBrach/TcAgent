@@ -1458,7 +1458,7 @@ Call stack of the PLC like the window PLC > Window > Call Stack: object, line, c
 
 ### `tc_watch`
 
-The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read the entries with their current values, add or remove variables, replace a list or bring its window to the front. Changes only the view of the user, never the PLC. Variables are checked before they are added; when one does not exist, nothing is changed. The values are the ones the IDE shows; what it does not show (window closed, row not visible, not logged in) is read over ADS. A property has a value only in the IDE: window visible, logged in, `{attribute 'monitoring' := 'call'}`. Needs the VS extension TcAgentBridge.
+The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read the entries with their current values, add or remove variables, replace a list or bring its window to the front. Changes only the view of the user, never the PLC. Variables are checked before they are added; when one does not exist, nothing is changed. The values are the ones the IDE shows; what it does not show is read over ADS. A property has a value only in the IDE: the window is open (`show`) and the IDE logged in. If the IDE has none, the answer contains its reason. Needs the VS extension TcAgentBridge.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

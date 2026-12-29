@@ -91,13 +91,16 @@ public static class WatchLists
 
     /// <summary>The value of an entry: the one the IDE shows, else the one read over ADS (null = none).</summary>
     public static string Shown(IReadOnlyList<string> ide, int index, Func<string> ads) =>
-        ide != null && index < ide.Count && !string.IsNullOrEmpty(ide[index]) ? Cut(ide[index]) : ads();
+        At(ide, index) is { Length: > 0 } v ? Cut(v) : ads();
 
     /// <summary>A long value (an array, a text) shortened.</summary>
     public static string Cut(string s) => s.Length > 200 ? s[..200] + " ..." : s;
 
-    /// <summary>In place of a value the IDE does not have at the moment and ADS cannot give.</summary>
-    public const string PropertyValue = "(property: only the IDE knows its value - it needs this window visible, the IDE logged in and {attribute 'monitoring' := 'call'} at the property)";
+    /// <summary>In place of the value of a property the IDE does not have either. note: the words of the IDE.</summary>
+    public static string PropertyValue(string note) =>
+        string.IsNullOrWhiteSpace(note) ? "(property: only the IDE has its value - this window must be open and the IDE logged in)" : $"(property, the IDE has no value: {note.Trim().Trim('<', '>')})";
+
+    public static string At(IReadOnlyList<string> l, int i) => l != null && i < l.Count ? l[i] : null;
 
     public static List<string> Strings(JsonNode n) => (n as JsonArray)?.Select(x => x?.ToString() ?? "").ToList();
 }
