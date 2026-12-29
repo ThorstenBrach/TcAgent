@@ -114,7 +114,14 @@ public static class TargetDumps
         return o.ToString();
     }
 
-    public const int EntryName = 48, EntrySize = 322;
+    const int EntryName = 48;
+
+    /// <summary>Sizes of the read buffer for the search. The target refuses one that is smaller than its structure (DeviceInvalidSize): 324 bytes
+    /// with 4-byte alignment (ST_AmsFindFileSystemEntry of Tc2_Utilities), 328 leaves room; the last one is for a target that wants more.</summary>
+    public static readonly int[] EntrySizes = { 328, 1024 };
+
+    /// <summary>A path for the file services: with a zero at the end.</summary>
+    public static byte[] PathBytes(string path) => Encoding.Latin1.GetBytes(path + "\0");
 
     /// <summary>An answer of the search: handle (4), then a WIN32_FIND_DATA - attributes (4), times created, accessed, written (8 each),
     /// size high and low (4 each), reserved (8), name (260).</summary>

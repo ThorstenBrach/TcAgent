@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 using System.Buffers.Binary;
-using System.Text;
 using TwinCAT.Ads;
 
 namespace TcAgent;
@@ -13,6 +12,7 @@ public sealed class AdsTargetFiles : ITargetFiles, IDisposable
     const uint FileOpen = 120, FileClose = 121, FileRead = 122, FileFind = 133;
     const uint PathGeneric = 1, ReadBinary = 0x1 | 0x10;      // open for reading, binary
     const int MaxEntries = 5000;
+    int size;                                                 // index in EntrySizes that this target accepts
 
     readonly AdsClient ads = new() { Timeout = 5000 };
     public AdsTargetFiles(string netId) => ads.Connect(AmsNetId.Parse(netId), 10000);
@@ -21,12 +21,13 @@ public sealed class AdsTargetFiles : ITargetFiles, IDisposable
     public List<TargetFile> Find(string folder)
     {
         var list = new List<TargetFile>();
-        var path = Encoding.Latin1.GetBytes(folder + (folder.StartsWith('/') ? "/*" : "\\*"));
+        var path = TargetDumps.PathBytes(folder + (folder.StartsWith('/') ? "/*" : "\\*"));
         uint handle = PathGeneric;                            // first request: the kind of path, then the handle of the search
         for (int i = 0; i < MaxEntries; i++)
         {
-            var buffer = new byte[TargetDumps.EntrySize];
+            var buffer = new byte[TargetDumps.EntrySizes[size]];
             var error = ads.TryReadWrite(FileFind, handle, buffer, path, out int n);
+            if (error == AdsErrorCode.DeviceInvalidSize && i == 0 && size + 1 < TargetDumps.EntrySizes.Length) { size++; i--; continue; }
             if (error == AdsErrorCode.DeviceNotFound) return i == 0 ? null : list;       // 1804: no (more) entry; ends the search on the target
             if (error != AdsErrorCode.NoError) throw Error("folder " + folder, error);
             handle = BinaryPrimitives.ReadUInt32LittleEndian(buffer);
@@ -39,7 +40,7 @@ public sealed class AdsTargetFiles : ITargetFiles, IDisposable
     public void Read(string file, Stream to)
     {
         var open = new byte[4];
-        Check(ads.TryReadWrite(FileOpen, (PathGeneric << 16) | ReadBinary, open, Encoding.Latin1.GetBytes(file), out _), file);
+        Check(ads.TryReadWrite(FileOpen, (PathGeneric << 16) | ReadBinary, open, TargetDumps.PathBytes(file), out _), file);
         uint handle = BinaryPrimitives.ReadUInt32LittleEndian(open);
         try
         {

@@ -95,7 +95,9 @@ public sealed class TargetDumpsTests : IDisposable
     [Fact]
     public void An_answer_of_the_file_search_is_read()
     {
-        var b = new byte[322];
+        Assert.All(TargetDumps.EntrySizes, s => Assert.True(s >= 324));       // the target refuses less (DeviceInvalidSize)
+        Assert.Equal(new byte[] { (byte)'C', (byte)':', 0 }, TargetDumps.PathBytes("C:"));
+        var b = new byte[324];
         var at = new DateTime(2026, 12, 30, 0, 3, 0);
         BinaryPrimitives.WriteUInt32LittleEndian(b.AsSpan(4), 0x20);
         BinaryPrimitives.WriteInt64LittleEndian(b.AsSpan(24), at.ToFileTime());
