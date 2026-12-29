@@ -1,6 +1,7 @@
 // tc_watch: the watch lists of the IDE (PLC > Windows > Watch 1 to 4) - read them with their values, change one, show it
 // (internal#688). Changes only the view of the user, never the PLC or the project; writing values stays with ads_write.
-// The IDE part is vsbridge/WatchList.cs; the values come over ADS from the target system of the solution.
+// The IDE part is vsbridge/WatchList.cs; the values are the ones the IDE shows, otherwise they come
+// over ADS from the target system of the solution. Only the IDE has the value of a property (AdsProperty.cs).
 //
 // SPDX-License-Identifier: MIT
 using System.Text;
@@ -26,7 +27,7 @@ public sealed partial class ToolRegistry
                    P("list", "integer", "1 to 4 (list: default all; otherwise default 4)"),
                    symbols,
                    P("plc", "string", "add, set: name of the PLC project, only needed when several contain the variable"),
-                   P("values", "boolean", "list: read the current values over ADS (default true)"),
+                   P("values", "boolean", "list: with the current values (default true)"),
                    P("check", "boolean", "add, set: refuse variables that do not exist (default true); false only to restore the old content of a list or for an expression that cannot be checked")),
             a => (Str(a, "action") ?? "list").Trim().ToLowerInvariant() switch
             {
@@ -65,11 +66,11 @@ public sealed partial class ToolRegistry
         bool values = Bool(a, "values", true);
         var o = new StringBuilder();
         foreach (var l in (read["lists"] as JsonArray)!.OfType<JsonObject>())
-            o.Append(WatchLists.Text(int.Parse(l["list"]!.ToString()), IsTrue(l["open"]), WatchLists.Strings(l["entries"]), !values ? null : e =>
+            o.Append(WatchLists.Text(int.Parse(l["list"]!.ToString()), IsTrue(l["open"]), WatchLists.Strings(l["entries"]), !values ? null : (e, i) => WatchLists.Shown(WatchLists.Strings(l["values"]), i, () =>
             {
                 var (plc, path) = WatchLists.Split(e, plcs.Select(p => p.Plc));
                 return plc == null ? "(not in a PLC project of this solution)" : ads.Value(plc.Port, path);
-            }));
+            })));
         foreach (var n in ads.Notes) o.Append(n).Append('\n');
         return o.ToString();
     }
@@ -193,8 +194,9 @@ public sealed partial class ToolRegistry
             var s = Symbol(port, path);
             if (ports[port].Loader == null) return null;
             if (s == null) return "(not found over ADS)";
+            if (s.Property() != null) return WatchLists.PropertyValue;
             if (s.Category is DataTypeCategory.Struct or DataTypeCategory.FunctionBlock or DataTypeCategory.Program or DataTypeCategory.Union || s is not IValueSymbol v) return $"({s.TypeName})";
-            try { var t = Format(v.ReadValue()); return t.Length > 200 ? t[..200] + " ..." : t; }
+            try { return WatchLists.Cut(Format(v.ReadValue())); }
             catch (Exception e) { return $"(not readable: {e.Message})"; }
         }
 

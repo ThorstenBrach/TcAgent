@@ -111,6 +111,7 @@
     <Compile Include="..\..\src\ToolArgs.cs" Link="src\ToolArgs.cs" />
     <Compile Include="..\..\src\TcUnitEvents.cs" Link="src\TcUnitEvents.cs" />
     <Compile Include="..\..\src\AdsValue.cs" Link="src\AdsValue.cs" />
+    <Compile Include="..\..\src\AdsProperty.cs" Link="src\AdsProperty.cs" />
     <Compile Include="..\..\src\AdsWrites.cs" Link="src\AdsWrites.cs" />
     <Compile Include="..\..\src\SfcEmbedded.cs" Link="src\SfcEmbedded.cs" />
     <Compile Include="..\..\src\SfcNames.cs" Link="src\SfcNames.cs" />

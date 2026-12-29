@@ -58,7 +58,7 @@ public sealed class WatchListsTests
     {
         Assert.Contains("(window closed): empty", WatchLists.Text(2, false, Array.Empty<string>(), null));
         Assert.Contains("not readable while the window is closed", WatchLists.Text(2, false, null, null));
-        Assert.Equal("Watch 1: 1 entry\n  P.a = 5\n", WatchLists.Text(1, true, new[] { "P.a" }, _ => "5"));
+        Assert.Equal("Watch 1: 1 entry\n  P.a = 5\n", WatchLists.Text(1, true, new[] { "P.a" }, (_, i) => i == 0 ? "5" : null));
         Assert.Equal("  - P.a\n  + P.b\n", WatchLists.Changes(new[] { "P.a" }, new[] { "P.b" }));
     }
 

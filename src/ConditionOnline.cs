@@ -1,7 +1,7 @@
 // A condition online: the variables of its sub-conditions read over ADS - through the paths SymbolResolve found (inherited,
 // reference, pointer after its check, array index after it was read) - the value of every sub-condition, the result and what
 // is missing for TRUE. Only reads: no write, no method or property getter is called (a property is read only when it has
-// {attribute 'monitoring' := 'call'}, which TwinCAT itself offers for monitoring). Reading is allowed on every target.
+// {attribute 'monitoring' := 'call'}, which only the watch list of the IDE shows). Reading is allowed on every target.
 //
 // SPDX-License-Identifier: MIT
 using System.Text.Json.Nodes;
@@ -54,6 +54,7 @@ public sealed class ConditionWatch : IDisposable
         try
         {
             if (!symbols.TryGetInstance(path, out var s) || s is not IValueSymbol vs) { error = "not found in the PLC: " + path; return null; }
+            if (s.Property() is { } p) { error = AdsProperty.Short(p); return null; }
             var v = vs.ReadValue();
             // an enum: its name, so it compares with Type.VALUE
             if (s.DataType is IEnumType et && v != null)

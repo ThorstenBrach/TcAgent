@@ -74,20 +74,30 @@ public static class WatchLists
     }
 
     /// <summary>One list with its values. entries null: the window is closed and its content could not be read.</summary>
-    public static string Text(int list, bool open, IReadOnlyList<string> entries, Func<string, string> value)
+    public static string Text(int list, bool open, IReadOnlyList<string> entries, Func<string, int, string> value)
     {
         var o = new StringBuilder($"Watch {list}{(open ? "" : " (window closed)")}: ");
         if (entries == null) return o.Append("content not readable while the window is closed - action=show opens it\n").ToString();
         if (entries.Count == 0) return o.Append("empty\n").ToString();
         o.Append(entries.Count).Append(entries.Count == 1 ? " entry\n" : " entries\n");
-        foreach (var e in entries)
+        for (int i = 0; i < entries.Count; i++)
         {
-            o.Append("  ").Append(e);
-            if (value?.Invoke(e) is { } v) o.Append(" = ").Append(v);
+            o.Append("  ").Append(entries[i]);
+            if (value?.Invoke(entries[i], i) is { } v) o.Append(" = ").Append(v);
             o.Append('\n');
         }
         return o.ToString();
     }
+
+    /// <summary>The value of an entry: the one the IDE shows, else the one read over ADS (null = none).</summary>
+    public static string Shown(IReadOnlyList<string> ide, int index, Func<string> ads) =>
+        ide != null && index < ide.Count && !string.IsNullOrEmpty(ide[index]) ? Cut(ide[index]) : ads();
+
+    /// <summary>A long value (an array, a text) shortened.</summary>
+    public static string Cut(string s) => s.Length > 200 ? s[..200] + " ..." : s;
+
+    /// <summary>In place of a value the IDE does not have at the moment and ADS cannot give.</summary>
+    public const string PropertyValue = "(property: only the IDE knows its value - it needs this window visible, the IDE logged in and {attribute 'monitoring' := 'call'} at the property)";
 
     public static List<string> Strings(JsonNode n) => (n as JsonArray)?.Select(x => x?.ToString() ?? "").ToList();
 }

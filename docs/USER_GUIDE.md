@@ -1260,7 +1260,7 @@ diagram:
 The values are read over ADS every 500 ms from the instance chosen in the popup (the instances of the POU in the project
 are found; the last one used is remembered). Each variable is followed to where it really is: inherited (also from a base
 in a library), `THIS^`/`SUPER^`, a reference, a pointer (checked for 0 first), an array index (read first), a GVL.
-Interface members, properties without `{attribute 'monitoring' := 'call'}`, method locals, `VAR_TEMP` and calls are
+Interface members, properties (code, not memory: ADS has no reliable value of them), method locals, `VAR_TEMP` and calls are
 never read - the popup says why. It only reads, on any target. ⏸ freezes the values, 📌 keeps the popup open, Esc closes.
 Without a running PLC it shows the structure. A large condition gets scroll bars; a click on a gate folds its branch into
 one row (a click on the row opens it again), **⊟** folds every fulfilled branch at once. A click on a sub-condition opens its

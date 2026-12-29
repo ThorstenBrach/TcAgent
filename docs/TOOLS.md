@@ -1458,7 +1458,7 @@ Call stack of the PLC like the window PLC > Window > Call Stack: object, line, c
 
 ### `tc_watch`
 
-The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read the entries with their current values, add or remove variables, replace a list or bring its window to the front. Changes only the view of the user, never the PLC. Variables are checked before they are added; when one does not exist, nothing is changed. Needs the VS extension TcAgentBridge.
+The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read the entries with their current values, add or remove variables, replace a list or bring its window to the front. Changes only the view of the user, never the PLC. Variables are checked before they are added; when one does not exist, nothing is changed. The values are the ones the IDE shows; what it does not show (window closed, row not visible, not logged in) is read over ADS. A property has a value only in the IDE: window visible, logged in, `{attribute 'monitoring' := 'call'}`. Needs the VS extension TcAgentBridge.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1466,12 +1466,12 @@ The watch lists of the IDE (**PLC > Windows > Watch 1** to **Watch 4**): read th
 | `list` | integer |  | 1 to 4. `list`: default all; the other actions: default 4 |
 | `symbols` | array |  | add, remove, set: the variables, e.g. `["MAIN.nCounter","GVL.bStart"]` |
 | `plc` | string |  | add, set: PLC project, only needed when several contain the variable |
-| `values` | boolean |  | list: read the current values over ADS (default true) |
+| `values` | boolean |  | list: with the current values (default true) |
 | `check` | boolean |  | add, set: refuse variables that do not exist (default true) |
 
 ### `ads_read`
 
-Reads a variable at runtime via ADS (e.g. MAIN.nCounter).
+Reads a variable at runtime via ADS (e.g. MAIN.nCounter). A property is refused: it is code, not memory, and ADS returns a wrong value for it. Use `tc_watch` for it.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1484,7 +1484,7 @@ Reads a variable at runtime via ADS (e.g. MAIN.nCounter).
 Writes a variable at runtime via ADS, or several with `writes`: the user confirms the whole list once. All variables are checked
 first; if one cannot be written, none is. Then they are written one after the other in the given order (not in the same PLC cycle),
 up to the first error. An edge on the same variable (FALSE, then TRUE) needs two calls. Refused for the handshake of the PLC library TcAgent (`TcAgentManualQueue`) and every
-symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual test step.
+symbol inside an `ManualCheckFB` / `UserInputFB`: only a person answers a manual test step. Properties are refused, too.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

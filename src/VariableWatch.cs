@@ -52,7 +52,9 @@ public static class VariableWatch
                     for (int k = 0; k < vars[i].Op.Indexes.Count; k++)
                         if (loader.TryGetInstance(vars[i].Op.Indexes[k].Path, out var ix) && ix is IValueSymbol ixv)
                             path = path.Replace("{" + k + "}", Convert.ToString(ixv.ReadValue(), System.Globalization.CultureInfo.InvariantCulture));
-                if (loader.TryGetInstance(path, out var s) && s is IValueSymbol) syms[i] = s; else errors[i] = "not found in the PLC: " + path;
+                if (!loader.TryGetInstance(path, out var s) || s is not IValueSymbol) errors[i] = "not found in the PLC: " + path;
+                else if (s.Property() is { } p) errors[i] = AdsProperty.Short(p);
+                else syms[i] = s;
             }
         }
         catch (Exception ex) { for (int i = 0; i < vars.Count; i++) errors[i] ??= ex.Message; }

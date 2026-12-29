@@ -59,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 
 ### Fixed
 
+- **Values of properties:** a PLC property is code, not memory, and reading it over ADS gave a wrong value, such as TRUE or a large number. `ads_read`, conditions, the Inline-Scope and the Web Advisor now say so instead of showing it, and `ads_write` no longer writes to one. `tc_watch` reads the value the IDE shows, which is right for properties, too. (TcAgent-internal#689)
 - **Resizing the IDE with a long chat:** moving a splitter or docking a window next to the TcAgent Chat no longer blocks the IDE for seconds. Only the messages in the view follow the new width at once, the others while the IDE is idle. (TcAgent-internal#682)
 - **A late answer to a question counts:** the agent waits only for a while for the answer to a question card. An answer that came later was lost and had to be typed again; now the TcAgent Chat sends it to the agent as the next message. Not after Stop or New chat, and confirmations are not affected. (TcAgent-internal#680)
 

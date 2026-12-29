@@ -44,6 +44,35 @@ namespace TcAgentBridge
 
         static List<string> WatchEntries(object view) => ((IEnumerable)Call(view, "GetExpressions") ?? new string[0]).Cast<object>().Select(Convert.ToString).ToList();
 
+        /// <summary>The values as the window shows them, one per entry; null where it has none: IDE not logged in, row not visible, a
+        /// structure. The only right value of a property, the IDE calls its Get. From the internal nodes of the window, so everything is optional.</summary>
+        static List<string> WatchValues(object view)
+        {
+            var none = new List<string>();
+            try
+            {
+                const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                var sentinel = Get(view.GetType().GetField("_model", any)?.GetValue(view), "Sentinel");
+                if (sentinel == null) return none;
+                var values = new List<string>();
+                for (int i = 0, n = Convert.ToInt32(Get(sentinel, "ChildCount")); i < n; i++)
+                {
+                    var node = Call(sentinel, "GetChild", i);
+                    if (!(Get(node, "Expression") is string name) || Get(node, "IsEmpty") is true) continue;    // the blank row and hints, as in GetExpressions
+                    string text = null;
+                    try
+                    {
+                        var value = Call(node, "GetValueValue", false);
+                        if (value?.GetType().Name is "RawValueData" or "VectorValueData") text = Get(value, "Text") as string;
+                    }
+                    catch { }
+                    values.Add(string.IsNullOrEmpty(text) ? null : text);
+                }
+                return values.Count == WatchEntries(view).Count ? values : none;
+            }
+            catch { return none; }
+        }
+
         /// <summary>The stored list of a closed window, null when it cannot be read.</summary>
         static List<string> StoredWatch(int list)
         {
@@ -71,7 +100,7 @@ namespace TcAgentBridge
             foreach (var l in Str(req, "lists").Split(',').Select(int.Parse))
             {
                 var view = open ? OpenWatchView(frame, l) : WatchView(frame, l);
-                lists.Add(new Dictionary<string, object> { ["list"] = l, ["open"] = view != null, ["entries"] = view != null ? WatchEntries(view) : StoredWatch(l) });
+                lists.Add(new Dictionary<string, object> { ["list"] = l, ["open"] = view != null, ["entries"] = view != null ? WatchEntries(view) : StoredWatch(l), ["values"] = view != null ? WatchValues(view) : new List<string>() });
             }
             var lm = EnvProp("LanguageModelMgr");
             var device = System.IO.Path.GetFileNameWithoutExtension(Convert.ToString(SafeGet(SafeGet(SafeGet(EnvProp("Engine"), "Projects"), "PrimaryProject"), "Path")));

@@ -439,7 +439,7 @@ public static class SymbolResolve
                     var mv = Member(idx, t2, name, out var where2);
                     if (mv == null && Property(idx, t2, name) is { } mon)
                     {
-                        if (!mon) return No($"property {name} of {t2.Name} - readable online only with {{attribute 'monitoring' := 'call'}}", $"Property {name} von {t2.Name} - online nur lesbar mit {{attribute 'monitoring' := 'call'}}");
+                        if (!mon) return No($"property {name} of {t2.Name} - no value over ADS; the watch list of the IDE shows it with {{attribute 'monitoring' := 'call'}}", $"Property {name} von {t2.Name} - kein Wert über ADS; die Watchliste der IDE zeigt es mit {{attribute 'monitoring' := 'call'}}");
                         path += "." + name; typeName = null; k += 2; continue;
                     }
                     if (mv == null && LibraryBase(idx, t2) is { } lib2)
@@ -469,7 +469,7 @@ public static class SymbolResolve
 
     static ResolvedOperand PropertyResult(ResolvedOperand o, string path, bool monitoring, string name)
     {
-        if (!monitoring) { o.Reason = $"property {name} - readable online only with {{attribute 'monitoring' := 'call'}}"; o.ReasonDe = $"Property {name} - online nur lesbar mit {{attribute 'monitoring' := 'call'}}"; return o; }
+        if (!monitoring) { o.Reason = $"property {name} - no value over ADS; the watch list of the IDE shows it with {{attribute 'monitoring' := 'call'}}"; o.ReasonDe = $"Property {name} - kein Wert über ADS; die Watchliste der IDE zeigt es mit {{attribute 'monitoring' := 'call'}}"; return o; }
         o.Path = path; o.From = "property (monitoring)"; o.FromDe = "Property (monitoring)";
         return o;
     }

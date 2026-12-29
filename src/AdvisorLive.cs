@@ -48,6 +48,7 @@ public sealed class AdvisorReader : IDisposable
             if (!symbols.TryGetValue(port, out var syms))
                 symbols[port] = syms = SymbolLoaderFactory.Create(Client(port), new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
             if (!syms.TryGetInstance(symbol, out var s) || s is not IValueSymbol v) { why = "symbol not found"; return null; }
+            if (s.Property() is { } p) { why = AdsProperty.Short(p); return null; }
             var value = v.ReadValue();
             return value is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : value?.ToString();
         }

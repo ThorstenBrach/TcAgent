@@ -784,6 +784,7 @@ public sealed partial class DiagServer : IDisposable
         {
             if (syms.TryGetInstance(path, out var s) && s is IValueSymbol v)
             {
+                if (s.Property() is { } p) { j["error"] = AdsProperty.Short(p); return j; }
                 var val = v.ReadValue();
                 if (s.DataType is IEnumType et && val != null)
                     foreach (var ev in et.EnumValues) if (Convert.ToInt64(ev.Primitive) == Convert.ToInt64(val)) { val = ev.Name; break; }
@@ -853,7 +854,7 @@ public sealed partial class DiagServer : IDisposable
                 clients.Add(c);
                 c.Connect(target.Equals("local", StringComparison.OrdinalIgnoreCase) ? AmsNetId.Local : AmsNetId.Parse(target), g.Key);
                 var syms = SymbolLoaderFactory.Create(c, new SymbolLoaderSettings(SymbolsLoadMode.VirtualTree)).Symbols;
-                foreach (var x in g) vs[x.Index] = syms.TryGetInstance(x.At.Path, out var s) ? s as IValueSymbol : null;
+                foreach (var x in g) vs[x.Index] = syms.TryGetInstance(x.At.Path, out var s) && s.Property() == null ? s as IValueSymbol : null;
             }
             if (vs.All(v => v == null)) throw new Exception("none of the symbols was found in the PLC");
             var sw = Stopwatch.StartNew();

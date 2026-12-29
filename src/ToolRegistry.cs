@@ -640,7 +640,7 @@ public sealed partial class ToolRegistry
         // ---------------------------------------------------------- ADS (runtime)
         Add("ads_read", "Reads a variable at runtime via ADS (e.g. MAIN.nCounter).",
             Schema(Req(P("symbol", "string", "Symbol path")), P("netId", "string", "AmsNetId (empty = local)"), P("port", "integer", "ADS port (default 851)")),
-            a => Ads(a, (sym) => Format(sym.ReadValue())));
+            a => Ads(a, (sym) => sym.Property() is { } p ? throw new Exception(AdsProperty.NotRead(p)) : Format(sym.ReadValue())));
 
         Add("ads_write", "Writes a variable at runtime via ADS, or several with writes. Several variables that belong together: ONE call with writes - " +
                          "the user confirms the whole list once instead of each variable. All are checked first, then written one after the other in the given order " +
@@ -661,6 +661,7 @@ public sealed partial class ToolRegistry
                     if (OilProtocol.IsProtectedSymbol(sym.InstancePath, TypeChain(sym)))
                         throw new UnauthorizedAccessException($"NOT written: {sym.InstancePath} belongs to the manual test steps of the PLC library TcAgent - " +
                                                               "only a person answers them, in the dialog TcAgent shows during the test run. Ask the user to answer it there.");
+                    if (sym.Property() is { } property) throw new Exception(AdsProperty.NotWritten(property));
                     // TIME/LTIME/TOD -> TimeSpan and DATE/DT -> DateTime need their own parser (IEC literals, ads_read format)
                     return (Symbol: sym, Value: AdsValue.Parse(text, sym.ReadValue().GetType()));
                 }, w =>
