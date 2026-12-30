@@ -3064,7 +3064,7 @@ license keys in prompts or feedback reports.
 
 ## Configuration reference
 
-<p><img src="img/knowledge-files.svg" width="900" alt="Where TcAgent keeps its files on the six levels from built-in to project"></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="img/knowledge-files-dark.svg"><img src="img/knowledge-files.svg" width="900" alt="Where TcAgent keeps its files on the six levels from built-in to project"></picture></p>
 
 ### Environment variables
 

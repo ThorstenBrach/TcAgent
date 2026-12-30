@@ -35,6 +35,8 @@ the following third-party components. Their license texts follow below.
 * **Code models for inline completion** – not shipped. The inline completion settings download a Qwen2.5-Coder base model
   in GGUF (Apache-2.0 – Alibaba Cloud / Qwen team; GGUF builds of ggml-org) from huggingface.co on request, checked against
   a fixed SHA-256, or use a file the user chooses.
+* **Exo 2 and Inter** (SIL Open Font License 1.1 – The Exo 2 Project Authors, The Inter Project Authors) – small subsets of the
+  fonts are embedded in the diagrams of the documentation (`docs/img/*.svg`); license texts in `tools/diagrams/fonts`.
 * **ElevenLabs** – the text-to-speech and sound-effects services were used only to generate the voice files and the
   typing sound; no TTS or sound-effects engine, model or service access ships with TcAgent.
 

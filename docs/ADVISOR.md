@@ -4,7 +4,7 @@ The Advisor is an agent that looks, advises and hands over a ready order – it 
 advice, rates it, and sends the order to an agent when it should be acted on. That agent then works as usual, with
 workflows, checkpoints and confirmations.
 
-<p><img src="img/advisor-phases.svg" width="900" alt="The Advisor goes with the plant from development to operation: Advisor Shadow at night in the pipeline, Advisor Live at commissioning and in operation. It reads and advises, it changes nothing."></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="img/advisor-phases-dark.svg"><img src="img/advisor-phases.svg" width="900" alt="The Advisor goes with the plant from development to operation: Advisor Shadow at night in the pipeline, Advisor Live at commissioning and in operation. It reads and advises, it changes nothing."></picture></p>
 
 | | Advisor Shadow | Advisor Live |
 |---|---|---|

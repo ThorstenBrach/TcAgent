@@ -28,7 +28,7 @@ and in your CI pipeline: specify, write and check PLC code, build, test with TcU
 TcAgent does not stop at generating code. The agent works through the whole job in your IDE, and TcAgent holds it to your rules:
 a workflow only goes on when its checkpoint is proven, and nothing reaches a PLC without a clean build, an allowed target and your confirmation.
 
-<p><img src="docs/img/workflow-steps.svg" width="900" alt="The whole job in seven steps: understand, plan, implement, build, test, review, deploy. TcAgent enforces checkpoints at plan, build and deploy, and lessons, rules and skills stay for the next job."></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/workflow-steps-dark.svg"><img src="docs/img/workflow-steps.svg" width="900" alt="The whole job in seven steps: understand, plan, implement, build, test, review, deploy. TcAgent enforces checkpoints at plan, build and deploy, and lessons, rules and skills stay for the next job."></picture></p>
 
 | Step | What the agent does | With |
 |---|---|---|
@@ -49,13 +49,13 @@ The job does not end when the code is on the PLC. The **Advisor** stays with the
 advises, it never changes the project or the PLC. Each finding comes with evidence and a ready order; you rate it, and
 **Act on it** hands the order to an agent that works through the steps above.
 
-<p><img src="docs/img/advisor-phases.svg" width="900" alt="The Advisor goes with the plant from development to operation: Advisor Shadow at night in the pipeline, Advisor Live at commissioning and in operation. It reads and advises, it changes nothing."></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/advisor-phases-dark.svg"><img src="docs/img/advisor-phases.svg" width="900" alt="The Advisor goes with the plant from development to operation: Advisor Shadow at night in the pipeline, Advisor Live at commissioning and in operation. It reads and advises, it changes nothing."></picture></p>
 
 | Phase | The Advisor | Started by |
 |---|---|---|
 | **Development** | **Shadow:** at night, after a commit or a failed pipeline it reviews what changed and finds the cause - the findings wait for you in the morning | `TcAgent.exe advise --trigger nightly\|commit\|pipeline`, `/advise`, `/review-prj` |
 | **Commissioning** | **Live:** at the running plant it reads values, step chains and I/O and tells you why a station hangs, in the conversation | `/advise-live` in the chat |
-| **Operation** | **Live:** for maintenance it finds the cause of a fault - started by a person, or by a watch on alarms, PLC exceptions and your fault signals | `/advise-live`, `TcAgent.exe advise watch --run`, the [Web Advisor](#the-web-advisor-for-the-person-at-the-machine) |
+| **Operation** | **Live:** for maintenance it finds the cause of a fault - started by a person, or by a watch on PLC exceptions and your fault signals | `/advise-live`, `TcAgent.exe advise watch --run`, the [Web Advisor](#the-web-advisor-for-the-person-at-the-machine) |
 
 Details: [docs/ADVISOR.md](docs/ADVISOR.md).
 
@@ -215,7 +215,7 @@ switched off in **⋯ > About**, or for everybody on the company level: [SECURIT
 
 ## How it works
 
-<p><img src="docs/img/architecture.svg" width="900" alt="Architecture: AI clients talk MCP to TcAgent; TcAgent drives Visual Studio via COM, the TcAgentBridge extension via a named pipe and the runtime via ADS"></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/architecture-dark.svg"><img src="docs/img/architecture.svg" width="900" alt="Architecture: AI clients talk MCP to TcAgent; TcAgent drives Visual Studio via COM, the TcAgentBridge extension via a named pipe and the runtime via ADS"></picture></p>
 
 * **TcAgent** (`src/`) – MCP server (.NET 8). Drives the IDE through the TwinCAT Automation Interface and the runtime through ADS.
 * **TcAgentBridge** (`vsbridge/`) – Visual Studio extension inside the IDE process. Provides what is not reachable from
@@ -251,7 +251,7 @@ Everything TcAgent learns about your project and your way of working lives in pl
 (built-in, company, you, team, platform, project), so the company standard, your personal style, your team, the automation
 framework and the project's conventions (in Git) work together:
 
-<p><img src="docs/img/knowledge-files.svg" width="900" alt="Where TcAgent keeps coding rules, risk rules, skills, workflows, prompts, lessons learned, reference sources and manual templates on six levels from built-in to project, and the files that are not layered"></p>
+<p><picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/knowledge-files-dark.svg"><img src="docs/img/knowledge-files.svg" width="900" alt="Where TcAgent keeps coding rules, risk rules, skills, workflows, prompts, lessons learned, reference sources and manual templates on six levels from built-in to project, and the files that are not layered"></picture></p>
 
 ## Knowledge window
 
