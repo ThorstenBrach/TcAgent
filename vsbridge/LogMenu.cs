@@ -145,7 +145,7 @@ namespace TcAgentBridge
         {
             while (!string.IsNullOrEmpty(folder) && !Directory.Exists(folder)) folder = Path.GetDirectoryName(folder);
             if (string.IsNullOrEmpty(folder)) return;
-            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + folder + "\"") { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(SystemPrograms.Explorer, "\"" + folder + "\"") { UseShellExecute = false });
         }
     }
 }

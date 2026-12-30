@@ -252,7 +252,8 @@ public static class Updates
             var used = roots.SelectMany(r => Sources.LoadLock(r.Root).Values.Select(e => e.Source)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             Sources.NoSignInDialog = true;
             foreach (var s in Sources.All(solutionDir).Where(s => used.Contains(s.Name)))
-                try { Sources.Fetch(s); }
+                if (s.Level == "project" && SourceRules.IsShare(s.Url)) errors.Add(s.Name + ": a network share named by the project - not checked by itself, only when you browse or update it");
+                else try { Sources.Fetch(s); }
                 catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or System.ComponentModel.Win32Exception) { errors.Add(s.Name + ": " + ex.Message); }
         }
         else if (sw.LockedBy == null || sw.On) Sources.RefreshLocal(solutionDir);     // a folder on this computer: no network, every time

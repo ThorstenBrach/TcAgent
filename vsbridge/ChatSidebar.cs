@@ -544,7 +544,7 @@ namespace TcAgentBridge
             try
             {
                 var args = ChatHistory.ExplorerArgs(file != null ? Path.GetDirectoryName(file) : ChatHistory.FolderFor(SolutionDir()), file);
-                if (args != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = false });
+                if (args != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SystemPrograms.Explorer, args) { UseShellExecute = false });
                 else status.Text = "The folder of the saved conversations does not exist.";
             }
             catch (Exception ex) { status.Text = "Could not open the folder: " + ex.Message; }

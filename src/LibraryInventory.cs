@@ -386,7 +386,7 @@ public static class LibraryInventory
         if (string.IsNullOrEmpty(dir)) return null;
         try
         {
-            var psi = new ProcessStartInfo("git")
+            var psi = new ProcessStartInfo(Programs.Git)
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
             };

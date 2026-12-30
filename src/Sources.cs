@@ -65,12 +65,12 @@ public static class Sources
     public static bool NoSignInDialog;
 
     public static string Git(string dir, string args, int timeoutMs = 300_000) =>
-        RunGit(dir, new ProcessStartInfo("git", args), args, timeoutMs);
+        RunGit(dir, new ProcessStartInfo(Programs.Git, args), args, timeoutMs);
 
     /// <summary>git with every argument passed on its own (paths with spaces, UNC paths: no quoting in a command line).</summary>
     public static string GitArgv(string dir, int timeoutMs, params string[] args)
     {
-        var psi = new ProcessStartInfo("git");
+        var psi = new ProcessStartInfo(Programs.Git);
         foreach (var a in args) psi.ArgumentList.Add(a);
         return RunGit(dir, psi, string.Join(" ", args), timeoutMs);
     }
@@ -121,7 +121,19 @@ public static class Sources
         try
         {
             var f = ConfigOf(root);
-            if (File.Exists(f)) return JsonSerializer.Deserialize<List<Source>>(File.ReadAllText(f), Json) ?? new();
+            if (File.Exists(f))
+            {
+                var all = JsonSerializer.Deserialize<List<Source>>(File.ReadAllText(f), Json) ?? new();
+                all.RemoveAll(s =>
+                {
+                    if (s == null) return true;
+                    if (string.IsNullOrWhiteSpace(s.Ref)) s.Ref = "HEAD";
+                    var wrong = SourceRules.SourceError(s.Name, s.Url, s.Ref);
+                    if (wrong != null) Log.Error($"sources: an entry of {f} is ignored - {wrong}");
+                    return wrong != null;
+                });
+                return all;
+            }
         }
         catch { }
         return new();
@@ -147,6 +159,7 @@ public static class Sources
     {
         name = Skills.ValidateName(KnowledgeLayers.Slug(name ?? ""));      // "Team Skills" -> team-skills
         if (string.IsNullOrWhiteSpace(url)) throw new ArgumentException("url: the Git repository (https://..., a path or a file:// URL)");
+        if (SourceRules.SourceError(name, url.Trim(), string.IsNullOrWhiteSpace(gitRef) ? "HEAD" : gitRef.Trim()) is { } wrong) throw new ArgumentException(wrong);
         var list = Load(root);
         list.RemoveAll(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         list.Add(new Source { Name = name, Url = url.Trim(), Ref = string.IsNullOrWhiteSpace(gitRef) ? "HEAD" : gitRef.Trim() });
@@ -164,20 +177,22 @@ public static class Sources
     }
 
     // ------------------------------------------------------------------ clone cache
-    public static string CacheOf(string name) => Path.Combine(KnowledgeLayers.UserRoot, "sources", name);
+    public static string CacheOf(string name) => !SourceRules.IsName(name) ? throw new InvalidOperationException($"'{name}' is not a name for a source") : Path.Combine(KnowledgeLayers.UserRoot, "sources", name);
+    const int GitTimeout = 300_000;
     static string UpstreamFile(string name) => Path.Combine(CacheOf(name), ".git", "tcagent-upstream");
 
     /// <summary>Clones or fetches the source and returns the newest commit of its ref (network).</summary>
     public static string Fetch(Source s)
     {
+        if (SourceRules.SourceError(s.Name, s.Url, s.Ref) is { } wrong) throw new InvalidOperationException(wrong);
         var dir = CacheOf(s.Name);
         if (!Directory.Exists(Path.Combine(dir, ".git")))
         {
             if (Directory.Exists(dir)) Directory.Delete(dir, true);
             Directory.CreateDirectory(Path.GetDirectoryName(dir)!);
-            Git(null, $"clone -q --no-checkout \"{s.Url}\" \"{dir}\"");
+            GitArgv(null, GitTimeout, "clone", "-q", "--no-checkout", "--", s.Url, dir);
         }
-        Git(dir, $"fetch -q \"{s.Url}\" {s.Ref}");
+        GitArgv(dir, GitTimeout, "fetch", "-q", "--", s.Url, s.Ref);
         var commit = Git(dir, "rev-parse FETCH_HEAD");
         File.WriteAllText(UpstreamFile(s.Name), commit);
         return commit;
@@ -190,7 +205,8 @@ public static class Sources
     public static bool IsLocal(string url)
     {
         var u = (url ?? "").Trim();
-        if (u.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) return !u.StartsWith("file:////", StringComparison.Ordinal);
+        if (SourceRules.IsShare(u)) return false;
+        if (u.StartsWith("file://", StringComparison.OrdinalIgnoreCase)) return true;
         return u.Length > 2 && char.IsLetter(u[0]) && u[1] == ':' && (u[2] == '\\' || u[2] == '/');
     }
 
@@ -211,15 +227,25 @@ public static class Sources
     /// a commit that only touches other items does not, and a change undone again is no change.</summary>
     public static bool ChangedUpstream(string sourceName, LockEntry e, string up) =>
         up != null && !up.Equals(e.Commit, StringComparison.OrdinalIgnoreCase) &&
-        Git(CacheOf(sourceName), $"diff --name-only {e.Commit} {up} -- \"{e.Path}\"").Length > 0;
+        Diff(sourceName, e, up, "--name-only").Length > 0;
+
+    /// <summary>git diff of the item between the commit it was installed at and up; option: --name-only, --stat or null.</summary>
+    public static string Diff(string sourceName, LockEntry e, string up, string option = null)
+    {
+        foreach (var c in new[] { e.Commit, up }) if (!SourceRules.IsCommit(c)) throw new InvalidOperationException($"'{c}' is not a commit");
+        return option == null ? GitArgv(CacheOf(sourceName), GitTimeout, "diff", e.Commit, up, "--", e.Path)
+                              : GitArgv(CacheOf(sourceName), GitTimeout, "diff", option, e.Commit, up, "--", e.Path);
+    }
 
     /// <summary>Checks the cache out at a commit (fetches it by URL if missing) and returns the folder.</summary>
     public static string Checkout(string name, string url, string commit)
     {
+        if (SourceRules.SourceError(name, url, "HEAD") is { } wrong) throw new InvalidOperationException(wrong);
+        if (!SourceRules.IsCommit(commit)) throw new InvalidOperationException($"'{commit}' is not a commit");
         var dir = CacheOf(name);
         if (!Directory.Exists(Path.Combine(dir, ".git"))) Fetch(new Source { Name = name, Url = url });
         try { Git(dir, $"cat-file -e {commit}^{{commit}}"); }
-        catch { Git(dir, $"fetch -q \"{url}\" {commit}"); }
+        catch { GitArgv(dir, GitTimeout, "fetch", "-q", "--", url, commit); }
         Git(dir, $"checkout -q --force --detach {commit}");
         return dir;
     }
@@ -381,7 +407,17 @@ public static class Sources
         try
         {
             var f = Path.Combine(root, LockFile);
-            if (File.Exists(f)) return JsonSerializer.Deserialize<Dictionary<string, LockEntry>>(File.ReadAllText(f), Json) ?? new();
+            if (File.Exists(f))
+            {
+                var all = JsonSerializer.Deserialize<Dictionary<string, LockEntry>>(File.ReadAllText(f), Json) ?? new();
+                foreach (var (key, e) in all.ToList())
+                    if ((e == null ? "empty" : SourceRules.LockError(key, e.Source, e.Url, e.Path, e.Commit)) is { } wrong)
+                    {
+                        Log.Error($"sources: an entry of {f} is ignored - {wrong}");
+                        all.Remove(key);
+                    }
+                return all;
+            }
         }
         catch { }
         return new();

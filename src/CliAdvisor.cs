@@ -174,7 +174,7 @@ public static class CliAdvisor
         var ideBefore = Process.GetProcessesByName("devenv").Select(p => p.Id).ToHashSet();
         var claudeArgs = $"-p --output-format text --strict-mcp-config --mcp-config \"{mcp}\" --allowedTools mcp__tcagent --max-turns {o.MaxTurns}";
         var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
-            ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {claudeArgs}\"")
+            ? new ProcessStartInfo(Programs.Cmd, $"/d /c \"\"{claude}\" {claudeArgs}\"")
             : new ProcessStartInfo(claude, claudeArgs);
         psi.UseShellExecute = false; psi.CreateNoWindow = true;
         psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
@@ -334,7 +334,7 @@ public static class CliAdvisor
     {
         try
         {
-            var psi = new ProcessStartInfo("git", $"-C \"{dir}\" {args}") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new UTF8Encoding(false) };
+            var psi = new ProcessStartInfo(Programs.Git, $"-C \"{dir}\" {args}") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = new UTF8Encoding(false) };
             using var p = Process.Start(psi)!;
             var output = p.StandardOutput.ReadToEnd();
             p.WaitForExit(60_000);

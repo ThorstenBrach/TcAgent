@@ -1712,7 +1712,7 @@ public sealed class DiagChat : IDisposable
     static Process Start(string claude, string args)
     {
         var psi = claude.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase)
-            ? new ProcessStartInfo("cmd.exe", $"/d /c \"\"{claude}\" {args}\"")
+            ? new ProcessStartInfo(Programs.Cmd, $"/d /c \"\"{claude}\" {args}\"")
             : new ProcessStartInfo(claude, args);
         psi.UseShellExecute = false; psi.CreateNoWindow = true;
         // always the same empty folder: the CLI finds no project files there, and it looks for the session of an earlier conversation

@@ -180,7 +180,7 @@ namespace TcAgentBridge
                 try
                 {
                     var file = (await Task.Run(() => FmtRun(exe, "search file", null))).Trim();
-                    Process.Start(new ProcessStartInfo("notepad.exe", "\"" + file + "\"") { UseShellExecute = false });
+                    Process.Start(new ProcessStartInfo(SystemPrograms.Notepad, "\"" + file + "\"") { UseShellExecute = false });
                     Say(null, L("Edit and save the file, then press ⟳ Reload here: ", "Datei bearbeiten und speichern, danach hier ⟳ Neu laden drücken: ") + file);
                 }
                 catch (Exception ex) { Say(false, Inner(ex)); }

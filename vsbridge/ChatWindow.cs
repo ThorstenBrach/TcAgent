@@ -624,7 +624,7 @@ namespace TcAgentBridge
             BridgePackage.Instance?.LogLine($"Chat: {be.Key} started in {sw.ElapsedMilliseconds} ms");
             if (generation != startGeneration)
             {
-                try { Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {s.P.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+                try { Process.Start(new ProcessStartInfo(SystemPrograms.TaskKill, $"/T /F /PID {s.P.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
                 throw new OperationCanceledException("The chat session was closed while it started.");
             }
             _ = Task.Run(() =>
@@ -788,7 +788,7 @@ namespace TcAgentBridge
             if (s.Exited) return;
             // taskkill first, then close stdin off the UI thread: a write the agent never read holds the pipe, and closing it
             // waits for that write
-            try { Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {s.P.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+            try { Process.Start(new ProcessStartInfo(SystemPrograms.TaskKill, $"/T /F /PID {s.P.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
             var input = s.In;
             Task.Run(() => { try { input.Close(); } catch { } });
         }
@@ -1308,7 +1308,7 @@ namespace TcAgentBridge
             }
             var p = proc;
             if (p == null) return;
-            try { Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {p.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+            try { Process.Start(new ProcessStartInfo(SystemPrograms.TaskKill, $"/T /F /PID {p.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
             SystemLine("⊘ Stopped by you.");
         }
 

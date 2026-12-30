@@ -122,7 +122,7 @@ namespace TcAgentBridge
                 var ide = self.MainModule.FileName;
                 var args = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{helper}\" -IdePid {self.Id} -Package \"{file}\" -Kind {kind} " +
                            $"-Ide \"{ide}\" -Log \"{Path.Combine(dir, "install-update.log")}\"" + (string.IsNullOrEmpty(sln) ? "" : $" -Solution \"{sln}\"");
-                Process.Start(new ProcessStartInfo("powershell.exe", args) { UseShellExecute = false, CreateNoWindow = true });
+                Process.Start(new ProcessStartInfo(SystemPrograms.PowerShell, args) { UseShellExecute = false, CreateNoWindow = true });
                 BridgePackage.Instance?.LogLine("Update: helper started for " + file);
                 status.Text = $"Installing after {IdeName} has closed …";
                 // File.Exit asks to save open changes; cancelled: the helper waits until the IDE ends

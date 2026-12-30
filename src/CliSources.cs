@@ -245,7 +245,7 @@ public static partial class Cli
                         var src = Sources.All(dir).FirstOrDefault(x => x.Name == e.Source) ?? new Sources.Source { Name = e.Source, Url = e.Url };
                         var up = Sources.Fetch(src);
                         var local = Sources.Checksum(Sources.InstalledPath(root, key, e)) == e.Sha256 ? "not changed locally" : "CHANGED LOCALLY since the install";
-                        var patch = up == e.Commit ? "No changes in the source." : Sources.Git(Sources.CacheOf(src.Name), $"diff {e.Commit} {up} -- \"{e.Path}\"");
+                        var patch = up == e.Commit ? "No changes in the source." : Sources.Diff(src.Name, e, up);
                         Console.WriteLine($"{key} ({label}) from {src.Name}: installed @{e.Commit[..8]}, source @{up[..8]}; {local}\n\n{patch}");
                         return Ok;
                     }

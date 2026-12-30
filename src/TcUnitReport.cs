@@ -103,7 +103,7 @@ public static class TcUnitReport
         var cmd = cfg.Report.Replace("{junit}", Q(junit)).Replace("{html}", Q(html)).Replace("{solution}", Q(Path.GetFullPath(sln))).Replace("{solutionDir}", Q(slnDir));
         say("Report: " + cmd);
         var before = File.Exists(html) ? File.GetLastWriteTimeUtc(html) : DateTime.MinValue;
-        var psi = new ProcessStartInfo("cmd.exe", "/d /s /c \"" + cmd + "\"")
+        var psi = new ProcessStartInfo(Programs.Cmd, "/d /s /c \"" + cmd + "\"")
         {
             WorkingDirectory = slnDir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
@@ -168,7 +168,7 @@ public static class TcUnitReport
     {
         try
         {
-            var psi = new ProcessStartInfo("git", args) { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var psi = new ProcessStartInfo(Programs.Git, args) { WorkingDirectory = dir, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
             var o = p.StandardOutput.ReadToEnd().Trim();
             return p.WaitForExit(5000) && p.ExitCode == 0 ? o : null;

@@ -55,6 +55,8 @@
     <Compile Include="..\..\src\UsageStats.cs" Link="src\UsageStats.cs" />
     <Compile Include="..\..\src\Improver.cs" Link="src\Improver.cs" />
     <Compile Include="..\..\src\Sources.cs" Link="src\Sources.cs" />
+    <Compile Include="..\..\src\SourceRules.cs" Link="src\SourceRules.cs" />
+    <Compile Include="..\..\src\Programs.cs" Link="src\Programs.cs" />
     <Compile Include="..\..\src\SourcesMerge.cs" Link="src\SourcesMerge.cs" />
     <Compile Include="..\..\src\RuntimeBackup.cs" Link="src\RuntimeBackup.cs" />
     <Compile Include="..\..\src\ChangeLog.cs" Link="src\ChangeLog.cs" />

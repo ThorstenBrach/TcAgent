@@ -84,7 +84,7 @@ namespace TcAgentBridge
         // the server with its chats (Claude Code and their TcAgent)
         static void EndTree(Process p)
         {
-            try { if (!p.HasExited) Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {p.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
+            try { if (!p.HasExited) Process.Start(new ProcessStartInfo(SystemPrograms.TaskKill, $"/T /F /PID {p.Id}") { CreateNoWindow = true, UseShellExecute = false }); } catch { }
         }
 
         /// <summary>One line for the settings page: does it run, and if not, why.</summary>

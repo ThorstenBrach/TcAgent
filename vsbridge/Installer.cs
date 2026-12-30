@@ -304,7 +304,7 @@ namespace TcAgentBridge
         static (int, string) RunSetup()
         {
             var script = Path.Combine(AppDir, "setup-clients.ps1");
-            var psi = new ProcessStartInfo("powershell.exe",
+            var psi = new ProcessStartInfo(SystemPrograms.PowerShell,
                 $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -TcAgentExe \"{Exe}\" -RegisteredBy \"{IdeName()} extension {BridgePackage.BridgeVersion}\"")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,

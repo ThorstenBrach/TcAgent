@@ -204,7 +204,7 @@ public sealed partial class ToolRegistry
                 if (it == null) { skipped.Add($"{key}: no longer in the source ({e.Path})"); continue; }
                 if (Sources.LicenseRefusal(it, Bool(a, "acceptLicense", false)) is { } lic) { skipped.Add(lic + " (license changed?)"); continue; }
                 if (Sources.RequirementRefusal(it, dir) is { } plugin) { skipped.Add(plugin + " (not updated)"); continue; }
-                var stat = Sources.Git(Sources.CacheOf(src.Name), $"diff --stat {e.Commit} {up} -- \"{e.Path}\"").Split('\n').LastOrDefault()?.Trim();
+                var stat = Sources.Diff(src.Name, e, up, "--stat").Split('\n').LastOrDefault()?.Trim();
                 plan.Add((root, key, e, it, repo, up, $"{key} ({label}): {e.Commit[..8]} → {up[..8]}, {stat}, license {it.License}"));
             }
         var sb = new StringBuilder();
@@ -236,7 +236,7 @@ public sealed partial class ToolRegistry
                 var up = Sources.Fetch(src);
                 var installed = Sources.InstalledPath(root, key, e);
                 var local = Sources.Checksum(installed) == e.Sha256 ? "not changed locally" : "CHANGED LOCALLY since the install";
-                var patch = up == e.Commit ? "" : Sources.Git(Sources.CacheOf(src.Name), $"diff {e.Commit} {up} -- \"{e.Path}\"");
+                var patch = up == e.Commit ? "" : Sources.Diff(src.Name, e, up);
                 var lines = patch.Split('\n');
                 return $"{key} ({label}) from {src.Name}: installed @{e.Commit[..8]}, upstream @{up[..8]}; {local}\n\n" +
                        (patch.Length == 0 ? "No changes upstream." : string.Join("\n", lines.Take(200)) + (lines.Length > 200 ? $"\n… {lines.Length - 200} more lines" : ""));

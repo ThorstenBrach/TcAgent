@@ -1158,8 +1158,8 @@ namespace TcAgentBridge
             if (string.IsNullOrEmpty(path)) { Hint("Select an entry first."); return; }
             try
             {
-                if (File.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"") { UseShellExecute = false });
-                else if (Directory.Exists(path)) Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = false });
+                if (File.Exists(path)) Process.Start(new ProcessStartInfo(SystemPrograms.Explorer, "/select,\"" + path + "\"") { UseShellExecute = false });
+                else if (Directory.Exists(path)) Process.Start(new ProcessStartInfo(SystemPrograms.Explorer, "\"" + path + "\"") { UseShellExecute = false });
                 else { Hint("Not found: " + path); return; }
                 status.Text = "Explorer: " + path;
             }

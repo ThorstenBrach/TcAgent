@@ -89,7 +89,7 @@ namespace TcAgentBridge
                 dlRow.Children.Add(install); dlRow.Children.Add(uninstall); dlRow.Children.Add(progress); dlRow.Children.Add(installText);
                 var links = new TextBlock { Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
                 var fromLink = Link(T("Install from a folder …", "Aus einem Ordner installieren …"), () => { });
-                links.Inlines.Add(Link(T("Open the folder", "Ordner öffnen"), () => { try { Directory.CreateDirectory(CompletionHost.Root); Process.Start("explorer.exe", "\"" + CompletionHost.Root + "\""); } catch { } }));
+                links.Inlines.Add(Link(T("Open the folder", "Ordner öffnen"), () => { try { Directory.CreateDirectory(CompletionHost.Root); Process.Start(SystemPrograms.Explorer, "\"" + CompletionHost.Root + "\""); } catch { } }));
                 links.Inlines.Add(new Run("   ·   "));
                 links.Inlines.Add(fromLink);
                 builtinPanel.Children.Add(serverText);

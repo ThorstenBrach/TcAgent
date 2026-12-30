@@ -635,7 +635,7 @@ namespace TcAgentBridge
                         if (open)
                         {
                             var target = Path.Combine(folder, sel.Stem, sel.Only.Count == 1 ? sel.Only[0] : "");
-                            try { Process.Start("explorer.exe", "\"" + (Directory.Exists(target) ? target : Path.Combine(folder, sel.Stem)) + "\""); } catch { }
+                            try { Process.Start(SystemPrograms.Explorer, "\"" + (Directory.Exists(target) ? target : Path.Combine(folder, sel.Stem)) + "\""); } catch { }
                         }
                     }, T("Exporting ST ...", "Exportiere ST ..."));
                 }

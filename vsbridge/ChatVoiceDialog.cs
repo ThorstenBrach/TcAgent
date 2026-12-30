@@ -190,7 +190,7 @@ namespace TcAgentBridge
                     return h;
                 }
                 var fromLink = Link(T("voice.install.from"), () => { });
-                folderLink.Inlines.Add(Link(T("voice.model.folder"), () => { try { Directory.CreateDirectory(VoiceCore.VoiceRoot); Process.Start("explorer.exe", "\"" + VoiceCore.VoiceRoot + "\""); } catch { } }));
+                folderLink.Inlines.Add(Link(T("voice.model.folder"), () => { try { Directory.CreateDirectory(VoiceCore.VoiceRoot); Process.Start(SystemPrograms.Explorer, "\"" + VoiceCore.VoiceRoot + "\""); } catch { } }));
                 folderLink.Inlines.Add(new System.Windows.Documents.Run("   ·   "));
                 folderLink.Inlines.Add(fromLink);
                 var runtimeText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };

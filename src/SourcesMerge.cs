@@ -44,7 +44,7 @@ public static class SourcesMerge
 
     static (int Code, string Out) Run(string dir, params string[] args)
     {
-        var psi = new ProcessStartInfo("git") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
+        var psi = new ProcessStartInfo(Programs.Git) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
                                                 StandardOutputEncoding = new UTF8Encoding(false) };
         foreach (var a in args) psi.ArgumentList.Add(a);
         if (dir != null) psi.WorkingDirectory = dir;
