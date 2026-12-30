@@ -58,6 +58,9 @@ public sealed partial class Policy
     // read-only actions of otherwise changing tools (tc_task list, tc_realtime show, tc_coe list, tc_scope list ...)
     static readonly HashSet<string> ReadActions = new(StringComparer.OrdinalIgnoreCase) { "list", "show", "info", "read", "runtimes", "controls", "xml", "outline", "memory", "pending", "risks", "analyze", "data", "templates", "template", "result", "search", "platforms", "effective", "why", "runs", "history", "status", "diff", "checkpoints" };
 
+    // as the tools read a boolean (ToolRegistry.Bool)
+    static bool IsTrue(JsonNode n) => n is JsonValue v && bool.TryParse(v.ToString(), out var b) && b;
+
     /// <summary>Class of a concrete call: read-only actions count as Read (no confirmation, allowed in ask/propose mode).</summary>
     public static ToolClass ClassOf(string tool, JsonObject args)
     {
@@ -73,6 +76,9 @@ public sealed partial class Policy
         // tc_risk_rules: only add/builtin/check write a file; show and test only read
         if (cls == ToolClass.ProjectWrite && tool == "tc_risk_rules" && !(args?["action"] is JsonValue ra && ra.ToString().ToLowerInvariant() is "add" or "builtin" or "check"))
             return ToolClass.Read;
+        // tc_boot_project: autostart and boot project are on the target, not in the project; without both, or with dryRun, it only shows
+        if (tool == "tc_boot_project")
+            return args?["autostart"] == null && !IsTrue(args?["generate"]) || IsTrue(args?["dryRun"]) ? ToolClass.Read : ToolClass.RuntimeWrite;
         // tc_library_lock: only action=write writes the lock file; check (the default) only reads
         if (cls == ToolClass.ProjectWrite && tool == "tc_library_lock" && !(args?["action"] is JsonValue la && la.ToString().Trim().ToLowerInvariant() == "write"))
             return ToolClass.Read;

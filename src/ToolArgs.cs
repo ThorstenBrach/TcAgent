@@ -38,6 +38,30 @@ public static class ToolArgs
                $". Parameters of {tool}: {string.Join(", ", props)}.";
     }
 
+    // These two decide whether a call only reads or only shows (PolicyClasses.cs, Confirm.cs). A tool that does not know them would
+    // act for real while the checks before it believe otherwise - so such a call is refused, not run with a note.
+    static readonly string[] Deciding = { "dryRun", "action" };
+
+    /// <summary>Refusal text when a changing tool gets one of the deciding parameters without having it (null = the call may run).</summary>
+    public static string DecidingRefusal(string tool, JsonObject schema, JsonObject args, ToolClass toolClass)
+    {
+        if (args == null || toolClass == ToolClass.Read) return null;
+        var props = Properties(schema);
+        var wrong = args.Select(a => a.Key).Where(k => !props.Contains(k) && Deciding.Contains(k, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (wrong.Count == 0) return null;
+        return $"NOT executed: {tool} has no parameter {string.Join(", ", wrong)}" +
+               (wrong.Any(k => k.Equals("dryRun", StringComparison.OrdinalIgnoreCase) && !props.Contains("dryRun")) ? " - it cannot only show what it would do" : "") +
+               $". Call it without. Parameters of {tool}: {(props.Count == 0 ? "none" : string.Join(", ", props))}.";
+    }
+
+    /// <summary>The action of a built-in tool as all checks and the tool itself compare it: without blanks around it, lower case.
+    /// Plugin tools get theirs unchanged.</summary>
+    public static void NormalizeAction(string tool, JsonObject args)
+    {
+        if (tool.StartsWith("x_", StringComparison.Ordinal)) return;
+        if (args?["action"] is JsonValue v && v.TryGetValue<string>(out var s) && s.Trim().ToLowerInvariant() is var n && n != s) args["action"] = n;
+    }
+
     static List<string> Properties(JsonObject schema) =>
         (schema?["properties"] as JsonObject)?.Select(p => p.Key).ToList() ?? new List<string>();
 

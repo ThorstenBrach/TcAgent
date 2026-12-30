@@ -30,13 +30,15 @@ public static class Confirm
     {
         var cls = Policy.ClassOf(tool, args);
         if (cls == ToolClass.Read) return false;
-        if (args?["dryRun"] is JsonValue v && v.ToString().Equals("true", StringComparison.OrdinalIgnoreCase)) return false;
+        if (tool == "tc_delete") return Configured != Level.Off;   // always asks, like the refactorings (ADR 0023, GAP-007)
+        // a built-in runtime action has no dry run, except these two (ToolArgs.DecidingRefusal refuses it before)
+        bool canShowOnly = cls != ToolClass.RuntimeWrite || !Policy.HasExplicitClass(tool) || tool is "tc_packages_change" or "tc_backup";
+        if (canShowOnly && args?["dryRun"] is JsonValue v && v.ToString().Equals("true", StringComparison.OrdinalIgnoreCase)) return false;
         if (tool == "tc_runtime_startup" && string.IsNullOrEmpty(args?["mode"]?.ToString())) return false;   // only shows the mode
         if (tool == "tc_motion" && args?["dryRun"] == null) return false;   // action=link is a dry run unless dryRun=false
         if (tool == "tc_refactor") return false;     // asks per change itself (Apply / Apply all / Reject / Cancel)
         if (tool == "tc_improve") return false;      // asks itself, with the diff of the change
         if (tool == "tc_sources" && args?["action"]?.ToString() is "install" or "pull" or "promote") return false;   // asks itself: files, scripts, license
-        if (tool == "tc_delete") return Configured != Level.Off;   // always asks, like the refactorings (ADR 0023, GAP-007)
         if (Plugins.Undeclared(tool) && Configured != Level.Off) return true;   // a plugin tool that did not say what it does
         return Configured switch
         {
@@ -81,6 +83,7 @@ public static class Confirm
     public static bool? Ask(string tool, string what, int idePid, string target = null, bool local = true)
     {
         LastNotShown = LastExpired = LastNoAnswer = false;
+        what = ConfirmForm.Visible(what);
         idePid = TwinCatSession.QuestionIde(idePid);     // not attached yet: the IDE of the chat (TcAgent#10)
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
@@ -127,6 +130,7 @@ public static class Confirm
     /// otherwise the client's own question (MCP elicitation). No answer = cancel.</summary>
     public static string Choose(string title, string text, int idePid)
     {
+        text = ConfirmForm.Visible(text);
         idePid = TwinCatSession.QuestionIde(idePid);
         bool fromChat = (Environment.GetEnvironmentVariable("TCAGENT_CLIENT") ?? "").StartsWith("chat:", StringComparison.OrdinalIgnoreCase)
                         || TwinCatSession.StartedFrom(idePid);
@@ -175,12 +179,12 @@ public static class Confirm
     public static string Describe(string tool, JsonObject a, string target)
     {
         string S(string k) => a?[k] is JsonValue v ? v.ToString() : null;
-        bool B(string k) => S(k)?.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+        bool B(string k) => bool.TryParse(S(k), out var b) && b;       // as the tools read it (ToolRegistry.Bool)
         var on = string.IsNullOrEmpty(target) ? "" : $" on target system {target}";
         switch (tool)
         {
             case "tc_activate":
-                return $"Activate configuration{on}" + (a?["restart"] is JsonValue r && r.ToString() == "false" ? "" : " and restart TwinCAT in Run mode") + ".";
+                return $"Activate configuration{on}" + (bool.TryParse(S("restart"), out var r) && !r ? "" : " and restart TwinCAT in Run mode") + ".";
             case "tc_plc_online":
                 var cmds = new[] { "login", "stop", "start", "logout" }.Where(B).ToList();
                 return ConfirmForm.PlcOnline(S("plcProjectPath"), cmds, on);
@@ -190,12 +194,12 @@ public static class Confirm
             case "ads_write":
                 return AdsWrites.Describe(AdsWrites.Parse(a), string.IsNullOrEmpty(target) ? " (local PLC)" : on, S("port") ?? "851");
             case "tc_runtime_mode":
-                return S("mode") == "config" ? $"Switch TwinCAT{on} to Config mode - running PLC programs will be stopped."
+                return S("mode")?.Trim().Equals("config", StringComparison.OrdinalIgnoreCase) == true ? $"Switch TwinCAT{on} to Config mode - running PLC programs will be stopped."
                                              : $"Restart TwinCAT{on} in Run mode with the active configuration.";
             case "tc_route_add":
                 return $"Add ADS route '{S("name")}' to {S("netId")} ({S("ip") ?? S("host")}) - also stored on the target system.";
             case "tc_packages_change":
-                return $"TwinCAT Package Manager on this PC: {S("action")} {S("packages") ?? S("name")}" +
+                return $"TwinCAT Package Manager on this PC: {ConfirmForm.Packages(S)}" +
                        (B("allowDowngrade") ? " (downgrade allowed)" : "") + " - runs with administrator rights (Windows asks again)." +
                        (ToolRegistry.TcpkgWarning is { } w ? " WARNING: " + w : "");
             case "tc_test_run":
@@ -204,13 +208,16 @@ public static class Confirm
             case "tc_delete":
                 try { var t = DeleteTargets.Parse(a); return t.Count == 1 ? $"Delete {t[0].Parent}^{t[0].Child} from the project." : DeleteTargets.Describe(t, null, null); }
                 catch { return $"Delete {S("parentPath")}^{S("name")} from the project."; }
+            case "tc_boot_project":
+                return $"Boot project{(S("plcPath") is { Length: > 0 } p ? " of " + p : "")}{(on.Length > 0 ? on : " on the current target")}: " +
+                       string.Join(" and ", new[] { a?["autostart"] != null ? "autostart " + (bool.TryParse(S("autostart"), out var au) && !au ? "off" : "on") : null, B("generate") ? "generate it now" : null }.Where(x => x != null)) + ".";
             case "tc_runtime_startup":
                 return $"Set the start mode of the local TwinCAT runtime to '{S("mode")}' (takes effect from the next boot).";
             default:
-                var args = a == null ? "" : string.Join(", ", a.Where(p => p.Value is JsonValue).Select(p =>
+                var args = a == null ? "" : string.Join(", ", a.Where(p => p.Value != null).Select(p =>
                 {
-                    var v = p.Key.Contains("password", StringComparison.OrdinalIgnoreCase) ? "***" : p.Value!.ToString();
-                    return $"{p.Key}={(v.Length > 80 ? v[..80] + "..." : v)}";
+                    var v = p.Key.Contains("password", StringComparison.OrdinalIgnoreCase) ? "***" : p.Value is JsonValue ? p.Value.ToString() : p.Value!.ToJsonString();
+                    return $"{p.Key}={(v.Length > 200 ? v[..200] + $"... ({v.Length - 200} more characters)" : v)}";
                 }));
                 return $"{tool}({args}){on}";
         }

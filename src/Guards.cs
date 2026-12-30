@@ -173,6 +173,31 @@ public static class Guards
         return "";
     }
 
+    /// <summary>tc_xml_set changes the project. XML that would act on the target through the same door (login, start, stop,
+    /// boot project, routes) is refused with the tool that asks for it; null = fine.</summary>
+    public static string XmlRefusal(string xml)
+    {
+        const string use = " - nothing was changed. Use tc_plc_online, tc_boot_project or tc_route_add: they check the target and ask the user.";
+        if (string.IsNullOrWhiteSpace(xml)) return null;
+        System.Xml.Linq.XElement root;
+        try
+        {
+            using var r = System.Xml.XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF', ' ', '\r', '\n', '\t')), new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null });
+            root = System.Xml.Linq.XDocument.Load(r).Root;
+        }
+        catch (System.Xml.XmlException ex) { return "NOT executed: the XML is not readable (" + ex.Message + ") - nothing was changed."; }
+        static bool Is(System.Xml.Linq.XElement e, string name) => e.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase);
+        foreach (var e in root!.DescendantsAndSelf())
+        {
+            if (Is(e, "AddRoute") || Is(e, "AddProjectRoute")) return "NOT executed: this XML adds a route" + use;
+            // tc_xml_get shows the commands with the value false: writing that back is no command
+            if (Is(e, "Commands") && e.AncestorsAndSelf().Any(x => Is(x, "OnlineSettings")) &&
+                e.Descendants().FirstOrDefault(c => !c.HasElements && c.Value.Trim().ToLowerInvariant() is not ("" or "false" or "0")) is { } cmd)
+                return $"NOT executed: this XML gives an online command ({cmd.Name.LocalName})" + use;
+        }
+        return null;
+    }
+
     /// <summary>Decision after a confirmation question: null = go ahead, otherwise the reason why the action is not executed.
     /// ok == null means nobody could be asked - that is refused too. noAnswer: asked, but nobody chose Yes or No; expired: the time of
     /// the card was over.</summary>

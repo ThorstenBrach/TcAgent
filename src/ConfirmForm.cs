@@ -26,6 +26,30 @@ public static class ConfirmForm
         return char.ToUpperInvariant(todo[0]) + todo[1..] + (string.IsNullOrEmpty(path) ? "" : ": " + path) + on + ".";
     }
 
+    /// <summary>What the package manager is asked to do, with every value that decides it (feed address, new name ...).</summary>
+    public static string Packages(Func<string, string> value)
+    {
+        var o = value("action") + " " + (value("packages") ?? value("name"));
+        if (value("packages") != null && value("name") is { Length: > 0 } n) o += $" (name {n})";
+        foreach (var (key, label) in new[] { ("source", "from"), ("feed", "only from feed"), ("newName", "new name"), ("priority", "priority"), ("enabled", "enabled"),
+                                             ("prerelease", "pre-releases"), ("includeDependencies", "with dependencies") })
+            if (value(key) is { Length: > 0 } v) o += $", {label} {v}";
+        return o;
+    }
+
+    /// <summary>The text of a question as the user must see it: characters that hide or reorder text are written out, long
+    /// gaps are closed - so nothing can be pushed out of sight.</summary>
+    public static string Visible(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return text;
+        var o = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text.Replace("\r\n", "\n"))
+            if (c is '\n' or '\t' || !char.IsControl(c) && char.GetUnicodeCategory(c) is not (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)) o.Append(c);
+            else o.Append($"[U+{(int)c:X4}]");
+        var t = System.Text.RegularExpressions.Regex.Replace(o.ToString(), @"\n(?:[^\S\n]*\n){2,}", "\n\n");
+        return System.Text.RegularExpressions.Regex.Replace(t, @"[^\S\n]{20,}", " ... ");
+    }
+
     public static JsonObject Schema() => new()
     {
         ["type"] = "object",

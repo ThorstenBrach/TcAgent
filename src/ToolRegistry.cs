@@ -248,6 +248,7 @@ public sealed partial class ToolRegistry
             Schema(Req(P("path", "string", "Tree path")), Req(P("xml", "string", "XML in the format of ProduceXml (only the parts to change)"))),
             a => tc.Sta.Run(() =>
             {
+                if (Guards.XmlRefusal(Str(a, "xml")) is { } refused) throw new UnauthorizedAccessException(refused);
                 dynamic item = tc.Item(Str(a, "path"));
                 item.ConsumeXml(Str(a, "xml"));
                 // TwinCAT accepts some XML without applying it (e.g. the task context of a PLC instance) - read it back (TcAgent-internal#556)
@@ -562,7 +563,7 @@ public sealed partial class ToolRegistry
 
         Add("tc_boot_project", "PLC boot project: autostart on/off (autostart) and/or generate boot project (generate). TwinCAT keeps the autostart on the selected " +
                                "target system, not in the project (tc_save does not store it; another target has its own). " +
-                               "Without parameters: show current state.",
+                               "Changing it is a runtime action: allowed targets only, with confirmation. Without parameters: show current state.",
             Schema(P("plcPath", "string", "PLC project, e.g. TIPC^MyPlc (empty = the only/first one)"),
                    P("autostart", "boolean", "Start the boot project automatically when the runtime starts"),
                    P("generate", "boolean", "Generate the boot project now (on the current target)"),
@@ -2238,7 +2239,7 @@ public sealed partial class ToolRegistry
         "tc_test_run" => (Str(a, "target") ?? TcUnitConfig.Load(SolutionDir()).Target) is string t && !t.Trim().Equals("local", StringComparison.OrdinalIgnoreCase) ? t.Trim() : null,
         "tc_activate" when !string.IsNullOrEmpty(Str(a, "netId")) => Str(a, "netId"),
         "tc_runtime_mode" when !string.IsNullOrEmpty(Str(a, "netId")) => Str(a, "netId"),
-        "tc_activate" or "tc_plc_online" or "tc_runtime_mode" => tc.Sta.Run(() => (string)((dynamic)tc.RequireSysMan()).GetTargetNetId()),
+        "tc_activate" or "tc_plc_online" or "tc_runtime_mode" or "tc_boot_project" => tc.Sta.Run(() => (string)((dynamic)tc.RequireSysMan()).GetTargetNetId()),
         _ => null
     };
 
@@ -2393,6 +2394,12 @@ public sealed partial class ToolRegistry
         {
             Log.Info($"{name} not executed: {badArgs}");
             return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = badArgs }), ["isError"] = true };
+        }
+        ToolArgs.NormalizeAction(name, args);
+        if (ToolArgs.DecidingRefusal(name, t.Schema, args, Policy.ClassOf(name)) is { } notItsOwn)
+        {
+            Log.Info($"{name} not executed: {notItsOwn}");
+            return new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = notItsOwn }), ["isError"] = true };
         }
         bool writesCode = WritesCode(name, args);
         // The checks before the tool run in the order of spec MCP-020 (CallOrder.cs); the first refusal ends the call.
