@@ -55,6 +55,10 @@ The new **Web Advisor** is a read-only page for the person at the running machin
 - **Knowledge window, readable previews:** the tabs Files (skills, workflows, rules and all other Markdown files), Advisor and Feedback show formatted text in the font of the chat instead of raw Markdown in a code font. Backups lists the contents by folder, a skill or workflow with its files in one line. Feedback has a switch **Preview | Edit**; what is copied and shared stays the same. Code, diffs and the output of actions keep the code font. (TcAgent-internal#683)
 - The web Advisor started by the IDE uses the proxy of the settings. (TcAgent-internal#671)
 - `ads_symbols` shows the first 500 matches and says how many there are (`max` for more); in a large project one call returned 16 MB. (TcAgent-internal#647)
+- `tc_boot_project` counts as a runtime action when it changes something: allowed targets only, with confirmation. `dryRun` and the call without parameters still only show. (TcAgent-internal#708)
+- The permission card of the TcAgent Chat shows the input of the call, for example the command, next to the description. (TcAgent-internal#710)
+- `tc_xml_set` only changes the project. Online commands and routes go through `tc_plc_online`, `tc_boot_project` and `tc_route_add`. (TcAgent-internal#708)
+- **Documentation, diagrams:** redrawn in the style of TcAgent, in light and dark by the theme of the reader, and checked against the current state. (TcAgent-internal#712)
 
 ### Fixed
 
@@ -72,6 +76,13 @@ The new **Web Advisor** is a read-only page for the person at the running machin
 
 ### Security
 
+Update recommended for everybody: these points also exist in earlier versions.
+
+- **Confirmations:** a runtime action asks in every case, and the question shows all values that decide what happens. (TcAgent-internal#708)
+- **Knowledge sources of a solution:** the entries of `sources.json` and `skills.lock.json` are checked before Git gets them. The daily check does not fetch network shares named by a project. (TcAgent-internal#709)
+- **Programs** such as Git are started with their full path. (TcAgent-internal#709)
+- **Links to files in the chat** never start a program; its folder is shown instead. (TcAgent-internal#710)
+- **Limits:** core dumps, project archives and very deeply nested conditions have an upper limit, a restored knowledge backup stays inside its level, and the sticker files of the Web Advisor are refused to other web pages. (TcAgent-internal#710)
 - **Web Advisor:** the operator chat starts without any built-in tool of Claude Code and reads only the target of the settings. Requests from other web pages get no data and cost no PLC load, open live views are limited, and an order for the engineer is shown in full, without invisible characters and with its origin. (TcAgent-internal#658)
 - `tc_lib_signatures` refuses a library name or version with path characters. (TcAgent-internal#658)
 
