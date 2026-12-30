@@ -291,9 +291,19 @@ namespace TcAgentBridge
                 Facts(body, ("Goal", $"{ShortName(agent)} wants to use {tool}" + (what != null ? ":" : ".")),
                             ("Consequence", Consequence(tool)),
                             ("Gate", why ?? $"The permission rules of {ShortName(agent)} do not cover this call."));
-                if (what != null) body.Children.Add(CardText(what, 12, 1, true));
-                if (what == null && input != null)
-                    foreach (var kv in input.Take(6)) body.Children.Add(CardText($"{kv.Key} = {Short(ArgText(kv.Value), 200)}", 12, 1, true));
+                if (what != null) body.Children.Add(CardText(what));
+                // the description comes from the agent: what really runs is always shown as well
+                if (input != null)
+                {
+                    var shown = input.Where(kv => what == null || ArgText(kv.Value) != what).ToList();
+                    foreach (var kv in shown.Take(8))
+                    {
+                        var value = ArgText(kv.Value) ?? "";
+                        int max = kv.Key.ToLowerInvariant() is "command" or "script" ? 3000 : 300;
+                        body.Children.Add(CardText($"{kv.Key} = {Short(value, max)}" + (value.Length > max ? $" ({value.Length - max} more characters)" : ""), 12, 1, true));
+                    }
+                    if (shown.Count > 8) body.Children.Add(CardText($"… and {shown.Count - 8} more: " + Short(string.Join(", ", shown.Skip(8).Select(kv => kv.Key)), 200)));
+                }
                 var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
                 var result = ResultLine("");
                 void Pick(string key, string text) { result.Text = text; buttons.Visibility = Visibility.Collapsed; done(key); }

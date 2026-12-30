@@ -12,6 +12,9 @@ namespace TcAgent;
 
 public static class StExpr
 {
+    /// <summary>Deeper nested than this is no code somebody wrote; without a limit it would overflow the stack and end the process.</summary>
+    public const int MaxDepth = 200;
+
     sealed class Node
     {
         public string Op;              // "OR", "AND", "+", "NOT", "call", "leaf" ...
@@ -61,7 +64,15 @@ public static class StExpr
             return left;
         }
 
+        int depth;
         Node Unary()
+        {
+            if (++depth > MaxDepth) throw new ParseFail();
+            try { return UnaryAt(); }
+            finally { depth--; }
+        }
+
+        Node UnaryAt()
         {
             var t = Peek() ?? throw new ParseFail();
             if (t.Kind == StTok.Word && t.Upper == "NOT" || t.Kind == StTok.Op && t.Text is "-" or "+")

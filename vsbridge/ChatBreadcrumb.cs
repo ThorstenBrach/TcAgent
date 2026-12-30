@@ -186,12 +186,26 @@ namespace TcAgentBridge
             try
             {
                 var x = ExpandPath(path);
-                if (System.IO.Directory.Exists(x)) System.Diagnostics.Process.Start("explorer.exe", "\"" + x + "\"");
-                else if (System.IO.File.Exists(x)) System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + x + "\"");
+                if (System.IO.Directory.Exists(x)) System.Diagnostics.Process.Start(SystemPrograms.Explorer, "\"" + x + "\"");
+                else if (System.IO.File.Exists(x)) System.Diagnostics.Process.Start(SystemPrograms.Explorer, "/select,\"" + x + "\"");
                 else { CopyFilePath(path); return; }
                 status.Text = "Shown in Explorer: " + path;
             }
             catch (Exception ex) { status.Text = "Could not show it: " + ex.Message; }
+        }
+
+        /// <summary>A link in an answer: a web page in the browser, a file by the same rules as every other path in the chat.
+        /// The text of an answer can repeat what stood in a file or on a web page, so a click never starts a program.</summary>
+        void OpenLink(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var u)) return;
+            try
+            {
+                if (u.Scheme == Uri.UriSchemeHttp || u.Scheme == Uri.UriSchemeHttps) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true });
+                else if (u.IsFile && !u.IsUnc) OpenFilePath(u.LocalPath);
+                else if (u.IsFile) { CopyFilePath(u.LocalPath); }     // another computer: Windows would sign in there
+            }
+            catch (Exception ex) { status.Text = "Could not open it: " + ex.Message; }
         }
 
         void OpenFilePath(string path)

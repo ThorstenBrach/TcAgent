@@ -139,8 +139,9 @@ public static class CallStacks
         foreach (var entry in z.Entries.Where(e => e.Name.EndsWith(".TcPOU", StringComparison.OrdinalIgnoreCase)))
         {
             if (found.Count == wanted.Count) break;
-            using var r = new StreamReader(entry.Open());
-            var xml = r.ReadToEnd();
+            string xml;
+            try { xml = ZipLimits.ReadText(entry, 64L * 1024 * 1024); }
+            catch (IOException) { continue; }
             if (!wanted.Any(g => xml.Contains(g.ToString(), StringComparison.OrdinalIgnoreCase))) continue;
             XElement root;
             try { root = XDocument.Parse(xml, LoadOptions.PreserveWhitespace).Root; }

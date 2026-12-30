@@ -1066,7 +1066,7 @@ namespace TcAgentBridge
                 {
                     var link = new Hyperlink(new Run(m.Groups[3].Value)) { ToolTip = m.Groups[4].Value };
                     var url = m.Groups[4].Value;
-                    link.Click += (o, e) => { try { if (Regex.IsMatch(url, "^(https?|file)://", RegexOptions.IgnoreCase)) System.Diagnostics.Process.Start(url); } catch { } };
+                    link.Click += (o, e) => OpenLink(url);
                     p.Inlines.Add(link);
                 }
                 else p.Inlines.Add(new Italic(new Run(m.Groups[5].Value)));

@@ -92,7 +92,8 @@ public static class TargetDumps
                 if (!extensions.Any(x => Ends(e, x))) continue;
                 var target = Path.Combine(Directory.CreateDirectory(Path.Combine(local, sub)).FullName, Safe(e.Name));
                 if (File.Exists(target) && new FileInfo(target).Length == e.Size) continue;
-                using (var s = File.Create(target + ".part")) files.Read(Join(Join(dump.Folder, sub), e.Name), s);
+                // not more than the target announced (a file still being written may have grown a little)
+                using (var s = File.Create(target + ".part")) files.Read(Join(Join(dump.Folder, sub), e.Name), new LimitedWriteStream(s, Math.Max(0, e.Size) + 64L * 1024 * 1024, e.Name));
                 File.Move(target + ".part", target, true);
                 File.SetLastWriteTime(target, e.Written);
             }

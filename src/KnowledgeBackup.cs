@@ -219,7 +219,7 @@ public static class KnowledgeBackup
         using var z = ZipFile.OpenRead(zip);
         foreach (var (rel, sha) in info.Files.Where(f => Selected(f.Path, item)))
         {
-            var full = Path.Combine(l.Root, rel.Replace('/', '\\'));
+            var full = SourceRules.Below(l.Root, rel) ?? throw new ArgumentException($"this backup names a file outside its level ({rel}) - nothing is restored from it");
             if (File.Exists(full) && Sha(full) == sha) continue;
             byte[] data;
             using (var ms = new MemoryStream()) { z.GetEntry("files/" + rel)!.Open().CopyTo(ms); data = ms.ToArray(); }
@@ -244,7 +244,7 @@ public static class KnowledgeBackup
         using var z = ZipFile.OpenRead(zip);
         foreach (var c in plan)
         {
-            var full = Path.Combine(l.Root, c.Path.Replace('/', '\\'));
+            var full = SourceRules.Below(l.Root, c.Path) ?? throw new ArgumentException($"'{c.Path}' is outside of the level {l.Name}");
             if (c.Kind == "removed") { File.Delete(full); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
             z.GetEntry("files/" + c.Path)!.ExtractToFile(full, true);

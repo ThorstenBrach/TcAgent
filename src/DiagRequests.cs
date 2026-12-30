@@ -67,7 +67,7 @@ public static class DiagRequests
     /// thread and ADS load - so what the browser marks as coming from another page is refused (Sec-Fetch-Site; our page inside
     /// the frame of an HMI is same-origin). null = accepted.</summary>
     public static string ForeignPageRefusal(string path, string secFetchSite) =>
-        ((path ?? "").StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/doc/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/pdf/", StringComparison.OrdinalIgnoreCase)) && (secFetchSite ?? "").Trim().ToLowerInvariant() is "cross-site" or "same-site"
+        ((path ?? "").StartsWith("/api/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/doc/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/pdf/", StringComparison.OrdinalIgnoreCase) || (path ?? "").StartsWith("/stickers", StringComparison.OrdinalIgnoreCase)) && (secFetchSite ?? "").Trim().ToLowerInvariant() is "cross-site" or "same-site"
             ? "requests from another web page are refused" : null;
 
     /// <summary>The ports a request may name: the PLCs of the target, not every ADS service of it. null = accepted.</summary>

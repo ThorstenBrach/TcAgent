@@ -90,7 +90,14 @@ public static class StLogic
             }
             return -1;
         }
+        int depth = 0;
         LNode Unary()
+        {
+            if (++depth > StExpr.MaxDepth) throw new ArgumentException("the condition is nested too deeply");
+            try { return UnaryAt(); }
+            finally { depth--; }
+        }
+        LNode UnaryAt()
         {
             var t = Peek() ?? throw new Fail("the condition ends too early");
             if (t.Kind == StTok.Word && t.Upper == "NOT")
