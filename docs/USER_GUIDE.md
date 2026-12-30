@@ -2223,6 +2223,7 @@ changes the project (`dryRun=true` shows the XML first). It takes effect with `t
   (optional `plcPath`). TwinCAT keeps the autostart on the selected **target system**, not in the project: saving does not
   store it, another target has its own setting, and activating in the IDE sets or removes it for all PLCs of the target
   (checkbox **Autostart PLC Boot Project(s)** in the dialog). `tc_activate` warns when it was on before the activation and is off afterwards.
+  Changing it is a runtime action: allowed targets only, with confirmation.
 - `tc_runtime_startup` – runtime startup mode after boot: `mode=run` or `config`; without `mode` it only shows it. Local
   only so far (registry, administrator rights); it is a runtime action with confirmation.
 

@@ -6,7 +6,8 @@ This file is generated from `src/ToolRegistry.cs`.
 
 Before a tool runs, its arguments are checked against its parameters: a call without a required parameter is not
 executed and the answer names the tool's parameters and the one most likely meant (`query -> pattern?`); an unknown
-parameter next to complete ones is ignored with a note. A path that does not exist ("Tree item not found") is answered
+parameter next to complete ones is ignored with a note - except `dryRun` and `action`: a changing tool that has no such
+parameter refuses the call. A path that does not exist ("Tree item not found") is answered
 with how far the path exists, the items below that point and the one most likely meant.
 
 Every tool belongs to a module (`src/Modules.cs`) that can be switched off – then the AI client does not get it, and a
@@ -401,6 +402,9 @@ Reads the XML description of a tree item (ProduceXml): parameters, I/O configura
 ### `tc_xml_set`
 
 Writes XML to a tree item (ConsumeXml) - changes configuration. Read the format with tc_xml_get first.
+
+It only changes the project: XML with an online command of a PLC (login, start, stop ...) or a new route is refused. Use
+`tc_plc_online`, `tc_boot_project` or `tc_route_add`.
 
 The item is read back afterwards: values that it does not show are reported as "POSSIBLY NOT APPLIED" (TwinCAT accepts some
 XML without applying it). For the task context of a PLC instance the result says "NOT APPLIED" and points to
@@ -1396,6 +1400,7 @@ Real-time tasks: `action=list`, `create` (`name`, `cycleUs`, `priority`, `withIm
 PLC boot project: `autostart` (true/false) and/or `generate`; without parameters the current state is shown. Optional `plcPath`.
 TwinCAT keeps the autostart on the selected target system, not in the project: `tc_save` does not store it, and every target has
 its own. The result names the target; `tc_activate` warns when the autostart was on before the activation and is off afterwards.
+Changing it is a runtime action: allowed targets only, with confirmation. `dryRun` only shows what would be changed.
 
 ### `tc_runtime_startup`
 

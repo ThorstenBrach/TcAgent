@@ -11,7 +11,7 @@ activate configurations, start and stop the PLC, write variables. Use it accordi
 * **Do not enable machines that can endanger people or equipment** unless a human confirms every
   runtime action (keep per-tool-call confirmation enabled in the client).
 * **Confirm runtime actions:** by default (`TCAGENT_CONFIRM=runtime`) you are asked before every activation, PLC
-  start/stop and ADS write; `all` asks before project changes as well. If nobody can be asked (no question dialog in the
+  start/stop, change of the boot project and ADS write; `all` asks before project changes as well. If nobody can be asked (no question dialog in the
   client, no TcAgentBridge dialog in the IDE) the action is refused; without a question only with `TCAGENT_CONFIRM=off`.
 * **Package changes:** `tc_packages_change` checks package ids, versions, feed names and sources against fixed character
   sets and starts `tcpkg.exe` of the program folders elevated, without a shell. A `tcpkg.exe` in
@@ -42,6 +42,9 @@ activate configurations, start and stop the PLC, write variables. Use it accordi
   never in a pipeline). Pipelines, the command line and the agent do not check. The switches are in **⋯ > About**;
   `updates.json` on the company or team level locks them, e.g. `{ "check": false, "sources": false, "knowledgeSource": false,
   "builtinUpdates": false }`.
+* **Sources of a project:** a solution can bring its own `.tcagent\sources.json`. Names, addresses, branches and commits in it are checked
+  before Git gets them, an entry that is not plain is ignored (see the log), and a network share named by a project is only fetched when you
+  browse or update it. Still, open solutions from others only when you trust them, as with any solution in Visual Studio.
 * **Predefined source:** the tab Sources offers the repository TcAgent_Knowledge. Nothing is read from it until somebody browses it, and an
   item is only taken over on a click, pinned to a commit. Skills and rules are instructions to the agent: check what you install.
 * **Updates are never installed silently.** A download starts on a click; the `.vsix` (or the XAE Shell `.zip`) must match
